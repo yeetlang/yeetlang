@@ -14,7 +14,9 @@ library and platform modules are shipped as native code behind a stable module c
 Yeet is GPLv3 **with a runtime library exception**, the same arrangement GCC uses.
 Programs you build with Yeet are yours to license however you like, closed source
 included; Yeet itself — the transpiler, the CLI, the standard library — stays free, and
-a modified Yeet that is distributed must be released under the GPLv3. See
+a modified Yeet that is distributed must be released under the GPLv3. The demos under
+`demos/` and the examples in `app_kit/` are additionally offered under the MIT license,
+so you can copy them into your own programs freely. See
 [`LICENSE`](LICENSE), [`LICENSE.RUNTIME-EXCEPTION`](LICENSE.RUNTIME-EXCEPTION), and the
 plain-language summary in [`LICENSING.md`](LICENSING.md).
 
@@ -60,9 +62,3 @@ yeet check src/main.yeet           # syntax and codegen check, no compilation
 - [`CHANGELOG.md`](CHANGELOG.md) — releases and **known limitations**
 - [`app_kit/reference/known_issues.md`](app_kit/reference/known_issues.md) — behavioural
   gotchas (byte-indexed strings, value-type semantics, closure capture, null safety)
-
-## Contributing
-
-Yeet itself is GPLv3: a distributed modification of the toolchain must ship its source
-under the GPLv3. The demos under `demos/` and the examples in `app_kit/` are additionally
-offered under the MIT license so they can be copied into your own programs freely.
