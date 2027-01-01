@@ -1,0 +1,142 @@
+import Yeet.Graphics.Theme: ComponentStyle, ThemeRegistry;
+
+
+// ── ComponentStyleSettersTests ────────────────────────────────────────────────
+// Exercises every ComponentStyle setter (theme.manifest.json). ComponentStyle is
+// a VALUE type (contract R4 form `value`), so a setter send renders
+// `cs.setX(...)` — it used to emit `cs->setX(...)` and die at g++ (B1). Each
+// setter that has a getter is checked as a round trip; the ones without a
+// getter (focusColor, fontPath, min/max sizes, the per-edge paddings and
+// corner radii, the per-edge border colors, headerGap, thumbRadius,
+// trackThickness, paddingH) are sent so a wrong or renamed setter fails at
+// compile time. Uses import Theme (renderer-free) — no Window, nothing drawn.
+//
+// Also pins the value semantics: a copy of a ComponentStyle is independent of
+// the original, and a send chained on a getter result ([[cs x] toString],
+// [cs.backgroundColor uppercased]) resolves as a String (the getters declare
+// their result type in the manifest — the latent `->` default no
+// longer fires on them).
+
+class ComponentStyleSettersTests : YeetTest {
+
+    - (ComponentStyle) base {
+        [ThemeRegistry loadFromString:"{\"widget\":{\"backgroundColor\":\"#101010\",\"fontSize\":12}}"];
+        return [ThemeRegistry styleFor:"widget"];
+    }
+
+    - (void) testColorSettersRoundTrip {
+        ComponentStyle cs = [self base];
+        [cs setBackgroundColor:"#111111"];
+        [cs setHoverColor:"#222222"];
+        [cs setActiveColor:"#333333"];
+        [cs setDisabledColor:"#444444"];
+        [cs setTextColor:"#555555"];
+        [cs setHoverTextColor:"#666666"];
+        [cs setDisabledTextColor:"#777777"];
+        [cs setAccentColor:"#888888"];
+        [cs setBorderColor:"#999999"];
+        [cs setTopColor:"#aaaaaa"];
+        [cs setBottomColor:"#bbbbbb"];
+        [cs setShadowColor:"#cccccc"];
+        [self assert:((cs.backgroundColor) == "#111111")   message:"setBackgroundColor: round-trips"];
+        [self assert:((cs.hoverColor) == "#222222")        message:"setHoverColor: round-trips"];
+        [self assert:((cs.activeColor) == "#333333")       message:"setActiveColor: round-trips"];
+        [self assert:((cs.disabledColor) == "#444444")     message:"setDisabledColor: round-trips"];
+        [self assert:((cs.textColor) == "#555555")         message:"setTextColor: round-trips"];
+        [self assert:((cs.hoverTextColor) == "#666666")    message:"setHoverTextColor: round-trips"];
+        [self assert:((cs.disabledTextColor) == "#777777") message:"setDisabledTextColor: round-trips"];
+        [self assert:((cs.accentColor) == "#888888")       message:"setAccentColor: round-trips"];
+        [self assert:((cs.borderColor) == "#999999")       message:"setBorderColor: round-trips"];
+        [self assert:((cs.topColor) == "#aaaaaa")          message:"setTopColor: round-trips"];
+        [self assert:((cs.bottomColor) == "#bbbbbb")       message:"setBottomColor: round-trips"];
+        [self assert:((cs.shadowColor) == "#cccccc")       message:"setShadowColor: round-trips"];
+    }
+
+    - (void) testNumericSettersRoundTrip {
+        ComponentStyle cs = [self base];
+        [cs setFontSize:21];
+        [cs setFontWeight:600];
+        [cs setMargin:7];
+        [cs setBorderWidth:3];
+        [cs setShadowBlur:9];
+        [cs setShadowOffsetX:2];
+        [cs setShadowOffsetY:5];
+        // the bracket getters return the number as a String
+        [self assert:(cs.fontSize == 21)      message:"setFontSize: round-trips"];
+        [self assert:(cs.fontWeight == 600)   message:"setFontWeight: round-trips"];
+        [self assert:(cs.margin == 7)         message:"setMargin: round-trips"];
+        [self assert:(cs.borderWidth == 3)    message:"setBorderWidth: round-trips"];
+        [self assert:(cs.shadowBlur == 9)     message:"setShadowBlur: round-trips"];
+        [self assert:(cs.shadowOffsetX == 2)  message:"setShadowOffsetX: round-trips"];
+        [self assert:(cs.shadowOffsetY == 5)  message:"setShadowOffsetY: round-trips"];
+    }
+
+    - (void) testShorthandSettersWriteTheReadCorner {
+        ComponentStyle cs = [self base];
+        [cs setBorderRadius:6];
+        [self assert:(([cs borderRadius]) == "6") message:"setBorderRadius: sets every corner (the getter reads TL)"];
+        [cs setBorderRadiusTL:8];
+        [self assert:(([cs borderRadius]) == "8") message:"setBorderRadiusTL: is what the borderRadius getter reads"];
+        [cs setPadding:4];
+        [self assert:(([cs padding]) == "4") message:"setPadding: sets every edge (the getter reads top)"];
+        [cs setPaddingTop:10];
+        [self assert:(([cs padding]) == "10") message:"setPaddingTop: is what the padding getter reads"];
+        [cs setPaddingV:12];
+        [self assert:(([cs padding]) == "12") message:"setPaddingV: writes top (and bottom)"];
+        [cs setPaddingH:3];
+        [self assert:(([cs padding]) == "12") message:"setPaddingH: leaves top alone"];
+    }
+
+    - (void) testSettersWithoutGettersCompileAndRun {
+        ComponentStyle cs = [self base];
+        [cs setFocusColor:"#0000ff"];
+        [cs setFontPath:"/nonexistent/font.ttf"];
+        [cs setMinWidth:10];
+        [cs setMaxWidth:200];
+        [cs setMinHeight:5];
+        [cs setMaxHeight:100];
+        [cs setPaddingRight:1];
+        [cs setPaddingBottom:2];
+        [cs setPaddingLeft:3];
+        [cs setBorderRadiusTR:1];
+        [cs setBorderRadiusBL:2];
+        [cs setBorderRadiusBR:3];
+        [cs setBorderColorTop:"#010101"];
+        [cs setBorderColorRight:"#020202"];
+        [cs setBorderColorBottom:"#030303"];
+        [cs setBorderColorLeft:"#040404"];
+        [cs setBorderColorInnerTop:"#050505"];
+        [cs setBorderColorInnerRight:"#060606"];
+        [cs setBorderColorInnerBottom:"#070707"];
+        [cs setBorderColorInnerLeft:"#080808"];
+        [cs setHeaderGap:4];
+        [cs setThumbRadius:6];
+        [cs setTrackThickness:2];
+        // none of those touch the fields the getters read
+        [self assert:((cs.backgroundColor) == "#101010") message:"the getter-less setters leave the other fields alone"];
+        [self assert:(cs.fontSize == 12) message:"fontSize is untouched by the getter-less setters"];
+    }
+
+    - (void) testCopyIsIndependent {
+        ComponentStyle a = [self base];
+        ComponentStyle b = a;
+        [b setBackgroundColor:"#ffffff"];
+        [b setFontSize:30];
+        [self assert:((a.backgroundColor) == "#101010") message:"a ComponentStyle is a value: the copy's setter leaves the original"];
+        [self assert:((b.backgroundColor) == "#ffffff") message:"the copy carries its own change"];
+        [self assert:(a.fontSize == 12) message:"numeric fields are copied by value too"];
+        ComponentStyle again = [ThemeRegistry styleFor:"widget"];
+        [self assert:((again.backgroundColor) == "#101010") message:"styleFor: hands out a copy; setters never write back into the registry"];
+    }
+
+    - (void) testGetterResultIsAString {
+        ComponentStyle cs = [self base];
+        [cs setBorderRadius:6];
+        String r = [[cs borderRadius] toString];
+        [self assert:(r == "6") message:"a send chained on a numeric getter resolves as a String"];
+        String bg = [cs.backgroundColor uppercased];
+        [self assert:(bg == "#101010") message:"a send chained on a color getter resolves as a String"];
+        Int n = [cs.backgroundColor length];
+        [self assert:(n == 7) message:"a property read on a getter result resolves as a String"];
+    }
+}

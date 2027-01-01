@@ -1,0 +1,34 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='T' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['build'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='void' nullable=False is_do=False element_type='' @L2:8
+          body:
+            VarDecl name='a' is_const=False @L3:9
+              type_annotation: TypeAnnotation name='DataTree' nullable=False is_do=False element_type='' @L3:9
+              value: DataTreeLiteral pairs=[] @L3:22
+            VarDecl name='d' is_const=False @L4:9
+              type_annotation: TypeAnnotation name='DataTree' nullable=False is_do=False element_type='' @L4:9
+              value: DataTreeLiteral @L4:22
+                pairs:
+                  DataTreePair @L4:24
+                    key: StringLiteral value='s' @L4:24
+                    value: StringLiteral value='x' @L4:29
+                  DataTreePair @L4:34
+                    key: StringLiteral value='n' @L4:34
+                    value: IntLiteral value=42 @L4:39
+                  DataTreePair @L4:43
+                    key: StringLiteral value='b' @L4:43
+                    value: ArrayLiteral @L4:49
+                      elements:
+                        IntLiteral value=1 @L4:50
+                        IntLiteral value=2 @L4:53
+                        IntLiteral value=3 @L4:56
+                  DataTreePair @L4:60
+                    key: StringLiteral value='child' @L4:60
+                    value: DataTreeLiteral @L4:69
+                      pairs:
+                        DataTreePair @L4:71
+                          key: StringLiteral value='sub' @L4:71
+                          value: StringLiteral value='nested' @L4:78

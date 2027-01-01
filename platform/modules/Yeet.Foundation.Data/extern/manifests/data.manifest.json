@@ -1,0 +1,918 @@
+{
+  "module": "Yeet.Foundation.Data",
+  "path": "Yeet.Foundation.Data",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "DataTree",
+    "JSON",
+    "XML",
+    "CSV",
+    "TOML",
+    "MessagePack",
+    "CBOR",
+    "Serializable"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_data.h",
+    "sources": [
+      "yeet_foundation_data.cpp"
+    ],
+    "lib": "yeet_foundation_data"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "DataTree": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Data::DataTree>",
+      "form": "ptr",
+      "lane_kind": "data",
+      "copyable": "yeet_deep_copy"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "DataTree",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::Yeet::Foundation::Data::DataTree::init().shared()",
+          "returns": "DataTree",
+          "description": "A new, empty branch node."
+        }
+      ]
+    },
+    {
+      "receiver_type": "DataTree",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "at:",
+          "call": "{recv}->at({0})",
+          "returns": "DataTree?",
+          "description": "The node at a dotted path, or nil when any segment is missing.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "stringValue",
+          "call": "{recv}->stringValue()",
+          "returns": "String?",
+          "description": "This leaf's text value, or nil when the node is not a leaf."
+        },
+        {
+          "selector": "intValue",
+          "call": "{recv}->intValue()",
+          "returns": "Int?",
+          "description": "This leaf parsed as an integer, or nil when the node is not a leaf or not a valid integer."
+        },
+        {
+          "selector": "floatValue",
+          "call": "{recv}->floatValue()",
+          "returns": "Float?",
+          "description": "This leaf parsed as a floating-point number, or nil when the node is not a leaf or not valid."
+        },
+        {
+          "selector": "boolValue",
+          "call": "{recv}->boolValue()",
+          "returns": "Bool?",
+          "description": "This leaf as a boolean (\"true\"/\"false\"), or nil otherwise."
+        },
+        {
+          "selector": "has:",
+          "call": "{recv}->has({0})",
+          "returns": "Bool",
+          "description": "True when a node exists at the dotted path.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "set:to:",
+          "call": "{recv}->set_to({0}, {1})",
+          "returns": "void",
+          "description": "Sets a string leaf at a dotted path, creating intermediate branches as needed. A direct key equal to the whole path wins, as for at:. Raises when a segment of the path is already a value.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "setString:to:",
+          "call": "{recv}->setString({0}, {1})",
+          "returns": "void",
+          "description": "Sets a string-typed leaf at a dotted path.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "setInt:to:",
+          "call": "{recv}->setInt({0}, {1})",
+          "returns": "void",
+          "description": "Sets an integer-typed leaf at a dotted path.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "setFloat:to:",
+          "call": "{recv}->setFloat({0}, {1})",
+          "returns": "void",
+          "description": "Sets a number-typed leaf at a dotted path.",
+          "param_types": [
+            "String",
+            "Float"
+          ],
+          "as_double": [
+            1
+          ]
+        },
+        {
+          "selector": "setBool:to:",
+          "call": "{recv}->setBool({0}, {1})",
+          "returns": "void",
+          "description": "Sets a boolean-typed leaf at a dotted path.",
+          "param_types": [
+            "String",
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setNull:",
+          "call": "{recv}->setNull({0})",
+          "returns": "void",
+          "description": "Sets a null leaf at a dotted path.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "appendChild:",
+          "call": "{recv}->appendChild({0})",
+          "returns": "void",
+          "description": "Appends a child node to this list (an empty node becomes a list). Raises when this node is a value or a map with keys.",
+          "param_types": [
+            "DataTree"
+          ]
+        },
+        {
+          "selector": "appendString:",
+          "call": "{recv}->appendString({0})",
+          "returns": "void",
+          "description": "Appends a string element to this array node.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "appendInt:",
+          "call": "{recv}->appendInt({0})",
+          "returns": "void",
+          "description": "Appends an integer element to this array node.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "appendFloat:",
+          "call": "{recv}->appendFloat({0})",
+          "returns": "void",
+          "description": "Appends a number element to this array node.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "appendBool:",
+          "call": "{recv}->appendBool({0})",
+          "returns": "void",
+          "description": "Appends a boolean element to this array node.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "appendNull",
+          "call": "{recv}->appendNull()",
+          "returns": "void",
+          "description": "Appends a null element to this array node."
+        },
+        {
+          "selector": "remove:",
+          "call": "{recv}->remove({0})",
+          "returns": "void",
+          "description": "Removes the node at a dotted path (nothing happens when it is absent). Removing an item from a list renumbers the items after it.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "countAt:",
+          "call": "{recv}->countAt({0})",
+          "returns": "Int",
+          "description": "The number of children of the node at a path (0 when it is missing or not a branch).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "keysAt:",
+          "call": "{recv}->keysAt({0})",
+          "returns": "Array",
+          "description": "The child keys of the node at a path.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "childrenAt:",
+          "call": "{recv}->childrenAt({0})",
+          "returns": "Array",
+          "description": "The child nodes of the node at a path.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "children",
+          "call": "{recv}->children()",
+          "returns": "Array",
+          "description": "This node's child nodes."
+        },
+        {
+          "selector": "keys",
+          "call": "{recv}->keys()",
+          "returns": "Array",
+          "description": "This node's child keys."
+        },
+        {
+          "selector": "count",
+          "call": "{recv}->count()",
+          "returns": "Int",
+          "description": "The number of children of this node (0 when it is not a branch)."
+        },
+        {
+          "selector": "attribute:",
+          "call": "{recv}->attribute({0})",
+          "returns": "DataTree?",
+          "description": "The value of an XML attribute as a leaf node, or nil when absent.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "isLeaf",
+          "call": "{recv}->get_isLeaf()",
+          "returns": "Bool",
+          "query": true,
+          "description": "True when this node is a leaf value."
+        },
+        {
+          "selector": "isBranch",
+          "call": "{recv}->get_isBranch()",
+          "returns": "Bool",
+          "query": true,
+          "description": "True when this node is a branch (object or array)."
+        },
+        {
+          "selector": "isNull",
+          "call": "{recv}->get_isNull()",
+          "returns": "Bool",
+          "query": true,
+          "description": "True when this node is null."
+        },
+        {
+          "selector": "describe",
+          "call": "{recv}->describe()",
+          "returns": "String",
+          "description": "A short debug description of this node."
+        }
+      ]
+    },
+    {
+      "receiver_type": "JSON",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "parse:",
+          "call": "::Yeet::Foundation::Data::JSON::parse({0}).shared()",
+          "returns": "DataTree",
+          "description": "Parses a JSON string into a tree; raises ParseException on malformed input or trailing content.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "tryParse:",
+          "call": "::Yeet::Foundation::Data::JSON::tryParse({0})",
+          "returns": "DataTree?",
+          "description": "Parses a JSON string into a tree, or nil on any parse error (for untrusted input).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "stringify:indent:",
+          "call": "::Yeet::Foundation::Data::JSON::stringify({0}, {1})",
+          "returns": "String",
+          "description": "Serializes a tree to JSON text; a negative indent is compact, 0 or more pretty-prints with that indent width.",
+          "param_types": [
+            "DataTree",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "XML",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "parse:",
+          "call": "::Yeet::Foundation::Data::XML::parse({0}).shared()",
+          "returns": "DataTree",
+          "description": "Parses an XML document into a tree; raises ParseException when it is empty or not well-formed (one root element, every element closed by its own end tag, quoted attributes, defined entities). An element that repeats becomes a list.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "stringify:",
+          "call": "::Yeet::Foundation::Data::XML::stringify({0})",
+          "returns": "String",
+          "description": "Serializes a tree to an XML document; the tree must have exactly one top-level key, which becomes the root element. A list is written as its element repeated. Raises ParseException for a key that is not an XML name or a list directly inside a list.",
+          "param_types": [
+            "DataTree"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "CSV",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "parse:",
+          "call": "::Yeet::Foundation::Data::CSV::parse({0}).shared()",
+          "returns": "DataTree",
+          "description": "Parses CSV text into a tree of rows, each row an array of field strings; raises ParseException for a quoted field that is never closed.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "parseWithHeader:",
+          "call": "::Yeet::Foundation::Data::CSV::parseWithHeader({0}).shared()",
+          "returns": "DataTree",
+          "description": "Parses CSV text whose first row is a header into a tree of objects keyed by column name; raises ParseException when the header repeats a name or a row has more fields than the header.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "stringify:",
+          "call": "::Yeet::Foundation::Data::CSV::stringify({0})",
+          "returns": "String",
+          "description": "Serializes a tree of rows to CSV text.",
+          "param_types": [
+            "DataTree"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "TOML",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "parse:",
+          "call": "::Yeet::Foundation::Data::TOML::parse({0}).shared()",
+          "returns": "DataTree",
+          "description": "Parses a TOML document into a tree; raises ParseException on malformed input, including a key or table defined twice. Strings, numbers and booleans keep their types; date-times are kept as text.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "stringify:",
+          "call": "::Yeet::Foundation::Data::TOML::stringify({0})",
+          "returns": "String",
+          "description": "Serializes a tree to TOML text. The tree's top must be a table. Raises ParseException for what TOML cannot say: a null, or an integer outside signed 64 bits.",
+          "param_types": [
+            "DataTree"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "MessagePack",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "encode:",
+          "call": "::Yeet::Foundation::Data::MessagePack::encode({0})",
+          "returns": "Bytes",
+          "description": "Encodes a tree to MessagePack bytes. Raises ParseException for a number that fits neither 64 bits nor a 64-bit float.",
+          "param_types": [
+            "DataTree"
+          ]
+        },
+        {
+          "selector": "decode:",
+          "call": "::Yeet::Foundation::Data::MessagePack::decode({0}).shared()",
+          "returns": "DataTree",
+          "description": "Decodes one MessagePack value into a tree; raises ParseException when the bytes are truncated, malformed, hold an extension type, or continue past the value. A string stays a string and a number a number.",
+          "param_types": [
+            "Bytes"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "CBOR",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "encode:",
+          "call": "::Yeet::Foundation::Data::CBOR::encode({0})",
+          "returns": "Bytes",
+          "description": "Encodes a tree to CBOR bytes. Raises ParseException for a number that fits neither 64 bits nor a 64-bit float.",
+          "param_types": [
+            "DataTree"
+          ]
+        },
+        {
+          "selector": "decode:",
+          "call": "::Yeet::Foundation::Data::CBOR::decode({0}).shared()",
+          "returns": "DataTree",
+          "description": "Decodes one CBOR value into a tree; raises ParseException when the bytes are truncated, malformed, or continue past the value. A string stays a string and a number a number.",
+          "param_types": [
+            "Bytes"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "DataTree",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "childKey:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->_get_child({0})",
+          "returns": "DataTree?",
+          "description": "The direct child for a key, or nil when absent or this node is not a branch."
+        },
+        {
+          "selector": "hasKey:",
+          "param_types": [
+            "String"
+          ],
+          "description": "True when a child with the given key exists.",
+          "call": "({recv}->_get_child({0}) != nullptr)",
+          "returns": "Bool"
+        },
+        {
+          "selector": "setChild:to:",
+          "param_types": [
+            "String",
+            "DataTree"
+          ],
+          "call": "{recv}->_set_child({0}, {1})",
+          "returns": "void",
+          "description": "Sets or replaces the direct child for a key."
+        },
+        {
+          "selector": "removeChild:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->_remove_child({0})",
+          "returns": "void",
+          "description": "Removes the direct child for a key."
+        },
+        {
+          "selector": "traverse",
+          "call": "{recv}->traverse({0})",
+          "closure_args": {
+            "0": {
+              "param2_default": {
+                "name": "ancestors",
+                "type": "Array",
+                "elem": "DataTree"
+              },
+              "owner": "DataTree"
+            }
+          },
+          "description": "Visits this node and its descendants, calling the closure with each node and its ancestors; the closure returns whether to descend into that node's children."
+        }
+      ]
+    },
+    {
+      "//": "JSON.stringify's 1-arg form: the C++ default (indent = -1) generates only the 2-arg",
+      "//2": "stringify:indent:, so the bare stringify: is hand-written here.",
+      "receiver_type": "JSON",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "stringify:",
+          "param_types": [
+            "DataTree"
+          ],
+          "call": "::Yeet::Foundation::Data::JSON::stringify({0})",
+          "returns": "String",
+          "description": "Serializes a tree to JSON text; a negative indent is compact, 0 or more pretty-prints with that indent width."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "CBOR": {
+      "methods": {
+        "decode": [
+          [
+            1,
+            1
+          ]
+        ],
+        "encode": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "CSV": {
+      "methods": {
+        "parse": [
+          [
+            1,
+            1
+          ]
+        ],
+        "parseWithHeader": [
+          [
+            1,
+            1
+          ]
+        ],
+        "stringify": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "DataTree": {
+      "methods": {
+        "_ensure_branch": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_get_child": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_remove_child": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_set_child": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_split_path": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_traverse_impl": [
+          [
+            3,
+            3
+          ]
+        ],
+        "appendBool": [
+          [
+            1,
+            1
+          ]
+        ],
+        "appendChild": [
+          [
+            1,
+            1
+          ]
+        ],
+        "appendFloat": [
+          [
+            1,
+            1
+          ]
+        ],
+        "appendInt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "appendNull": [
+          [
+            0,
+            0
+          ]
+        ],
+        "appendString": [
+          [
+            1,
+            1
+          ]
+        ],
+        "at": [
+          [
+            1,
+            1
+          ]
+        ],
+        "attribute": [
+          [
+            1,
+            1
+          ]
+        ],
+        "boolValue": [
+          [
+            0,
+            0
+          ]
+        ],
+        "children": [
+          [
+            0,
+            0
+          ]
+        ],
+        "childrenAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "count": [
+          [
+            0,
+            0
+          ]
+        ],
+        "countAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "describe": [
+          [
+            0,
+            0
+          ]
+        ],
+        "floatValue": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_isBranch": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_isLeaf": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_isNull": [
+          [
+            0,
+            0
+          ]
+        ],
+        "has": [
+          [
+            1,
+            1
+          ]
+        ],
+        "init": [
+          [
+            0,
+            0
+          ]
+        ],
+        "intValue": [
+          [
+            0,
+            0
+          ]
+        ],
+        "keys": [
+          [
+            0,
+            0
+          ]
+        ],
+        "keysAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "remove": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBool": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setFloat": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setInt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setNull": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setString": [
+          [
+            2,
+            2
+          ]
+        ],
+        "set_to": [
+          [
+            2,
+            2
+          ]
+        ],
+        "stringValue": [
+          [
+            0,
+            0
+          ]
+        ],
+        "traverse": [
+          [
+            1,
+            1
+          ]
+        ],
+        "yeet_adopt_children": [
+          [
+            1,
+            1
+          ]
+        ],
+        "yeet_deep_copy": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "enable_shared_from_this",
+        "Homed"
+      ]
+    },
+    "JSON": {
+      "methods": {
+        "parse": [
+          [
+            1,
+            1
+          ]
+        ],
+        "stringify": [
+          [
+            1,
+            2
+          ]
+        ],
+        "tryParse": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "MessagePack": {
+      "methods": {
+        "decode": [
+          [
+            1,
+            1
+          ]
+        ],
+        "encode": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "ParseDepthGuard": {
+      "methods": {},
+      "bases": []
+    },
+    "Serializable": {
+      "methods": {},
+      "bases": []
+    },
+    "TOML": {
+      "methods": {
+        "parse": [
+          [
+            1,
+            1
+          ]
+        ],
+        "stringify": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "XML": {
+      "methods": {
+        "parse": [
+          [
+            1,
+            1
+          ]
+        ],
+        "stringify": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

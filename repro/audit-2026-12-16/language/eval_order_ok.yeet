@@ -1,0 +1,39 @@
+class Ctr {
+    Int n = 0;
+    - (Int) next { self.n = self.n + 1; return self.n; }
+    - (String) tag { self.n = self.n + 1; return [self.n toString]; }
+    - (Int) a:(Int)x b:(Int)y c:(Int)z { return x * 100 + y * 10 + z; }
+}
+enum Pair { both: { Int l; Int r; } none }
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Ctr c = [Ctr init];
+        [o writeLine:$"args      {[c a:[c next] b:[c next] c:[c next]]}  (want 123)"];
+        c.n = 0;
+        [o writeLine:$"minus     {[c next] - [c next]}  (want -1)"];
+        c.n = 0;
+        [o writeLine:$"concat    {[c tag] ++ [c tag] ++ [c tag]}  (want 123)"];
+        c.n = 0;
+        Array#Int xs = @[[c next], [c next], [c next]];
+        [o writeLine:$"array     {[xs get:0]}{[xs get:1]}{[xs get:2]}  (want 123)"];
+        c.n = 0;
+        [o writeLine:$"interp    {[c next]}{[c next]}{[c next]}  (want 123)"];
+        c.n = 0;
+        [o writeLine:$"compare   {[c next] < [c next]}  (want true)"];
+        c.n = 0;
+        const p = Pair { both: { r: [c next], l: [c next] } };
+        match p { .both b : { [o writeLine:$"enumlit   r={b.r} l={b.l}  (source order: r=1 l=2)"]; }, .none : { [o writeLine:"none"]; } }
+        c.n = 0;
+        [o writeLine:$"nested    {[c a:[c a:[c next] b:[c next] c:[c next]] b:[c next] c:[c next]]}  (want 12345)"];
+        c.n = 0;
+        Int r = [c next] * 10 + [c next];
+        [o writeLine:$"arith     {r}  (want 12)"];
+        c.n = 0;
+        [o writeLine:$"shift     {[c next] << [c next]}  (want 4)"];
+        c.n = 0;
+        [o writeLine:$"bitor     {([c next] * 16) | [c next]}  (want 18)"];
+        c.n = 0;
+        [o writeLine:$"ternary   {([c next] == 1) ? [c next] : -1}  (want 2)"];
+    }
+}

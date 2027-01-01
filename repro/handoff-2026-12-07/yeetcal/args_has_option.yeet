@@ -1,0 +1,8 @@
+import Yeet.Foundation.OS: OS, Args;
+class App {
+    + (void) main {
+        Args a = [OS args];
+        ConsoleStream o = [Console stdout];
+        [o writeLine:$"count={[a count]} first={[a first]} has={[a has:"--db"]} flag={[a flag:"--db"]} option={[a option:"--db"]} hasq={[a has:"--quiet"]}"];
+    }
+}

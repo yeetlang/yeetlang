@@ -1,0 +1,23 @@
+// Scorecard fixture — cpp.scaling_threads. The C++ twin of concurrency.scaling_p8: eight
+// independent CPU-bound units, one std::thread each. @N@ is substituted.
+#include <cstdint>
+#include <cstdio>
+#include <thread>
+#include <vector>
+
+static void spin(int64_t n, int64_t* out) {
+    int64_t total = 0;
+    for (int64_t i = 0; i < n; ++i) total = (total + i * 7) % 1000003;
+    *out = total;
+}
+
+int main() {
+    int64_t out[8] = {0};
+    std::vector<std::thread> threads;
+    for (int k = 0; k < 8; ++k) threads.emplace_back(spin, (int64_t)@N@LL, &out[k]);
+    for (auto& t : threads) t.join();
+    int64_t sum = 0;
+    for (int k = 0; k < 8; ++k) sum += out[k];
+    std::printf("loop %lld\n", (long long)sum);
+    return 0;
+}

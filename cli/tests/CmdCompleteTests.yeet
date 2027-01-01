@@ -1,0 +1,91 @@
+// Tests for CmdComplete's candidate logic — the pure core behind `yeet
+// __complete`. The static positions are checked directly; the dynamic one
+// (wad unload/bake → vendor/remote namespaces) is checked against a hand-made
+// vendor tree, the same way CmdWadTests builds one.
+import Yeet.CLI: CmdComplete;
+import Yeet.Foundation.OS: File, OS, Process;
+
+class CmdCompleteTests : YeetTest {
+
+    - (Bool) _has:(Array)a val:(String)v {
+        Bool hit = false;
+        [a forEach:@(String)x with:<v, hit> do:{ if (x == v) { hit = true; } }];
+        return hit;
+    }
+
+    // A vendor/remote wad is discovered by its directory path, so only the
+    // yeet.json needs to exist (its contents are irrelevant to enumeration).
+    - (void) _remoteWad:(String)root ns:(String)ns {
+        String dir = (root ++ ("/vendor/remote/" ++ ns));
+        [OS mkdir:dir];
+        [File write:"{}\n" toFile:(dir ++ "/yeet.json")];
+    }
+
+    - (void) testTopLevelOffersCoreVerbs {
+        Array c = [CmdComplete candidatesForWords:@["yeet"] cword:1 projRoot:""];
+        [self assert:[self _has:c val:"wad"]        message:"top level offers 'wad'"];
+        [self assert:[self _has:c val:"publish"]    message:"top level offers 'publish'"];
+        [self assert:[self _has:c val:"completion"] message:"top level offers 'completion'"];
+        [self assert:(![self _has:c val:"__complete"]) message:"the hidden __complete is not suggested"];
+    }
+
+    - (void) testWadSubcommands {
+        Array c = [CmdComplete candidatesForWords:@["yeet", "wad"] cword:2 projRoot:""];
+        [self assert:[self _has:c val:"unload"] message:"wad offers 'unload'"];
+        [self assert:[self _has:c val:"bake"]   message:"wad offers 'bake'"];
+        [self assert:[self _has:c val:"load"]   message:"wad offers 'load'"];
+    }
+
+    - (void) testNewOffersTemplates {
+        Array c = [CmdComplete candidatesForWords:@["yeet", "new"] cword:2 projRoot:""];
+        [self assert:[self _has:c val:"cli"] message:"new offers 'cli'"];
+        [self assert:[self _has:c val:"gui"] message:"new offers 'gui'"];
+        [self assert:[self _has:c val:"lib"] message:"new offers 'lib'"];
+    }
+
+    - (void) testPlatformCommandsLeftTheList {
+        // build-platform and bump are `yeet-platform`'s (platform modules design v0.1, P1).
+        Array c = [CmdComplete candidatesForWords:@["yeet"] cword:1 projRoot:""];
+        [self assert:![self _has:c val:"build-platform"] message:"build-platform is not offered"];
+        [self assert:![self _has:c val:"bump"]           message:"bump is not offered"];
+        [self assert:[self _has:c val:"wad"]             message:"wad still is"];
+    }
+
+    - (void) testFileArgsEmitFilesDirective {
+        Array c = [CmdComplete candidatesForWords:@["yeet", "run"] cword:2 projRoot:""];
+        [self assert:([c count] == 1)            message:"a file position yields one directive"];
+        [self assert:([c at:0] == ":files:")   message:"... the :files: directive"];
+    }
+
+    - (void) testWadDirArgsEmitDirsDirective {
+        Array c = [CmdComplete candidatesForWords:@["yeet", "wad", "check"] cword:3 projRoot:""];
+        [self assert:([c at:0] == ":dirs:") message:"wad check completes a directory"];
+    }
+
+    - (void) testPublishTakesNoArgs {
+        Array c = [CmdComplete candidatesForWords:@["yeet", "publish"] cword:2 projRoot:""];
+        [self assert:([c count] == 0) message:"publish offers nothing (it is interactive)"];
+    }
+
+    - (void) testWadUnloadCompletesRemoteNamespaces {
+        String root = "/tmp/yeet_comptest/proj";
+        [Process run:@["rm", "-rf", "/tmp/yeet_comptest"]];
+        [OS mkdir:root];
+        [self _remoteWad:root ns:"Acme.Widget"];
+        [self _remoteWad:root ns:"Bob.Tool"];
+
+        Array c = [CmdComplete candidatesForWords:@["yeet", "wad", "unload"] cword:3 projRoot:root];
+        [self assert:[self _has:c val:"Acme.Widget"] message:"unload completes a present namespace"];
+        [self assert:[self _has:c val:"Bob.Tool"]    message:"... and another"];
+
+        Array b = [CmdComplete candidatesForWords:@["yeet", "wad", "bake"] cword:3 projRoot:root];
+        [self assert:[self _has:b val:"Acme.Widget"] message:"bake completes a present namespace too"];
+
+        [Process run:@["rm", "-rf", "/tmp/yeet_comptest"]];
+    }
+
+    - (void) testNoProjectYieldsNoNamespaces {
+        Array c = [CmdComplete candidatesForWords:@["yeet", "wad", "unload"] cword:3 projRoot:""];
+        [self assert:([c count] == 0) message:"with no project root there are no namespaces to offer"];
+    }
+}

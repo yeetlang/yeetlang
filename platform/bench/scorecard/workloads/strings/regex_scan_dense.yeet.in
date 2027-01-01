@@ -1,0 +1,14 @@
+// Scorecard fixture — strings.regex_scan_dense. One iteration scans a 220 KB subject for a
+// pattern that never matches but could begin at almost every byte (a run of digits, then an
+// `x` that is never there), so the first-byte filter cannot skip and the VM carries live
+// threads the whole way: the engine's per-byte rate with work to do. regex_scan_miss, next
+// to it, is the rate when nothing can begin. Checksum: "loop <N>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        String subject = ["0123456789 " repeat:20000];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { total = total + ([subject matches:"/[0-9]+x/"]).count + 1; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

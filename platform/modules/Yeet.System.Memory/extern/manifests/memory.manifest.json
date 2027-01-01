@@ -1,0 +1,259 @@
+{
+  "module": "Yeet.System.Memory",
+  "path": "Yeet.System.Memory",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "MemoryMap"
+  ],
+  "cpp": {
+    "header": "yeet_system_memory.h",
+    "sources": [
+      "yeet_system_memory.cpp"
+    ],
+    "lib": "yeet_system_memory"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "MemoryMap": {
+      "cpp": "::std::shared_ptr<::Yeet::System::Memory::MemoryMap>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "MemoryMap",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "mapFile:",
+          "call": "::Yeet::System::Memory::MemoryMap::mapFile({0}).shared()",
+          "returns": "MemoryMap",
+          "description": "Read-only, demand-paged view of an existing file. Throws (a Core Exception with the path and OS reason) if the file cannot be opened, is empty, or cannot be mapped; the result is never null.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "mapFileWritable:",
+          "call": "::Yeet::System::Memory::MemoryMap::mapFileWritable({0}).shared()",
+          "returns": "MemoryMap",
+          "description": "Read-write view of an existing file; writes reach disk on sync. Throws if the file cannot be opened, is empty, or cannot be mapped; the result is never null.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "createShared:",
+          "call": "::Yeet::System::Memory::MemoryMap::createShared({0}).shared()",
+          "returns": "MemoryMap",
+          "description": "Create an anonymous, zero-filled shared-memory region of the given size for zero-copy IPC. Throws for a non-positive size or if the region cannot be created or mapped; the result is never null.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "fromFd:size:",
+          "call": "::Yeet::System::Memory::MemoryMap::fromFd({0}, {1}).shared()",
+          "returns": "MemoryMap",
+          "description": "Map an already-open fd (e.g. one received over a Unix socket) as a shared read-write region; does not take ownership of the fd. Throws for an invalid fd, a non-positive size, or a mapping failure; the result is never null.",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "MemoryMap",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "count",
+          "call": "{recv}->count()",
+          "returns": "Int",
+          "description": "The number of bytes in the mapping."
+        },
+        {
+          "selector": "isValid",
+          "call": "{recv}->get_isValid()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the mapping is currently valid (not closed)."
+        },
+        {
+          "selector": "isShrinkProof",
+          "call": "{recv}->get_isShrinkProof()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the object behind the mapping is sealed against shrinking. True for createShared: regions (and for fromFd: on one); false for files. When false, another process that truncates the file or region makes the next access here a fatal bus error."
+        },
+        {
+          "selector": "rawFd",
+          "call": "{recv}->rawFd()",
+          "returns": "Int",
+          "description": "The backing file descriptor \u2014 e.g. to pass over a Unix socket for shared-memory IPC."
+        },
+        {
+          "selector": "byteAt:",
+          "call": "{recv}->byteAt({0})",
+          "returns": "Int",
+          "description": "Read the byte at an offset (bounds-checked).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setByte:at:",
+          "call": "{recv}->setByteAt({0}, {1})",
+          "returns": "void",
+          "description": "Write a byte at an offset (bounds-checked). Throws if the value is outside 0..255.",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "readRange:length:",
+          "call": "{recv}->readRange({0}, {1})",
+          "returns": "Bytes",
+          "description": "Read a range of the mapping as a Bytes value (bounds-checked).",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "writeBytes:at:",
+          "call": "{recv}->writeBytes({0}, {1})",
+          "returns": "void",
+          "description": "Write a Bytes value into the mapping at an offset (bounds-checked).",
+          "param_types": [
+            "Bytes",
+            "Int"
+          ]
+        },
+        {
+          "selector": "sync",
+          "call": "{recv}->sync()",
+          "returns": "void",
+          "description": "Flush a writable, file-backed mapping to disk. Throws if the write-back fails."
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Unmap the region (and close the fd if owned); idempotent."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "MemoryMap": {
+      "methods": {
+        "byteAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "count": [
+          [
+            0,
+            0
+          ]
+        ],
+        "createShared": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fromFd": [
+          [
+            2,
+            2
+          ]
+        ],
+        "get_isShrinkProof": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_isValid": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_length": [
+          [
+            0,
+            0
+          ]
+        ],
+        "mapFile": [
+          [
+            1,
+            1
+          ]
+        ],
+        "mapFileWritable": [
+          [
+            1,
+            1
+          ]
+        ],
+        "rawFd": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readRange": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setByteAt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "sync": [
+          [
+            0,
+            0
+          ]
+        ],
+        "writeBytes": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    }
+  }
+}

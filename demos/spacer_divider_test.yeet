@@ -1,0 +1,40 @@
+import Yeet.Graphics.UI: Divider, Label, Spacer, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Spacer & Divider Test" width:400 height:400];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:20];
+        [root setGap:0];
+
+        Label a = [Label initWithText:"Top section"];
+        [a applyRole:"heading"];
+        [root addChild:a];
+
+        [root addChild:[Spacer fixed:12]];
+
+        Label b = [Label initWithText:"Some content here"];
+        [b applyRole:"label"];
+        [root addChild:b];
+
+        [root addChild:[Spacer fixed:12]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:12]];
+
+        Label c = [Label initWithText:"Below the divider"];
+        [c applyRole:"label"];
+        [root addChild:c];
+
+        // Flex spacer pushes the footer to the bottom
+        [root addChild:[Spacer init]];
+
+        Label footer = [Label initWithText:"Footer (pushed to bottom by flex spacer)"];
+        [footer applyRole:"label"];
+        [root addChild:footer];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+        [win run];
+    }
+}

@@ -1,0 +1,3 @@
+class Animal {
+    readonly String species = "cat";
+}

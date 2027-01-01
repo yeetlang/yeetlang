@@ -1,0 +1,76 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: RenderContext, UIElement, Window;
+
+
+// ── ImageDrawTests ────────────────────────────────────────────────────────────
+// Exercises RenderContext.drawImage in both forms:
+//   drawImage:x:y:                 (natural size)
+//   drawImage:x:y:width:height:    (scaled blit)
+// plus the real-PNG decode path and the silent no-op on a missing file.
+//
+// A known-colour source PNG is generated at runtime (SrcFill -> renderToPng), so
+// the natural/scaled blits assert EXACT colours through encode -> decode -> blit.
+// A small real PNG ships at tests/assets/fractal2.png (a downscaled fractal) to
+// prove an externally-authored image decodes; that path is resolved relative to
+// the project root, i.e. run `yeet test` from the tests project directory.
+//
+// drawImage supports PNG/JPEG/BMP (Blend2D read_from_file) and no-ops on a failed
+// load. Widgets define only the protocol-required render:. Requires Blend2D.
+
+class SrcFill <UIElement> {
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#cc2244"];
+    }
+}
+
+class ImgCanvas <UIElement> {
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#101010"];
+        [ctx drawImage:"/tmp/_yeet_img_src.png" x:10 y:10];
+        [ctx drawImage:"/tmp/_yeet_img_src.png" x:80 y:10 width:40 height:40];
+        [ctx drawImage:"tests/assets/fractal2.png" x:10 y:80 width:100 height:60];
+        [ctx drawImage:"/tmp/_yeet_does_not_exist.png" x:130 y:90 width:30 height:30];
+    }
+}
+
+class ImageDrawTests : YeetTest {
+
+    // Write the known-colour source PNG, then render the canvas that blits it.
+    - (Window) drawn {
+        Window src = [Window headlessWidth:60 height:60];
+        [ThemeRegistry loadFromString:"{}"];
+        SrcFill sf = [SrcFill init];
+        [src addChild:sf atX:0 y:0 width:60 height:60];
+        [src renderToPng:"/tmp/_yeet_img_src.png"];
+
+        Window win = [Window headlessWidth:200 height:160];
+        ImgCanvas c = [ImgCanvas init];
+        [win addChild:c atX:0 y:0 width:200 height:160];
+        [win renderToPng:"/tmp/_yeet_img_out.png"];
+        return win;
+    }
+
+    - (void) testDrawImageNaturalSize {
+        Window win = [self drawn];
+        // source filled "#cc2244" -> 0xFFCC2244; blitted 1:1 at (10,10)
+        [self assert:([win pixelAt:30 y:30] == 4291568196) message:"drawImage:x:y: blits the source at its exact colour"];
+    }
+
+    - (void) testDrawImageScaled {
+        Window win = [self drawn];
+        // solid source scaled into (80,10,40,40) keeps the same colour
+        [self assert:([win pixelAt:100 y:30] == 4291568196) message:"drawImage:x:y:width:height: scaled blit keeps source colour"];
+    }
+
+    - (void) testDrawRealPngDecodes {
+        Window win = [self drawn];
+        // fractal2.png region is not the background fill -> a real PNG decoded & drew
+        [self assert:([win pixelAt:60 y:110] != 4279242768) message:"a real PNG asset decodes and draws"];
+    }
+
+    - (void) testMissingImageIsNoOp {
+        Window win = [self drawn];
+        // bad path -> drawImage silently no-ops, region stays background #101010
+        [self assert:([win pixelAt:145 y:105] == 4279242768) message:"drawImage on a missing file is a silent no-op"];
+    }
+}

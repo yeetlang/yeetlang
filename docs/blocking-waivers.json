@@ -1,0 +1,15 @@
+{
+  "_comment": "Reviewed rulings for check_blocking.py. Each entry suppresses a selector the tool would otherwise flag, recording WHY a human decided it. Key = 'Module:ReceiverType:selector'. status: 'not-blocking' (reaches a primitive but does not park a thread — e.g. a non-blocking fd, a local-file read, a cooperative lane wait) or 'blocking-verified' (marked, blocks inside opaque third-party code the tool can't see). Only add an entry you have actually checked — a waiver you cannot justify is the same guess this tool exists to remove. See HOMELANE-design.md §6.4.",
+  "waivers": [
+    { "selector": "Yeet.Foundation.OS:File:readLine",     "status": "not-blocking", "reason": "local file read — §6.4 explicitly excludes local file reads (not a wait on a peer/child/signal/human/clock)" },
+    { "selector": "Yeet.Foundation.OS:File:readLines",    "status": "not-blocking", "reason": "local file read — §6.4 excludes local file reads" },
+    { "selector": "Yeet.Foundation.OS:File:readAllBytes", "status": "not-blocking", "reason": "local file read — §6.4 excludes local file reads" },
+    { "selector": "Yeet.Foundation.OS:File:readBytes:",   "status": "not-blocking", "reason": "local file read — §6.4 excludes local file reads" },
+
+    { "selector": "Yeet.Net.Sockets:Socket:setNonBlocking:", "status": "not-blocking", "reason": "sets O_NONBLOCK via fcntl — configures the fd, never waits" },
+    { "selector": "Yeet.Net.Sockets:Socket:onReadable:",     "status": "not-blocking", "reason": "reactor readable callback — recv runs on the non-blocking reactor fd, returns EAGAIN rather than parking" },
+    { "selector": "Yeet.Net.Sockets:Socket:onWritable:",     "status": "not-blocking", "reason": "reactor writable callback — operates on the non-blocking reactor fd" },
+    { "selector": "Yeet.Net.Sockets:Socket:writeBytes:",     "status": "not-blocking", "reason": "writes to the non-blocking reactor fd; the recv/accept the graph reaches are sibling reactor handlers, not a wait on this path" },
+    { "selector": "Yeet.Net.Sockets:Socket:writeString:",    "status": "not-blocking", "reason": "writes to the non-blocking reactor fd; sibling-handler reachability only" }
+  ]
+}

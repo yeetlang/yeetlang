@@ -1,0 +1,52 @@
+import Yeet.Foundation.ControlBus: BrokerCounter, BrokerFlag;
+import Yeet.Foundation.Store: Store;
+import ZombieTown: World, Log, Tactics;
+
+// Survivor — one survivor's brain, as a Coordinator unit (an Invocation). Each tick main writes
+// the snapshot once into the town's Store and registers every alive survivor with the camp's
+// Coordinator; `run` decides on a worker-pool thread, reading the snapshot from the Store
+// (Homelane D20: a `service`, read where the unit runs). The shared ammo is a BrokerCounter QUOTA (one round taken atomically with
+// tryTake:, or none — from whatever thread decides); the alarm is a BrokerFlag the FIRST
+// survivor to need a shot claims with compareAndSet:to: ("CONTACT!" once per tick). A survivor
+// on 1 hp with a zombie adjacent PANICS: `run` throws — the Coordinator records the unit as
+// failed (its siblings run on; collect semantics) and routes the fault to the camp Broker's
+// fault handler as "coordinator:S<id>", which logs it. No barrier trick needed: the join counts
+// a failed unit like any other.
+class Survivor : Invocation {
+    Int id = 0;
+    Store town;
+    World world;
+    BrokerCounter ammo;
+    BrokerFlag alarm;
+    Log events;
+
+    - initWithId:(Int)i town:(Store)t world:(World)w ammo:(BrokerCounter)a alarm:(BrokerFlag)f events:(Log)e {
+        self.id = i;
+        self.town = t;
+        self.world = w;
+        self.ammo = a;
+        self.alarm = f;
+        self.events = e;
+        [self setLabel:$"S{i}"];
+    }
+
+    - (String) run {
+        String snap = [self.town string:"snapshot" or:""];   // the tick's snapshot, read on the pool
+        String d = [Tactics decide:self.id snapshot:snap];
+        if ([Tactics needsAmmo:d]) {
+            // the quota: one round, taken atomically, or none
+            if (![self.ammo tryTake:1]) {
+                d = [Tactics fleeInstead:self.id snapshot:snap];
+            }
+            // the first survivor to see a zombie this tick raises the alarm
+            if ([self.alarm compareAndSet:false to:true]) {
+                [self.events say:$"S{self.id}: \"CONTACT!\""];
+            }
+        }
+        if ([Tactics isPanicking:self.id snapshot:snap]) {
+            throw [Exception initWithMessage:$"S{self.id} panics"];
+        }
+        [self.world propose:d];
+        return d;
+    }
+}

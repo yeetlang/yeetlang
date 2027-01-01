@@ -1,0 +1,16 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.Store. exports/types/routing are",
+  "//2": "generated from the marked header. Store is a `service` (any thread; the C++ locks): typed values under",
+  "//3": "string keys plus the atomic members. Depends on Foundation.Data for DataTree values (deep-copied in and out).",
+  "//4": "derive_ptr_nullability (null-safety A): init / named: always construct -> NonNull<Store>; the typed readers",
+  "//5": "return optional<T> -> T? (absent key, or a key holding another type, is nil); tree: returns a bare",
+  "//6": "DataTreePtr -> DataTree?.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_foundation_store.h", "sources": ["yeet_foundation_store.cpp"], "lib": "yeet_foundation_store" },
+  "build": { "dependencies": ["yeet_core", "yeet_foundation_data"], "system_libraries": [], "system_headers": [] },
+  "forms": { "Store": "ptr" },
+  "generated": true,
+  "derive_ptr_nullability": true
+}

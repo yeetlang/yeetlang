@@ -1,0 +1,37 @@
+import Alice.Shapes: thing as item, shade, Label as tag, String+trimming;
+
+protocol labelled {
+    - (String) label
+}
+
+class thing : base <labelled, other> {
+    thing? next;
+    Array#thing parts;
+    const shade TINT = shade.dark;
+
+    - initWithNext:(thing)n { self.next = n; }
+    - (thing) make:(shade)s from:(Array#thing)xs {
+        thing t = [thing init];
+        thing? maybe = null;
+        Array#thing more = [Array initWithType:thing];
+        const k = shade.light;
+        const lit = shade { mixed: { percent: 40 } };
+        try { [t check]; } catch:(oops)e { return t; }
+        match s {
+            shade.dark d: { return t; }
+            .light: { return t; }
+            _: { return t; }
+        }
+        return [item initWithNext:t];
+    }
+}
+
+enum shade {
+    dark
+    light
+    mixed: { percent p; }
+}
+
+extend thing+extras <labelled> {
+    - (String) label { return "thing"; }
+}

@@ -1,0 +1,102 @@
+// ── ArrayOwnerTests ───────────────────────────────────────────────────────────
+// Closures as objects, : the VALUE
+// owners. Inside the body of every Array higher-order function —
+//   forEach: / map: / filter: / find: / any: / all: / sortedBy:
+// — `self` IS the array the send was made to: a read-only view of the receiver for the
+// duration of the call (`[self count]`, `[self at:i]`, `[self contains:x]`). The send site
+// evaluates the receiver ONCE and binds it; the owner object holds that binding, so a
+// receiver that is a temporary (a method's result) is computed exactly once per send —
+// inside a loop condition, once per iteration. The enclosing object is never `self`: it
+// is reached as `with:<self as me>`, and both can stand side by side.
+
+class Herd {
+    Array#Int sizes = @[];
+    Int calls = 0;
+    Int tally = 0;
+    - (void) bump { self.tally = self.tally + 1; }
+    // A method whose result is the receiver: counts how often it is asked for.
+    - (Array#Int) pending { self.calls = self.calls + 1; return @[self.calls]; }
+    // A property array as the receiver: `self` in the body is that array, not the Herd.
+    - (Int) sumPlusCount {
+        Int sum = 0;
+        [self.sizes forEach:@(Int)s with:<sum> do:{ sum = sum + s + [self count]; }];
+        return sum;
+    }
+}
+
+class ArrayOwnerTests : YeetTest {
+
+    // forEach: — [self count] and [self at:] read the receiver array.
+    - (void) testForEachSelfIsTheReceiverArray {
+        Array#Int xs = @[10, 20, 30];
+        Int total = 0;
+        Int firsts = 0;
+        [xs forEach:@(Int)x with:<total, firsts> do:{
+            total = total + x + [self count];
+            firsts = firsts + [self at:0];
+        }];
+        [self assert:(total == 69) message:"10+20+30 plus 3 for [self count] each time"];
+        [self assert:(firsts == 30) message:"[self at:0] is the receiver's first element, three times"];
+    }
+
+    // map: — a returning body; self is the array being mapped.
+    - (void) testMapSelfIsTheReceiverArray {
+        Array#Int xs = @[1, 2, 3];
+        Array#Int scaled = [xs map:@(Int)x do:{ return x * [self count]; }];
+        [self assert:([scaled at:0] == 3 && [scaled at:1] == 6 && [scaled at:2] == 9)
+              message:"each element times the receiver's count"];
+    }
+
+    // filter: / find: / any: / all: — predicates that consult the receiver.
+    - (void) testPredicatesSeeTheReceiverArray {
+        Array#Int xs = @[1, 2, 3, 4];
+        Array#Int big = [xs filter:@(Int)x do:{ return x > [self at:1]; }];
+        [self assert:([big count] == 2) message:"filter: kept the elements above the receiver's second"];
+        Int found = [xs find:@(Int)x do:{ return x == [self count]; }] ?? -1;
+        [self assert:(found == 4) message:"find: found the element equal to the receiver's count"];
+        [self assert:([xs any:@(Int)x do:{ return x == [self at:0]; }]) message:"any: saw the receiver's first"];
+        [self assert:([xs all:@(Int)x do:{ return x <= [self count]; }]) message:"all: compared against the receiver's count"];
+    }
+
+    // sortedBy: — a two-parameter comparator; self is the array being sorted.
+    - (void) testSortedBySelfIsTheReceiverArray {
+        Array#Int xs = @[3, 1, 2];
+        Array#Int s = [xs sortedBy:@(Int)a compare:(Int)b do:{ return (a < b) && ([self count] == 3); }];
+        [self assert:([s at:0] == 1 && [s at:1] == 2 && [s at:2] == 3) message:"sorted ascending"];
+        [self assert:([xs at:0] == 3) message:"the receiver itself is untouched (a read-only view)"];
+    }
+
+    // A property array receiver: self is the array, not the enclosing object.
+    - (void) testPropertyArrayReceiverIsSelf {
+        Herd h = [Herd init];
+        [h.sizes append:5];
+        [h.sizes append:7];
+        [self assert:([h sumPlusCount] == 16) message:"5+7 plus 2 for [self count] each time"];
+    }
+
+    // The receiver is evaluated ONCE per send — and a send inside a loop condition is
+    // evaluated once per iteration: the method is asked exactly as often as the loop turns.
+    - (void) testReceiverIsEvaluatedOncePerSend {
+        Herd h = [Herd init];
+        Int n = 0;
+        until ([[h pending] any:@(Int)x with:<n> do:{ n = n + 1; return (x + [self count]) > 4; }]) { }
+        [self assert:(n == 4) message:"the predicate ran once per iteration"];
+        [self assert:(h.calls == 4) message:"the receiver method ran exactly once per iteration — no double evaluation"];
+    }
+
+    // The enclosing object is `me`, the array is `self`, side by side.
+    - (void) testEnclosingObjectIsMeBesideSelf {
+        Herd h = [Herd init];
+        Array#Int xs = @[1, 2];
+        [xs forEach:@(Int)x with:<h as me> do:{ if (x <= [self count]) { [me bump]; } }];
+        [self assert:(h.tally == 2) message:"me reached the Herd; self stayed the array"];
+    }
+
+    // A body that never names self still runs (the plain-lambda optimisation is invisible).
+    - (void) testBodyWithoutSelfStillRuns {
+        Array#Int xs = @[1, 2, 3];
+        Int total = 0;
+        [xs forEach:@(Int)x with:<total> do:{ total = total + x; }];
+        [self assert:(total == 6) message:"1+2+3"];
+    }
+}

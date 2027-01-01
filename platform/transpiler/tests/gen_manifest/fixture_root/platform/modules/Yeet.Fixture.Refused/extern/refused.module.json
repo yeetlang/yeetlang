@@ -1,0 +1,24 @@
+{
+  "//": "Marks-audit fixture: every shape the generator REFUSES, in one module, so the",
+  "//2": "refusal path is pinned end to end — each produces a `refuse:` line and the run exits 2 with",
+  "//3": "no manifest on stdout. The sugar below carries the stub-key errors the generator checks.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_fixture_refused.h", "sources": ["yeet_fixture_refused.cpp"], "lib": "yeet_fixture_refused" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "Thing": "ptr" },
+  "sugar": [
+    { "receiver_type": "Thing", "receiver_form": "ptr", "selectors": [
+      { "selector": "badSlot:", "call": "{recv}->badSlot({0})", "returns": "void", "as_string": [1] },
+      { "selector": "oldSelf:", "call": "{recv}->oldSelf({0})", "returns": "void", "self_args": [0] },
+      { "selector": "ghostOwner:", "call": "{recv}->ghostOwner({0})", "returns": "void",
+        "closure_args": { "0": { "owner": "NoSuchClass" } } },
+      { "selector": "ghostBase:", "call": "{recv}->ghostBase({0})", "returns": "void",
+        "closure_args": { "0": { "callback_class": { "base": "::Yeet::Nowhere::Phantom", "method": "run", "self_type": "Phantom", "self_expr": "this" } } } },
+      { "selector": "noSlot:", "call": "{recv}->noSlot()", "returns": "void", "closure_args": { "0": { "owner": "Thing" } } }
+    ] }
+  ],
+  "enums": ["NoSuchEnum"],
+  "derive_ptr_nullability": true
+}

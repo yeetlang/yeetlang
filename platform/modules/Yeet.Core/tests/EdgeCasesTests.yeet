@@ -1,0 +1,178 @@
+// ── EdgeCasesTest ─────────────────────────────────────────────────────────────
+// Dedicated boundary-condition and error-path suite.
+// These are the cases the main stdlib tests deliberately skip; they document
+// the contracts that must hold once yeet_stdlib.h is extracted.
+
+class EdgeCasesTests : YeetTest {
+
+    - (void) testIntegerINT64BoundaryToString {
+        // INT64_MAX round-trips cleanly through toString.
+        // INT64_MIN omitted: the literal 9223372036854775808 overflows before
+        // negation at the C level regardless of yeet semantics.
+        [self assert:(([9223372036854775807 toString]) == ("9223372036854775807")) message:"INT64_MAX toString"];
+    }
+
+    - (void) testIntegerDivideByZero {
+        Bool divZeroCaught = false;
+        Int zero = 0;
+        try {
+            const _ = 10 / zero;
+        } catch:(Exception)e {
+            divZeroCaught = true;
+        }
+        [self assert:(divZeroCaught) message:"int divide by zero caught"];
+    }
+
+    - (void) testIntegerModByZero {
+        Int zero = 0;
+        Bool modZeroCaught = false;
+        try {
+            const _ = [10 mod:zero];
+        } catch:(Exception)e {
+            modZeroCaught = true;
+        }
+        [self assert:(modZeroCaught) message:"mod by zero caught"];
+
+        // ── String edge cases ──────────────────────────────────────────────
+    }
+
+    - (void) testStringEmptyStringOperations {
+        // Every method must tolerate an empty receiver without crashing.
+        [self assert:((["" uppercased]) == ("")) message:"empty uppercased"];
+        [self assert:((["" lowercased]) == ("")) message:"empty lowercased"];
+        [self assert:((["" reversed]) == ("")) message:"empty reversed"];
+        [self assert:((["" trimmed]) == ("")) message:"empty trimmed"];
+        [self assert:((["" indexOf:"a"]) == (-1)) message:"empty indexOf"];
+        [self assert:(["" isEmpty]) message:"empty isEmpty"];
+        [self assert:(["" isBlank]) message:"empty isBlank"];
+        [self assert:((["" length]) == (0)) message:"empty length"];
+    }
+
+    - (void) testStringEmptySplit {
+        // Splitting an empty string produces an array with one empty element.
+        const emptyParts = ["" split:","];
+        [self assert:(([emptyParts count]) == (1)) message:"empty split count"];
+        [self assert:(([emptyParts at:0]) == ("")) message:"empty split at:0"];
+
+        // NOTE: string OOB and empty-array sections removed with comments until fixed at the C++ level.
+    }
+
+    - (void) testStringSubstringOutOfBounds {
+        Bool substrOOBCaught = false;
+        try {
+            const _ = ["hello" substring:3 length:99];
+        } catch:(Exception)e {
+            substrOOBCaught = true;
+        }
+        [self assert:(substrOOBCaught) message:"substring OOB caught"];
+    }
+
+    - (void) testStringCharAtOutOfBounds {
+        Bool charOOBCaught = false;
+        try {
+            const _ = ["abc" charAt:3];
+        } catch:(Exception)e {
+            charOOBCaught = true;
+        }
+        [self assert:(charOOBCaught) message:"charAt OOB caught"];
+    }
+
+    - (void) testStringCharAtNegativeIndex {
+        Bool charNegCaught = false;
+        try {
+            const _ = ["abc" charAt:-1];
+        } catch:(Exception)e {
+            charNegCaught = true;
+        }
+        [self assert:(charNegCaught) message:"charAt negative caught"];
+    }
+
+    - (void) testArrayOperationsOnEmptyArray {
+        Array emptyArr = [Array initWithType:Int];
+
+        Bool firstEmptyCaught = false;
+        try {
+            const _ = [emptyArr first];
+        } catch:(Exception)e {
+            firstEmptyCaught = true;
+        }
+        [self assert:(firstEmptyCaught) message:"first on empty throws"];
+
+        Bool lastEmptyCaught = false;
+        try {
+            const _ = [emptyArr last];
+        } catch:(Exception)e {
+            lastEmptyCaught = true;
+        }
+        [self assert:(lastEmptyCaught) message:"last on empty throws"];
+
+        Bool removeLastEmptyCaught = false;
+        try {
+            [emptyArr removeLast];
+        } catch:(Exception)e {
+            removeLastEmptyCaught = true;
+        }
+        [self assert:(removeLastEmptyCaught) message:"removeLast on empty throws"];
+
+        // ── Array boundary conditions ──────────────────────────────────────
+
+        // NOTE: `.first` / `.last` no longer exist on Array:
+        // on an empty array they returned a silent default that looked like an element.
+        // Index with [xs at:0] / [xs at:[xs count] - 1], which throws a catchable
+        // IndexOutOfBoundsException when empty (see testArrayAtOutOfBoundsNonEmptyArray).
+    }
+
+    - (void) testArrayAtOutOfBoundsNonEmptyArray {
+        Array trio = @[1, 2, 3];
+
+        Bool atHighCaught = false;
+        try {
+            const _ = [trio at:3];
+        } catch:(Exception)e {
+            atHighCaught = true;
+        }
+        [self assert:(atHighCaught) message:"at: high OOB throws"];
+
+        Bool atNegCaught = false;
+        try {
+            const _ = [trio at:-1];
+        } catch:(Exception)e {
+            atNegCaught = true;
+        }
+        [self assert:(atNegCaught) message:"at: negative OOB throws"];
+
+        // ── Float special values ───────────────────────────────────────────
+    }
+
+    - (void) testFloatInfinityFromDivision {
+        // Documents that 1.0 / 0.0 produces positive infinity (not a crash).
+        Float inf = 1.0 / 0.0;
+        [self assert:(inf > 0.0) message:"inf > 0"];
+        [self assert:(inf > 1000000000.0) message:"inf > 1e9"];
+        [self assert:((-1.0 / 0.0) < 0.0) message:"-inf < 0"];
+    }
+
+    - (void) testFloatNaNIdentity {
+        // NaN is the only value not equal to itself — a critical invariant.
+        Float nan = 0.0 / 0.0;
+        [self assert:((nan == nan) == false) message:"nan == nan is false"];
+        [self assert:(nan != nan) message:"nan != nan is true"];
+
+        // ── Map missing key ────────────────────────────────────────────────
+    }
+
+    - (void) testMapMissingKeySafeUnwrap {
+        Map m = [Map initWithKeys:String withValues:Int];
+        [m set:"a" to:1];
+
+        // get: on a present key
+        [self assert:(([m get:"a"] ?? -1) == (1)) message:"present key"];
+
+        // get: on a missing key returns optional with no value; ?? fires
+        [self assert:(([m get:"z"] ?? -1) == (-1)) message:"missing key fallback"];
+
+        // getOrDefault is the explicit API — should match ?? behaviour
+        [self assert:(([m getOrDefault:"z" default:42]) == (42)) message:"getOrDefault missing"];
+    }
+}
+

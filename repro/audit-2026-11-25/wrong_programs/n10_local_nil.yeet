@@ -1,0 +1,2 @@
+class P { - init {} }
+class M { + (void) main { P p; [[Console stdout] writeLine:[p toString]]; } }

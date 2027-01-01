@@ -1,0 +1,79 @@
+import Yeet.Graphics.Theme: ComponentStyle, ThemeRegistry;
+
+
+// ── ThemeRegistryApiTests ─────────────────────────────────────────────────────
+// Exercises the full ThemeRegistry method surface (load / query / clear, main +
+// editing registries) with behavioural assertions. Renderer-free (import Theme),
+// so no Window is created. Complements ThemeRegistryTests.yeet, which focuses on
+// the cascade producing correct ComponentStyle values.
+
+class ThemeRegistryApiTests : YeetTest {
+
+    - (void) testLoadFromStringAndQuery {
+        [ThemeRegistry clearStyles];
+        [ThemeRegistry loadFromString:"{\"button\":{\"backgroundColor\":\"#aabbcc\",\"fontSize\":13}}"];
+        [self assert:([ThemeRegistry hasRole:"button"]) message:"hasRole true after load"];
+        [self assert:(([ThemeRegistry hasRole:"nope"]) == false) message:"hasRole false for unknown role"];
+        ComponentStyle cs = [ThemeRegistry styleFor:"button"];
+        [self assert:((cs.backgroundColor) == "#aabbcc") message:"styleFor returns the loaded backgroundColor"];
+        [self assert:(cs.fontSize == 13) message:"styleFor returns the loaded fontSize"];
+    }
+
+    - (void) testClearStyles {
+        [ThemeRegistry loadFromString:"{\"x\":{\"backgroundColor\":\"#111111\"}}"];
+        [self assert:([ThemeRegistry hasRole:"x"]) message:"role present before clear"];
+        [ThemeRegistry clearStyles];
+        [self assert:(([ThemeRegistry hasRole:"x"]) == false) message:"role gone after clearStyles"];
+    }
+
+    - (void) testLoadFromMissingFileIsSafe {
+        [ThemeRegistry clearStyles];
+        [ThemeRegistry loadFromFile:"/tmp/yeet_no_such_theme_file.json"];
+        [self assert:(([ThemeRegistry hasRole:"anything"]) == false) message:"missing file loads nothing, no crash"];
+    }
+
+    - (void) testEditingRegistry {
+        // Editing registry is independent of the main one; a missing file is safe.
+        [ThemeRegistry loadEditingFromFile:"/tmp/yeet_no_such_editing_file.json"];
+        [self assert:(([ThemeRegistry hasEditingRole:"button"]) == false) message:"no editing role from a missing file"];
+        // editingStyleFor compiles and returns a usable (default) style object
+        ComponentStyle ec = [ThemeRegistry editingStyleFor:"button"];
+        [self assert:(ec.fontSize == 14) message:"editingStyleFor returns a default style (fontSize 14)"];
+    }
+
+    // opening a theme for editing must not touch the live one.
+    // loadEditingFromFile: cleared the ACTIVE registry (a static clearStyles called on
+    // the editing registry), so the running application lost its theme.
+    - (void) testLoadEditingFromFileLeavesTheLiveThemeAlone {
+        [ThemeRegistry loadFromString:"{\"button\": {\"fontSize\": 20}}"];
+        [self assert:[ThemeRegistry hasRole:"button"] message:"the live theme is loaded"];
+        [ThemeRegistry loadEditingFromFile:"/tmp/yeet_no_such_theme_file.json"];
+        [self assert:[ThemeRegistry hasRole:"button"] message:"the live theme survives loadEditingFromFile:"];
+        [ThemeRegistry clearStyles];
+    }
+
+    // TH-6: loading is tolerant by default; strict mode
+    // raises for what the tolerant loader passes over, and a load that raises changes
+    // nothing.
+    - (void) testStrictModeRaisesAndIsOffByDefault {
+        [self assert:(([ThemeRegistry isStrict]) == false) message:"strict mode is off by default"];
+        [ThemeRegistry loadFromString:"{\"keep\": {\"fontSize\": 21}}"];
+        [ThemeRegistry setStrict:true];
+        [self assert:[ThemeRegistry isStrict] message:"setStrict: turns it on"];
+        Int raised = 0;
+        String said = "";
+        try { [ThemeRegistry loadFromFile:"/tmp/yeet_no_such_theme_file.json"]; } catch:(Exception)e { raised = raised + 1; }
+        try { [ThemeRegistry loadFromString:"{\"button\": {\"colour\": \"#fff\"}}"]; } catch:(Exception)e { raised = raised + 1; said = e.message; }
+        try { [ThemeRegistry loadFromString:"{\"button\": {\"fontSize\": \"big\"}}"]; } catch:(Exception)e { raised = raised + 1; }
+        try { [ThemeRegistry loadFromString:"not a theme"]; } catch:(Exception)e { raised = raised + 1; }
+        try { [ThemeRegistry loadEditingFromFile:"/tmp/yeet_no_such_theme_file.json"]; } catch:(Exception)e { raised = raised + 1; }
+        [ThemeRegistry setStrict:false];
+        [self assert:(raised == 5) message:"a missing file, an unknown property, a wrong-kind value and malformed text each raise"];
+        [self assert:[said contains:"unknown property"] message:"the message names the problem"];
+        [self assert:[said contains:"button"] message:"...and the role"];
+        [self assert:[ThemeRegistry hasRole:"keep"] message:"a load that raises leaves the theme as it was"];
+        [ThemeRegistry loadFromString:"{\"button\": {\"colour\": \"#fff\"}}"];
+        [self assert:[ThemeRegistry hasRole:"button"] message:"with strict off again the same text loads"];
+        [ThemeRegistry clearStyles];
+    }
+}

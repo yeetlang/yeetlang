@@ -1,0 +1,73 @@
+// Yeet v0.6 Until Loop Test
+
+class UnCounter {
+    Int value;
+
+    - init {
+        self.value = 0;
+    }
+
+    - (void) increment {
+        self.value = self.value + 1;
+    }
+
+    - (Bool) reached:(Int)target {
+        return self.value == target;
+    }
+}
+
+class UntilTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        [__sb append:("=== Until Loop Test ===\n")];
+
+        // --- Test 1: basic until ---
+        [__sb append:("Test 1 - count to 5:\n")];
+        const counter = [UnCounter init];
+        until (counter.value == 5) {
+            [counter increment];
+            [__sb append:($"  count: {counter.value}\n")];
+        }
+
+        // --- Test 2: until with method call condition ---
+        [__sb append:("Test 2 - until reached target:\n")];
+        const c2 = [UnCounter init];
+        until ([c2 reached:3]) {
+            [c2 increment];
+            [__sb append:($"  value: {c2.value}\n")];
+        }
+
+        // --- Test 3: until with comparison ---
+        [__sb append:("Test 3 - until with greater-than:\n")];
+        x = 10;
+        until (x > 15) {
+            x = x + 2;
+            [__sb append:($"  x: {x}\n")];
+        }
+
+        // --- Test 4: already true — body never runs ---
+        [__sb append:("Test 4 - already true:\n")];
+        until (1 == 1) {
+            [__sb append:("  should not print\n")];
+        }
+        [__sb append:("  skipped (correct)\n")];
+
+        // --- Test 5: break inside until ---
+        [__sb append:("Test 5 - break:\n")];
+        y = 0;
+        until (y == 100) {
+            y = y + 1;
+            if (y == 3) {
+                [__sb append:($"  breaking at {y}\n")];
+                break;
+            }
+        }
+
+        [__sb append:("=== All until tests passed ===\n")];
+
+        [self assert:(([__sb toString]) == "=== Until Loop Test ===\nTest 1 - count to 5:\n  count: 1\n  count: 2\n  count: 3\n  count: 4\n  count: 5\nTest 2 - until reached target:\n  value: 1\n  value: 2\n  value: 3\nTest 3 - until with greater-than:\n  x: 12\n  x: 14\n  x: 16\nTest 4 - already true:\n  skipped (correct)\nTest 5 - break:\n  breaking at 3\n=== All until tests passed ===\n") message:"output matches captured baseline"];
+    }
+}
+

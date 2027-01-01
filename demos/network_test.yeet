@@ -1,0 +1,78 @@
+import Yeet.Foundation.Data: JSON;
+import Yeet.Net.HTTP: HTTP, NetworkException;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+
+        // ── 1. Basic GET ──────────────────────────────────────────────
+        [out writeLine:"--- GET /get ---"];
+        const resp = [HTTP get:"https://httpbin.org/get"];
+        [out writeLine:["status: " cat:[[resp status] toString]]];
+        [out writeLine:["ok:     " cat:[[resp ok] toString]]];
+        [out writeLine:["body length: " cat:[[[resp body] length] toString]]];
+
+        // ── 2. Response body is valid JSON ────────────────────────────
+        [out writeLine:"--- parse response body as JSON ---"];
+        const tree = [JSON parse:[resp body]];
+        const urlField = [?[tree at:"url"] stringValue] ?? "missing";
+        [out writeLine:("url field: " ++ urlField)];
+        const methodField = [?[tree at:"method"] stringValue] ?? "missing";
+        [out writeLine:("method field: " ++ methodField)];
+
+        // ── 3. POST with body ─────────────────────────────────────────
+        [out writeLine:"--- POST /post ---"];
+        const postResp = [HTTP post:"https://httpbin.org/post" body:"hello=world&lang=yeet"];
+        [out writeLine:["post status: " cat:[[postResp status] toString]]];
+        [out writeLine:["post ok:     " cat:[[postResp ok] toString]]];
+        const postTree = [JSON parse:[postResp body]];
+        const postMethod = [?[postTree at:"method"] stringValue] ?? "missing";
+        [out writeLine:("post method field: " ++ postMethod)];
+
+        // ── 4. POST with JSON body && custom headers ─────────────────
+        [out writeLine:"--- POST with JSON + headers ---"];
+        Array jsonHeaders = [Array initWithType:String];
+        [jsonHeaders append:"Content-Type: application/json"];
+        const jsonBody = "{\"lang\":\"yeet\",\"version\":\"0.22\"}";
+        const jsonResp = [HTTP post:"https://httpbin.org/post" body:jsonBody headers:jsonHeaders];
+        [out writeLine:["json post status: " cat:[[jsonResp status] toString]]];
+
+        // ── 5. Response header access ─────────────────────────────────
+        [out writeLine:"--- response header ---"];
+        const ct = [resp header:"content-type"];
+        [out writeLine:("Content-Type: " ++ ct)];
+
+        // ── 6. PUT ────────────────────────────────────────────────────
+        [out writeLine:"--- PUT /put ---"];
+        const putResp = [HTTP put:"https://httpbin.org/put" body:"updated=true"];
+        [out writeLine:["put status: " cat:[[putResp status] toString]]];
+        const putTree = [JSON parse:[putResp body]];
+        const putMethod = [?[putTree at:"method"] stringValue] ?? "missing";
+        [out writeLine:("put method field: " ++ putMethod)];
+
+        // ── 7. DELETE ─────────────────────────────────────────────────
+        [out writeLine:"--- DELETE /delete ---"];
+        const delResp = [HTTP delete:"https://httpbin.org/delete"];
+        [out writeLine:["delete status: " cat:[[delResp status] toString]]];
+        const delTree = [JSON parse:[delResp body]];
+        const delMethod = [?[delTree at:"method"] stringValue] ?? "missing";
+        [out writeLine:("delete method field: " ++ delMethod)];
+
+        // ── 8. 404 → ok is false ──────────────────────────────────────
+        [out writeLine:"--- 404 not found ---"];
+        const notFound = [HTTP get:"https://httpbin.org/status/404"];
+        [out writeLine:["404 status: " cat:[[notFound status] toString]]];
+        [out writeLine:["404 ok:     " cat:[[notFound ok] toString]]];
+
+        // ── 9. NetworkException on connection refused ──────────────────
+        [out writeLine:"--- connection refused throws NetworkException ---"];
+        try {
+            const bad = [HTTP get:"http://127.0.0.1:19999/nope"];
+            [out writeLine:"ERROR: should have thrown"];
+        } catch:(NetworkException)e {
+            [out writeLine:("caught NetworkException: " ++ e.message)];
+        }
+
+        [out writeLine:"--- network_test PASSED ---"];
+    }
+}

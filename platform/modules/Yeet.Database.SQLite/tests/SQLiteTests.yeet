@@ -1,0 +1,187 @@
+import Yeet.Database.SQLite: DB, DBRow;
+
+
+// ── SQLiteTests ───────────────────────────────────────────────────────────────
+// Covers the SQLite module surface, which had no end-to-end tests:
+//   DB:    open: exec: exec:params: query: query:params:
+//          queryOne: queryOne:params: lastInsertId close
+//   DBRow: text: int: float: bool: columnNames
+//
+// Every test uses a fresh in-memory database (":memory:"), so suites are fully
+// isolated and leave nothing on disk. DBRow getters are nullable (they return
+// null for a missing/NULL column), so reads use the `?? default` form.
+//
+// NOTE: requires `import SQLite` + libsqlite3-dev at build time.
+
+class SQLiteTests : YeetTest {
+
+    // A fresh in-memory DB seeded with two known rows. Exercises open:,
+    // exec: (DDL) and exec:params: (parameterized INSERT) on the way in.
+    - (DB) seededDb {
+        DB db = [DB open:":memory:"];
+        [db exec:"CREATE TABLE pets (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, species TEXT, age INTEGER, weight REAL, good INTEGER)"];
+
+        Array rex = [Array initWithType:String];
+        [rex append:"Rex"]; [rex append:"Dog"]; [rex append:"4"]; [rex append:"12.5"]; [rex append:"1"];
+        [db exec:"INSERT INTO pets (name, species, age, weight, good) VALUES (?, ?, ?, ?, ?)" params:rex];
+
+        Array milo = [Array initWithType:String];
+        [milo append:"Milo"]; [milo append:"Cat"]; [milo append:"7"]; [milo append:"4.2"]; [milo append:"0"];
+        [db exec:"INSERT INTO pets (name, species, age, weight, good) VALUES (?, ?, ?, ?, ?)" params:milo];
+
+        return db;
+    }
+
+    - (void) testExecAndQueryAll {
+        DB db = [self seededDb];
+        Array rows = [db query:"SELECT * FROM pets ORDER BY id"];
+        [self assert:([rows count] == 2) message:"query: returns both seeded rows"];
+    }
+
+    - (void) testQueryWithParams {
+        DB db = [self seededDb];
+
+        Array p3 = [Array initWithType:String];
+        [p3 append:"3"];
+        Array over3 = [db query:"SELECT name FROM pets WHERE age > ? ORDER BY age" params:p3];
+        [self assert:([over3 count] == 2) message:"query:params: age>3 matches both"];
+
+        Array p5 = [Array initWithType:String];
+        [p5 append:"5"];
+        Array over5 = [db query:"SELECT name FROM pets WHERE age > ? ORDER BY age" params:p5];
+        [self assert:([over5 count] == 1) message:"query:params: age>5 matches only Milo"];
+    }
+
+    - (void) testQueryOneTextAndInt {
+        DB db = [self seededDb];
+        DBRow? one = [db queryOne:"SELECT * FROM pets WHERE species = 'Cat'"];
+        [self assert:(one != null) message:"queryOne: finds the cat"];
+        String name = [?one text:"name"] ?? "";
+        [self assert:(name == "Milo") message:"text: reads the name column"];
+        Int age = [?one int:"age"] ?? 0;
+        [self assert:(age == 7) message:"int: reads the age column"];
+    }
+
+    - (void) testQueryOneWithParams {
+        DB db = [self seededDb];
+        Array p = [Array initWithType:String];
+        [p append:"Rex"];
+        DBRow? rex = [db queryOne:"SELECT * FROM pets WHERE name = ?" params:p];
+        [self assert:(rex != null) message:"queryOne:params: finds Rex"];
+        String species = [?rex text:"species"] ?? "";
+        [self assert:(species == "Dog") message:"queryOne:params: row has correct species"];
+        Int age = [?rex int:"age"] ?? 0;
+        [self assert:(age == 4) message:"queryOne:params: row has correct age"];
+    }
+
+    - (void) testQueryOneNoMatchIsNull {
+        DB db = [self seededDb];
+        DBRow? miss = [db queryOne:"SELECT * FROM pets WHERE name = 'Ghost'"];
+        [self assert:(miss == null) message:"queryOne: returns null when nothing matches"];
+    }
+
+    - (void) testFloatColumn {
+        DB db = [self seededDb];
+        DBRow? rex = [db queryOne:"SELECT * FROM pets WHERE name = 'Rex'"];
+        [self assert:(rex != null) message:"row for float test present"];
+        Float w = [?rex float:"weight"] ?? 0.0;
+        [self assert:([w between:12.4 to:12.6]) message:"float: reads the REAL weight column"];
+    }
+
+    - (void) testBoolColumn {
+        DB db = [self seededDb];
+        DBRow? rex = [db queryOne:"SELECT * FROM pets WHERE name = 'Rex'"];
+        DBRow? milo = [db queryOne:"SELECT * FROM pets WHERE name = 'Milo'"];
+        [self assert:(rex != null) message:"rex present for bool test"];
+        [self assert:(milo != null) message:"milo present for bool test"];
+        Bool rexGood = [?rex bool:"good"] ?? false;
+        Bool miloGood = [?milo bool:"good"] ?? true;
+        [self assert:(rexGood == true) message:"bool: reads 1 as true"];
+        [self assert:(miloGood == false) message:"bool: reads 0 as false"];
+    }
+
+    - (void) testLastInsertId {
+        DB db = [self seededDb];
+        Int last = [db lastInsertId];
+        [self assert:(last == 2) message:"lastInsertId is the rowid of the second insert"];
+        DBRow? newest = [db queryOne:"SELECT id FROM pets ORDER BY id DESC LIMIT 1"];
+        [self assert:(newest != null) message:"newest row present"];
+        Int newestId = [?newest int:"id"] ?? -1;
+        [self assert:(newestId == last) message:"lastInsertId matches the newest rowid"];
+    }
+
+    - (void) testColumnNames {
+        DB db = [self seededDb];
+        DBRow? first = [db queryOne:"SELECT * FROM pets LIMIT 1"];
+        [self assert:(first != null) message:"row present for columnNames"];
+        Array cols = [?first columnNames] ?? @[];
+        [self assert:([cols count] == 6) message:"columnNames returns all six columns"];
+        String nameCol = "name";
+        String weightCol = "weight";
+        [self assert:([cols contains:nameCol]) message:"columnNames includes name"];
+        [self assert:([cols contains:weightCol]) message:"columnNames includes weight"];
+    }
+
+    - (void) testExecParamsUpdate {
+        DB db = [self seededDb];
+        Array up = [Array initWithType:String];
+        [up append:"10"]; [up append:"Rex"];
+        [db exec:"UPDATE pets SET age = ? WHERE name = ?" params:up];
+        DBRow? rex = [db queryOne:"SELECT age FROM pets WHERE name = 'Rex'"];
+        [self assert:(rex != null) message:"rex present after update"];
+        Int age = [?rex int:"age"] ?? 0;
+        [self assert:(age == 10) message:"exec:params: UPDATE applied the new age"];
+    }
+
+    - (void) testBadSqlThrows {
+        Bool threw = [self didThrow:@with:<> do:{
+            DB db = [DB open:":memory:"];
+            [db exec:"THIS IS NOT VALID SQL"];
+        }];
+        [self assert:(threw == true) message:"malformed SQL raises an exception"];
+    }
+
+    - (void) testClose {
+        // Smoke test: a freshly opened, used DB closes without error.
+        DB db = [DB open:":memory:"];
+        [db exec:"CREATE TABLE t (id INTEGER)"];
+        [db close];
+        [self assert:(true) message:"close() completes on a live database"];
+    }
+}
+
+// ── SQLiteInjectionTests ──────────────────────────────────────────────────────
+// ADV sweep (positive regression): the parameterized API binds values via
+// sqlite3_bind_text, so a param is always data and never parsed as SQL. These
+// pin that a classic injection payload passed as a parameter matches literally
+// (zero rows) and cannot alter the schema.
+class SQLiteInjectionTests : YeetTest {
+    - (DB) seeded {
+        DB db = [DB open:":memory:"];
+        [db exec:"CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, secret TEXT)"];
+        Array a = [Array initWithType:String]; [a append:"alice"]; [a append:"token-a"];
+        [db exec:"INSERT INTO users (name, secret) VALUES (?, ?)" params:a];
+        Array b = [Array initWithType:String]; [b append:"bob"]; [b append:"token-b"];
+        [db exec:"INSERT INTO users (name, secret) VALUES (?, ?)" params:b];
+        return db;
+    }
+
+    - (void) testTautologyPayloadMatchesLiterally {
+        DB db = [self seeded];
+        Array p = [Array initWithType:String]; [p append:"' OR '1'='1"];
+        Array rows = [db query:"SELECT * FROM users WHERE name = ?" params:p];
+        [self assert:([rows count] == 0) message:"tautology payload is a literal name, matches nothing (not all rows)"];
+        [db close];
+    }
+
+    - (void) testStackedStatementPayloadCannotDropTable {
+        DB db = [self seeded];
+        Array p = [Array initWithType:String]; [p append:"alice'; DROP TABLE users;--"];
+        Array rows = [db query:"SELECT * FROM users WHERE name = ?" params:p];
+        [self assert:([rows count] == 0) message:"stacked-statement payload matches nothing"];
+        // Table must still exist with both rows intact.
+        Array all = [db query:"SELECT * FROM users"];
+        [self assert:([all count] == 2) message:"param could not drop the table"];
+        [db close];
+    }
+}

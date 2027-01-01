@@ -1,0 +1,46 @@
+{
+    // The yeet binary, used by both linting and the build system (F5 / Ctrl+B).
+    // The default "yeet" is looked up on $PATH and then in the installed SDK
+    // (~/.config/yeet/sdk/bin), so a standard install needs no change here.
+    // To use a different one, give the full path to the binary or to the folder
+    // containing it. Supports ~ expansion.
+    //   "yeet_path": "~/dev/yeet/other-sdk/bin"
+    "yeet_path": "yeet",
+
+    // Run yeet check --json on every save and show inline error annotations.
+    "lint_on_save": true,
+
+    // Also lint when a .yeet file is first opened.
+    "lint_on_load": true,
+
+    // Seconds before the linter subprocess is killed.
+    "lint_timeout": 15,
+
+    // ── Formatting (yeet fmt) ───────────────────────────────────────────────
+    // Format the buffer automatically on every save. Runs the canonical
+    // formatter (`yeet fmt`) and, if the file has a syntax error, leaves the
+    // buffer untouched so a mid-edit save is never clobbered. Off by default;
+    // format manually any time with Ctrl+Alt+F or "Yeet: Format File".
+    "format_on_save": false,
+
+    // Seconds before the formatter subprocess is killed (defaults to lint_timeout).
+    "format_timeout": 15,
+
+    // ── Go to Definition into the SDK ───────────────────────────────────────
+    // Where your live SDK interface (.yeeti) files live. Point this at the
+    // ACTIVE SDK — it is read in place, never copied, so it always reflects the
+    // current interfaces. May be the platform root, its `platform/modules`
+    // directory, a single interfaces folder, or a list of any of these; every
+    // *.yeeti beneath each entry is scanned. Supports ~ expansion.
+    //
+    // Examples:
+    //   "sdk_interfaces_path": "~/dev/yeet/yeetlang/platform/modules"
+    //   "sdk_interfaces_path": ["~/dev/yeet/yeetlang/platform/modules"]
+    //
+    // Leave empty to disable SDK jumps (F12 then just does native Goto Definition).
+    "sdk_interfaces_path": "",
+
+    // Open SDK .yeeti files read-only, so a jump can't accidentally edit the
+    // live interface. Set false if you want to edit interfaces in place.
+    "sdk_readonly": true
+}

@@ -1,0 +1,7 @@
+{
+  "runs": [ { "args": ["--quiet", "--modules", "12", "--files", "4", "--targets", "3"], "lanes": [1, 2], "timeout": 60, "expect": "BUILD OK  (67 ran, 0 cached, 0 retried" },
+            { "args": ["--quiet", "--flaky", "t1"], "lanes": [1, 2], "timeout": 60, "expect": "BUILD OK  (37 ran, 0 cached, 1 retried" },
+            { "args": ["--quiet", "--break", "m5", "--jobs", "2"], "lanes": [2], "timeout": 60, "expect": "BUILD FAILED  at compile" },
+            { "args": ["--quiet", "--hang", "t0", "--test-deadline", "300"], "lanes": [1], "timeout": 60, "expect": "TIMED OUT" } ],
+  "tsan": { "lanes": [1, 2], "timeout": 600 }
+}

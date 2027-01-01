@@ -1,0 +1,51 @@
+class SuAnimal {
+    String name;
+    Int age;
+
+    - initWithName:(String)name age:(Int)age {
+        self.name = name;
+        self.age = age;
+    }
+
+    - (String) describe {
+        return [("Animal: " ++ self.name) cat:[" age " cat:[self.age toString]]];
+    }
+
+    - (String) sound {
+        return "...";
+    }
+}
+
+class SuDog : SuAnimal {
+    String breed;
+
+    - initWithName:(String)name age:(Int)age breed:(String)breed {
+        self.name = name;
+        self.age = age;
+        self.breed = breed;
+    }
+
+    - (String) sound {
+        return "Woof";
+    }
+
+    - (String) describe {
+        return [(self.name ++ " (") cat:(self.breed ++ ")")];
+    }
+}
+
+class SubclassTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        SuDog d = [SuDog initWithName:"Rex" age:3 breed:"Labrador"];
+        [__sb appendLine:([d describe])];
+        [__sb appendLine:([d sound])];
+        [__sb appendLine:(d.name)];
+        [__sb appendLine:([d.age toString])];
+
+        [self assert:(([__sb toString]) == "Rex (Labrador)\nWoof\nRex\n3\n") message:"output matches captured baseline"];
+    }
+}
+

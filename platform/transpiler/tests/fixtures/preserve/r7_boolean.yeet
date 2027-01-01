@@ -1,0 +1,11 @@
+class Gate {
+    Bool active;
+    Bool frozen;
+    Int balance;
+
+    - (Bool) eligible:(Int)minimum {
+        return self.active
+            && self.balance > minimum
+            && !self.frozen;
+    }
+}

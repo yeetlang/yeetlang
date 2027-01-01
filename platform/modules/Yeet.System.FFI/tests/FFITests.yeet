@@ -1,0 +1,42 @@
+import Yeet.Net.Sockets: Socket, UDPSocket;
+import Yeet.System.FFI: Pointer;
+
+// FFI-2: the opaque Pointer value type, plus the rawFd accessor that exposes a
+// socket's underlying OS descriptor (the building block for native interop).
+
+class FFITests : YeetTest {
+
+    - (void) testZeroPointerIsNull {
+        Pointer p = [Pointer zero];
+        [self assert:([p isNull]) message:"zero() is null"];
+        [self assert:(([p address]) == 0) message:"zero() has address 0"];
+    }
+
+    - (void) testFromAddressRoundTrips {
+        Pointer p = [Pointer fromAddress:4096];
+        [self assert:(([p isNull]) == false) message:"a non-zero address is not null"];
+        [self assert:(([p address]) == 4096) message:"address round-trips"];
+    }
+
+    - (void) testEqualsIsByAddress {
+        Pointer a = [Pointer fromAddress:42];
+        Pointer b = [Pointer fromAddress:42];
+        Pointer c = [Pointer fromAddress:43];
+        [self assert:([a equals:b]) message:"same address compares equal"];
+        [self assert:(([a equals:c]) == false) message:"different address compares unequal"];
+    }
+
+    - (void) testSocketRawFd {
+        Socket s = [Socket listenOnPort:0];
+        [self assert:(([s rawFd]) >= 0) message:"listening socket exposes a live fd"];
+        [s close];
+        [self assert:(([s rawFd]) == -1) message:"fd reads -1 after close"];
+    }
+
+    - (void) testUDPSocketRawFd {
+        UDPSocket u = [UDPSocket boundToHost:"127.0.0.1" port:0];
+        [self assert:(([u rawFd]) >= 0) message:"bound UDP socket exposes a live fd"];
+        [u close];
+        [self assert:(([u rawFd]) == -1) message:"udp fd reads -1 after close"];
+    }
+}

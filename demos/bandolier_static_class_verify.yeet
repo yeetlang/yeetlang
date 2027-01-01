@@ -1,0 +1,15 @@
+// Bandolier slice A — static-class routing (no closures yet)
+// [ControlBus publish:payload:] is routed through messaging.manifest.json to
+// ControlBus::publish(...). [ControlBus logCount] stays hardcoded (not in the
+// manifest), proving partial static-class routing falls through cleanly.
+// Expected output:  log=1
+import Yeet.Foundation.ControlBus: ControlBus;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        [ControlBus publish:"greet" payload:"hello"];   // routed via manifest
+        Int n = [ControlBus logCount];                   // hardcoded fall-through
+        [out writeLine:"log=" ++ [n toString]];
+    }
+}

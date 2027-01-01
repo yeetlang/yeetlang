@@ -1,0 +1,26 @@
+##### f1
+== FileStream
+   openForWriting: "<dir>/app.log\0.txt"                  -> raises: Path contains a NUL byte: <dir>/app.log
+   write to a full device (/dev/full)                     -> returned, no error
+== NetworkStream
+   1 MiB to a non-blocking socket whose reader is slow    -> 1048576 of 1048576 bytes arrived
+   1 MiB while signals arrive (EINTR), blocking socket    -> 1048576 of 1048576 bytes arrived
+== BackgroundTimer (ticks counted over 150 ms)
+   register:withInterval: 10, start:                      -> 15 ticks
+   register:withInterval: 0, start:                       -> raises: BackgroundTimer: the interval must be at least 1 ms (got 0)
+   register:withInterval: -5, start:                      -> raises: BackgroundTimer: the interval must be at least 1 ms (got -5)
+   start: with no descriptors left                        -> raises: BackgroundTimer: cannot create the timer: Too many open files
+== Logger
+   info: a message that contains a line break             -> 1 line(s) written for one call
+   info: a message with a terminal escape sequence        -> written as \x1B
+== Geometry
+   Vec3(3e200, 4e200, 0) length                           -> 5e+200  (exact: 5e+200)
+   Vec3(3e200, 4e200, 0) normalized                       -> (0.6, 0.8, 0)  (exact: 0.6, 0.8, 0)
+   Vec3(3e-200, 4e-200, 0) length                         -> 5e-200  (exact: 5e-200)
+##### u3 (ThreadSanitizer): four threads register and cancel timers
+   no report
+##### reflect_subclasses.yeet
+Animal: typeName=Animal fieldCount=2 fields=name legs 
+Dog (subclass, does not repeat <Reflectable>): typeName=Dog fieldCount=3 fields=name legs tricks 
+Cat (subclass, repeats <Reflectable>): typeName=Cat fieldCount=3 fields=name legs indoor 
+private field through the mirror: secret=

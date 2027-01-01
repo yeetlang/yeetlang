@@ -1,0 +1,20 @@
+// shape: debug release
+// Breadth instead of depth: one object owning a million children, and a 300,000-entry Map,
+// both dropped at once. Teardown here is a loop, not a recursion.
+// yeet:allow-multiclass
+class Leaf { Int v; }
+class Root { Array#Leaf kids; - init { self.kids = @[]; } }
+class Main {
+    + (void) main {
+        Root r = [Root init];
+        repeat 1000000 as i { Leaf l = [Leaf init]; l.v = i; [r.kids append:l]; }
+        Int n = [r.kids count];
+        r = [Root init];
+        Map#Int m = [Map initWithKeys:String withValues:Int];
+        repeat 300000 as i { [m set:$"k{i}" to:i]; }
+        Int entries = [m count];
+        m = [Map initWithKeys:String withValues:Int];
+        [[Console stdout] writeLine:$"{n} children, {entries} entries"];
+        if (n == 1000000 && entries == 300000) { [[Console stdout] writeLine:"ok"]; }
+    }
+}

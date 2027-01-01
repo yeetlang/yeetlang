@@ -1,0 +1,62 @@
+import Yeet.Net.Sockets: Socket;
+import Yeet.Foundation.EventLoop: EventLoop;
+
+// ── SocketOwnerTests ──────────────────────────────────────────────────────────
+// Closures as objects, : a
+// REFERENCE owner. Inside a socket's stored handlers — onConnection: / onReadable: /
+// onWritable: / onClose: — `self` IS the socket the handler was registered on: the
+// handler object holds a WEAK back-reference to it (the loop holds the socket strongly
+// while it is watched; a strong reference from the handler would be the cycle
+// socket → handler → socket), locked for the duration of each call. A handler can thus
+// end its own watch with `[self unwatch]` without capturing its socket — which is the
+// one thing a handler could not say before (it had no name for its own socket).
+// Captures are by value (the handler outlives the registering frame).
+
+// Audit (gate flake): the fixed ports here sat inside the kernel's ephemeral range;
+// a parallel suite's connect() could hold one and bind() failed. Port 0 + localPort.
+class SocketOwnerTests : YeetTest {
+
+    - (void) testSelfInsideHandlersIsTheSocketAndCanUnwatchItself {
+        Socket server = [Socket listenOnPort:0];
+        MutableString log = [MutableString init];
+        [server onConnection:@(Socket)conn with:<log> do:{
+            [log append:"conn;"];
+            [conn onReadable:@(Bytes)data with:<log> do:{
+                [log append:"read:" ++ [data toString] ++ ";"];
+                [self unwatch];                       // self: the accepted connection
+            }];
+            [self unwatch];                           // self: the listening socket
+        }];
+        Socket client = [Socket connect:"127.0.0.1" port:[server localPort]];
+        [client writeString:"hello"];
+        EventLoop loop = [EventLoop shared];
+        repeat 20 { [loop runOnce:10]; }
+        [client writeString:"again"];
+        repeat 10 { [loop runOnce:10]; }
+        String seen = [log toString];
+        [self assert:([seen contains:"conn;"]) message:"the connection handler ran"];
+        [self assert:([seen contains:"read:hello;"]) message:"the readable handler ran with the payload"];
+        [self assert:(([seen contains:"again"]) == false)
+              message:"[self unwatch] inside onReadable: unwatched that very socket — nothing more was read"];
+        [client close];
+        [server close];
+    }
+
+    - (void) testSecondConnectionIsNotAcceptedAfterSelfUnwatch {
+        Socket server = [Socket listenOnPort:0];
+        MutableString log = [MutableString init];
+        [server onConnection:@(Socket)conn with:<log> do:{
+            [log append:"conn;"];
+            [self unwatch];
+        }];
+        Socket c1 = [Socket connect:"127.0.0.1" port:[server localPort]];
+        EventLoop loop = [EventLoop shared];
+        repeat 10 { [loop runOnce:10]; }
+        Socket c2 = [Socket connect:"127.0.0.1" port:[server localPort]];
+        repeat 10 { [loop runOnce:10]; }
+        [self assert:(([log toString]) == "conn;") message:"after [self unwatch] on the listener, the second connection was not delivered"];
+        [c1 close];
+        [c2 close];
+        [server close];
+    }
+}

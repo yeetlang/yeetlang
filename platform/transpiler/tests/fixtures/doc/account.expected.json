@@ -1,0 +1,43 @@
+[
+  {
+    "kind": "class",
+    "name": "Account",
+    "signature": "class Account",
+    "doc": "A bank account whose balance never goes negative.\nConstruct, then deposit.",
+    "visibility": "public",
+    "members": [
+      {
+        "kind": "property",
+        "name": "owner",
+        "signature": "String owner",
+        "doc": "The holder's name.",
+        "visibility": "public",
+        "members": []
+      },
+      {
+        "kind": "property",
+        "name": "balance",
+        "signature": "Int balance",
+        "doc": "",
+        "visibility": "public",
+        "members": []
+      },
+      {
+        "kind": "method",
+        "name": "deposit:(Int)amount",
+        "signature": "- (Int) deposit:(Int)amount",
+        "doc": "Deposit `amount` cents; returns the new balance.",
+        "visibility": "public",
+        "members": []
+      },
+      {
+        "kind": "method",
+        "name": "peek",
+        "signature": "- (Int) peek",
+        "doc": "",
+        "visibility": "public",
+        "members": []
+      }
+    ]
+  }
+]

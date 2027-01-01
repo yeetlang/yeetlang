@@ -1,0 +1,13 @@
+# Scorecard fixture — python.string_char_loop. The Python twin of arithmetic.string_char_loop:
+# index a string and compare one character. @N@ is substituted.
+def main():
+    text = "the quick brown fox jumps over the lazy dog\n"
+    size = len(text)
+    hits = 0
+    for i in range(@N@):
+        if text[i % size] == "o":
+            hits += 1
+    print(f"loop {hits}")
+
+
+main()

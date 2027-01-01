@@ -1,0 +1,161 @@
+// mysql_live_test.yeet — end-to-end exercise of the MySQL adapter against a
+// live MySQL/MariaDB server. Covers: connect/auth, DDL, parameterized inserts,
+// lastInsertId/affectedRows, text-protocol SELECT (no params), binary-protocol
+// SELECT (params), NULL vs empty string, datetime/time/date/float/decimal
+// decode, hostile quoted strings, error recovery, and param-count mismatch.
+//
+// Connection settings come from environment variables, falling back to the
+// defaults below. Either edit the defaults, or run e.g.:
+//   YEET_MYSQL_USER=dev YEET_MYSQL_PASSWORD=devpass \
+//     yeet run demos/mysql_live_test.yeet
+// Recognised: YEET_MYSQL_HOST, YEET_MYSQL_PORT, YEET_MYSQL_USER, YEET_MYSQL_PASSWORD
+//
+// No database needs to exist: the test connects server-only, creates a scratch
+// database `yeet_live_test`, runs everything inside it, and drops it at the end.
+// The user therefore needs CREATE DATABASE / DROP DATABASE privileges.
+import Yeet.Database.MySQL: MySQL, MySQLDB, MySQLException, MySQLRow;
+import Yeet.Foundation.OS: OS;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        const host     = [OS environment:"YEET_MYSQL_HOST"]     ?? "127.0.0.1";
+        const port     = [([OS environment:"YEET_MYSQL_PORT"] ?? "3306") toInt] ?? 3306;
+        const user     = [OS environment:"YEET_MYSQL_USER"]     ?? "yeet";
+        const password = [OS environment:"YEET_MYSQL_PASSWORD"] ?? "secret";
+
+        MySQLDB? db = null;
+        try {
+            db = [MySQL connect:host port:port database:"" user:user password:password];
+        } catch:(MySQLException)e {
+            // connect throws for an unreachable server AND a rejected handshake (follow-up 5)
+            [out writeLine:"FAIL: could not connect — " ++ e.message];
+            [out writeLine:"(is the server running? check the user/password constants at the top of this file)"];
+            return;
+        }
+        guard (db != null);
+        [out writeLine:"PASS: connected (no database selected)"];
+
+        try {
+            [db exec:"DROP DATABASE IF EXISTS yeet_live_test"];
+            [db exec:"CREATE DATABASE yeet_live_test"];
+            [db exec:"USE yeet_live_test"];
+        } catch:(MySQLException)e {
+            [out writeLine:"FAIL: could not create scratch database — " ++ e.message];
+            [out writeLine:"(the user needs CREATE DATABASE / DROP DATABASE privileges)"];
+            [db close];
+            return;
+        }
+        [out writeLine:"PASS: created database yeet_live_test"];
+
+        [db exec:"DROP TABLE IF EXISTS yeet_live"];
+        [db exec:"CREATE TABLE yeet_live (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(64), age INT, score DOUBLE, active TINYINT(1), big BIGINT UNSIGNED, note TEXT NULL, created DATETIME)"];
+        [out writeLine:"PASS: ddl"];
+
+        Array p1 = [Array initWithType:String];
+        [p1 append:"Alice"]; [p1 append:"30"]; [p1 append:"91.5"]; [p1 append:"1"]; [p1 append:"18446744073709551615"];
+        [db exec:"INSERT INTO yeet_live (name, age, score, active, big, note, created) VALUES (?, ?, ?, ?, ?, NULL, '2026-08-01 12:34:56')" params:p1];
+        [out writeLine:"lastInsertId=" ++ [[db lastInsertId] toString]];
+        [out writeLine:"affectedRows=" ++ [[db affectedRows] toString]];
+
+        Array p2 = [Array initWithType:String];
+        [p2 append:"Bob's \"quoted\" na\\me"]; [p2 append:"45"]; [p2 append:"12.25"]; [p2 append:"0"]; [p2 append:"7"];
+        [db exec:"INSERT INTO yeet_live (name, age, score, active, big, note, created) VALUES (?, ?, ?, ?, ?, '', '2026-01-02 03:04:05')" params:p2];
+
+        // text-protocol path (no params)
+        const rows = [db query:"SELECT * FROM yeet_live ORDER BY id"];
+        [out writeLine:"rows=" ++ [[rows count] toString]];
+        [rows forEach:@(MySQLRow)row do:{
+            ConsoleStream out = [Console stdout];
+            const name   = [row text:"name"]   ?? "<null>";
+            const age    = [row int:"age"]     ?? -1;
+            const score  = [row float:"score"] ?? -1.0;
+            const active = [row bool:"active"] ?? false;
+            const big    = [row text:"big"]    ?? "<null>";
+            const note   = [row text:"note"]   ?? "<null>";
+            const created = [row text:"created"] ?? "<null>";
+            [out writeLine:"text-row: " ++ name ++ " | " ++ [age toString] ++ " | " ++ [score toString] ++ " | " ++ [active toString] ++ " | " ++ big ++ " | note=" ++ note ++ " | " ++ created];
+        }];
+
+        // binary-protocol path (params) — exercises int/double/datetime/null decode
+        Array q1 = [Array initWithType:String];
+        [q1 append:"1"];
+        const brow = [db queryOne:"SELECT name, age, score, active, big, note, created, NOW() AS now_col, CAST('13:14:15' AS TIME) AS t, CAST('2026-08-01' AS DATE) AS d, CAST(3.14 AS FLOAT) AS f, CAST(2.5 AS DECIMAL(10,2)) AS dec_col FROM yeet_live WHERE id = ?"
+                           params:q1];
+        if (brow == null) {
+            [out writeLine:"FAIL: binary queryOne returned null"];
+        } else {
+            [out writeLine:"bin name=" ++ ([brow text:"name"] ?? "<null>")];
+            [out writeLine:"bin age=" ++ [([brow int:"age"] ?? -1) toString]];
+            [out writeLine:"bin score=" ++ [([brow float:"score"] ?? -1.0) toString]];
+            [out writeLine:"bin active=" ++ [([brow bool:"active"] ?? false) toString]];
+            [out writeLine:"bin big=" ++ ([brow text:"big"] ?? "<null>")];
+            [out writeLine:"bin note=" ++ ([brow text:"note"] ?? "<null>")];
+            [out writeLine:"bin created=" ++ ([brow text:"created"] ?? "<null>")];
+            [out writeLine:"bin now nonempty=" ++ [([([brow text:"now_col"] ?? "") length] > 0) toString]];
+            [out writeLine:"bin time=" ++ ([brow text:"t"] ?? "<null>")];
+            [out writeLine:"bin date=" ++ ([brow text:"d"] ?? "<null>")];
+            [out writeLine:"bin float=" ++ ([brow text:"f"] ?? "<null>")];
+            [out writeLine:"bin dec=" ++ ([brow text:"dec_col"] ?? "<null>")];
+            [out writeLine:"bin cols=" ++ [[[brow columnNames] count] toString]];
+        }
+
+        // empty result → null
+        const none = [db queryOne:"SELECT * FROM yeet_live WHERE id = 99999"];
+        if (none == null) {
+            [out writeLine:"PASS: empty queryOne is null"];
+        }
+
+        // NULL vs empty-string distinguishable (row 1 note NULL, row 2 note '')
+        Array q2 = [Array initWithType:String];
+        [q2 append:"2"];
+        const r2 = [db queryOne:"SELECT note FROM yeet_live WHERE id = ?" params:q2];
+        if (r2 != null) {
+            const n2 = [r2 text:"note"] ?? "<null>";
+            if (n2 == "<null>") {
+                [out writeLine:"FAIL: empty string came back null"];
+            }
+            else {
+                [out writeLine:"PASS: empty string is present, len=" ++ [[n2 length] toString]];
+            }
+        }
+
+        // parameterized search with escaping-hostile input
+        Array q3 = [Array initWithType:String];
+        [q3 append:"Bob's \"quoted\" na\\me"];
+        const r3 = [db queryOne:"SELECT age FROM yeet_live WHERE name = ?" params:q3];
+        if (r3 != null) {
+            [out writeLine:"PASS: hostile-string param roundtrip, age=" ++ [([r3 int:"age"] ?? -1) toString]];
+        }
+        else {
+            [out writeLine:"FAIL: hostile-string param did not match"];
+        }
+
+        // error path
+        try {
+            [db exec:"SELECT FROM WHERE bogus"];
+            [out writeLine:"FAIL: bad sql did not throw"];
+        } catch:(MySQLException)e {
+            [out writeLine:"PASS: bad sql threw: " ++ e.message];
+        }
+
+        // connection still usable after error
+        [db exec:"UPDATE yeet_live SET age = 31 WHERE name = 'Alice'"];
+        [out writeLine:"update affected=" ++ [[db affectedRows] toString]];
+
+        // param count mismatch raises cleanly
+        try {
+            Array bad = [Array initWithType:String];
+            [bad append:"x"]; [bad append:"y"];
+            [db exec:"SELECT 1 WHERE 1 = ?" params:bad];
+            [out writeLine:"FAIL: param mismatch did not throw"];
+        } catch:(MySQLException)e {
+            [out writeLine:"PASS: param mismatch threw"];
+        }
+
+        [db exec:"DROP DATABASE yeet_live_test"];
+        [out writeLine:"PASS: dropped database yeet_live_test"];
+        [db close];
+        [out writeLine:"DONE"];
+    }
+}

@@ -1,0 +1,38 @@
+// TerminalClockTests — TERM-1 (terminal window size) and TIME-1 (monotonic
+// nanosecond clock). Under the test harness stdout is not a TTY, so
+// a stream's width/height read 0 by contract (TERM-2: per stream); we assert the documented
+// non-negative fallback rather than a live size.
+// Migrated from platform/tests/terminal_clock_test.yeet (app-style -> YeetTest).
+
+import Yeet.Foundation.Time: Date;
+
+class TerminalClockTests : YeetTest {
+
+    // TERM-1 — never negative; 0 when stdout is not a TTY.
+    - (void) testTerminalSizeNonNegative {
+        ConsoleStream out = [Console stdout];
+        Int cols = [out width];
+        Int rows = [out height];
+        [self assert:(cols >= 0) message:"terminalWidth is non-negative"];
+        [self assert:(rows >= 0) message:"terminalHeight is non-negative"];
+    }
+
+    // TIME-1 — monotonic nanos is positive and non-decreasing.
+    - (void) testMonotonicClock {
+        Int n1 = [Date monotonicNanos];
+        Int n2 = [Date monotonicNanos];
+        [self assert:(n1 > 0) message:"monotonicNanos returns a populated reading"];
+        [self assert:(n2 >= n1) message:"monotonicNanos never goes backwards"];
+    }
+
+    // Observability phase 1 — epochNanos is the wall clock in nanoseconds since 1970: the
+    // timestamp a structured record or an OTLP data point carries. It agrees with
+    // `[Date now].timestamp` (seconds) to within the second or two the two calls are apart.
+    - (void) testEpochNanos {
+        Int secs = [[Date now] timestamp];
+        Int nanos = [Date epochNanos];
+        [self assert:(nanos > 1700000000000000000) message:"epochNanos is nanoseconds since 1970 (after 2023)"];
+        Int asSecs = nanos / 1000000000;
+        [self assert:(asSecs >= secs - 2 && asSecs <= secs + 2) message:$"epochNanos agrees with Date now: {asSecs} vs {secs}"];
+    }
+}

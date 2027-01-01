@@ -1,0 +1,45 @@
+import Yeet.Foundation.OS: System, InterfaceAddress;
+
+
+// ── SystemInfoTests ───────────────────────────────────────────────────────────
+// PROC-3 process/system introspection bindings, and PROC-5 (kavik #2)
+// System.localAddresses — the machine's IPv4 interface addresses.
+
+class SystemInfoTests : YeetTest {
+
+    - (void) testProcessIdentity {
+        [self assert:(([System pid]) > (0)) message:"pid is positive"];
+        [self assert:(([System parentPid]) > (0)) message:"parent pid is positive"];
+        [self assert:(([System userId]) >= (0)) message:"uid available"];
+    }
+
+    - (void) testMachineFacts {
+        [self assert:(([System cpuCount]) >= (1)) message:"at least one CPU"];
+        [self assert:(([System totalMemory]) > (0)) message:"total memory is known"];
+        [self assert:(([System freeMemory]) <= ([System totalMemory])) message:"free memory <= total"];
+        [self assert:(([System uptimeSeconds]) > (0)) message:"uptime is positive"];
+        [self assert:(([System hostName]) != ("")) message:"hostname present"];
+    }
+
+    // PROC-5 (kavik #2): every box has at least loopback, so the list is never
+    // empty, loopback is findable and well-formed, and the record's fields are
+    // consistent (a dotted-quad address and netmask on every entry).
+    - (void) testLocalAddresses {
+        Array addrs = [System localAddresses];
+        [self assert:(([addrs count]) > (0)) message:"at least one IPv4 interface address (loopback)"];
+
+        Bool sawLoopback = false;
+        repeat [addrs count] as i {
+            InterfaceAddress a = [addrs at:i];
+            [self assert:([a name] != "") message:"every record names its interface"];
+            [self assert:([a ipv4] != "") message:"every record carries an address"];
+            [self assert:([a netmask] != "") message:"every record carries a netmask"];
+            if ([a isLoopback]) {
+                sawLoopback = true;
+                [self assert:([a ipv4] == "127.0.0.1") message:"loopback is 127.0.0.1"];
+                [self assert:([a isUp]) message:"loopback is up"];
+            }
+        }
+        [self assert:sawLoopback message:"loopback appears in the list"];
+    }
+}

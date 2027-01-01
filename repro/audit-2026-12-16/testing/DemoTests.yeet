@@ -1,0 +1,6 @@
+class DemoTests : YeetTest {
+    Int shared = 0;
+    - (void) testA { [[Console stdout] writeLine:"ran A"]; self.shared = self.shared + 1; [self assert:(self.shared == 1) message:"A saw a fresh suite"]; }
+    - (void) testB { [[Console stdout] writeLine:"ran B"]; self.shared = self.shared + 1; [self assert:(self.shared == 1) message:"B saw a fresh suite"]; }
+    - (void) testC { [[Console stdout] writeLine:"ran C"]; [self assert:(1 + 1 == 3)]; }
+}

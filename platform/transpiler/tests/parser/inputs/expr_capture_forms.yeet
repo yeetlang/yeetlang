@@ -1,0 +1,18 @@
+class Cap {
+    - (Int) f {
+        Int total = 0;
+        [r each:@(Int)i with:<total, self as app, limit as max> do:{
+            [app note:i];
+        }];
+        [bus subscribeAsync:@(Packet)m with:<weak self as app> do:{
+            [app handle:m];
+        }];
+        [svc run:@with:<copy cfg, weak node as n, copy snap as s> do:{
+            [cfg use:n];
+        }];
+        [arr forEach:@with:<> do:{
+            total = 1;
+        }];
+        return total;
+    }
+}

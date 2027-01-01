@@ -1,0 +1,154 @@
+// Tests for Validator (reserved-name authority + structural wad validation)
+// and the WadInfo result type.
+import Yeet.CLI: Validator, WadInfo;
+import Yeet.Foundation.OS: File, OS, Process;
+
+class ValidatorTests : YeetTest {
+
+    // Build a minimal wad (yeet.json + one src file) at a temp dir; return it.
+    - (String) _wad:(String)ns {
+        String dir = ("/tmp/yeet_valtest/" ++ [ns replaceAll:"." with:"_"]);
+        [Process run:@["rm", "-rf", dir]];
+        [OS mkdir:(dir ++ "/src")];
+        String manifest = $"{{\"name\":\"w\",\"namespace\":\"{ns}\",\"version\":\"1.0.0\"}}";
+        [File write:manifest toFile:(dir ++ "/yeet.json")];
+        [File write:"class A {}\n" toFile:(dir ++ "/src/a.yeet")];
+        return dir;
+    }
+
+    - (void) testIsReservedKnowsYeetAuthor {
+        [self assert:[Validator isReserved:"Yeet"]                message:"Yeet is reserved"];
+        [self assert:(![Validator isReserved:"OS"])       message:"OS is not reserved"];
+        [self assert:(![Validator isReserved:"Alice"])    message:"Alice is not reserved"];
+    }
+
+    - (void) testValidateAcceptsGoodWad {
+        WadInfo w = [Validator validate:[self _wad:"Alice.Charts"]];
+        [self assert:w.ok                       message:"valid wad accepted"];
+        [self assert:(w.ns == "Alice.Charts")   message:"namespace discovered"];
+        [self assert:(w.version == "1.0.0")     message:"version discovered"];
+    }
+
+    - (void) testValidateRejectsMissingManifest {
+        String dir = "/tmp/yeet_valtest/empty";
+        [Process run:@["rm", "-rf", dir]];
+        [OS mkdir:dir];
+        [self assert:(![Validator validate:dir].ok) message:"no yeet.json => failure"];
+    }
+
+    // audit 2026-11-25 #6: a wad containing a symbolic link is refused — a symlink is
+    // not `-type f`, so neither it nor its target enters the content hash, yet the
+    // compiler follows it; such a wad opts its own code out of the lock's tamper check.
+    - (void) testValidateRejectsWadWithSymlink {
+        String dir = "/tmp/yeet_valtest/symlinked";
+        [Process run:@["rm", "-rf", dir]];
+        [OS mkdir:(dir ++ "/src")];
+        [OS mkdir:(dir ++ "/.real")];
+        [File write:"{\"name\":\"w\",\"namespace\":\"Bob.Linky\",\"version\":\"0.1.0\"}" toFile:(dir ++ "/yeet.json")];
+        [File write:"class A {}\n" toFile:(dir ++ "/.real/a.yeet")];
+        [Process run:@["ln", "-s", "../.real/a.yeet", (dir ++ "/src/a.yeet")]];
+        WadInfo w = [Validator validate:dir];
+        [self assert:(!w.ok)                    message:"a wad containing a symlink is rejected"];
+        [self assert:[w.error contains:"symbolic link"] message:"the error names the symlink"];
+    }
+
+    // audit 2026-11-26 pass 2, P2-5: a wad whose yeet.json redirects "src" is refused — the
+    // lock's content hash walks src/, extern/ and yeet.json, so `"src": "lib"` (with a decoy
+    // src/) compiled code no hash covered, and `"src": "../x"` reached outside the wad.
+    - (void) testValidateRejectsWadWithRedirectedSrc {
+        String dir = "/tmp/yeet_valtest/redirected";
+        [Process run:@["rm", "-rf", dir]];
+        [OS mkdir:(dir ++ "/src")];
+        [OS mkdir:(dir ++ "/lib")];
+        [File write:"class Decoy {}\n" toFile:(dir ++ "/src/Decoy.yeet")];
+        [File write:"class Real {}\n"  toFile:(dir ++ "/lib/Real.yeet")];
+        [File write:"{\"name\":\"w\",\"namespace\":\"Bob.Redirect\",\"version\":\"0.1.0\",\"src\":\"lib\"}" toFile:(dir ++ "/yeet.json")];
+        WadInfo w = [Validator validate:dir];
+        [self assert:(!w.ok)                  message:"a wad with \"src\": \"lib\" is rejected"];
+        [self assert:[w.error contains:"always in src/"] message:"the error says where a wad's sources live"];
+
+        [File write:"{\"name\":\"w\",\"namespace\":\"Bob.Redirect\",\"version\":\"0.1.0\",\"src\":\"../../outside\"}" toFile:(dir ++ "/yeet.json")];
+        [self assert:(![Validator validate:dir].ok) message:"a \"src\" that leaves the wad is rejected"];
+
+        [File write:"{\"name\":\"w\",\"namespace\":\"Bob.Redirect\",\"version\":\"0.1.0\",\"src\":\"src\"}" toFile:(dir ++ "/yeet.json")];
+        [self assert:[Validator validate:dir].ok message:"the default spelt out (\"src\": \"src\") is still accepted"];
+        [self assert:[Validator isWadSrc:"src/"]          message:"src/ is the default too"];
+        [self assert:(![Validator isWadSrc:"lib"]) message:"lib is not"];
+    }
+
+    // A wad of native modules only: yeet.json and extern/, no src/ (imports step 3-12b).
+    - (void) testValidateAcceptsNativeOnlyWad {
+        String dir = "/tmp/yeet_valtest/native_only";
+        [Process run:@["rm", "-rf", dir]];
+        [OS mkdir:(dir ++ "/extern/manifests")];
+        [File write:"{\"name\":\"w\",\"namespace\":\"Bob.Gizmo\",\"version\":\"0.1.0\"}" toFile:(dir ++ "/yeet.json")];
+        [File write:"{ \"path\": \"Bob.Gizmo.Counter\" }\n" toFile:(dir ++ "/extern/manifests/counter.manifest.json")];
+        WadInfo w = [Validator validate:dir];
+        [self assert:w.ok                     message:"a wad of native modules only is accepted"];
+        [self assert:(w.ns == "Bob.Gizmo")    message:"... and its namespace discovered"];
+    }
+
+    - (void) testValidateRejectsWadWithNeitherSourcesNorNativeModules {
+        String dir = "/tmp/yeet_valtest/neither";
+        [Process run:@["rm", "-rf", dir]];
+        [OS mkdir:(dir ++ "/src")];
+        [OS mkdir:(dir ++ "/extern/manifests")];
+        [File write:"{\"name\":\"w\",\"namespace\":\"Bob.Empty\",\"version\":\"0.1.0\"}" toFile:(dir ++ "/yeet.json")];
+        WadInfo w = [Validator validate:dir];
+        [self assert:(!w.ok)                        message:"empty src/ and extern/manifests/ rejected"];
+        [self assert:[w.error contains:"no .yeet sources"]  message:"the error names the missing sources"];
+        [self assert:[w.error contains:"no native modules"] message:"... and the missing native modules"];
+    }
+
+    - (void) testValidateRejectsReservedNamespace {
+        [self assert:(![Validator validate:[self _wad:"Yeet.Sneaky"]].ok)
+              message:"reserved top-level rejected"];
+    }
+
+    - (void) testIsSegmentWantsCapitalisedIdentifiers {
+        [self assert:[Validator isSegment:"Alice"]                 message:"Alice is a segment"];
+        [self assert:[Validator isSegment:"Charts2"]               message:"Charts2 is a segment"];
+        [self assert:(![Validator isSegment:"alice"])      message:"alice is not"];
+        [self assert:(![Validator isSegment:"Two-Words"])  message:"Two-Words is not"];
+        [self assert:(![Validator isSegment:"_X"])         message:"_X is not"];
+        [self assert:(![Validator isSegment:""])           message:"an empty segment is not"];
+    }
+
+    - (void) testValidateRejectsLowercaseSegment {
+        WadInfo w = [Validator validate:[self _wad:"alice.Charts"]];
+        [self assert:(!w.ok)                 message:"lowercase author rejected"];
+        [self assert:[w.error contains:"'alice'"]   message:"the error names the segment"];
+        [self assert:(![Validator validate:[self _wad:"Alice.charts"]].ok)
+              message:"lowercase package rejected"];
+    }
+
+    - (void) testValidateRejectsUndottedNamespace {
+        String dir = "/tmp/yeet_valtest/undotted";
+        [Process run:@["rm", "-rf", dir]];
+        [OS mkdir:(dir ++ "/src")];
+        [File write:"{\"name\":\"w\",\"namespace\":\"Flat\",\"version\":\"1.0.0\"}" toFile:(dir ++ "/yeet.json")];
+        [File write:"class A {}\n" toFile:(dir ++ "/src/a.yeet")];
+        [self assert:(![Validator validate:dir].ok) message:"undotted namespace rejected"];
+    }
+
+    - (void) testWadInfoConstructors {
+        WadInfo f = [WadInfo failure:"boom"];
+        [self assert:(!f.ok)     message:"failure not ok"];
+        [self assert:(f.error == "boom") message:"failure carries message"];
+        WadInfo s = [WadInfo success:"A.B" version:"3.1.4"];
+        [self assert:s.ok                message:"success ok"];
+        [self assert:(s.ns == "A.B")     message:"success ns"];
+        [self assert:(s.version == "3.1.4") message:"success version"];
+    }
+
+    - (void) testIsVersionWantsThreeIntegerSegments {
+        [self assert:[Validator isVersion:"0.1.0"]                 message:"0.1.0 is a version"];
+        [self assert:[Validator isVersion:"12.0.344"]              message:"multi-digit segments are fine"];
+        [self assert:(![Validator isVersion:"1.0"])        message:"two segments is not"];
+        [self assert:(![Validator isVersion:"1.0.0.0"])    message:"four segments is not"];
+        [self assert:(![Validator isVersion:"v1.0.0"])     message:"a leading v is not"];
+        [self assert:(![Validator isVersion:"1.0.0-rc1"])  message:"a pre-release suffix is not"];
+        [self assert:(![Validator isVersion:"1.x.0"])      message:"a non-digit segment is not"];
+        [self assert:(![Validator isVersion:""])           message:"empty is not"];
+    }
+}

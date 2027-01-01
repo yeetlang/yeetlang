@@ -1,0 +1,51 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Clo' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          body:
+            VarDecl name='total' is_const=False @L3:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L3:9
+              value: IntLiteral value=0 @L3:21
+            ExprStatement @L4:9
+              expression: MessageSend optional=False @L4:9
+                receiver: NameExpr name='r' @L4:10
+                parts:
+                  MessagePart selector='each'
+                    argument: ClosureExpr param_name='i' param2_name=None param2_type=None is_async=False @L4:12
+                      param_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L4:19
+                      captures:
+                        CaptureItem name='total' alias=None weak=False copy=False
+                        CaptureItem name='self' alias='kennel' weak=False copy=False
+                      body:
+                        VarDecl name='total' type_annotation=None is_const=False @L5:13
+                          value: BinaryOp op='+' @L5:27
+                            left: NameExpr name='total' @L5:21
+                            right: NameExpr name='i' @L5:29
+            ExprStatement @L7:9
+              expression: MessageSend optional=False @L7:9
+                receiver: NameExpr name='arr' @L7:10
+                parts:
+                  MessagePart selector='forEach'
+                    argument: ClosureExpr param_name=None param_type=None param2_name=None param2_type=None is_async=False @L7:14
+                      captures:
+                        CaptureItem name='count' alias=None weak=False copy=False
+                      body:
+                        VarDecl name='count' type_annotation=None is_const=False @L8:13
+                          value: BinaryOp op='+' @L8:27
+                            left: NameExpr name='count' @L8:21
+                            right: IntLiteral value=1 @L8:29
+            ExprStatement @L10:9
+              expression: MessageSend optional=False @L10:9
+                receiver: NameExpr name='list' @L10:10
+                parts:
+                  MessagePart selector='sortedBy'
+                    argument: ClosureExpr param_name='a' param2_name='b' captures=[] is_async=False @L10:15
+                      param_type: TypeAnnotation name='Animal' nullable=False is_do=False element_type='' @L10:26
+                      param2_type: TypeAnnotation name='Animal' nullable=False is_do=False element_type='' @L10:44
+                      body:
+                        ReturnStatement @L11:13
+                          value: NameExpr name='a' @L11:20
+            ReturnStatement @L13:9
+              value: NameExpr name='total' @L13:16

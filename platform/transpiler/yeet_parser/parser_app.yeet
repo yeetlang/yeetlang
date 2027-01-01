@@ -1,0 +1,19 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Yeet-native parser — project entry file.
+//
+// Mirrors platform/transpiler/parser.py: same recursive-descent grammar, same
+// node positions, same error messages. It reads a token-stream file (the tab-
+// delimited form parser.py's bridge writes from the lexer's tokens) and emits a
+// JSON AST on stdout, which parser.py reconstructs into ast_nodes objects. On a
+// parse error it emits a single JSON {"error":{...}} record carrying the message
+// and the offending token, which the bridge turns back into a ParseError.
+//
+// Composition root only. Implementation is split across:
+//   Tokens.yeet     — Token, TokenStream (load/unescape/cursor), PErr
+//   Node.yeet       — Node + NField generic AST node, JSON serialization
+//   YeetParse.yeet  — the parser proper (every parse_* method)
+//   App.yeet        — entry point (+ main)
+//
+// Invocation:  parser_app <tokens-file>
+//              parser_app :abi      (the contract number; see src/App.yeet)
+// ─────────────────────────────────────────────────────────────────────────────

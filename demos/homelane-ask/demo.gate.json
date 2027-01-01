@@ -1,0 +1,5 @@
+{
+  "//": "Homelane bundle 4 (HOMELANE-design §14, the 2026-11-15 amendment): every cross-lane call is synchronous. The same sequence — four void calls then a value call that reads them, a call with an argument, a property read, calls on a data native and on the reference it returned, main's exception rethrown on the caller — runs first from an offload: body (the pool) and then from a subscribeAsync: body, which at YEET_LANES=2 is a reactor lane: a lane that waits, serving the calls that reach it meanwhile. Before bundle 4 the second was the H5 compile error.",
+  "runs": [ { "args": [], "lanes": [1, 2], "timeout": 120, "expect": "done total=8 tree=52" } ],
+  "tsan": { "lanes": [1, 2], "timeout": 600 }
+}

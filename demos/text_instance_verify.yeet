@@ -1,0 +1,16 @@
+// Bandolier Stage-2 — Text instance fully migrated (StringBuilder + MutableString).
+// [StringBuilder init] (static), [sb append:] (value instance, arg coerced via
+// the NEW as_string mechanism -> gen_expr_as_string), [sb toString] all route
+// through text.manifest.json. Deterministic + offline.
+// Expected output:  sb=hello world
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        StringBuilder sb = [StringBuilder init];   // routed static ctor
+        [sb append:"hello"];                        // routed value instance (as_string)
+        [sb append:" world"];                       // routed value instance (as_string)
+        String s = [sb toString];                   // routed value instance
+        [out writeLine:"sb=" ++ s];
+    }
+}

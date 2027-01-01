@@ -1,0 +1,54 @@
+import Yeet.Foundation.Crypto: Base64;
+import Yeet.Foundation.OS: File;
+import Yeet.Media.Audio: AudioClip;
+
+
+// ── AudioTests ────────────────────────────────────────────────────────────────
+// DEV-4: decode a WAV and read its format through the AudioClip bindings. A tiny
+// WAV is materialised from an embedded base64 blob (decoded to bytes, written to
+// /tmp), so the test ships no fixture and depends on no audio device. The full
+// decode matrix — 8/16/24-bit + float, exact samples — and graceful no-device
+// playback are covered hermetically in test_audio.cpp.
+
+class AudioTests : YeetTest {
+
+    - (void) testDecodeWavFormat {
+        String wav = [Base64 decode:"UklGRjQAAABXQVZFZm10IBAAAAABAAIARKwAABCxAgAEABAAZGF0YRAAAADoAxj80Acw+LgLSPSgD2Dw"];
+        [File write:wav toFile:"/tmp/_yeet_audio_test.wav"];
+        AudioClip clip = [AudioClip fromWavFile:"/tmp/_yeet_audio_test.wav"];
+        [self assert:(clip != null) message:"WAV decodes to a clip"];
+        [self assert:([clip sampleRate] == 44100) message:"sample rate is 44100"];
+        [self assert:([clip channels] == 2) message:"clip is stereo"];
+        [self assert:([clip frameCount] == 4) message:"clip has 4 frames"];
+    }
+
+    - (void) testFromFileSniffsWav {
+        String wav = [Base64 decode:"UklGRjQAAABXQVZFZm10IBAAAAABAAIARKwAABCxAgAEABAAZGF0YRAAAADoAxj80Acw+LgLSPSgD2Dw"];
+        [File write:wav toFile:"/tmp/_yeet_audio_sniff.wav"];
+        AudioClip clip = [AudioClip fromFile:"/tmp/_yeet_audio_sniff.wav"];
+        [self assert:(clip != null) message:"fromFile sniffs and decodes WAV"];
+        [self assert:([clip channels] == 2) message:"sniffed clip is stereo"];
+        // play() is device-dependent (returns false when no device is present);
+        // calling it exercises the binding without asserting a hardware-specific result.
+        [clip play];
+    }
+
+    // only a regular file is decoded. A device has no end —
+    // this used to read /dev/zero until memory ran out.
+    - (void) testNotARegularFileRaises {
+        Bool threw = false;
+        try {
+            AudioClip clip = [AudioClip fromWavFile:"/dev/zero"];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:threw message:"a device is not decoded as a WAV file"];
+        Bool threwDir = false;
+        try {
+            AudioClip clip = [AudioClip fromFile:"/tmp"];
+        } catch:(Exception)e {
+            threwDir = true;
+        }
+        [self assert:threwDir message:"a directory raises a Yeet exception"];
+    }
+}

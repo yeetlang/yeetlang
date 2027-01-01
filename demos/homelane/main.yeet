@@ -1,0 +1,64 @@
+// yeet:allow-multiclass
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.Data: DataTree;
+import Yeet.Foundation.Timer: BackgroundTimer, TimerHandler;
+
+// Audit A5 (HOMELANE-design §2 / §13): two subscribeAsync: bodies both set keys on ONE
+// DataTree created on main. Before Homelane this compiled and ThreadSanitizer reported the
+// race (two pool threads in one std::map); with the capture check admitting DataTree as `data`
+// and the void send compiling to a tell, each setInt: is a post to the tree's home lane.
+class Stopper : TimerHandler {
+    DataTree tree; Int ticks = 0; Array#Subscription subs;
+    - initWith:(DataTree)t subs:(Array#Subscription)s {
+        self.tree = t;
+        self.subs = s;
+    }
+    - (void) onTick {
+        self.ticks = self.ticks + 1;
+        DataTree? na = [self.tree at:"a"];
+        DataTree? nb = [self.tree at:"b"];
+        Int a = 0; Int b = 0;
+        if (na != null) {
+            a = [na intValue] ?? 0;
+        }
+        if (nb != null) {
+            b = [nb intValue] ?? 0;
+        }
+        if (a >= 200000 && b >= 200000) {
+            [BackgroundTimer cancel:self];
+            [[Console stdout] writeLine:$"done a={a} b={b}"];
+            [ControlBus shutdown];
+        } else if (self.ticks > 600) {
+            [BackgroundTimer cancel:self];
+            [[Console stdout] writeLine:$"timeout a={a} b={b}"];
+            [ControlBus shutdown];
+        }
+    }
+}
+
+class App {
+    + (void) main {
+        DataTree tree = [DataTree init];
+        Subscription sa = [ControlBus subscribeAsync:@(ControlBusPacket)m with:<tree> do:{
+            Int i = [m.payload toInt] ?? 0;
+            if (m.key == "a") {
+                [tree setInt:"a" to:i];
+            }
+        }];
+        Subscription sb = [ControlBus subscribeAsync:@(ControlBusPacket)m with:<tree> do:{
+            Int i = [m.payload toInt] ?? 0;
+            if (m.key == "b") {
+                [tree setInt:"b" to:i];
+            }
+        }];
+        Int i = 0;
+        until (i >= 200000) {
+            i = i + 1;
+            [ControlBus publish:"a" payload:$"{i}"];
+            [ControlBus publish:"b" payload:$"{i}"];
+        }
+        Stopper st = [Stopper initWith:tree subs:@[sa, sb]];
+        [BackgroundTimer register:st withInterval:50];
+        [BackgroundTimer start:st];
+    }
+}

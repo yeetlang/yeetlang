@@ -1,0 +1,432 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Yeet language definition for GtkSourceView (xed, gedit, pluma, ...)
+  Maintainer:  yeet-xed package
+  Version:     0.100.4
+  License:     LGPL 2.1+ (same as GtkSourceView)
+
+  Format: GtkSourceView language-spec v2.0 (works with gtksourceview-3.0 and -4).
+  Install: drop this file into a language-specs directory (see README.md).
+-->
+<language id="yeet" name="Yeet" version="2.0" _section="Sources">
+
+  <metadata>
+    <property name="globs">*.yeet;*.yeeti</property>
+    <property name="line-comment-start">//</property>
+    <property name="block-comment-start">/*</property>
+    <property name="block-comment-end">*/</property>
+  </metadata>
+
+  <styles>
+    <style id="comment"        name="Comment"            map-to="def:comment"/>
+    <style id="note"           name="Note"               map-to="def:note"/>
+    <style id="string"         name="String"             map-to="def:string"/>
+    <style id="escape"         name="Escaped Character"  map-to="def:special-char"/>
+    <style id="bad-escape"     name="Invalid Escape"     map-to="def:error"/>
+    <style id="placeholder"    name="Placeholder"        map-to="def:special-constant"/>
+    <style id="decimal"        name="Decimal"            map-to="def:decimal"/>
+    <style id="hex"            name="Hexadecimal"        map-to="def:base-n-integer"/>
+    <style id="float"          name="Floating Point"     map-to="def:floating-point"/>
+    <style id="boolean"        name="Boolean"            map-to="def:boolean"/>
+    <style id="null"           name="Null"               map-to="def:special-constant"/>
+    <style id="keyword"        name="Keyword"            map-to="def:keyword"/>
+    <style id="storage"        name="Storage Class"      map-to="def:keyword"/>
+    <style id="structure"      name="Structure"          map-to="def:keyword"/>
+    <style id="special"        name="Self / Super"       map-to="def:keyword"/>
+    <style id="preprocessor"   name="Import / Include"   map-to="def:preprocessor"/>
+    <style id="include-path"   name="Include Path"       map-to="def:string"/>
+    <style id="type"           name="Type"               map-to="def:type"/>
+    <style id="builtin-msg"    name="Builtin Message"    map-to="def:builtin"/>
+    <style id="selector"       name="Selector"           map-to="def:function"/>
+    <style id="method-prefix"  name="Method Prefix"      map-to="def:keyword"/>
+    <style id="identifier"     name="Identifier"         map-to="def:identifier"/>
+    <style id="operator"       name="Operator"           map-to="def:operator"/>
+  </styles>
+
+  <definitions>
+
+    <!-- ── Comments ──────────────────────────────────────────────────── -->
+
+    <context id="note-keywords" style-ref="note">
+      <keyword>TODO</keyword>
+      <keyword>FIXME</keyword>
+      <keyword>NOTE</keyword>
+      <keyword>HACK</keyword>
+      <keyword>XXX</keyword>
+    </context>
+
+    <context id="line-comment" style-ref="comment" end-at-line-end="true" class="comment" class-disabled="no-spell-check">
+      <start>//</start>
+      <include>
+        <context ref="note-keywords"/>
+      </include>
+    </context>
+
+    <!-- Nestable block comment -->
+    <context id="block-comment" style-ref="comment" class="comment" class-disabled="no-spell-check">
+      <start>/\*</start>
+      <end>\*/</end>
+      <include>
+        <context ref="note-keywords"/>
+        <context ref="block-comment"/>
+      </include>
+    </context>
+
+    <!-- ── Strings ───────────────────────────────────────────────────── -->
+
+    <context id="string" style-ref="string" end-at-line-end="true" class="string" class-disabled="no-spell-check">
+      <start>"</start>
+      <end>"</end>
+      <include>
+        <context id="valid-escape" style-ref="escape">
+          <match>\\(["\\/bfnrt]|u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|[0-7]{1,3})</match>
+        </context>
+        <context id="bad-escape" style-ref="bad-escape">
+          <match>\\.</match>
+        </context>
+        <context id="format-placeholder" style-ref="placeholder">
+          <match>%{1,2}</match>
+        </context>
+      </include>
+    </context>
+
+    <!-- ── Capture list:  with:<var, var>  ───────────────────────────────
+         MUST come before selectors / operators / protocol lists so the
+         '<' here is never mistaken for a comparison operator. The inner
+         body is bounded by [^>]* so it can never run away to a later '>'. -->
+
+    <context id="capture-list">
+      <match>(with)(:)\s*(&lt;)([^&gt;]*)(&gt;)</match>
+      <include>
+        <context sub-pattern="1" style-ref="selector"/>
+        <context sub-pattern="3" style-ref="operator"/>
+        <context sub-pattern="4" style-ref="identifier"/>
+        <context sub-pattern="5" style-ref="operator"/>
+      </include>
+    </context>
+
+    <!-- ── Closure element binding:  @(Type)name  ───────────────────────- -->
+
+    <context id="closure-binding">
+      <match>(@)\s*(\([A-Z][A-Za-z0-9_?]*\))\s*([a-z_][A-Za-z0-9_]*)?</match>
+      <include>
+        <context sub-pattern="1" style-ref="operator"/>
+        <context sub-pattern="2" style-ref="type"/>
+        <context sub-pattern="3" style-ref="identifier"/>
+      </include>
+    </context>
+
+    <!-- ── Import path:  import Yeet.Graphics.UI: Window, Button;  ─────── -->
+
+    <context id="import-path">
+      <match>(import)\s+([A-Za-z_][A-Za-z0-9_.]*)</match>
+      <include>
+        <context sub-pattern="1" style-ref="preprocessor"/>
+        <context sub-pattern="2" style-ref="include-path"/>
+      </include>
+    </context>
+
+    <!-- ── Preprocessor-ish keywords ────────────────────────────────────- -->
+
+    <context id="import-include" style-ref="preprocessor">
+      <keyword>import</keyword>
+    </context>
+
+    <!-- ── Keywords ──────────────────────────────────────────────────── -->
+
+    <context id="structure" style-ref="structure">
+      <keyword>class</keyword>
+      <keyword>enum</keyword>
+      <keyword>protocol</keyword>
+      <keyword>extend</keyword>
+    </context>
+
+    <context id="storage" style-ref="storage">
+      <keyword>const</keyword>
+      <keyword>readonly</keyword>
+      <keyword>computed</keyword>
+      <keyword>private</keyword>
+      <keyword>protected</keyword>
+      <keyword>weak</keyword>
+      <keyword>strong</keyword>
+    </context>
+
+    <context id="self-super" style-ref="special">
+      <keyword>self</keyword>
+      <keyword>super</keyword>
+      <keyword>init</keyword>
+    </context>
+
+    <context id="control" style-ref="keyword">
+      <keyword>if</keyword>
+      <keyword>else</keyword>
+      <keyword>match</keyword>
+      <keyword>guard</keyword>
+      <keyword>try</keyword>
+      <keyword>catch</keyword>
+      <keyword>throw</keyword>
+      <keyword>return</keyword>
+      <keyword>break</keyword>
+      <keyword>continue</keyword>
+      <keyword>repeat</keyword>
+      <keyword>until</keyword>
+      <keyword>as</keyword>
+      <keyword>void</keyword>
+    </context>
+
+    <context id="boolean" style-ref="boolean">
+      <keyword>true</keyword>
+      <keyword>false</keyword>
+    </context>
+
+    <context id="null-keyword" style-ref="null">
+      <keyword>null</keyword>
+    </context>
+
+    <!-- ── Built-in core types (always available) ───────────────────────- -->
+
+    <context id="builtin-types" style-ref="type">
+      <!-- the prelude: the 30 names Yeet.Core exports -->
+      <keyword>Int</keyword>
+      <keyword>Float</keyword>
+      <keyword>String</keyword>
+      <keyword>Bool</keyword>
+      <keyword>Array</keyword>
+      <keyword>Map</keyword>
+      <keyword>Set</keyword>
+      <keyword>Entry</keyword>
+      <keyword>Bytes</keyword>
+      <keyword>Math</keyword>
+      <keyword>Console</keyword>
+      <keyword>ConsoleStream</keyword>
+      <keyword>ConsoleInputStream</keyword>
+      <keyword>Stream</keyword>
+      <keyword>MutableString</keyword>
+      <keyword>StringBuilder</keyword>
+      <keyword>Match</keyword>
+      <keyword>MatchResult</keyword>
+      <keyword>Payload</keyword>
+      <keyword>TypeRef</keyword>
+      <keyword>Equatable</keyword>
+      <keyword>YTObject</keyword>
+      <keyword>Exception</keyword>
+      <keyword>FileNotFoundException</keyword>
+      <keyword>FilesystemException</keyword>
+      <keyword>GuardException</keyword>
+      <keyword>HandleClosedException</keyword>
+      <keyword>IndexOutOfBoundsException</keyword>
+      <keyword>NullReferenceException</keyword>
+      <keyword>ParseException</keyword>
+    </context>
+
+    <!-- ── Stdlib types (imported modules) ──────────────────────────────- -->
+
+    <context id="stdlib-types" style-ref="type">
+      <!-- IO / OS -->
+      <keyword>File</keyword>
+      <keyword>OS</keyword>
+      <keyword>Path</keyword>
+      <keyword>Args</keyword>
+      <!-- Stream -->
+      <keyword>FileStream</keyword>
+      <keyword>BufferStream</keyword>
+      <keyword>NullStream</keyword>
+      <!-- Data -->
+      <keyword>DataTree</keyword>
+      <keyword>JSON</keyword>
+      <keyword>XML</keyword>
+      <!-- Time / Crypto -->
+      <keyword>Date</keyword>
+      <keyword>Duration</keyword>
+      <keyword>Hash</keyword>
+      <keyword>Base64</keyword>
+      <!-- Network / Socket -->
+      <keyword>HTTP</keyword>
+      <keyword>HTTPResponse</keyword>
+      <keyword>StreamHandler</keyword>
+      <keyword>NetworkException</keyword>
+      <keyword>Socket</keyword>
+      <!-- Concurrency -->
+      <keyword>Thread</keyword>
+      <keyword>ControlBus</keyword>
+      <keyword>PacketHandler</keyword>
+      <keyword>BackgroundTimer</keyword>
+      <keyword>TimerHandler</keyword>
+      <!-- Database -->
+      <keyword>DB</keyword>
+      <keyword>DBRow</keyword>
+      <keyword>MySQLDB</keyword>
+      <keyword>MySQLRow</keyword>
+      <!-- UI: window / chrome -->
+      <keyword>Window</keyword>
+      <keyword>MenuBar</keyword>
+      <keyword>StatusBar</keyword>
+      <!-- UI: widgets -->
+      <keyword>Label</keyword>
+      <keyword>Button</keyword>
+      <keyword>TextInput</keyword>
+      <keyword>Checkbox</keyword>
+      <keyword>Toggle</keyword>
+      <keyword>Slider</keyword>
+      <keyword>Dropdown</keyword>
+      <keyword>SelectList</keyword>
+      <keyword>NumberInput</keyword>
+      <keyword>Image</keyword>
+      <!-- UI: containers -->
+      <keyword>VerticalList</keyword>
+      <keyword>HorizontalList</keyword>
+      <keyword>Splitter</keyword>
+      <keyword>ScrollView</keyword>
+      <keyword>TabView</keyword>
+      <keyword>ZStack</keyword>
+      <!-- UI: base / theme -->
+      <keyword>UIElement</keyword>
+      <keyword>UIControl</keyword>
+      <keyword>UIContainerBase</keyword>
+      <keyword>ThemeRegistry</keyword>
+      <keyword>ComponentStyle</keyword>
+    </context>
+
+    <!-- ── Collection / traversal messages ──────────────────────────────- -->
+
+    <context id="traversal" style-ref="builtin-msg">
+      <keyword>forEach</keyword>
+      <keyword>map</keyword>
+      <keyword>filter</keyword>
+      <keyword>find</keyword>
+      <keyword>any</keyword>
+      <keyword>all</keyword>
+      <keyword>sortedBy</keyword>
+      <keyword>reduce</keyword>
+      <keyword>append</keyword>
+      <keyword>appendAll</keyword>
+      <keyword>remove</keyword>
+      <keyword>removeAll</keyword>
+      <keyword>contains</keyword>
+      <keyword>includes</keyword>
+      <keyword>first</keyword>
+      <keyword>last</keyword>
+      <keyword>keys</keyword>
+      <keyword>values</keyword>
+      <keyword>entries</keyword>
+      <keyword>count</keyword>
+    </context>
+
+    <!-- ── Numbers ───────────────────────────────────────────────────── -->
+
+    <context id="hex" style-ref="hex">
+      <match>\b0x[0-9A-Fa-f]+\b</match>
+    </context>
+
+    <context id="float" style-ref="float">
+      <match>\b[0-9]+\.[0-9]+\b</match>
+    </context>
+
+    <context id="decimal" style-ref="decimal">
+      <match>\b[0-9]+\b</match>
+    </context>
+
+    <!-- ── Method prefix:  - / +  at start of a method declaration ───────- -->
+
+    <context id="method-prefix" style-ref="method-prefix">
+      <match>^\s*[-+](?=\s*(\(|[A-Za-z_]))</match>
+    </context>
+
+    <!-- ── Return type / cast:  (Type)  ─────────────────────────────────- -->
+
+    <context id="paren-type" style-ref="type">
+      <match>\([A-Z][A-Za-z0-9_?]*\)</match>
+    </context>
+
+    <!-- ── Protocol conformance list:  <Proto, Proto>  ──────────────────-
+         Requires PascalCase content + a closing '>', so a bare comparison
+         like  i < limit  never matches. Lower priority than capture-list. -->
+
+    <context id="protocol-list">
+      <match>(&lt;)([A-Z][A-Za-z0-9_, ]*)(&gt;)</match>
+      <include>
+        <context sub-pattern="1" style-ref="operator"/>
+        <context sub-pattern="2" style-ref="type"/>
+        <context sub-pattern="3" style-ref="operator"/>
+      </include>
+    </context>
+
+    <!-- ── Message receiver:  [Type ...  ────────────────────────────────- -->
+
+    <context id="message-receiver">
+      <match>(\[)\s*([A-Z][A-Za-z0-9_]*)</match>
+      <include>
+        <context sub-pattern="2" style-ref="type"/>
+      </include>
+    </context>
+
+    <!-- ── Keyword selector:  word:  (not part of '::') ─────────────────- -->
+
+    <context id="selector" style-ref="selector">
+      <match>\b[a-z_][A-Za-z0-9_]*(?=:)</match>
+    </context>
+
+    <!-- ── Null-safety / null-coalescing / nullable ─────────────────────- -->
+
+    <context id="null-safe" style-ref="operator">
+      <match>\?\.</match>
+    </context>
+
+    <context id="null-coalesce" style-ref="operator">
+      <match>\?\?</match>
+    </context>
+
+    <context id="nullable" style-ref="operator">
+      <match>\?(?![?.])</match>
+    </context>
+
+    <!-- ── Operators ─────────────────────────────────────────────────── -->
+
+    <context id="operators" style-ref="operator">
+      <match>(&amp;&amp;|\|\||==|!=|&lt;=|&gt;=|&lt;&lt;|&gt;&gt;|[-+*/%&lt;&gt;=!~&amp;|\^])</match>
+    </context>
+
+    <!-- ── User-defined type names (PascalCase, not already matched) ─────- -->
+
+    <context id="user-type" style-ref="type">
+      <match>\b[A-Z][A-Za-z0-9_]*\b</match>
+    </context>
+
+    <!-- ── Main ──────────────────────────────────────────────────────── -->
+
+    <context id="yeet" class="no-spell-check">
+      <include>
+        <context ref="block-comment"/>
+        <context ref="line-comment"/>
+        <context ref="string"/>
+        <context ref="capture-list"/>
+        <context ref="closure-binding"/>
+        <context ref="import-path"/>
+        <context ref="import-include"/>
+        <context ref="structure"/>
+        <context ref="storage"/>
+        <context ref="self-super"/>
+        <context ref="control"/>
+        <context ref="boolean"/>
+        <context ref="null-keyword"/>
+        <context ref="builtin-types"/>
+        <context ref="stdlib-types"/>
+        <context ref="traversal"/>
+        <context ref="method-prefix"/>
+        <context ref="paren-type"/>
+        <context ref="protocol-list"/>
+        <context ref="message-receiver"/>
+        <context ref="selector"/>
+        <context ref="hex"/>
+        <context ref="float"/>
+        <context ref="decimal"/>
+        <context ref="null-safe"/>
+        <context ref="null-coalesce"/>
+        <context ref="nullable"/>
+        <context ref="operators"/>
+        <context ref="user-type"/>
+      </include>
+    </context>
+
+  </definitions>
+</language>

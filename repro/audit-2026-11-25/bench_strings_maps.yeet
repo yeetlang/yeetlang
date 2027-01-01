@@ -1,0 +1,33 @@
+// yeet:allow-multiclass
+import Yeet.Foundation.Time: Date;
+class Main {
+    + (Int) ms { return [Date monotonicMicros] / 1000; }
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int t0 = [Main ms];
+        String s = "";
+        repeat 400000 { s = s ++ "x"; }
+        Int t1 = [Main ms];
+        [out writeLine:$"concat400k {t1 - t0} ms"];
+        Array#String keys = @[];
+        repeat 1000000 as i { [keys append:$"key{i}"]; }
+        Int t2 = [Main ms];
+        [out writeLine:$"interp1M {t2 - t1} ms"];
+        Map#Int m = [Map initWithKeys:String withValues:Int];
+        repeat 1000000 as i { [m set:[keys at:i] to:i]; }
+        Int t3 = [Main ms];
+        [out writeLine:$"mapset1M {t3 - t2} ms"];
+        Int hits = 0;
+        repeat 1000000 as i { Int v = [m get:[keys at:i]] ?? -1; if (v == i) { hits = hits + 1; } }
+        Int t4 = [Main ms];
+        [out writeLine:$"mapget1M {t4 - t3} ms {hits}"];
+        Int n = 0;
+        repeat 3000000 as i { String t = [i toString]; n = n + [t length]; }
+        Int t5 = [Main ms];
+        [out writeLine:$"toString3M {t5 - t4} ms {n}"];
+        Int c = 0;
+        repeat [s length] as i { if ([s charAt:i] == "x") { c = c + 1; } }
+        Int t6 = [Main ms];
+        [out writeLine:$"charAt400k {t6 - t5} ms {c}"];
+    }
+}

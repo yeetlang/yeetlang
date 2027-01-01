@@ -1,0 +1,25 @@
+/////////////// ACCOUNT ///////////////
+/// A bank account whose balance never goes negative.
+/// Construct, then deposit.
+class Account {
+    /// The holder's name.
+    String owner;
+    Int balance;
+
+    /// Deposit `amount` cents; returns the new balance.
+    - (Int) deposit:(Int) amount {
+        self.balance = self.balance + amount;
+        return self.balance;
+    }
+
+    // not a doc comment
+    - (Int) peek {
+        return self.balance;
+    }
+
+    private {
+        /// hidden unless --private
+        - (void) reindex {
+        }
+    }
+}

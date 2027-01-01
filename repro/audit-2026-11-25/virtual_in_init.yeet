@@ -1,0 +1,6 @@
+// yeet:allow-multiclass
+// Finding 14 — a method sent to self inside a parent init dispatches to the PARENT's
+// implementation (C++ constructor rules). Prints tag=[base].
+class Base { String tag; - init { self.tag = [self name]; } - (String) name { return "base"; } }
+class Kid : Base { String extra; - init { self.extra = "kid-extra"; } - (String) name { return self.extra; } }
+class Main { + (void) main { Kid k = [Kid init]; [[Console stdout] writeLine:"tag=[" ++ k.tag ++ "]"]; } }

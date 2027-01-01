@@ -1,0 +1,8 @@
+// yeet_ownership — native ARC ownership analysis.
+//
+// Reads a tab-separated digest of the class graph (C/P/X lines) produced by the
+// Python bridge and prints a JSON record of ownership decisions, reasons, notes,
+// unresolved cycles, and reference edges. Faithful port of CppCodeGen's
+// _analyse_ownership: explicit weak/strong honoured first, then Tier-1 collection
+// asymmetry, Tier-2 const asymmetry, Tier-3 ambiguous (left strong, reported),
+// the legacy untyped-collection fallback, with cycles found by Tarjan SCC.

@@ -1,0 +1,20 @@
+{
+  "name": "yeet",
+  "namespace": "Yeet.CLI",
+  "versionFile": "assets/version.txt",
+  "src": "src",
+  "tests": "tests",
+  "payload": {
+    "assets": "assets"
+  },
+  "targets": {
+    "_": {
+      "input": "main.yeet",
+      "output": "yeet"
+    },
+    "platform": {
+      "input": "platform.yeet",
+      "output": "yeet-platform"
+    }
+  }
+}

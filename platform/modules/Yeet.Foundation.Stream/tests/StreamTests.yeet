@@ -1,0 +1,112 @@
+import Yeet.Foundation.OS: File, OS;
+import Yeet.Foundation.Stream: BufferStream, FileStream, NullStream;
+
+// ── StreamTests ───────────────────────────────────────────────────────────────
+// The Stream module (imports design step 2a) owns FileStream, NetworkStream,
+// BufferStream and NullStream; the Stream base stays in Core. These cover the
+// Yeet surface of each: factory, writes, and what ends up where.
+
+class StreamTests : YeetTest {
+
+    - (void) testFileStreamOpenForWritingTruncates {
+        const path = [File makeTemp];
+        [File write:"stale content" toFile:path];
+        FileStream fs = [FileStream openForWriting:path];
+        [fs writeText:"hello"];
+        [fs writeLine:" world"];
+        [fs close];
+        [self assert:(([File readAll:path]) == ("hello world\n")) message:"openForWriting truncates, then writes"];
+        [File delete:path];
+    }
+
+    - (void) testFileStreamOpenForAppendingKeepsContent {
+        const path = [File makeTemp];
+        [File write:"first\n" toFile:path];
+        FileStream fs = [FileStream openForAppending:path];
+        [fs writeLine:"second"];
+        [fs close];
+        [self assert:(([File readAll:path]) == ("first\nsecond\n")) message:"openForAppending appends"];
+        [File delete:path];
+    }
+
+    - (void) testFileStreamWritesAreVisibleBeforeClose {
+        const path = [File makeTemp];
+        FileStream fs = [FileStream openForWriting:path];
+        [fs writeText:"durable"];
+        [self assert:(([File readAll:path]) == ("durable")) message:"each write is flushed"];
+        [fs close];
+        [File delete:path];
+    }
+
+    - (void) testBufferStreamCollectsText {
+        BufferStream buf = [BufferStream init];
+        [buf writeText:"a"];
+        [buf writeLine:"b"];
+        [buf writeText:"c"];
+        [self assert:(([buf contentsAsText]) == ("ab\nc")) message:"buffer holds every write in order"];
+    }
+
+    - (void) testBufferStreamCapturesProcessOutput {
+        BufferStream out = [BufferStream init];
+        BufferStream err = [BufferStream init];
+        Int code = [OS exec:@["echo", "captured"] stdout:out stderr:err];
+        [self assert:(code == 0) message:"echo exits 0"];
+        [self assert:(([out contentsAsText]) == ("captured\n")) message:"stdout lands in the buffer"];
+        [self assert:(([err contentsAsText]) == ("")) message:"nothing on stderr"];
+    }
+
+    - (void) testNullStreamDiscardsOutput {
+        NullStream sink = [NullStream init];
+        [sink writeLine:"dropped"];
+        Int code = [OS exec:@["echo", "ignored"] stdout:sink stderr:sink];
+        [self assert:(code == 0) message:"exec into a NullStream still runs the process"];
+    }
+
+    // writeBytes: is the binary counterpart of writeText: — a raw Bytes chunk streamed
+    // to the file (flushed per write, like the text path). Round-trips are checked via
+    // hex so embedded control bytes (00, 0A, 0D, 7F) compare exactly.
+    - (void) testFileStreamWriteBytesRoundTrips {
+        const path = [File makeTemp];
+        Bytes b = [Bytes empty];
+        [b appendByte:0]; [b appendByte:255]; [b appendByte:10]; [b appendByte:13]; [b appendByte:127];
+        FileStream fs = [FileStream openForWriting:path];
+        [fs writeBytes:b];
+        [fs close];
+        [self assert:(([[Bytes fromString:[File readAll:path]] hex]) == ([b hex]))
+               message:"writeBytes: streams raw bytes to disk unchanged"];
+        [File delete:path];
+    }
+
+    - (void) testFileStreamWriteBytesIsIncremental {
+        const path = [File makeTemp];
+        Bytes c1 = [Bytes empty]; [c1 appendByte:1]; [c1 appendByte:2];
+        Bytes c2 = [Bytes empty]; [c2 appendByte:3];
+        FileStream fs = [FileStream openForWriting:path];
+        [fs writeBytes:c1];
+        [fs writeBytes:c2];
+        [fs close];
+        [self assert:(([[Bytes fromString:[File readAll:path]] hex]) == ("010203"))
+               message:"successive writeBytes: append (no in-RAM buffering needed)"];
+        [File delete:path];
+    }
+
+    - (void) testFileStreamWriteBytesEmptyWritesNothing {
+        const path = [File makeTemp];
+        FileStream fs = [FileStream openForWriting:path];
+        [fs writeBytes:[Bytes empty]];
+        [fs close];
+        [self assert:(([File readAll:path]) == ("")) message:"empty writeBytes: writes nothing"];
+        [File delete:path];
+    }
+
+    // writeBytes: is a base-Stream method, so it works on BufferStream too — and the
+    // full 0..255 range survives (no text/encoding assumptions in the binary path).
+    - (void) testBufferStreamWriteBytesFullRange {
+        BufferStream buf = [BufferStream init];
+        Bytes all = [Bytes empty];
+        repeat 256 as i { [all appendByte:i]; }
+        [buf writeBytes:all];
+        [self assert:(([[Bytes fromString:[buf contentsAsText]] hex]) == ([all hex]))
+               message:"BufferStream writeBytes: collects all 256 byte values unchanged"];
+    }
+}

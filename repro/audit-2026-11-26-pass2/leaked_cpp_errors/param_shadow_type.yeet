@@ -1,0 +1,9 @@
+// A Float parameter shadowed by an inner-block Int of the same name: after the block the
+// parameter is typed Int by codegen, and `[id toInt]` leaks a g++ error.
+class Main {
+    + (Int) ids:(Float)id flag:(Bool)t {
+        if (t) { Int id = 5; return id + 2; }
+        return [id toInt];
+    }
+    + (void) main { [[Console stdout] writeLine:$"{[Main ids:1.5 flag:false]}"]; }
+}

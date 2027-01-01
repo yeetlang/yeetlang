@@ -1,0 +1,4 @@
+{
+  "runs": [ { "args": ["--rounds", "3", "--every", "150"], "lanes": [1, 2], "timeout": 90, "expect": "Uptime from the history" } ],
+  "tsan": { "lanes": [1, 2], "timeout": 600 }
+}

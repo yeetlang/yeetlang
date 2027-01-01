@@ -1,0 +1,5 @@
+{
+  "//": "Homelane bundle 2 (HOMELANE-design §2 / §13): the audit-A5 repro. Two subscribeAsync: bodies set keys on ONE DataTree 200 000 times each. The capture check admits the tree as a `data` native and the void send compiles to the synchronous cross-lane call (rt::yeet_run_on — bundle 4: queued to the tree's lane and waited for; bundle 2's fire-and-forget tell is gone), so every setInt: runs on the tree's lane. Bundle 4 made this demo slow on purpose — 400 000 round trips through main's eventfd wake, ~25 s at one lane and ~18 s at two (bundle-3 time not recorded) — and that number is on record in the design (§14); the 180 s timeout holds. The TSan matrix (YEET_GATE_DEMO_TSAN=1) must report nothing; the pristine 0.100.648 tree compiled this program and reported 3 races.",
+  "runs": [ { "args": [], "lanes": [1, 2], "timeout": 180, "expect": "done a=200000 b=200000" } ],
+  "tsan": { "lanes": [1, 2], "timeout": 900 }
+}

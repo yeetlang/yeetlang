@@ -1,0 +1,58 @@
+import Yeet.Foundation.ControlBus: ControlBusPacket, Broker, BrokerFault;
+import Yeet.Foundation.Timer: BackgroundTimer;
+import Yeet.Foundation.OS: OS, Args;
+import YeetCoin: Chain, Mint, Ticker;
+
+// YEETCOIN — proof-of-work mining, as the platform's third demo-as-bug-finder (backlog §4).
+// Invent a coin, set the worker pool loose on it: every block is a round of Miner units
+// (one Coordinator) racing over a partitioned nonce space; the first hash under the difficulty
+// claims the block with an atomic compareAndSet: on a BrokerFlag; the rest see the flag and stop.
+// A round that overruns its cap is cancelled by the Coordinator's deadline — the miners notice
+// through the advisory `isCancelled` token in their hot loop, which is what this demo is for.
+//
+//     yeet run                                   # 10 blocks, 4 miners, 300 ms target per block
+//     yeet run -- --blocks 20 --miners 8 --target 500 --cap 4000
+//     yeet run -- --tamper 3                     # rewrite block 3 after minting: the fail-fast audit catches it
+//     yeet run -- --quiet                        # no HUD redraws (the final frame and the [blocks] feed only)
+//     YEET_LANES=2 yeet run                      # the bus Broker's lane is a worker lane: continuations run there
+//
+// What it exercises: long-running units polling isCancelled; pool saturation (miners > lanes);
+// BrokerFlag compareAndSet: as a claim; BrokerCounter batched adds from every worker thread; a
+// serialized Mint receiving the InvocationResultSet from the continuation and launching the NEXT
+// Coordinator from inside a serialized method (Coordinator chained from a continuation); the
+// fail-fast knob on the audit; Crypto's sha256 under contention; a loop-pumped main.
+class YeetCoin {
+    + (void) main {
+        Args args = [OS args];
+        Int blocks = 10;
+        Int miners = 4;
+        Int target = 300;
+        Int cap = 3000;
+        Int tamper = -1;
+        blocks = [args intOption:"--blocks" or:blocks];
+        miners = [args intOption:"--miners" or:miners];
+        target = [args intOption:"--target" or:target];
+        cap = [args intOption:"--cap" or:cap];
+        tamper = [args intOption:"--tamper" or:tamper];
+        Bool quiet = [args flag:"--quiet"];
+
+        ConsoleStream err = [Console stderr];
+        Broker bus = [Broker initWithErrorHandler:@(BrokerFault)f with:<err> do:{
+            [err writeLine:$"  !! fault {f.topic}: {f.message}"];
+        }];
+        // the block announcements: a subscriber on the bus (the audit's faults land in the handler above)
+        [bus subscribe:"blocks" closureHandler:@(ControlBusPacket)m with:<err> do:{
+            [err writeLine:$"  [blocks] {m.payload}"];
+        }];
+
+        Chain chain = [Chain init];
+        Mint mint = [Mint initWithBus:bus chain:chain miners:miners targetMs:target roundCapMs:cap blocks:blocks tamperAt:tamper];
+        // the Ticker is the program's root (see Ticker.yeet): registered even when --quiet
+        Ticker ticker = [Ticker initWithMint:mint quiet:quiet];
+        [mint setTicker:ticker];
+        [BackgroundTimer register:ticker withInterval:100];
+        [BackgroundTimer start:ticker];
+        [mint start];
+        // main returns; the loop runs the rounds, the audit, and empties
+    }
+}

@@ -1,0 +1,41 @@
+import Yeet.Foundation.Data: DataTree, JSON;
+
+// DataTreeLiteralTests — covers the @{ "key": value, ... } DataTree literal
+// (':' separator). Each literal is built then stringified to JSON and compared,
+// so these assert that the literal lowers to exactly the DataTree that the
+// equivalent setX / appendX / child calls would build — scalar leaves with the
+// right JSON types and insertion order, a nested @[...] array branch, and a
+// nested @{...} child object.
+
+class DataTreeLiteralTests : YeetTest {
+
+    - (void) testEmptyLiteral {
+        DataTree d = @{};
+        [self assert:([JSON stringify:d] == "{}")
+              message:"empty @{} is an empty object"];
+    }
+
+    - (void) testScalarLeaves {
+        DataTree d = @{"name": "Ada", "tier": 42, "present": true};
+        [self assert:([JSON stringify:d] == "{\"name\":\"Ada\",\"tier\":42,\"present\":true}")
+              message:"scalar leaves keep JSON types and insertion order"];
+    }
+
+    - (void) testNestedArray {
+        DataTree d = @{"xs": @[1, 2, 3]};
+        [self assert:([JSON stringify:d] == "{\"xs\":[1,2,3]}")
+              message:"a nested @[...] becomes a JSON array branch"];
+    }
+
+    - (void) testNestedObject {
+        DataTree d = @{"child": @{"sub": "nested"}};
+        [self assert:([JSON stringify:d] == "{\"child\":{\"sub\":\"nested\"}}")
+              message:"a nested @{...} becomes a child object"];
+    }
+
+    - (void) testDeepMix {
+        DataTree d = @{"s": "x", "n": 42, "b": @[1, 2, 3], "child": @{"sub": "nested"}};
+        [self assert:([JSON stringify:d] == "{\"s\":\"x\",\"n\":42,\"b\":[1,2,3],\"child\":{\"sub\":\"nested\"}}")
+              message:"nested arrays and objects compose in one literal"];
+    }
+}

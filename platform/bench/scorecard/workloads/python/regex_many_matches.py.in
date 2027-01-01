@@ -1,0 +1,16 @@
+# Scorecard fixture — python.regex_many_matches. The Python twin of strings.regex_many_matches:
+# all 2 000 matches of /[0-9]+/ in a 22 KB subject, per iteration, with the pattern compiled
+# once (the usual Python form). @N@ is substituted.
+import re
+
+
+def main():
+    subject = "0123456789 " * 2000
+    pattern = re.compile(r"[0-9]+")
+    total = 0
+    for _ in range(@N@):
+        total += len(pattern.findall(subject))
+    print(f"loop {total}")
+
+
+main()

@@ -1,0 +1,146 @@
+import Yeet.Foundation.OS: File;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, RadioGroup, RenderContext, SelectList, Slider, UIElement, UIEvent, Window;
+
+
+// ── WidgetBoundaryTests ───────────────────────────────────────────────────────
+// Stress / edge behaviour for widgets and the theme/image decoders — the cases
+// that aren't the happy path:
+//   • out-of-range and negative selection indices            -> rejected to -1
+//   • empty collections (selectedIndex/selectedItem)          -> -1 / ""
+//   • degenerate (min==max) and inverted (min>max) slider ranges
+//   • idempotent clearItems
+//   • clicks that miss a widget                               -> handler must NOT fire
+//   • malformed / empty theme JSON                            -> no crash, recovers
+//   • corrupt image file via drawImage                        -> silent no-op
+// All of these are confirmed graceful (no crash); the asserts pin that contract.
+// Requires the UI module (Blend2D).
+
+class CorruptImgCanvas <UIElement> {
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#101010"];
+        [ctx drawImage:"/tmp/_yeet_corrupt_asset.png" x:5 y:5 width:40 height:40];
+    }
+}
+
+class WidgetBoundaryTests : YeetTest {
+
+    - (Window) win {
+        Window w = [Window headlessWidth:240 height:240];
+        [ThemeRegistry loadFromString:"{\"selectList\":{\"backgroundColor\":\"#223344\"},\"radioGroup\":{\"backgroundColor\":\"#2a3a4a\"},\"slider\":{\"backgroundColor\":\"#556677\"},\"primaryButton\":{\"backgroundColor\":\"#3060c0\"}}"];
+        return w;
+    }
+
+    - (void) testSelectListOutOfRange {
+        Window win = [self win];
+        SelectList sl = [SelectList initWithRole:"selectList"];
+        [sl addItem:"A"]; [sl addItem:"B"]; [sl addItem:"C"];
+        [win addChild:sl atX:0 y:0 width:200 height:90];
+        [sl setSelected:999];
+        [win drainQueue];
+        [self assert:([sl selectedIndex] == -1) message:"setSelected: above item count is rejected (-1)"];
+        [sl setSelected:-5];
+        [win drainQueue];
+        [self assert:([sl selectedIndex] == -1) message:"setSelected: negative is rejected (-1)"];
+    }
+
+    - (void) testEmptySelectList {
+        Window win = [self win];
+        SelectList sl = [SelectList initWithRole:"selectList"];
+        [win addChild:sl atX:0 y:0 width:200 height:90];
+        [win drainQueue];
+        [self assert:([sl selectedIndex] == -1) message:"empty list has selectedIndex -1"];
+        [self assert:([sl selectedItem] == "") message:"empty list selectedItem is empty string"];
+        [sl setSelected:0];
+        [win drainQueue];
+        [self assert:([sl selectedIndex] == -1) message:"selecting into an empty list stays -1"];
+    }
+
+    - (void) testRadioGroupOutOfRange {
+        Window win = [self win];
+        RadioGroup rg = [RadioGroup initWithRole:"radioGroup"];
+        [rg addOption:"X"]; [rg addOption:"Y"];
+        [win addChild:rg atX:0 y:0 width:120 height:60];
+        [rg setSelected:99];
+        [win drainQueue];
+        [self assert:([rg selectedIndex] == -1) message:"RadioGroup rejects out-of-range selection"];
+    }
+
+    - (void) testSliderDegenerateRange {
+        Window win = [self win];
+        Slider sl = [Slider initWithRole:"slider"];
+        [win addChild:sl atX:0 y:0 width:200 height:30];
+        [sl setMin:40]; [sl setMax:40]; [sl setValue:100];
+        [win drainQueue];
+        [self assert:([sl getValue] == 40) message:"min==max slider clamps every value to that point"];
+    }
+
+    // An inverted range (min > max) is a REVERSED slider, by decision (C3): the
+    // value is still clamped to the two bounds, and only the thumb's direction
+    // flips (the left end reads `min`, 80, the right end `max`, 20). An in-range
+    // value such as 50 can't tell a clamp from a pass-through — it reads back 50
+    // either way — so the pin uses values outside the bounds on both sides.
+    - (void) testSliderInvertedRange {
+        Window win = [self win];
+        Slider sl = [Slider initWithRole:"slider"];
+        [win addChild:sl atX:0 y:0 width:200 height:30];
+        [sl setMin:80]; [sl setMax:20];
+        [win drainQueue];
+        [sl setValue:50];
+        [win drainQueue];
+        [self assert:([sl getValue] == 50) message:"an in-range value on a reversed slider reads back unchanged"];
+        [sl setValue:90];
+        [win drainQueue];
+        [self assert:([sl getValue] == 80) message:"above the min end of a reversed slider clamps to min (80)"];
+        [sl setValue:10];
+        [win drainQueue];
+        [self assert:([sl getValue] == 20) message:"below the max end of a reversed slider clamps to max (20)"];
+    }
+
+    - (void) testIdempotentClear {
+        Window win = [self win];
+        SelectList sl = [SelectList initWithRole:"selectList"];
+        [win addChild:sl atX:0 y:0 width:120 height:60];
+        [sl clearItems];
+        [sl clearItems];
+        [win drainQueue];
+        [self assert:([sl selectedIndex] == -1) message:"clearItems is safe to call repeatedly"];
+    }
+
+    - (void) testClickOutsideDoesNotFire {
+        Window win = [self win];
+        MutableString hit = [MutableString init];
+        Button btn = [Button initWithRole:"primaryButton"];
+        [btn onClick:@(UIEvent)ev with:<hit> do:{ [hit setTo:"fired"]; }];
+        [win addChild:btn atX:0 y:0 width:80 height:30];
+        [win fireClick:220 y:220];   // far from the button
+        [win drainQueue];
+        [self assert:(([hit toString]) == "") message:"a click that misses the button does not fire onClick"];
+    }
+
+    - (void) testMalformedThemeJsonRecovers {
+        Window win = [self win];
+        [ThemeRegistry loadFromString:"{ this is not valid json ]["];
+        [self assert:(([ThemeRegistry hasRole:"anything"]) == false) message:"malformed JSON loads no roles and does not crash"];
+        // recovers: a subsequent valid load works
+        [ThemeRegistry loadFromString:"{\"ok\":{\"backgroundColor\":\"#123456\"}}"];
+        [self assert:([ThemeRegistry hasRole:"ok"]) message:"registry recovers after a malformed load"];
+    }
+
+    - (void) testEmptyThemeJson {
+        [ThemeRegistry loadFromString:""];
+        [self assert:(([ThemeRegistry hasRole:"x"]) == false) message:"empty theme string is handled gracefully"];
+    }
+
+    - (void) testCorruptImageIsNoOp {
+        [File write:"this is not a PNG, just bytes" toFile:"/tmp/_yeet_corrupt_asset.png"];
+        Window win = [Window headlessWidth:80 height:60];
+        [ThemeRegistry loadFromString:"{}"];
+        CorruptImgCanvas c = [CorruptImgCanvas init];
+        [win addChild:c atX:0 y:0 width:80 height:60];
+        [win renderToPng:"/tmp/_yeet_corrupt_out.png"];
+        // region stays the background fill (#101010) -> decode failed silently
+        [self assert:([win pixelAt:25 y:25] == 4279242768) message:"a corrupt image file is a silent no-op"];
+        [File delete:"/tmp/_yeet_corrupt_asset.png"];
+    }
+}

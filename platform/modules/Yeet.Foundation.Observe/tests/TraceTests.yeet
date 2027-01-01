@@ -1,0 +1,171 @@
+import Yeet.Foundation.Observe: Tracer, TraceSpan, Meter;
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.Store: Store;
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.OS: OS;
+
+
+// ── TraceTests ────────────────────────────────────────────────────────────────
+// Tracing, phase 1.5, from Yeet: a span's parent inside one lane is the span still open
+// there; across lanes the context is passed by hand as a `traceparent` String and
+// adopted with start:from:; finished spans come out as one OTLP/JSON request. The exact
+// C++ semantics and the encoding byte for byte are in tests/cpp/test_observe_trace.cpp,
+// the cross-thread proofs in tests/tsan.
+
+class TraceTests : YeetTest {
+
+    - (void) testParentIsTheSpanStillOpenOnThisLane {
+        Tracer t = [Tracer init];
+        [self assert:([t currentTraceparent] == "") message:"nothing is open yet"];
+        TraceSpan req = [t start:"GET /login"];
+        [self assert:([req parentSpanId] == "") message:"the first span is a root"];
+        [self assert:([[req traceId] length] == 32 && [[req spanId] length] == 16) message:"ids are 32 and 16 hex digits"];
+        [self assert:([t currentTraceparent] == [req traceparent]) message:"it is this lane's current span"];
+        TraceSpan db = [t start:"db.query"];
+        [self assert:([db parentSpanId] == [req spanId]) message:"a span started while another is open is its child"];
+        [self assert:([db traceId] == [req traceId]) message:"… in the same trace"];
+        [db end];
+        TraceSpan cache = [t start:"cache"];
+        [self assert:([cache parentSpanId] == [req spanId]) message:"after the first child ended, the next is a sibling"];
+        [cache end];
+        [req end];
+        [self assert:([req ended] && [db ended]) message:"ended spans say so"];
+        TraceSpan next = [t start:"next"];
+        [self assert:([next parentSpanId] == "" && [next traceId] != [req traceId]) message:"with nothing open, a new trace begins"];
+        [next end];
+        [self assert:([t started] == 4 && [t finished] == 4 && [t dropped] == 0) message:"four spans started and finished"];
+    }
+
+    - (void) testAttributesErrorAndTheOtlpRequest {
+        Tracer t = [Tracer init];
+        [t setServiceName:"api"];
+        TraceSpan s = [t start:"work"];
+        [s str:"route" is:"/login"];
+        [s int:"rows" is:3];
+        [s float:"ms" is:1.5];
+        [s bool:"cached" is:false];
+        [s setError:"timed out"];
+        [s end];
+        [s end];                                              // again: nothing happens
+        String j = [t otlpJSON];
+        DataTree tree = [JSON parse:j];                       // a parser accepts it
+        [self assert:([[tree childrenAt:"resourceSpans"] count] == 1) message:"one resource"];
+        [self assert:([j contains:"\"service.name\""] && [j contains:"\"api\""]) message:"the resource names the service"];
+        [self assert:([j contains:$"\"traceId\":\"{[s traceId]}\",\"spanId\":\"{[s spanId]}\",\"name\":\"work\""])
+             message:$"the span carries its ids and name: {j}"];
+        [self assert:([j contains:"{\"key\":\"rows\",\"value\":{\"intValue\":\"3\"}}"]) message:"an Int attribute is typed"];
+        [self assert:([j contains:"{\"key\":\"cached\",\"value\":{\"boolValue\":false}}"]) message:"a Bool attribute is typed"];
+        [self assert:([j contains:"\"status\":{\"code\":2,\"message\":\"timed out\"}"]) message:"an error is a status"];
+        [self assert:([t finished] == 0) message:"otlpJSON takes the spans out"];
+        [self assert:([[t otlpJSON] contains:"\"spans\":[]"]) message:"… so the next request is empty"];
+    }
+
+    - (void) testBufferLimitDropsAndCounts {
+        Tracer t = [Tracer init];
+        [t setBufferLimit:2];
+        repeat 5 as i {
+            TraceSpan s = [t start:$"s{i}"];
+            [s end];
+        }
+        [self assert:([t finished] == 2 && [t dropped] == 3) message:"past the buffer limit spans are dropped and counted"];
+    }
+
+    - (void) testAnEmptyOrBadContextStartsANewTrace {
+        Tracer t = [Tracer init];
+        TraceSpan a = [t start:"a" from:""];
+        TraceSpan b = [t start:"b" from:"not a traceparent"];
+        [self assert:([a parentSpanId] == "" && [b parentSpanId] == "") message:"no usable context means no parent, not an error"];
+        [b end];
+        [a end];
+        TraceSpan c = [t start:"c" from:"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"];
+        [self assert:([c traceId] == "0af7651916cd43dd8448eb211c80319c" && [c parentSpanId] == "b7ad6b7169203331")
+             message:"a traceparent from another process continues its trace"];
+        [c end];
+    }
+
+    // Across lanes the context is passed BY HAND: the traceparent is a String, so it is
+    // captured into the unit like any value, and start:from: makes the unit's span a child
+    // of the span on main. Four units on the pool; each reports what it saw through a Store.
+    - (void) testContextPassedByHandContinuesTheTraceOnThePool {
+        Tracer t = [Tracer shared];
+        Store seen = [Store named:"trace-tests-pool"];
+        [seen clear];
+        TraceSpan req = [t start:"request"];
+        String ctx = [req traceparent];
+
+        Broker b = [Broker init];
+        Coordinator coord = [Coordinator on:b];
+        [coord setMaxParallel:4];
+        repeat 4 as w {
+            Int wid = w;
+            [coord register:$"w{wid}" usingInvocation:@with:<wid, ctx> do:{
+                Tracer mine = [Tracer shared];
+                Store out = [Store named:"trace-tests-pool"];
+                TraceSpan orphan = [mine start:"no context"];          // nothing passed: a pool lane knows no parent
+                [out setString:$"orphan-parent-{wid}" to:[orphan parentSpanId]];
+                [orphan end];
+                TraceSpan work = [mine start:"work" from:ctx];         // the context from main, adopted
+                [out setString:$"trace-{wid}" to:[work traceId]];
+                [out setString:$"parent-{wid}" to:[work parentSpanId]];
+                TraceSpan step = [mine start:"step"];                  // in-lane rule applies from here
+                [out setString:$"step-parent-{wid}" to:[step parentSpanId]];
+                [out setString:$"work-span-{wid}" to:[work spanId]];
+                [step end];
+                [work end];
+                [out add:"done" by:1];
+                return "";
+            }];
+        }
+        [coord execute];
+        Int waited = 0;
+        until ([coord isDone] || waited > 20000) {
+            [OS sleepMs:1];
+            [ControlBus drainMainLane];
+            waited = waited + 1;
+        }
+        [self assert:([coord isDone] && [seen int:"done" or:0] == 4) message:"all four units ran"];
+        repeat 4 as w {
+            [self assert:([seen string:$"trace-{w}" or:"?"] == [req traceId]) message:$"unit {w}'s span is in main's trace"];
+            [self assert:([seen string:$"parent-{w}" or:"?"] == [req spanId]) message:$"unit {w}'s span is a child of main's span"];
+            [self assert:([seen string:$"step-parent-{w}" or:"?"] == [seen string:$"work-span-{w}" or:"!"])
+                 message:$"unit {w}'s inner span is a child of its own outer span"];
+            [self assert:([seen string:$"orphan-parent-{w}" or:"?"] == "")
+                 message:$"unit {w}: without a passed context a span on the pool is a root"];
+        }
+        [self assert:([t currentTraceparent] == ctx) message:"main's current span is untouched by the pool"];
+        [req end];
+    }
+
+    // Meter describe:as:unit: landed with phase 1.5.
+    - (void) testDescribeAddsHelpAndUnit {
+        Meter m = [Meter init];
+        [m describe:"request_ms" as:"Time to serve a request" unit:"ms"];
+        [[m histogram:"request_ms" buckets:@[5.0]] record:1.0];
+        [self assert:([[m prometheusText] contains:"# HELP request_ms Time to serve a request\n# TYPE request_ms histogram\n"])
+             message:"a HELP line precedes TYPE"];
+        String j = [m otlpJSON];
+        [self assert:([j contains:"\"description\":\"Time to serve a request\",\"unit\":\"ms\""]) message:"OTLP carries description and unit"];
+    }
+    // on a lane with two pieces of work in flight, `start:` made the
+    // second a child of the first. `startRoot:` begins a new trace whatever the lane has open.
+    - (void) testStartRootBeginsANewTraceWhateverIsOpen {
+        Tracer t = [Tracer init];
+        TraceSpan reqA = [t start:"GET /a"];
+        TraceSpan reqB = [t startRoot:"GET /b"];
+        [self assert:([reqB parentSpanId] == "") message:"a root has no parent"];
+        [self assert:([reqB traceId] != [reqA traceId]) message:"and is a trace of its own"];
+        TraceSpan dbA = [t start:"db for A" from:[reqA traceparent]];
+        [self assert:([dbA traceId] == [reqA traceId] && [dbA parentSpanId] == [reqA spanId]) message:"A's continuation names A as its parent"];
+        [dbA end]; [reqB end]; [reqA end];
+    }
+
+    // a context that says "not recorded" stays so, and is not exported.
+    - (void) testAnUnsampledContextStaysUnsampled {
+        Tracer t = [Tracer init];
+        TraceSpan s = [t start:"x" from:"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"];
+        [self assert:([[s traceparent] endsWith:"-00"]) message:"it is passed on as not recorded"];
+        [s end];
+        [self assert:([t finished] == 0 && [t dropped] == 0) message:"and neither exported nor counted as a loss"];
+    }
+}

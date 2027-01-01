@@ -1,0 +1,7 @@
+class App {
+    + (String) pick:(Bool)c { String s = c ? null : "a"; return s; }
+    + (void) main {
+        String t = [App pick:true];
+        [[Console stdout] writeLine:$"len={t.length}"];
+    }
+}

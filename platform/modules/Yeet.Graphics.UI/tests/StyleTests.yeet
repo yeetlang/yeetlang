@@ -1,0 +1,55 @@
+import Yeet.Graphics.UI: Button, Style, Window;
+
+// ── StyleTests ────────────────────────────────────────────────────────────────
+// Style routing moved from Theme to UI (imports design step 2b), and UIStyleable
+// became a real C++ base of every widget (step 2c). Style has no Yeet getters,
+// so these observe the result where it lands: pixels in a headless Window.
+// Each test samples a point clear of any label text.
+//
+// Requires the UI module (Blend2D) at build time.
+
+class StyleTests : YeetTest {
+
+    - (Int) red   { return 4294901760; }   // 0xFFFF0000
+    - (Int) green { return 4278255360; }   // 0xFF00FF00
+
+    - (Int) sampleButton:(Button)btn {
+        Window win = [Window headlessWidth:200 height:60];
+        [win addChild:btn atX:0 y:0 width:200 height:60];
+        [win drainQueue];
+        [win renderToPng:"/tmp/_yeet_style_test.png"];
+        return [win pixelAt:6 y:30];
+    }
+
+    - (void) testStyleFactoryAndSettersPaintTheWidget {
+        Style st = [Style flat];
+        [st setBackgroundColor:"#ff0000"];
+        [st setBorderRadius:0];
+        [st setBorderWidth:0];
+        Button btn = [Button initWithLabel:""];
+        [btn setStyle:st];
+        [self assert:(([self sampleButton:btn]) == ([self red])) message:"Style background reaches the rendered widget"];
+    }
+
+    - (void) testStyleIsAValueCopy {
+        Style st = [Style flat];
+        [st setBackgroundColor:"#ff0000"];
+        [st setBorderRadius:0];
+        [st setBorderWidth:0];
+        Button btn = [Button initWithLabel:""];
+        [btn setStyle:st];
+        [st setBackgroundColor:"#0000ff"];
+        [self assert:(([self sampleButton:btn]) == ([self red])) message:"changing a Style after setStyle: does not affect the widget"];
+    }
+
+    - (void) testUIStyleableSetterOverridesStyle {
+        Style st = [Style flat];
+        [st setBackgroundColor:"#ff0000"];
+        [st setBorderRadius:0];
+        [st setBorderWidth:0];
+        Button btn = [Button initWithLabel:""];
+        [btn setStyle:st];
+        [btn setBackgroundColor:"#00ff00"];
+        [self assert:(([self sampleButton:btn]) == ([self green])) message:"UIStyleable setBackgroundColor: paints the widget"];
+    }
+}

@@ -1,0 +1,146 @@
+// yeet CLI — CmdWatch
+import Yeet.Foundation.OS: Args, File, OS;
+import Yeet.Foundation.Stream: BufferStream;
+
+class CmdWatch {
+    + (Array) collectDir:(String)dir {
+        Array result = [Array initWithType:String];
+        if ((![OS isDirectory:dir])) {
+            return result;
+        }
+        Array entries = [OS listDir:dir];
+        [entries forEach:@(String)entry with:<dir, result> do:{
+            String full = [dir join:@["/", entry]];
+            if ([OS isDirectory:full]) {
+                Array sub = [CmdWatch collectDir:full];
+                [sub forEach:@(String)f with:<result> do:{ [result append:f]; }];
+            } else if ([full endsWith:".yeet"]) {
+                [result append:full];
+            }
+        }];
+        return result;
+    }
+
+    + (Array) gatherFiles:(String)watchFile srcDir:(String)srcDir testsDir:(String)testsDir {
+        Array files = [Array initWithType:String];
+        if ([watchFile length] > 0) {
+            [files append:watchFile];
+            return files;
+        }
+        Array src = [CmdWatch collectDir:srcDir];
+        [src forEach:@(String)f with:<files> do:{ [files append:f]; }];
+        Array tst = [CmdWatch collectDir:testsDir];
+        [tst forEach:@(String)f with:<files> do:{ [files append:f]; }];
+        return files;
+    }
+
+    // Signature: "path1:mtime1|path2:mtime2|..."
+    + (String) signature:(Array)files {
+        StringBuilder sb = [StringBuilder init];
+        [files forEach:@(String)f with:<sb> do:{
+            [sb appendAll:@[f, ":", [[File modifiedTime:f] toString], "|"]];
+        }];
+        return [sb toString];
+    }
+
+    + (Bool) checkAll:(Array)files changedPath:(String)changed {
+        ConsoleStream consoleOut = [Console stdout];
+        [consoleOut writeLines:@["", "  ──────────────────────────────────────────────────"]];
+        if ([changed length] > 0) {
+            [consoleOut writeAll:@["  ", changed, " changed", "\n"]];
+        }
+        [consoleOut writeLine:""];
+
+        Int passed = 0;
+        Int failed = 0;
+
+        [files forEach:@(String)f with:<passed, failed> do:{
+            BufferStream buf = [BufferStream init];
+            String _dir = [File dirname:[OS executablePath]];
+            String _yeetc = [_dir join:@["/", "yeetc.py"]];
+            if (![File exists:_yeetc]) { _yeetc = "yeetc.py"; }
+            Array checkArgs = @["python3", _yeetc, "check", f];
+            Int code = [OS exec:checkArgs stdout:buf stderr:buf];
+            if (code == 0) {
+                passed = passed + 1;
+            } else {
+                failed = failed + 1;
+                String out = [buf contentsAsText];
+                Array lines = [out split:"\n"];
+                [lines forEach:@(String)line do:{
+                    ConsoleStream consoleOut = [Console stdout];
+                    if ([line length] > 0) {
+                        [consoleOut writeAll:@["  ", line, "\n"]];
+                    }
+                }];
+            }
+        }];
+
+        if (failed == 0) {
+            [consoleOut writeLine:$"  ✓  All clear  ({passed} files)"];
+        } else {
+            [consoleOut writeLine:$"  ✗  {failed} error(s)  ({passed} ok)"];
+        }
+        [consoleOut writeLine:""];
+        return failed == 0;
+    }
+
+    + (Int) run:(Args)args {
+        ConsoleStream out = [Console stdout];
+        String watchFile = [args at:1];
+        String srcDir   = [args option:"--src"];
+        String testsDir = [args option:"--tests"];
+
+        if ([srcDir length] == 0) {
+            srcDir = "src";
+        }
+        if ([testsDir length] == 0) {
+            testsDir = "tests";
+        }
+
+        Array files = [CmdWatch gatherFiles:watchFile srcDir:srcDir testsDir:testsDir];
+
+        if ([files count] == 0) {
+            [out writeLine:"  Error: no .yeet files found. Run 'yeet init' or specify a file."];
+            return 1;
+        }
+
+        String watchingStr = [watchFile length] > 0 ? watchFile : [srcDir join:@[", ", testsDir]];
+        [out writeLines:@[
+            "",
+            ("  yeet watch  " ++ watchingStr),
+            "  Press Ctrl+C to stop"
+        ]];
+
+        [CmdWatch checkAll:files changedPath:""];
+        String prevSig = [CmdWatch signature:files];
+
+        repeat 10000000 as tick {
+            [OS sleepMs:1000];
+            Array curFiles = [CmdWatch gatherFiles:watchFile srcDir:srcDir testsDir:testsDir];
+            String curSig = [CmdWatch signature:curFiles];
+
+            if (curSig != prevSig) {
+                // Find which file changed
+                String changed = "";
+                repeat [curFiles count] as j {
+                    String f = [curFiles at:j];
+                    if ([changed length] == 0) {
+                        Int curT = [File modifiedTime:f];
+                        String marker = $"{f}:{curT}";
+                        if ((![prevSig contains:marker])) {
+                            changed = f;
+                        }
+                    }
+                }
+                prevSig = curSig;
+                files = curFiles;
+                [CmdWatch checkAll:files changedPath:changed];
+            }
+        }
+
+        return 0;
+    }
+}
+
+// ── Project file helpers ──────────────────────────────────────────────────────

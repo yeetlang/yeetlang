@@ -1,0 +1,121 @@
+import Yeet.Foundation.Crypto: JWT, KeyPair;
+
+
+// ── AsymmetricCryptoTests ─────────────────────────────────────────────────────
+// CRYPTO-2: public-key crypto over OpenSSL EVP_PKEY — RSA/EC keypairs, sign/
+// verify, RSA-OAEP encrypt/decrypt, ECDH key agreement, PEM round-trips, and the
+// asymmetric JWT families (RS256 over RSA, ES256 over EC P-256). These drive the
+// Yeet-level bindings end to end; each generates fresh keys so nothing is pinned.
+
+class AsymmetricCryptoTests : YeetTest {
+
+    - (void) testRSAGenerateMetadata {
+        KeyPair kp = [KeyPair generateRSA:2048];
+        [self assert:(kp != null) message:"RSA keypair generated"];
+        [self assert:(([kp algorithm]) == "RSA") message:"algorithm reports RSA"];
+        [self assert:(([kp bits]) == 2048) message:"key is 2048-bit"];
+        [self assert:(([kp hasPrivateKey])) message:"freshly generated pair has a private key"];
+    }
+
+    - (void) testECGenerateMetadata {
+        KeyPair kp = [KeyPair generateEC:"P-256"];
+        [self assert:(kp != null) message:"EC keypair generated"];
+        [self assert:(([kp algorithm]) == "EC") message:"algorithm reports EC"];
+        [self assert:(([kp bits]) == 256) message:"P-256 is 256-bit"];
+    }
+
+    - (void) testRSASignVerify {
+        KeyPair kp = [KeyPair generateRSA:2048];
+        const sig = [kp sign:"the message"];
+        [self assert:([kp verify:"the message" signature:sig]) message:"RSA-PSS signature verifies"];
+        [self assert:(([kp verify:"a different message" signature:sig]) == false) message:"wrong message is rejected"];
+    }
+
+    - (void) testECSignVerify {
+        KeyPair kp = [KeyPair generateEC:"P-256"];
+        const sig = [kp sign:"the message"];
+        [self assert:([kp verify:"the message" signature:sig]) message:"ECDSA signature verifies"];
+        [self assert:(([kp verify:"tampered" signature:sig]) == false) message:"wrong message is rejected"];
+    }
+
+    - (void) testRSAEncryptDecrypt {
+        KeyPair kp = [KeyPair generateRSA:2048];
+        const blob = [kp encrypt:"secret payload"];
+        const back = [kp decrypt:blob];
+        [self assert:((back) == "secret payload") message:"RSA-OAEP round-trips the plaintext"];
+    }
+
+    - (void) testECDHAgreement {
+        KeyPair a = [KeyPair generateEC:"P-256"];
+        KeyPair b = [KeyPair generateEC:"P-256"];
+        const sa = [a sharedSecretWith:b];
+        const sb = [b sharedSecretWith:a];
+        [self assert:(([sa length]) > 0) message:"ECDH produced a shared secret"];
+        [self assert:((sa) == (sb)) message:"both sides derive the same ECDH secret"];
+    }
+
+    - (void) testECDHDerivedKeyAgreement {
+        KeyPair a = [KeyPair generateEC:"P-256"];
+        KeyPair b = [KeyPair generateEC:"P-256"];
+        const ka = [a deriveSharedKeyWith:b];
+        const kb = [b deriveSharedKeyWith:a];
+        // ECDH + HKDF -> a uniformly random 32-byte key (64 hex chars), same on both sides.
+        [self assert:(([ka length]) == 64) message:"derived key is 32 bytes (64 hex chars)"];
+        [self assert:((ka) == (kb)) message:"both sides derive the same HKDF key"];
+        const sa = [a sharedSecretWith:b];
+        [self assert:((ka) != (sa)) message:"HKDF-derived key differs from the raw ECDH secret"];
+    }
+
+    - (void) testPEMRoundTrip {
+        KeyPair kp = [KeyPair generateRSA:2048];
+        String priv = [kp privatePEM];
+        String pub  = [kp publicPEM];
+        KeyPair repriv = [KeyPair fromPrivatePEM:priv];
+        KeyPair repub  = [KeyPair fromPublicPEM:pub];
+        [self assert:(repriv != null) message:"private PEM re-imports"];
+        [self assert:(repub != null) message:"public PEM re-imports"];
+        const sig = [repriv sign:"round trip"];
+        [self assert:([repub verify:"round trip" signature:sig]) message:"reimported public verifies reimported private's signature"];
+    }
+
+    - (void) testPublicOnlyKey {
+        KeyPair full = [KeyPair generateRSA:2048];
+        String pub = [full publicPEM];
+        KeyPair pubOnly = [KeyPair fromPublicPEM:pub];
+        [self assert:(([pubOnly hasPrivateKey]) == false) message:"public-only pair reports no private key"];
+        [self assert:(([full hasPrivateKey])) message:"full pair reports a private key"];
+        const sig = [full sign:"signed by private"];
+        [self assert:([pubOnly verify:"signed by private" signature:sig]) message:"public-only key can still verify"];
+    }
+
+    - (void) testRS256JWT {
+        KeyPair kp = [KeyPair generateRSA:2048];
+        String priv = [kp privatePEM];
+        String pub  = [kp publicPEM];
+        const token = [JWT signRS256:"{\"sub\":\"alice\"}" privatePEM:priv];
+        [self assert:(([token length]) > 0) message:"RS256 token produced"];
+        [self assert:([JWT verifyRS256:token publicPEM:pub]) message:"RS256 verifies with the matching public key"];
+        KeyPair other = [KeyPair generateRSA:2048];
+        String otherPub = [other publicPEM];
+        [self assert:(([JWT verifyRS256:token publicPEM:otherPub]) == false) message:"RS256 rejects the wrong key"];
+    }
+
+    - (void) testES256JWT {
+        KeyPair kp = [KeyPair generateEC:"P-256"];
+        String priv = [kp privatePEM];
+        String pub  = [kp publicPEM];
+        const token = [JWT signES256:"{\"sub\":\"bob\"}" privatePEM:priv];
+        [self assert:(([token length]) > 0) message:"ES256 token produced"];
+        [self assert:([JWT verifyES256:token publicPEM:pub]) message:"ES256 verifies with the matching public key"];
+        KeyPair other = [KeyPair generateEC:"P-256"];
+        String otherPub = [other publicPEM];
+        [self assert:(([JWT verifyES256:token publicPEM:otherPub]) == false) message:"ES256 rejects the wrong key"];
+    }
+
+    - (void) testMalformedJWTRejected {
+        KeyPair kp = [KeyPair generateRSA:2048];
+        String pub = [kp publicPEM];
+        [self assert:(([JWT verifyRS256:"not.a.token" publicPEM:pub]) == false) message:"three-part garbage token is rejected"];
+        [self assert:(([JWT verifyRS256:"onlyonepart" publicPEM:pub]) == false) message:"malformed token is rejected"];
+    }
+}

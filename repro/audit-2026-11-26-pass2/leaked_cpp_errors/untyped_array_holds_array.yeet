@@ -1,0 +1,10 @@
+// An untyped Array cannot hold an Array: `[outer append:a]` leaks
+// "no matching function for call to 'Value::Value(Array<Value>&)'".
+class Main {
+    + (void) main {
+        Array a = @[];
+        Array outer = @[];
+        [outer append:a];
+        [[Console stdout] writeLine:$"{outer.count}"];
+    }
+}

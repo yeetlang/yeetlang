@@ -1,0 +1,5 @@
+extend String+Extras {
+    + (Int) make {
+        return 0;
+    }
+}

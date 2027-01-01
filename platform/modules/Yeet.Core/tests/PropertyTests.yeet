@@ -1,0 +1,120 @@
+// ── PropertyTest ──────────────────────────────────────────────────────────────
+// Invariant-based tests: verify semantic properties that must hold across all
+// valid inputs, not just specific known values. These serve as living
+// documentation of the stdlib's contracts and will complement the C++ fuzz
+// harness once yeet_stdlib.h is extracted.
+
+class PropertyTests : YeetTest {
+
+    - (void) testProperty {
+        // ── Invariant: sorted array is actually sorted ─────────────────────
+
+        // ── sorted — adjacent-pair ordering invariant ──
+        // Every adjacent pair in the sorted output must satisfy a[i] <= a[i+1].
+        Array unsorted = @[42, 7, 99, 1, 55, 23, 0, 88, 14, 36];
+        const sorted = [unsorted sorted];
+        [self assert:(([sorted count]) == ([unsorted count])) message:"sorted count preserved"];
+        Int sortI = 0;
+        until (sortI >= [sorted count] - 1) {
+            [self assert:([sorted at:sortI] <= [sorted at:sortI + 1]) message:"sorted adjacent pair"];
+            sortI = sortI + 1;
+        }
+
+        // ── sorted — already-sorted input ──
+        const alreadySorted = [@[1, 2, 3, 4, 5] sorted];
+        [self assert:(([alreadySorted at:0]) == (1)) message:"already sorted first"];
+        [self assert:(([alreadySorted at:4]) == (5)) message:"already sorted last"];
+
+        // ── sorted — single-element array ──
+        const single = [@[42] sorted];
+        [self assert:(([single count]) == (1)) message:"single element sorted count"];
+        [self assert:(([single at:0]) == (42)) message:"single element value"];
+
+        // ── sorted — empty array ──
+        Array emptyForSort = [Array initWithType:Int];
+        const emptySorted = [emptyForSort sorted];
+        [self assert:([emptySorted isEmpty]) message:"empty sorted isEmpty"];
+
+        // ── Invariant: double-reverse equals original ──────────────────────
+
+        // ── reversed — double-reverse identity ──
+        Array original = @[1, 2, 3, 4, 5];
+        const doubleRev = [[original reversed] reversed];
+        [self assert:(([doubleRev count]) == ([original count])) message:"double-rev count"];
+        [self assert:(([doubleRev at:0]) == ([original at:0])) message:"double-rev first"];
+        [self assert:(([doubleRev at:4]) == ([original at:4])) message:"double-rev last"];
+        [self assert:([original equals:doubleRev]) message:"double-rev equals"];
+
+        // ── reversed — single element ──
+        const singleRev = [@[99] reversed];
+        [self assert:(([singleRev at:0]) == (99)) message:"single reversed"];
+
+        // ── reversed — empty array ──
+        Array emptyForRev = [Array initWithType:Int];
+        const emptyRev = [emptyForRev reversed];
+        [self assert:([emptyRev isEmpty]) message:"empty reversed isEmpty"];
+
+        // ── Invariant: split/join roundtrip ───────────────────────────────
+
+        // ── split/join — roundtrip invariant ──
+        // Splitting a string on a separator then joining on the same separator
+        // must reproduce the original string.
+        const original1 = "a,b,c,d,e";
+        const parts1 = [original1 split:","];
+        const joined1 = [parts1 join:","];
+        [self assert:((joined1) == (original1)) message:"split/join roundtrip comma"];
+
+        const original2 = "hello world foo";
+        const parts2 = [original2 split:" "];
+        const joined2 = [parts2 join:" "];
+        [self assert:((joined2) == (original2)) message:"split/join roundtrip space"];
+
+        // ── split — separator not present ──
+        // Split on a character not in the string returns one-element array.
+        const noSepParts = ["hello" split:","];
+        [self assert:(([noSepParts count]) == (1)) message:"split no-sep count"];
+        [self assert:(([noSepParts at:0]) == ("hello")) message:"split no-sep value"];
+
+        // ── Invariant: append count grows by exactly 1 each time ──────────
+
+        // ── array append — count invariant ──
+        Array growing = [Array initWithType:Int];
+        repeat 10 as appI {
+            Int idx = appI;
+            [growing append:idx];
+            [self assert:(([growing count]) == (idx + 1)) message:"count after append"];
+        }
+        // Values are preserved in insertion order
+        [self assert:(([growing at:0]) == (0)) message:"first element after 10 appends"];
+        [self assert:(([growing at:9]) == (9)) message:"last element after 10 appends"];
+
+        // ── Invariant: Map count reflects unique keys ──────────────────────
+
+        // ── map — unique-key count invariant ──
+        Map countMap = [Map initWithKeys:String withValues:Int];
+        repeat 20 as mi {
+            Int mapIdx = mi;
+            [countMap set:[mapIdx toString] to:mapIdx * 2];
+            [self assert:(([countMap count]) == (mapIdx + 1)) message:"map count after insert"];
+        }
+        // Re-inserting same keys must not change count
+        repeat 20 as mi {
+            Int mapIdx2 = mi;
+            [countMap set:[mapIdx2 toString] to:mapIdx2 * 3];
+        }
+        [self assert:(([countMap count]) == (20)) message:"map count stable after overwrites"];
+
+        // ── Invariant: MutableString length tracks appends ─────────────────
+
+        // ── MutableString — length tracks content ──
+        MutableString ms = [MutableString init];
+        [self assert:(([[ms toString] length]) == (0)) message:"initial length"];
+        [ms append:"hello"];
+        [self assert:(([[ms toString] length]) == (5)) message:"length after hello"];
+        [ms append:" world"];
+        [self assert:(([[ms toString] length]) == (11)) message:"length after space+world"];
+        [ms clear];
+        [self assert:(([[ms toString] length]) == (0)) message:"length after clear"];
+    }
+}
+

@@ -1,0 +1,3 @@
+class App {
+    + (void) main { [[Console stdout] writeLine:"ok"]; }
+}

@@ -1,0 +1,120 @@
+// yeet CLI — Transpiler  (hands a command to the Python drivers)
+//
+// The commands that compile (run, build, test, check, …), publish, migrate,
+// and `yeet wad check` and `yeet wad interface`, run in the developer driver,
+// yeetc.py. This finds it and runs it with the command line's arguments;
+// main.yeet's App and CmdWad (`wad check`, imports step 3-8c; `wad interface`,
+// 3-13) both delegate through it. The platform's commands (`yeet-platform
+// build`, `bump`, …; platform modules design v0.1, P1) run in the platform
+// driver, yeetp.py, beside it: platform.yeet's PlatformApp delegates through
+// `delegatePlatform:args:`.
+import Yeet.Foundation.OS: Args, File, OS, Process, ProcessResult;
+
+class Transpiler {
+    // Resolve yeetc.py — priority order:
+    //   1. Adjacent to this binary (original layout)
+    //   2. transpiler_dir from ~/.config/yeet/config  (written by 'yeet setup')
+    // There is deliberately NO bare-name / cwd fallback (audit 2026-11-25 #11):
+    // resolving "yeetc.py" against the working directory would run a yeetc.py
+    // planted in whatever repository the developer happens to be sitting in. A
+    // missing driver is a fatal, actionable error instead.
+    + (String) path {
+        String _yeetc = [Transpiler locate];
+        if ([_yeetc length] == 0) {
+            ConsoleStream err = [Console stderr];
+            [err writeLine:"  Error: yeet driver (yeetc.py) not found."];
+            [err writeLine:"    → run 'yeet setup' to record its location, or install yeetc.py beside the yeet binary"];
+            [OS exit:1];
+        }
+        return _yeetc;
+    }
+
+    // Where yeetc.py is, as path finds it, or "" when it is not found. For a
+    // caller with a fallback (`yeet build --help` before `yeet setup` has run
+    // prints help.txt's lines instead), so it never exits.
+    + (String) locate {
+        String _dir   = [File dirname:[OS executablePath]];
+        String _yeetc = (_dir ++ "/yeetc.py");
+
+        if (![File exists:_yeetc]) {
+            String _configPath = ([OS homeDir] ++ "/.config/yeet/config");
+            if ([File exists:_configPath]) {
+                const cf    = [File open:_configPath];
+                const lines = [cf readLines];
+                [cf close];
+                [lines forEach:@(String)ln with:<_yeetc> do:{
+                    Int eq = [ln indexOf:"="];
+                    if (eq > 0) {
+                        String k = [[ln substring:0 length:eq] trimmed];
+                        String v = [[ln substringFrom:(eq + 1) to:[ln length]] trimmed];
+                        if (k == "transpiler_dir") {
+                            String candidate = (v ++ "/yeetc.py");
+                            if ([File exists:candidate]) { _yeetc = candidate; }
+                        }
+                    }
+                }];
+            }
+        }
+
+        if (![File exists:_yeetc]) { return ""; }
+        return _yeetc;
+    }
+
+    // `python3 -u yeetc.py <subcmd> <args from the second on>`: the first
+    // argument is the CLI's own command (`yeet wad check x` → `wad check x`).
+    // The driver — and the program `yeet run` starts under it — INHERITS this
+    // process's stdin/stdout/stderr (PROC-4, 2026-10-28): the CLI never inspects
+    // those bytes, and routing them through pipes made every program under
+    // `yeet run` see a pipe where the developer's terminal was (no window size,
+    // no raw mode, no alternate screen — the TERM-2 HUDs drew plain text).
+    + (Int) delegate:(String)subcmd args:(Args)args {
+        Array cmd = @["python3", "-u", [Transpiler path], subcmd];
+        [cmd appendAll:[args rawFrom:1]];
+        ProcessResult r = [[Process command:cmd] execute];
+        return [r exitCode];
+    }
+
+    // The platform driver, yeetp.py, lives beside yeetc.py.
+    + (String) platformPath {
+        return ([File dirname:[Transpiler path]] ++ "/yeetp.py");
+    }
+
+    // The platform/ directory: the parent of transpiler/ (which holds
+    // yeetc.py / yeetp.py). Its modules/ holds the installed platform modules
+    // and its modules.lock records the fetched ones — what add / remove / list
+    // operate on (platform modules design v0.1, P7).
+    + (String) platformRoot {
+        return [File dirname:[File dirname:[Transpiler path]]];
+    }
+
+    // `python3 -u yeetp.py <subcmd> <args from the second on>`, as delegate: does
+    // for yeetc.py.
+    + (Int) delegatePlatform:(String)subcmd args:(Args)args {
+        Array cmd = @["python3", "-u", [Transpiler platformPath], subcmd];
+        [cmd appendAll:[args rawFrom:1]];
+        ProcessResult r = [[Process command:cmd] execute];
+        return [r exitCode];
+    }
+
+    // Run the driver with an explicit argument vector (no CLI Args to forward),
+    // on this process's own streams. Used by commands that need to invoke a
+    // driver step internally — e.g. publish running `test` as its gate.
+    + (Int) invoke:(Array)parts {
+        Array cmd = @["python3", "-u", [Transpiler path]];
+        [cmd appendAll:parts];
+        ProcessResult r = [[Process command:cmd] execute];
+        return [r exitCode];
+    }
+
+    // The platform driver with an explicit argument vector (as invoke: is for
+    // yeetc.py). `add` and `remove` used it to run `yeetp.py build` after changing
+    // platform/modules (platform modules design v0.1, P7); since the yeet-platform
+    // commands spec (2026-12-23) they change only the tree and build nothing.
+    + (Int) invokePlatform:(Array)parts {
+        Array cmd = @["python3", "-u", [Transpiler platformPath]];
+        [cmd appendAll:parts];
+        ConsoleStream out = [ConsoleStream stdout];
+        ConsoleStream err = [ConsoleStream stderr];
+        return [OS exec:cmd stdout:out stderr:err];
+    }
+}

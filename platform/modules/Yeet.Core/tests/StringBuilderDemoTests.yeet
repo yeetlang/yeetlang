@@ -1,0 +1,59 @@
+class StringBuilderDemoTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        // --- Basic append && toString ---
+        StringBuilder sb = [StringBuilder init];
+        [sb append:"Hello"];
+        [sb append:", "];
+        [sb append:"world"];
+        [sb append:"!"];
+        [__sb appendLine:([sb toString])];          // Hello, world!
+
+        // --- length && isEmpty ---
+        [__sb appendLine:([[sb length] toString])];   // 13
+        [__sb appendLine:([[sb isEmpty] toString])];  // false
+
+        // --- clear && isEmpty after ---
+        [sb clear];
+        [__sb appendLine:([[sb isEmpty] toString])];  // true
+        [__sb appendLine:([[sb length] toString])];   // 0
+
+        // --- Append Int, Float, Bool ---
+        StringBuilder sb2 = [StringBuilder init];
+        [sb2 append:"Score: "];
+        [sb2 append:42];
+        [sb2 append:" | Ratio: "];
+        [sb2 append:3.14];
+        [sb2 append:" | Active: "];
+        [sb2 append:true];
+        [__sb appendLine:([sb2 toString])];         // Score: 42 | Ratio: 3.14 | Active: true
+
+        // --- appendLine ---
+        StringBuilder sb3 = [StringBuilder init];
+        [sb3 appendLine:"Line one"];
+        [sb3 appendLine:"Line two"];
+        [sb3 append:"Line three"];
+        [__sb append:([sb3 toString])];             // three lines, last without newline
+
+        // --- Build a list with a loop ---
+        StringBuilder sb4 = [StringBuilder init];
+        const items = @["apple", "banana", "cherry"];
+        [items forEach:@(String)item with:<sb4> do:{
+            [sb4 append:"- "];
+            [sb4 appendLine:item];
+        }];
+        [__sb append:([sb4 toString])];
+
+        // --- appendLine with Int ---
+        StringBuilder sb5 = [StringBuilder init];
+        [sb5 appendLine:100];
+        [sb5 appendLine:200];
+        [sb5 append:300];
+        [__sb appendLine:([sb5 toString])];
+
+        [self assert:(([__sb toString]) == "Hello, world!\n13\nfalse\ntrue\n0\nScore: 42 | Ratio: 3.14 | Active: true\nLine one\nLine two\nLine three- apple\n- banana\n- cherry\n100\n200\n300\n") message:"output matches captured baseline"];
+    }
+}
+

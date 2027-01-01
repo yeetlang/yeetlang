@@ -1,0 +1,573 @@
+// Native ARC ownership analysis — faithful port of CppCodeGen._analyse_ownership.
+//
+// (Scorecard transpile.ownership): the same decisions in the same order, found
+// without the linear searches. Every lookup by name used to walk an array — the class list,
+// the edge list, the decisions so far — so the analysis cost grew with the SQUARE of the
+// class count (56 ms for 500 classes, 55 s for 16,000). Now:
+//   * names resolve through Maps (class -> index, key -> position in the parallel arrays);
+//     the arrays themselves are unchanged, so every output keeps its order;
+//   * each class's outgoing edges and sorted neighbours are computed once (buildAdjacency),
+//     not on every visit of Tarjan's stack;
+//   * a component's internal edges come from its own classes' edge lists, put back into
+//     declaration order, not from a scan of every edge in the program;
+//   * the string sort is a merge sort (it was an insertion sort, run over every class name).
+// Where a name occurs twice the FIRST occurrence wins, as the linear searches had it.
+// Typed Array#X fields default-initialise to empty; locally-built arrays use
+// [Array initWithType:X] (copy-init). 'const' is reserved → the const-ness
+// selector is spelled isConst:.
+
+// a `readonly` reference is a fixed edge like a `const` one; `fixedKw`
+// carries which keyword declared it ("const", "readonly", or "") for the notes.
+class OProp {
+    String name;
+    String type;
+    String elem;
+    Bool isConst;
+    String fixedKw;
+    Bool isColl;
+    - initName:(String)n type:(String)t elem:(String)e isConst:(Bool)c kw:(String)w coll:(Bool)k {
+        self.name = n; self.type = t; self.elem = e; self.isConst = c; self.fixedKw = w; self.isColl = k;
+    }
+}
+
+class OClass {
+    String name;
+    Array#OProp props;
+    - initName:(String)n { self.name = n; }
+}
+
+class OEdge {
+    String src;
+    String dst;
+    String prop;
+    String kind;
+    Bool isConst;
+    String fixedKw;
+    String key;
+    - initSrc:(String)s dst:(String)d prop:(String)p kind:(String)k isConst:(Bool)c kw:(String)w {
+        self.src = s; self.dst = d; self.prop = p; self.kind = k; self.isConst = c; self.fixedKw = w;
+        self.key = (s ++ "." ++ p);
+    }
+}
+
+class OComp {
+    Array#String nodes;
+}
+
+// One class's outgoing edges: their indices into Own.edges in declaration order, and the
+// distinct classes they reach, sorted (the order Tarjan walks them in).
+class OAdj {
+    Array#Int edgeIdx;
+    Array#String dst;
+}
+
+class Own {
+    Array#OClass classes;
+    Array#OEdge edges;
+    Array#String classNames;
+    Array#String bareNames;
+    Array#String explicitKeys;
+    Array#String explicitVals;
+    Array#String ownKeys;
+    Array#String ownVals;
+    Array#String reasonKeys;
+    Array#String reasonVals;
+    Array#String notes;
+    Array#String unresLabels;
+    Array#String unresNodes;
+    Array#Int tIndex;
+    Array#Int tLow;
+    Array#Int tOn;
+    Array#String tStack;
+    // name -> position, for the arrays above (first occurrence wins)
+    Map#Int classIdx = [Map initWithKeys:String withValues:Int];
+    Map#Int explicitIdx = [Map initWithKeys:String withValues:Int];
+    Map#Int ownIdx = [Map initWithKeys:String withValues:Int];
+    Map#Int reasonIdx = [Map initWithKeys:String withValues:Int];
+    Map#Int bareIdx = [Map initWithKeys:String withValues:Int];
+    Array#OAdj adj;          // by class index
+    Array#Int sccOf;         // by class index: the component the class was put in, or -1
+
+    - (void) addClass:(String)name {
+        OClass c = [OClass initName:name];
+        if ([self.classIdx containsKey:name] == false) { [self.classIdx set:name to:[self.classNames count]]; }
+        [self.classes append:c];
+        [self.classNames append:name];
+    }
+    - (void) addProp:(String)cls name:(String)pn type:(String)ty elem:(String)el isConst:(Bool)cn kw:(String)kw coll:(Bool)co {
+        Int ci = [self classIndex:cls];
+        if (ci < 0) { return; }
+        OClass c = [self.classes at:ci];
+        OProp p = [OProp initName:pn type:ty elem:el isConst:cn kw:kw coll:co];
+        [c.props append:p];
+    }
+    - (void) addExplicit:(String)key val:(String)v {
+        if ([self.explicitIdx containsKey:key] == false) { [self.explicitIdx set:key to:[self.explicitKeys count]]; }
+        [self.explicitKeys append:key];
+        [self.explicitVals append:v];
+    }
+
+    - (Int) classIndex:(String)name {
+        return ([self.classIdx get:name] ?? (0 - 1));
+    }
+    - (Bool) isUserClass:(String)name { return ([self classIndex:name] >= 0); }
+
+    - (String) explicitGet:(String)key {
+        Int at = ([self.explicitIdx get:key] ?? (0 - 1));
+        if (at < 0) { return ""; }
+        return [self.explicitVals at:at];
+    }
+    - (Bool) ownHas:(String)key { return [self.ownIdx containsKey:key]; }
+    - (void) ownSet:(String)key v:(String)val {
+        Int at = ([self.ownIdx get:key] ?? (0 - 1));
+        if (at >= 0) { [self.ownVals set:val at:at]; return; }
+        [self.ownIdx set:key to:[self.ownKeys count]];
+        [self.ownKeys append:key];
+        [self.ownVals append:val];
+    }
+    - (void) reasonSet:(String)key v:(String)val {
+        Int at = ([self.reasonIdx get:key] ?? (0 - 1));
+        if (at >= 0) { [self.reasonVals set:val at:at]; return; }
+        [self.reasonIdx set:key to:[self.reasonKeys count]];
+        [self.reasonKeys append:key];
+        [self.reasonVals append:val];
+    }
+    - (Bool) hasBare:(String)name { return [self.bareIdx containsKey:name]; }
+
+    - (void) buildEdges {
+        repeat [self.classes count] as ci {
+            OClass c = [self.classes at:ci];
+            Bool bare = false;
+            repeat [c.props count] as pi {
+                OProp p = [c.props at:pi];
+                if (p.isColl == true) {
+                    if (p.elem != "" && [self isUserClass:p.elem] == true) {
+                        OEdge e = [OEdge initSrc:c.name dst:p.elem prop:p.name kind:"collection" isConst:p.isConst kw:p.fixedKw];
+                        [self.edges append:e];
+                    } else {
+                        if (p.elem == "") { bare = true; }
+                    }
+                } else {
+                    if ([self isUserClass:p.type] == true) {
+                        OEdge e2 = [OEdge initSrc:c.name dst:p.type prop:p.name kind:"scalar" isConst:p.isConst kw:p.fixedKw];
+                        [self.edges append:e2];
+                    }
+                }
+            }
+            if (bare == true) {
+                if ([self.bareIdx containsKey:c.name] == false) { [self.bareIdx set:c.name to:[self.bareNames count]]; }
+                [self.bareNames append:c.name];
+            }
+        }
+    }
+
+    // Each class's outgoing edges (indices, in declaration order) and its distinct
+    // neighbours, sorted. A class declared twice shares the first declaration's entry,
+    // which is what a search by name found.
+    - (void) buildAdjacency {
+        repeat [self.classNames count] as ci {
+            OAdj a = [OAdj init];
+            [self.adj append:a];
+            [self.sccOf append:(0 - 1)];
+        }
+        repeat [self.edges count] as ei {
+            OEdge e = [self.edges at:ei];
+            Int si = [self classIndex:e.src];
+            OAdj from = [self.adj at:si];
+            [from.edgeIdx append:ei];
+            [from.dst append:e.dst];
+        }
+        repeat [self.adj count] as ai {
+            OAdj a2 = [self.adj at:ai];
+            if ([a2.dst count] > 1) {
+                Array#String sorted = [self sortStrings:a2.dst];
+                Array#String uniq = [Array initWithType:String];
+                repeat [sorted count] as k {
+                    String d = [sorted at:k];
+                    Bool dup = false;
+                    if (k > 0) { String prev = [sorted at:(k - 1)]; if (prev == d) { dup = true; } }
+                    if (dup == false) { [uniq append:d]; }
+                }
+                a2.dst = uniq;
+            }
+        }
+    }
+
+    // Ascending, by the same `<` the insertion sort used. A bottom-up merge sort: n log n,
+    // and stable, though equal strings cannot be told apart anyway.
+    - (Array#String) sortStrings:(Array#String)arr {
+        Array#String a = [Array initWithType:String];
+        Array#String b = [Array initWithType:String];
+        repeat [arr count] as i { String v = [arr at:i]; [a append:v]; [b append:v]; }
+        Int n = [a count];
+        Int width = 1;
+        Bool inA = true;                 // which buffer holds the current runs
+        until (width >= n) {
+            Int lo = 0;
+            until (lo >= n) {
+                Int mid = lo + width;
+                if (mid > n) { mid = n; }
+                Int hi = lo + 2 * width;
+                if (hi > n) { hi = n; }
+                Int li = lo;
+                Int ri = mid;
+                Int k = lo;
+                until (k >= hi) {
+                    Bool takeLeft = true;
+                    if (li >= mid) { takeLeft = false; }
+                    else {
+                        if (ri < hi) {
+                            if (inA == true) { String x1 = [a at:li]; String y1 = [a at:ri]; if (y1 < x1) { takeLeft = false; } }
+                            else { String x2 = [b at:li]; String y2 = [b at:ri]; if (y2 < x2) { takeLeft = false; } }
+                        }
+                    }
+                    Int from = ri;
+                    if (takeLeft == true) { from = li; li = li + 1; } else { ri = ri + 1; }
+                    if (inA == true) { [b set:[a at:from] at:k]; } else { [a set:[b at:from] at:k]; }
+                    k = k + 1;
+                }
+                lo = lo + 2 * width;
+            }
+            inA = (inA == false);
+            width = width * 2;
+        }
+        if (inA == true) { return a; }
+        return b;
+    }
+    // The same for Ints (edge indices).
+    - (Array#Int) sortInts:(Array#Int)arr {
+        Array#Int a = [Array initWithType:Int];
+        Array#Int b = [Array initWithType:Int];
+        repeat [arr count] as i { Int v = [arr at:i]; [a append:v]; [b append:v]; }
+        Int n = [a count];
+        Int width = 1;
+        Bool inA = true;
+        until (width >= n) {
+            Int lo = 0;
+            until (lo >= n) {
+                Int mid = lo + width;
+                if (mid > n) { mid = n; }
+                Int hi = lo + 2 * width;
+                if (hi > n) { hi = n; }
+                Int li = lo;
+                Int ri = mid;
+                Int k = lo;
+                until (k >= hi) {
+                    Bool takeLeft = true;
+                    if (li >= mid) { takeLeft = false; }
+                    else {
+                        if (ri < hi) {
+                            if (inA == true) { Int x1 = [a at:li]; Int y1 = [a at:ri]; if (y1 < x1) { takeLeft = false; } }
+                            else { Int x2 = [b at:li]; Int y2 = [b at:ri]; if (y2 < x2) { takeLeft = false; } }
+                        }
+                    }
+                    Int from = ri;
+                    if (takeLeft == true) { from = li; li = li + 1; } else { ri = ri + 1; }
+                    if (inA == true) { [b set:[a at:from] at:k]; } else { [a set:[b at:from] at:k]; }
+                    k = k + 1;
+                }
+                lo = lo + 2 * width;
+            }
+            inA = (inA == false);
+            width = width * 2;
+        }
+        if (inA == true) { return a; }
+        return b;
+    }
+
+    - (Array#OComp) runTarjan {
+        Array#OComp sccs = [Array initWithType:OComp];
+        repeat [self.classNames count] as i {
+            [self.tIndex append:(0 - 1)];
+            [self.tLow append:(0 - 1)];
+            [self.tOn append:0];
+        }
+        Int counter = 0;
+        Array#String roots = [self sortStrings:self.classNames];
+        repeat [roots count] as ri {
+            String root = [roots at:ri];
+            Int rid = [self classIndex:root];
+            Int ridx = [self.tIndex at:rid];
+            if (ridx >= 0) { continue; }
+            Array#String workNode = [Array initWithType:String];
+            Array#Int workPos = [Array initWithType:Int];
+            [self.tIndex set:counter at:rid];
+            [self.tLow set:counter at:rid];
+            counter = counter + 1;
+            [self.tStack append:root];
+            [self.tOn set:1 at:rid];
+            [workNode append:root];
+            [workPos append:0];
+            until ([workNode count] == 0) {
+                Int last = [workNode count] - 1;
+                String node = [workNode at:last];
+                Int nid = [self classIndex:node];
+                OAdj adjN = [self.adj at:nid];
+                Int pos = [workPos at:last];
+                Bool pushed = false;
+                Bool scanning = true;
+                until (scanning == false) {
+                    if (pos >= [adjN.dst count]) { scanning = false; }
+                    else {
+                        String w = [adjN.dst at:pos];
+                        pos = pos + 1;
+                        Int wid = [self classIndex:w];
+                        Int widx = [self.tIndex at:wid];
+                        if (widx < 0) {
+                            [workPos set:pos at:last];
+                            [self.tIndex set:counter at:wid];
+                            [self.tLow set:counter at:wid];
+                            counter = counter + 1;
+                            [self.tStack append:w];
+                            [self.tOn set:1 at:wid];
+                            [workNode append:w];
+                            [workPos append:0];
+                            pushed = true;
+                            scanning = false;
+                        } else {
+                            Int onw = [self.tOn at:wid];
+                            if (onw == 1) {
+                                Int ln = [self.tLow at:nid];
+                                Int iw = [self.tIndex at:wid];
+                                if (iw < ln) { [self.tLow set:iw at:nid]; }
+                            }
+                        }
+                    }
+                }
+                if (pushed == true) { continue; }
+                [workPos set:pos at:last];
+                Int lowN = [self.tLow at:nid];
+                Int idxN = [self.tIndex at:nid];
+                if (lowN == idxN) {
+                    OComp comp = [OComp init];
+                    Bool done = false;
+                    until (done == true) {
+                        Int li = [self.tStack count] - 1;
+                        String m = [self.tStack at:li];
+                        [self.tStack removeLast];
+                        Int mid = [self classIndex:m];
+                        [self.tOn set:0 at:mid];
+                        [self.sccOf set:[sccs count] at:mid];
+                        [comp.nodes append:m];
+                        if (m == node) { done = true; }
+                    }
+                    [sccs append:comp];
+                }
+                [workNode removeLast];
+                [workPos removeLast];
+                if ([workNode count] > 0) {
+                    Int pl = [workNode count] - 1;
+                    String parent = [workNode at:pl];
+                    Int pid = [self classIndex:parent];
+                    Int lp = [self.tLow at:pid];
+                    Int lnode = [self.tLow at:nid];
+                    if (lnode < lp) { [self.tLow set:lnode at:pid]; }
+                }
+            }
+        }
+        return sccs;
+    }
+
+    // Every edge with both ends in component `scc` (whose classes are `nodes`), in
+    // declaration order: gathered from those classes' own edge lists and put back in order,
+    // where a scan of every edge in the program used to find them.
+    - (Array#OEdge) intraAll:(Array#String)nodes scc:(Int)scc {
+        Array#Int idxs = [Array initWithType:Int];
+        repeat [nodes count] as ni {
+            Int ci = [self classIndex:[nodes at:ni]];
+            OAdj a = [self.adj at:ci];
+            repeat [a.edgeIdx count] as k { [idxs append:[a.edgeIdx at:k]]; }
+        }
+        Array#Int ordered = [self sortInts:idxs];
+        Array#OEdge out = [Array initWithType:OEdge];
+        repeat [ordered count] as oi {
+            OEdge e = [self.edges at:[ordered at:oi]];
+            Int di = [self classIndex:e.dst];
+            if ([self.sccOf at:di] == scc) { [out append:e]; }
+        }
+        return out;
+    }
+    // constFlag: -1 any, 0 only non-fixed, 1 only fixed; kind "" is any kind
+    - (Array#OEdge) pick:(Array#OEdge)all kind:(String)kind constFlag:(Int)cf {
+        Array#OEdge out = [Array initWithType:OEdge];
+        repeat [all count] as ei {
+            OEdge e = [all at:ei];
+            Bool ok = true;
+            if (kind != "" && e.kind != kind) { ok = false; }
+            if (cf == 0 && e.isConst == true) { ok = false; }
+            if (cf == 1 && e.isConst == false) { ok = false; }
+            if (ok == true) { [out append:e]; }
+        }
+        return out;
+    }
+    - (Array#OEdge) selfScalars:(Array#OEdge)scalars node:(String)node {
+        Array#OEdge out = [Array initWithType:OEdge];
+        repeat [scalars count] as i {
+            OEdge e = [scalars at:i];
+            if (e.src == node && e.dst == node) { [out append:e]; }
+        }
+        return out;
+    }
+    - (Bool) anyExplicitWeak:(Array#OEdge)cands {
+        repeat [cands count] as i {
+            OEdge e = [cands at:i];
+            if ([self explicitGet:e.key] == "weak") { return true; }
+        }
+        return false;
+    }
+    // Every candidate is pinned `strong { }` — the author's decision for a class
+    // with two references to its own type (a tree's children). Mirrors codegen.py.
+    - (Bool) allExplicitStrong:(Array#OEdge)cands {
+        repeat [cands count] as i {
+            OEdge e = [cands at:i];
+            if ([self explicitGet:e.key] != "strong") { return false; }
+        }
+        return true;
+    }
+    - (Array#OEdge) breakableOf:(Array#OEdge)cands {
+        Array#OEdge out = [Array initWithType:OEdge];
+        repeat [cands count] as i {
+            OEdge e = [cands at:i];
+            if (e.isConst == false && [self explicitGet:e.key] != "strong") { [out append:e]; }
+        }
+        return out;
+    }
+    // The smallest-keyed edge, or nil for an empty array. Typed OEdge? since the
+    // literal-null return is now checked; every caller has already proven its
+    // array non-empty, and says so with a guard.
+    - (OEdge?) minByKey:(Array#OEdge)arr {
+        if ([arr count] == 0) { return null; }
+        OEdge best = [arr at:0];
+        repeat [arr count] as i {
+            OEdge e = [arr at:i];
+            if (e.key < best.key) { best = e; }
+        }
+        return best;
+    }
+    - (String) joinSorted:(Array#String)nodes sep:(String)sep {
+        Array#String s = [self sortStrings:nodes];
+        StringBuilder out = [StringBuilder init];
+        repeat [s count] as i {
+            String si = [s at:i];
+            if (i > 0) { [out append:sep]; }
+            [out append:si];
+        }
+        return [out toString];
+    }
+    - (String) joinReprKeys:(Array#OEdge)cands {
+        Array#String keys = [Array initWithType:String];
+        repeat [cands count] as i { OEdge e = [cands at:i]; [keys append:e.key]; }
+        Array#String sk = [self sortStrings:keys];
+        StringBuilder out = [StringBuilder init];
+        repeat [sk count] as i {
+            String ski = [sk at:i];
+            if (i > 0) { [out append:" and "]; }
+            [out append:"'"]; [out append:ski]; [out append:"'"];
+        }
+        return [out toString];
+    }
+    - (void) addUnresolved:(Array#String)nodes label:(String)lbl {
+        String joined = [self joinSorted:nodes sep:","];
+        [self.unresNodes append:joined];
+        [self.unresLabels append:lbl];
+    }
+
+    - (void) step5:(Array#OComp)sccs {
+        repeat [sccs count] as si {
+            OComp comp = [sccs at:si];
+            Array#String nodes = comp.nodes;
+            Array#OEdge inside = [self intraAll:nodes scc:si];
+            Array#OEdge scalars = [self pick:inside kind:"scalar" constFlag:(0 - 1)];
+            Array#OEdge candidates = scalars;
+            Bool skip = false;
+            if ([nodes count] == 1) {
+                String node = [nodes at:0];
+                Array#OEdge selfsc = [self selfScalars:scalars node:node];
+                if ([selfsc count] < 2) { skip = true; }
+                candidates = selfsc;
+                if (skip == false && [self allExplicitStrong:candidates] == true) { skip = true; }
+            }
+            if (skip == false) {
+                if ([self anyExplicitWeak:candidates] == true) { skip = true; }
+            }
+            if (skip == false) {
+                Array#OEdge breakable = [self breakableOf:candidates];
+                String cycleNames = [self joinSorted:nodes sep:", "];
+                if ([breakable count] == 0) {
+                    String lblA = ("cycle among [" ++ cycleNames ++ "] — no weakenable reference (all edges are const, collection, or pinned strong)");
+                    [self addUnresolved:nodes label:lblA];
+                } else {
+                    Array#OEdge collOwners = [self pick:inside kind:"collection" constFlag:(0 - 1)];
+                    Array#OEdge constOwners = [self pick:inside kind:"scalar" constFlag:1];
+                    Bool hasColl = ([collOwners count] > 0);
+                    Bool hasConst = ([constOwners count] > 0);
+                    if (hasColl == true || hasConst == true) {
+                        OEdge? be = [self minByKey:breakable];
+                        guard (be != null);              // breakable.count > 0 on this branch
+                        [self ownSet:be.key v:"weak"];
+                        if ([nodes count] >= 3) {
+                            [self reasonSet:be.key v:("tier1/2: broke cycle [" ++ cycleNames ++ "]")];
+                            [self.notes append:("note: auto-weakened '" ++ be.key ++ "' to break reference cycle among [" ++ cycleNames ++ "]. Use 'weak { }' / 'strong { }' to choose a different edge.")];
+                        } else {
+                            if (hasConst == true && hasColl == false) {
+                                OEdge? co = [self minByKey:constOwners];
+                                guard (co != null);      // hasConst
+                                [self reasonSet:be.key v:("tier2: '" ++ co.key ++ "' is " ++ co.fixedKw ++ " owner")];
+                                [self.notes append:("note: auto-weakened '" ++ be.key ++ "' ('" ++ co.key ++ "' is " ++ co.fixedKw ++ " — inferred owner). Use 'weak { }' or 'strong { }' to override.")];
+                            } else {
+                                OEdge? cw = [self minByKey:collOwners];
+                                guard (cw != null);      // hasColl (the only remaining case)
+                                [self reasonSet:be.key v:("tier1: '" ++ cw.src ++ "' owns collection of '" ++ cw.dst ++ "'")];
+                                [self.notes append:("note: auto-weakened '" ++ be.key ++ "' ('" ++ cw.src ++ "' owns a collection of '" ++ cw.dst ++ "' — inferred back-reference). Use 'weak { }' or 'strong { }' to override.")];
+                            }
+                        }
+                    } else {
+                        if ([nodes count] > 1) {
+                            String lblB = ("cycle among [" ++ cycleNames ++ "] — could not infer which edge to weaken");
+                            [self addUnresolved:nodes label:lblB];
+                        } else {
+                            String kk = [self joinReprKeys:candidates];
+                            String lblC = (kk ++ " both refer to their own class '" ++ [nodes at:0] ++ "' — if they can point back at each other (prev/next), mark the back-reference 'weak { }'; if they are children (a tree's left/right), mark them 'strong { }'");
+                            [self addUnresolved:nodes label:lblC];
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    - (void) step6 {
+        repeat [self.edges count] as ei {
+            OEdge e = [self.edges at:ei];
+            if (e.kind != "scalar") { continue; }
+            if (e.isConst == true) { continue; }
+            // Self-loop: "dst owns things" is symmetric when src == dst, so it is no
+            // evidence of direction; step 5 owns that decision. Mirrors codegen.py.
+            if (e.src == e.dst) { continue; }
+            if ([self hasBare:e.dst] == false) { continue; }
+            if ([self ownHas:e.key] == true) { continue; }
+            if ([self explicitGet:e.key] == "strong") { continue; }
+            [self ownSet:e.key v:"weak"];
+            [self reasonSet:e.key v:("tier1 (heuristic): '" ++ e.dst ++ "' holds an untyped collection")];
+            [self.notes append:("note: auto-weakened '" ++ e.key ++ "' (heuristic: '" ++ e.dst ++ "' holds an untyped collection assumed to own '" ++ e.src ++ "'). Type the collection as 'Array#" ++ e.src ++ "' for exact analysis, or use 'weak { }' / 'strong { }' to override.")];
+        }
+    }
+
+    - (void) applyExplicit {
+        repeat [self.explicitKeys count] as xi {
+            String k = [self.explicitKeys at:xi];
+            String v = [self.explicitVals at:xi];
+            [self ownSet:k v:v];
+            [self reasonSet:k v:("explicit " ++ v ++ " { }")];
+        }
+    }
+
+    - (void) analyse {
+        [self buildEdges];
+        [self buildAdjacency];
+        Array#OComp sccs = [self runTarjan];
+        [self step5:sccs];
+        [self step6];
+        [self applyExplicit];
+    }
+}

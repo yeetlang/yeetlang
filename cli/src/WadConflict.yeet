@@ -1,0 +1,111 @@
+// yeet:allow-multiclass
+// WadConflict — a structured, machine-readable dependency-resolution conflict.
+//
+// The resolver (CmdWad) builds one of these at each failure site and sets it on
+// the WadResolver state; the CLI renders it to the human prose it always printed
+// (via humanLines), and `--json` emits it as machine-readable data (via json).
+// This is what makes C01.1 L3: the resolver is sound + complete AND explains the
+// conflict — naming every requirer and what each asked for — as data a tool can read.
+//
+// Kinds (CmdWad failure sites): Unsatisfiable (no version satisfies every
+// requirer — the headline case), Cycle, SourceDisagreement, MultipleSources,
+// NamespaceMismatch, IntegrityMismatch, NoSourceToReResolve, FetchFailure.
+
+import Yeet.Foundation.Data: DataTree, JSON;
+
+// One requirer of a namespace: who, and what they asked for.
+class WadRequirer {
+    String name;        // requirer namespace, or LockFile.rootRequirer ("<root>")
+    String constraint;  // the range/ref it requested ("" if none)
+    String source;      // where it wanted it from ("" if unspecified)
+
+    + (WadRequirer) name:(String)n constraint:(String)c source:(String)src {
+        WadRequirer r = [WadRequirer init];
+        r.name = n;
+        r.constraint = c;
+        r.source = src;
+        return r;
+    }
+}
+
+class WadConflict {
+    String kind;         // "Unsatisfiable" | "Cycle" | "SourceDisagreement" | …
+    String namespace;    // the namespace in conflict
+    Array requirers;     // Array#WadRequirer — every requirer of `namespace`
+    DataTree detail;     // kind-specific fields (locked/requested, shas, trail, error)
+    String remedy;       // one-line human suggestion ("" when none)
+
+    - init {
+        self.kind = "";
+        self.namespace = "";
+        self.requirers = [Array initWithType:WadRequirer];
+        self.detail = [DataTree init];
+        self.remedy = "";
+    }
+
+    + (WadConflict) kind:(String)k namespace:(String)ns {
+        WadConflict c = [WadConflict init];
+        c.kind = k;
+        c.namespace = ns;
+        return c;
+    }
+
+    - (void) addRequirer:(String)name constraint:(String)c source:(String)src {
+        [self.requirers append:[WadRequirer name:name constraint:c source:src]];
+    }
+
+    - (void) setDetail:(String)key to:(String)value {
+        [self.detail setString:key to:value];
+    }
+
+    // Machine form: { kind, namespace, requirers:[{name,constraint,source}], detail, remedy }
+    - (DataTree) toJSON {
+        DataTree t = [DataTree init];
+        [t setString:"kind" to:self.kind];
+        [t setString:"namespace" to:self.namespace];
+        [t setString:"remedy" to:self.remedy];
+        DataTree arr = [DataTree init];
+        repeat [self.requirers count] as i {
+            WadRequirer r = [self.requirers at:i];
+            DataTree o = [DataTree init];
+            [o setString:"name" to:r.name];
+            [o setString:"constraint" to:r.constraint];
+            [o setString:"source" to:r.source];
+            [arr appendChild:o];
+        }
+        [t setChild:"requirers" to:arr];
+        [t setChild:"detail" to:self.detail];
+        return t;
+    }
+
+    - (String) json {
+        return [JSON stringify:[self toJSON]];
+    }
+
+    // Human form: the exact lines the resolver printed before this type existed,
+    // now rendered from the structure. Kind-dispatched.
+    - (Array) humanLines {
+        Array lines = [Array initWithType:String];
+        if (self.kind == "Unsatisfiable") {
+            [lines append:$"  ✗ {self.namespace}: no published version satisfies every requirer —"];
+            repeat [self.requirers count] as i {
+                WadRequirer r = [self.requirers at:i];
+                String what = [r.constraint length] > 0 ? r.constraint : "(any version)";
+                [lines append:$"       {r.name} wants {what}"];
+            }
+            String err = [?[self.detail at:"fetch_error"] stringValue] ?? "";
+            if ([err length] > 0) { [lines append:$"       ({err})"]; }
+            [lines append:"     one version per namespace per project (M10): loosen a constraint, or publish the wad's"];
+            [lines append:"     incompatible major under its own namespace (Alice.Charts.V2; M12)"];
+            return lines;
+        }
+        // Generic fallback for the other kinds until each site's exact prose is wired.
+        [lines append:$"  ✗ {self.namespace}: {self.kind}"];
+        repeat [self.requirers count] as i {
+            WadRequirer r = [self.requirers at:i];
+            [lines append:$"       required by {r.name} ({r.constraint})"];
+        }
+        if ([self.remedy length] > 0) { [lines append:$"     {self.remedy}"]; }
+        return lines;
+    }
+}

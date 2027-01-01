@@ -1,0 +1,156 @@
+import Yeet.Foundation.OS: Args, File, OS;
+import Yeet.Ownership: OEdge, Own;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Entry point. Reads a tab-separated digest of the class graph (written by
+// codegen.py's ownership bridge) and prints the JSON ownership record on stdout.
+//
+//   ownership_app <digest-file>
+//
+// Digest lines:
+//   C\t<Class>
+//   P\t<Class>\t<prop>\t<type>\t<elem>\t<fixed 0|1(const)|2(readonly)>\t<isColl 0|1>
+//   X\t<key>\t<weak|strong>
+// ─────────────────────────────────────────────────────────────────────────────
+
+class Json {
+    + (String) hex2:(Int)v {
+        const digits = "0123456789abcdef";
+        const hi = (v / 16) % 16;
+        const lo = v % 16;
+        return ([digits charAt:hi] ++ [digits charAt:lo]);
+    }
+    + (String) quote:(String)s {
+        StringBuilder b = [StringBuilder init];
+        [b append:"\""];
+        Int i = 0;
+        const n = [s length];
+        until (i >= n) {
+            const c = [s charAt:i];
+            if (c == "\"") {
+                [b append:"\\\""];
+            } else if (c == "\\") {
+                [b append:"\\\\"];
+            } else if (c == "\n") {
+                [b append:"\\n"];
+            } else if (c == "\r") {
+                [b append:"\\r"];
+            } else if (c == "\t") {
+                [b append:"\\t"];
+            } else {
+                const v = [c asciiValue];
+                if ((v >= 0) && (v < 32)) {
+                    [b append:"\\u00"];
+                    [b append:[Json hex2:v]];
+                } else {
+                    [b append:c];
+                }
+            }
+            i = i + 1;
+        }
+        [b append:"\""];
+        return [b toString];
+    }
+}
+
+class App {
+    + (Bool) isOne:(String)s { return (s == "1"); }
+    // Column 5 of a P line: 0 plain, 1 const, 2 readonly — both of
+    // the last two are fixed edges; the keyword is kept for the notes.
+    + (Bool) isFixed:(String)s { return ((s == "1") || (s == "2")); }
+    + (String) fixedKw:(String)s {
+        if (s == "1") { return "const"; }
+        if (s == "2") { return "readonly"; }
+        return "";
+    }
+
+    + (String) buildJson:(Own)own {
+        StringBuilder b = [StringBuilder init];
+        [b append:"{\"ownership\":{"];
+        repeat [own.ownKeys count] as i {
+            if (i > 0) { [b append:","]; }
+            [b append:[Json quote:[own.ownKeys at:i]]];
+            [b append:":"];
+            [b append:[Json quote:[own.ownVals at:i]]];
+        }
+        [b append:"},\"reasons\":{"];
+        repeat [own.reasonKeys count] as i {
+            if (i > 0) { [b append:","]; }
+            [b append:[Json quote:[own.reasonKeys at:i]]];
+            [b append:":"];
+            [b append:[Json quote:[own.reasonVals at:i]]];
+        }
+        [b append:"},\"notes\":["];
+        repeat [own.notes count] as i {
+            if (i > 0) { [b append:","]; }
+            [b append:[Json quote:[own.notes at:i]]];
+        }
+        [b append:"],\"unresolved\":["];
+        repeat [own.unresLabels count] as i {
+            if (i > 0) { [b append:","]; }
+            [b append:"{\"nodes\":["];
+            const joined = [own.unresNodes at:i];
+            Array#String nn = [joined split:","];
+            repeat [nn count] as j {
+                if (j > 0) { [b append:","]; }
+                [b append:[Json quote:[nn at:j]]];
+            }
+            [b append:"],\"label\":"];
+            [b append:[Json quote:[own.unresLabels at:i]]];
+            [b append:"}"];
+        }
+        [b append:"],\"ref_edges\":["];
+        repeat [own.edges count] as i {
+            OEdge e = [own.edges at:i];
+            if (i > 0) { [b append:","]; }
+            [b append:"{\"key\":"];   [b append:[Json quote:e.key]];
+            [b append:",\"src\":"];   [b append:[Json quote:e.src]];
+            [b append:",\"dst\":"];   [b append:[Json quote:e.dst]];
+            [b append:",\"prop\":"];  [b append:[Json quote:e.prop]];
+            [b append:",\"kind\":"];  [b append:[Json quote:e.kind]];
+            [b append:",\"is_const\":"];
+            if (e.isConst == true) { [b append:"true"]; } else { [b append:"false"]; }
+            [b append:",\"fixed\":"]; [b append:[Json quote:e.fixedKw]];
+            [b append:"}"];
+        }
+        [b append:"]}"];
+        return [b toString];
+    }
+
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Args args = [OS args];
+        if ([args count] < 1) {
+            [out writeText:"{\"ownership\":{},\"reasons\":{},\"notes\":[],\"unresolved\":[],\"ref_edges\":[]}"];
+            return;
+        }
+        const path = [args at:0];
+        const text = [File readAll:path];
+        Array#String lines = [text split:"\n"];
+
+        Own own = [Own init];
+        repeat [lines count] as i {
+            const line = [lines at:i];
+            if ([line length] > 0) {
+                Array#String f = [line split:"\t"];
+                const tag = [f at:0];
+                if (tag == "C") {
+                    [own addClass:[f at:1]];
+                } else if (tag == "P") {
+                    const cls = [f at:1];
+                    const pn = [f at:2];
+                    const ty = [f at:3];
+                    const el = [f at:4];
+                    Bool cn = [App isFixed:[f at:5]];
+                    const kw = [App fixedKw:[f at:5]];
+                    Bool co = [App isOne:[f at:6]];
+                    [own addProp:cls name:pn type:ty elem:el isConst:cn kw:kw coll:co];
+                } else if (tag == "X") {
+                    [own addExplicit:[f at:1] val:[f at:2]];
+                }
+            }
+        }
+        [own analyse];
+        [out writeText:[App buildJson:own]];
+    }
+}

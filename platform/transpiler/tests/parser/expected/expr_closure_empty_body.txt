@@ -1,0 +1,56 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='EmptyDo' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='void' nullable=False is_do=False element_type='' @L2:8
+          body:
+            ExprStatement @L3:9
+              expression: MessageSend optional=False @L3:9
+                receiver: NameExpr name='bus' @L3:10
+                parts:
+                  MessagePart selector='offload'
+                    argument: ClosureExpr param_name=None param_type=None param2_name=None param2_type=None captures=[] body=[] is_async=False @L3:14
+            ExprStatement @L4:9
+              expression: MessageSend optional=False @L4:9
+                receiver: NameExpr name='bus' @L4:10
+                parts:
+                  MessagePart selector='offload'
+                    argument: ClosureExpr param_name=None param_type=None param2_name=None param2_type=None body=[] is_async=False @L4:14
+                      captures:
+                        CaptureItem name='a' alias=None weak=False copy=False
+                        CaptureItem name='b' alias=None weak=False copy=False
+            ExprStatement @L5:9
+              expression: MessageSend optional=False @L5:9
+                receiver: NameExpr name='r' @L5:10
+                parts:
+                  MessagePart selector='each'
+                    argument: ClosureExpr param_name='i' param2_name=None param2_type=None captures=[] body=[] is_async=False @L5:12
+                      param_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L5:19
+            ExprStatement @L6:9
+              expression: MessageSend optional=False @L6:9
+                receiver: NameExpr name='OS' @L6:10
+                parts:
+                  MessagePart selector='after'
+                    argument: IntLiteral value=1 @L6:19
+                  MessagePart selector='do'
+                    argument: ClosureExpr param_name=None param_type=None param2_name=None param2_type=None is_async=False @L6:21
+                      captures:
+                        CaptureItem name='flag' alias=None weak=False copy=False
+                      body:
+                        ExprStatement @L6:42
+                          expression: MessageSend optional=False @L6:42
+                            receiver: NameExpr name='flag' @L6:43
+                            parts:
+                              MessagePart selector='setTo'
+                                argument: StringLiteral value='fired' @L6:54
+            ExprStatement @L7:9
+              expression: MessageSend optional=False @L7:9
+                receiver: NameExpr name='OS' @L7:10
+                parts:
+                  MessagePart selector='after'
+                    argument: IntLiteral value=1 @L7:19
+                  MessagePart selector='do'
+                    argument: ClosureExpr param_name=None param_type=None param2_name=None param2_type=None body=[] is_async=False @L7:21
+                      captures:
+                        CaptureItem name='flag' alias=None weak=False copy=False

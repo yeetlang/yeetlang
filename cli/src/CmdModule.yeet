@@ -1,0 +1,650 @@
+// yeet-platform — CmdModule  (the platform-module commands: add / remove / list / deps)
+//
+//   yeet-platform add <git-url> [ref]   fetch + validate a platform module, install
+//                                        it into platform/modules/<Path>/, record it in
+//                                        platform/modules.lock, and rebuild
+//   yeet-platform remove <ns> [--force]  uninstall a FETCHED module (one in modules.lock;
+//                                        refused for a compulsory one or while another
+//                                        needs it), and rebuild. A module that is part of
+//                                        the tree is excluded instead: `modules --exclude`
+//   yeet-platform list [--markdown]      the present modules — selected or excluded,
+//                                        version, origin, tests, system libraries — or
+//                                        the docs/README.md table
+//   yeet-platform deps [--install]       each selected module's system libraries and
+//                                        whether they are present; --install runs the
+//                                        platform's installer
+//   (yeet-platform modules               the selection itself: yeetp.py modules, §3.2)
+//
+// list and deps take the module list, the selection and the libraries' presence from
+// `yeetp.py modules --all --json` (module selection design §3.9): one implementation, the
+// driver's, rather than a second scan here.
+//
+// Platform modules are first-party: a module's namespace is under `Yeet.` and is its one
+// native module's path (design v0.1 §3.2), installed by presence under platform/modules/
+// (§3.1). add mirrors `yeet wad load`'s stage→validate→hash→atomic-move discipline
+// (CmdWad.fetch), retargeted at the platform tree, and shares Fetcher / Validator /
+// LockFile / Package with it. The lock records url, ref, commit, the extern/+tests/
+// content hash and the platform version a module was built into (§3.5).
+import Yeet.CLI: Fetcher, LockFile, Package, Transpiler, Validator, Version, WadInfo;
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: Args, File, OS, Process, ProcessResult;
+
+class CmdModule {
+    // ── helpers over an explicit platform tree (so the logic is unit-testable) ──
+
+    // Run `find` (argv Process — no shell, audit 2026-11-25 #5) and return its
+    // output as trimmed, non-empty lines in byte-wise sorted order (identical to
+    // the previous `LC_ALL=C sort`). A path argument is one argv element whatever
+    // it contains, so a metacharacter in it can neither inject nor be mis-split.
+    + (Array) findLines:(Array)argv {
+        Array out = [Array initWithType:String];
+        ProcessResult r = [Process run:argv];
+        Array raw = [[[r stdoutText] split:"\n"] sorted];
+        [raw forEach:@(String)ln with:<out> do:{
+            String p = [ln trimmed];
+            if ([p length] > 0) { [out append:p]; }
+        }];
+        return out;
+    }
+
+    // The installed modules under `modulesDir`: each sub-directory that holds a
+    // manifest in extern/manifests/ (installed = present, §3.1), by name, sorted.
+    + (Array) installedModulesIn:(String)modulesDir {
+        Array out = [Array initWithType:String];
+        if (![OS isDirectory:modulesDir]) { return out; }
+        Array dirs = [CmdModule findLines:@["find", modulesDir, "-mindepth", "1", "-maxdepth", "1", "-type", "d"]];
+        repeat [dirs count] as i {
+            String d = [dirs at:i];
+            Array mans = [CmdModule findLines:@["find", (d ++ "/extern/manifests"), "-maxdepth", "1", "-name", "*.manifest.json"]];
+            if ([mans count] > 0) { [out append:[File basename:d]]; }
+        }
+        return out;
+    }
+
+    // A compulsory module — Core or any Yeet.Foundation.* (modpaths.is_compulsory;
+    // design §3.3). remove refuses one unless --force.
+    + (Bool) isCompulsory:(String)ns {
+        if (ns == "Yeet.Core") { return true; }
+        Array p = [ns split:"."];
+        return ([p count] >= 2 && [p at:0] == "Yeet" && [p at:1] == "Foundation");
+    }
+
+    // The one manifest of the module `ns` under `modulesDir`, parsed (an empty
+    // DataTree when it isn't installed).
+    + (DataTree) manifestOf:(String)modulesDir ns:(String)ns {
+        String mdir = (modulesDir ++ ("/" ++ (ns ++ "/extern/manifests")));
+        Array fs = [CmdModule findLines:@["find", mdir, "-maxdepth", "1", "-name", "*.manifest.json"]];
+        if ([fs count] == 0) { return [DataTree init]; }
+        return [JSON parse:[File readAll:[fs at:0]]];
+    }
+
+    // The string elements of a JSON-array DataTree node (build.dependencies,
+    // build.system_libraries, exports); empty for a null or non-array node.
+    + (Array) stringList:(DataTree?)node {
+        Array out = [Array initWithType:String];
+        if (node == null) { return out; }
+        Array kids = [node children];
+        repeat [kids count] as i {
+            String s = [[kids at:i] stringValue] ?? "";
+            if ([s length] > 0) { [out append:s]; }
+        }
+        return out;
+    }
+
+    + (String) libOf:(String)modulesDir ns:(String)ns {
+        DataTree m = [CmdModule manifestOf:modulesDir ns:ns];
+        return [?[?[m childKey:"cpp"] childKey:"lib"] stringValue] ?? "";
+    }
+
+    + (Array) dependenciesOf:(String)modulesDir ns:(String)ns {
+        DataTree m = [CmdModule manifestOf:modulesDir ns:ns];
+        return [CmdModule stringList:[?[m childKey:"build"] childKey:"dependencies"]];
+    }
+
+    + (Array) systemLibrariesOf:(String)modulesDir ns:(String)ns {
+        DataTree m = [CmdModule manifestOf:modulesDir ns:ns];
+        return [CmdModule stringList:[?[m childKey:"build"] childKey:"system_libraries"]];
+    }
+
+    + (Array) exportsOf:(String)modulesDir ns:(String)ns {
+        DataTree m = [CmdModule manifestOf:modulesDir ns:ns];
+        return [CmdModule stringList:[m childKey:"exports"]];
+    }
+
+    // The module's own yeet.json version (design §3.5), or "" .
+    + (String) versionOf:(String)modulesDir ns:(String)ns {
+        String yj = (modulesDir ++ ("/" ++ (ns ++ "/yeet.json")));
+        if (![File exists:yj]) { return ""; }
+        return [?[[JSON parse:[File readAll:yj]] at:"version"] stringValue] ?? "";
+    }
+
+    // First non-empty, trimmed line of a captured stdout ("" if none). Replaces
+    // the `… | head -1` shell idiom so these probes need no shell (ADV-#1 class).
+    + (String) firstLine:(String)text {
+        Array lines = [text split:"\n"];
+        repeat [lines count] as i {
+            String t = [[lines at:i] trimmed];
+            if ([t length] > 0) { return t; }
+        }
+        return "";
+    }
+
+    // A shared-library name the libPresent: probe accepts: letters, digits and
+    // ._+- only. The probe no longer uses a shell (audit 2026-12-16 T3), so this
+    // is no longer an injection guard; it keeps a manifest's library name a plain
+    // file-name stem (no `/`, no glob characters) before it is matched.
+    + (Bool) safeLibName:(String)s {
+        if ([s length] == 0) { return false; }
+        String allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._+-";
+        repeat [s length] as i {
+            String c = [s charAt:i];
+            if (![allowed contains:c]) { return false; }
+        }
+        return true;
+    }
+
+    + (Bool) hasTests:(String)modulesDir ns:(String)ns {
+        String td = (modulesDir ++ ("/" ++ (ns ++ "/tests")));
+        if (![OS isDirectory:td]) { return false; }
+        ProcessResult r = [Process run:@["find", td, "-name", "*Tests.yeet"]];
+        String f = [CmdModule firstLine:[r stdoutText]];
+        return [f length] > 0;
+    }
+
+    // Is a shared library present on this machine, keyed by its name (the probes
+    // check_deps.sh has, generalised): ldconfig's cache, or lib<name>.so* in the
+    // usual directories (Blend2D lives in /usr/local/lib and isn't always cached).
+    // No shell (audit 2026-12-16 T3): ldconfig runs as an argv Process, and the
+    // directory probe lists each directory and compares names as plain strings,
+    // so nothing in `lib` is ever glob-expanded or interpreted.
+    + (Bool) libPresent:(String)lib {
+        if (![CmdModule safeLibName:lib]) { return false; }
+        String stem = ("lib" ++ (lib ++ ".so"));
+        if ([CmdModule ldconfigLists:stem]) { return true; }
+        Array dirs = @["/usr/lib", "/usr/local/lib", "/usr/local/lib64"];
+        if ([OS isDirectory:"/usr/lib"]) {
+            Array subs = [[File list:"/usr/lib"] sorted];
+            repeat [subs count] as i {
+                String d = ("/usr/lib/" ++ [subs at:i]);
+                if ([OS isDirectory:d]) { [dirs append:d]; }
+            }
+        }
+        repeat [dirs count] as i {
+            if ([CmdModule dir:[dirs at:i] hasEntryStartingWith:stem]) { return true; }
+        }
+        return false;
+    }
+
+    // Does `ldconfig -p` (the dynamic linker's cache) mention `stem`? False when
+    // ldconfig is not on PATH or cannot start (it often lives in /sbin), exactly
+    // as the old `2>/dev/null` shell probe treated that case.
+    + (Bool) ldconfigLists:(String)stem {
+        Bool found = false;
+        try {
+            ProcessResult r = [Process run:@["ldconfig", "-p"]];
+            found = [r exitCode] == 0 && [[r stdoutText] contains:stem];
+        } catch:(FilesystemException)e {
+            found = false;
+        }
+        return found;
+    }
+
+    // Is there an entry in directory `d` whose name starts with `prefix`? A plain
+    // string comparison over the listing: `prefix` is never a pattern.
+    + (Bool) dir:(String)d hasEntryStartingWith:(String)prefix {
+        if (![OS isDirectory:d]) { return false; }
+        Array names = [File list:d];
+        repeat [names count] as i {
+            String n = [names at:i];
+            if ([n startsWith:prefix]) { return true; }
+        }
+        return false;
+    }
+
+    // The modules that need `ns` (so remove refuses it, §3.3): another installed
+    // module whose build.dependencies name ns's library, or whose tests import ns.
+    + (Array) dependentsOf:(String)ns in:(String)modulesDir {
+        Array out = [Array initWithType:String];
+        String myLib = [CmdModule libOf:modulesDir ns:ns];
+        Array mods = [CmdModule installedModulesIn:modulesDir];
+        repeat [mods count] as i {
+            String m = [mods at:i];
+            if (m != ns) {
+                Bool needs = false;
+                if ([myLib length] > 0) {
+                    Array libs = [CmdModule dependenciesOf:modulesDir ns:m];
+                    repeat [libs count] as j { if ([libs at:j] == myLib) { needs = true; } }
+                }
+                if (!needs) {
+                    String td = (modulesDir ++ ("/" ++ (m ++ "/tests")));
+                    if ([OS isDirectory:td]) {
+                        String pattern = ("import[[:space:]]+" ++ (ns ++ "[[:space:]:]"));
+                        ProcessResult pr = [Process run:@["grep", "-rlE", "--", pattern, td]];
+                        String hit = [CmdModule firstLine:[pr stdoutText]];
+                        if ([hit length] > 0) { needs = true; }
+                    }
+                }
+                if (needs) { [out append:m]; }
+            }
+        }
+        return out;
+    }
+
+    // ── the selection, from the platform driver (module selection design §3.9) ──
+    // `yeetp.py modules --all --json` (every present module, the excluded ones with
+    // selected false): {"source", "excluded", "modules": [{"path", "selected",
+    // "compulsory", "system_libraries": [{"name", "present"}]}]}. A selection that
+    // cannot be used is the driver's error (exit 1, its message on stderr), never an
+    // empty platform: the caller prints it.
+    + (ProcessResult) selectionResult {
+        return [Process run:@["python3", [Transpiler platformPath], "modules", "--all", "--json"]];
+    }
+
+    // The child nodes of a JSON array node (empty for a null or non-array node).
+    + (Array) nodes:(DataTree?)node {
+        Array out = [Array initWithType:DataTree];
+        if (node == null) { return out; }
+        [out appendAll:[node children]];
+        return out;
+    }
+
+    // The module entries of a `modules --json` tree, with `selected` true (onlySelected)
+    // or all of them.
+    + (Array) moduleNodesOf:(DataTree)sel selectedOnly:(Bool)onlySelected {
+        Array out = [Array initWithType:DataTree];
+        Array all = [CmdModule nodes:[sel childKey:"modules"]];
+        repeat [all count] as i {
+            DataTree m = [all at:i];
+            Bool on = [?[m childKey:"selected"] boolValue] ?? false;
+            if (on || !onlySelected) { [out append:m]; }
+        }
+        return out;
+    }
+
+    // "sqlite3 ✓  curl ✗  " for a module entry's system_libraries ("" when none).
+    + (String) libraryMarks:(DataTree)m {
+        Array libs = [CmdModule nodes:[m childKey:"system_libraries"]];
+        StringBuilder sb = [StringBuilder init];
+        repeat [libs count] as j {
+            DataTree l = [libs at:j];
+            String name = [?[l childKey:"name"] stringValue] ?? "";
+            Bool ok = [?[l childKey:"present"] boolValue] ?? false;
+            String mk = ok ? "✓" : "✗";
+            [sb append:(name ++ (" " ++ (mk ++ "  ")))];
+        }
+        return [sb toString];
+    }
+
+    // ── list ────────────────────────────────────────────────────────────────────
+    // The human report: every present module, whether it is selected or excluded,
+    // its version, origin (tree, or the url it was add-ed from), whether it ships
+    // tests, and its system libraries with a presence mark. `sel` is the driver's
+    // `modules --json`; the paths are explicit so a test can drive it.
+    + (String) renderList:(String)modulesDir lock:(String)lockPath selection:(DataTree)sel {
+        Array mods = [CmdModule moduleNodesOf:sel selectedOnly:false];
+        Array excluded = [CmdModule stringList:[sel childKey:"excluded"]];
+        LockFile lf = [LockFile loadOrCreate:lockPath];
+        Array lines = [Array initWithType:String];
+        Int nSel = [mods count] - [excluded count];
+        [lines append:""];
+        [lines append:("  Platform modules (platform/modules): " ++ ([nSel toString] ++ (" of " ++
+                      ([[mods count] toString] ++ " selected"))))];
+        if ([excluded count] > 0) {
+            [lines append:("  Excluded (platform/modules.local.json): " ++ [excluded join:", "])];
+        }
+        [lines append:""];
+        if ([mods count] == 0) {
+            [lines append:"    (none)"];
+        } else {
+            repeat [mods count] as i {
+                DataTree m = [mods at:i];
+                String ns = [?[m childKey:"path"] stringValue] ?? "";
+                Bool on = [?[m childKey:"selected"] boolValue] ?? false;
+                String ver = [CmdModule versionOf:modulesDir ns:ns];
+                String origin = "tree";
+                if ([lf hasNamespace:ns]) {
+                    String src = [lf sourceFor:ns];
+                    String rf  = [lf refFor:ns];
+                    origin = [rf length] > 0 ? (src ++ ("@" ++ rf)) : src;
+                }
+                String tests = [CmdModule hasTests:modulesDir ns:ns] ? "tests" : "—";
+                String libs = [CmdModule libraryMarks:m];
+                if ([libs length] == 0) { libs = "(none)"; }
+                String mark = on ? "✓" : "–";
+                String state = on ? "" : "  (excluded)";
+                [lines append:("    " ++ (mark ++ (" " ++ ([ns padRight:30 with:" "] ++
+                              ([ver padRight:12 with:" "] ++ ([tests padRight:7 with:" "] ++ (libs ++ state)))))))];
+                [lines append:("        " ++ ("origin: " ++ origin))];
+            }
+        }
+        [lines append:""];
+        return [lines join:"\n"];
+    }
+
+    // ── list --markdown ──────────────────────────────────────────────────────────
+    // The docs/README.md module table, written from the installed manifests so it
+    // never lists an optional module that isn't installed. Core is the prelude
+    // (documented separately), so it is left out, as in the hand-kept table.
+    + (String) renderMarkdownTable:(String)modulesDir {
+        Array mods = [CmdModule installedModulesIn:modulesDir];
+        Array lines = [Array initWithType:String];
+        [lines append:"| Module | Types |"];
+        [lines append:"|--------|-------|"];
+        repeat [mods count] as i {
+            String ns = [mods at:i];
+            if (ns != "Yeet.Core") {
+                Array ex = [[CmdModule exportsOf:modulesDir ns:ns] sorted];
+                [lines append:("| `" ++ (ns ++ ("` | " ++ ([ex join:", "] ++ " |"))))];
+            }
+        }
+        return [lines join:"\n"];
+    }
+
+    + (String) beginMarker { return "<!-- BEGIN GENERATED MODULE TABLE — `yeet-platform list --markdown` writes this from the installed manifests; do not edit by hand -->"; }
+    + (String) endMarker   { return "<!-- END GENERATED MODULE TABLE -->"; }
+
+    // Splice a freshly-generated table between the markers in README text. When
+    // the markers are absent the text is returned unchanged (the command says so).
+    + (String) spliceReadme:(String)readme table:(String)table {
+        String b = [CmdModule beginMarker];
+        String e = [CmdModule endMarker];
+        Int bi = [readme indexOf:b];
+        Int ei = [readme indexOf:e];
+        if (bi < 0 || ei < 0 || ei < bi) { return readme; }
+        String head = [readme substring:0 length:bi];
+        String tail = [readme substringFrom:(ei + [e length]) to:[readme length]];
+        return (head ++ (b ++ ("\n" ++ (table ++ ("\n" ++ (e ++ tail))))));
+    }
+
+    // ── deps ──────────────────────────────────────────────────────────────────────
+    // The selected modules' system libraries (an excluded module needs nothing here),
+    // from the driver's `modules --json`.
+    + (String) renderDeps:(DataTree)sel {
+        Array mods = [CmdModule moduleNodesOf:sel selectedOnly:true];
+        Array excluded = [CmdModule stringList:[sel childKey:"excluded"]];
+        Array lines = [Array initWithType:String];
+        [lines append:""];
+        [lines append:"  System libraries (per selected module)"];
+        if ([excluded count] > 0) {
+            [lines append:("  Not needed — excluded (platform/modules.local.json): " ++ [excluded join:", "])];
+        }
+        [lines append:""];
+        Array missing = [Array initWithType:String];
+        repeat [mods count] as i {
+            DataTree m = [mods at:i];
+            String ns = [?[m childKey:"path"] stringValue] ?? "";
+            Array libs = [CmdModule nodes:[m childKey:"system_libraries"]];
+            if ([libs count] > 0) {
+                repeat [libs count] as j {
+                    DataTree l = [libs at:j];
+                    String name = [?[l childKey:"name"] stringValue] ?? "";
+                    Bool ok = [?[l childKey:"present"] boolValue] ?? false;
+                    if (!ok) {
+                        Bool seen = false;
+                        repeat [missing count] as k { if ([missing at:k] == name) { seen = true; } }
+                        if (!seen) { [missing append:name]; }
+                    }
+                }
+                [lines append:("    " ++ ([ns padRight:30 with:" "] ++ [CmdModule libraryMarks:m]))];
+            }
+        }
+        [lines append:""];
+        if ([missing count] == 0) {
+            [lines append:"  All required system libraries are present. ✓"];
+        } else {
+            [lines append:("  Missing: " ++ ([[missing sorted] join:", "] ++
+                          "   — run `yeet-platform deps --install` (Debian/Ubuntu) to install them."))];
+        }
+        [lines append:""];
+        return [lines join:"\n"];
+    }
+
+    // ── the platform/version.txt a module is built into (design §3.5) ─────────────
+    + (String) platformVersionAt:(String)root {
+        String vf = (root ++ "/version.txt");
+        if (![File exists:vf]) { return ""; }
+        return [[File readAll:vf] trimmed];
+    }
+
+    // ── commands (resolve the real platform tree, then call the helpers) ──────────
+
+    + (Int) add:(Args)args {
+        ConsoleStream out = [Console stdout];
+        if ([args count] < 2) {
+            [out writeLine:"  Usage: yeet-platform add <git-url> [ref]"];
+            return 1;
+        }
+        String url = [args count] > 1 ? [args at:1] : "";
+        String ref = [args count] > 2 ? [args at:2] : "";
+        String root = [Transpiler platformRoot];
+        String modulesDir = (root ++ "/modules");
+        if (![OS isDirectory:modulesDir]) {
+            [out writeAll:@["  Error: no platform tree found (expected ", modulesDir, ")\n"]];
+            return 1;
+        }
+        Int rc = [CmdModule addInto:modulesDir lock:(root ++ "/modules.lock")
+                   platformVersion:[CmdModule platformVersionAt:root] url:url ref:ref];
+        if (rc != 0) { return rc; }
+        // add only changes the tree (yeet-platform commands spec, 2026-12-23): build and test
+        // the module on its own, then the platform, then install it when you want it
+        [out writeLine:"  next: yeet-platform test <the module>, then yeet-platform test, then install"];
+        return 0;
+    }
+
+    // Why a module whose yeet.json says which platforms it works on ("platform": "^0.100")
+    // can't go into a tree at version `pv`; "" when it can, or says nothing (a module in the
+    // tree targets the tree it is in). The ranges are the wads' (Version.yeet).
+    + (String) platformRangeProblem:(String)dir version:(String)pv {
+        String manifest = (dir ++ "/yeet.json");
+        if (![File exists:manifest]) { return ""; }
+        DataTree t = [JSON parse:[File readAll:manifest]];
+        String r = [?[t at:"platform"] stringValue] ?? "";
+        if ([r length] == 0) { return ""; }
+        if (![Version isRange:r]) {
+            return $"yeet.json 'platform' is '{r}', not a version range (^X.Y[.Z], ~X.Y[.Z], X.Y.Z or X.Y)";
+        }
+        if (![Version version:pv satisfies:r]) {
+            return $"the module works on platform {r}; this tree is {pv} — fetch a release of it that works on {pv}";
+        }
+        return "";
+    }
+
+    // The fetch→validate→collision→hash→atomic-move→record of `add`, without the
+    // trailing build — so a test can drive it against a temp tree and a local
+    // repo. Mirrors CmdWad.fetch's staging discipline (any failure cleans the
+    // staging dir and touches nothing), retargeted at platform/modules/<Path>/.
+    + (Int) addInto:(String)modulesDir lock:(String)lockPath platformVersion:(String)pv
+            url:(String)url ref:(String)ref {
+        ConsoleStream out = [Console stdout];
+        String staging = (modulesDir ++ "/.staging");
+        [Fetcher mkdirParents:modulesDir];
+        [Fetcher removeTree:staging];
+
+        [out writeAll:@["  fetching ", url, " ...\n"]];
+        if ([ref length] > 0) { [out writeAll:@["    ref: ", ref, "\n"]]; }
+        Int rc = [Fetcher clone:url ref:ref into:staging];
+        if (rc != 0) {
+            [Fetcher removeTree:staging];
+            [out writeAll:@["  Error: git clone failed for ", url, "\n"]];
+            return 1;
+        }
+
+        WadInfo info = [Validator validatePlatformModule:staging];
+        if (!info.ok) {
+            [Fetcher removeTree:staging];
+            [out writeAll:@["  Error: ", info.error, "\n"]];
+            return 1;
+        }
+        String rangeProblem = [CmdModule platformRangeProblem:staging version:pv];
+        if ([rangeProblem length] > 0) {
+            [Fetcher removeTree:staging];
+            [out writeAll:@["  Error: ", info.ns, ": ", rangeProblem, "\n"]];
+            return 1;
+        }
+
+        String target = (modulesDir ++ ("/" ++ info.ns));
+        if ([OS isDirectory:target]) {
+            [Fetcher removeTree:staging];
+            [out writeAll:@["  Error: '", info.ns, "' is already installed (a module exists when its manifest does) — remove it first to replace it\n"]];
+            return 1;
+        }
+
+        String commit = [Fetcher resolveCommit:staging];
+        String sha    = [Fetcher contentHashPlatform:staging];
+        [Fetcher stripGit:staging];
+
+        Int mv = [Fetcher move:staging to:target];
+        if (mv != 0) {
+            [Fetcher removeTree:staging];
+            [out writeAll:@["  Error: could not install '", info.ns, "' into ", target, "\n"]];
+            return 1;
+        }
+
+        LockFile lf = [LockFile loadOrCreate:lockPath];
+        Package pkg = [Package initWithNs:info.ns source:url ref:ref];
+        pkg.version = info.version;
+        pkg.commit  = commit;
+        pkg.sha256  = sha;
+        [lf addPackage:pkg path:("modules/" ++ info.ns)];
+        [lf setEntryField:info.ns key:"platformVersion" to:pv];
+        [lf save];
+
+        [out writeAll:@["  ✓ added ", info.ns, "@", info.version, "\n"]];
+        [out writeAll:@["     commit: ", commit, "\n"]];
+        [out writeAll:@["     sha256: ", sha, "\n"]];
+        return 0;
+    }
+
+    + (Int) remove:(Args)args {
+        ConsoleStream out = [Console stdout];
+        // Positionals exclude flags, so the namespace is the first positional
+        // after the command, and --force is read as a flag.
+        String ns = [args count] > 1 ? [args at:1] : "";
+        Bool force = [args flag:"--force"];
+        if ([ns length] == 0) {
+            [out writeLine:"  Usage: yeet-platform remove <namespace> [--force]"];
+            return 1;
+        }
+        String root = [Transpiler platformRoot];
+        Int rc = [CmdModule removeFrom:(root ++ "/modules") lock:(root ++ "/modules.lock") ns:ns force:force];
+        if (rc != 0) { return rc; }
+        // remove only changes the tree: the active SDK keeps the module until the next install
+        [out writeLine:"  next: yeet-platform test, then install (the active SDK keeps it until then)"];
+        return 0;
+    }
+
+    // The refusals→delete→record of `remove`, without the trailing build (so a
+    // test can drive it). Only a FETCHED module — one `add` recorded in
+    // platform/modules.lock — is deleted: a module that is part of the tree is
+    // excluded instead, and its files stay (module selection design §3.9); --force
+    // does not change that. Then the §3.3 refusals: a compulsory module (Core or
+    // Foundation), or one another installed module needs (its library a link
+    // dependency, or its namespace imported by another module's tests); --force
+    // overrides either, and the next build reports the gap.
+    + (Int) removeFrom:(String)modulesDir lock:(String)lockPath ns:(String)ns force:(Bool)force {
+        ConsoleStream out = [Console stdout];
+        String target = (modulesDir ++ ("/" ++ ns));
+        if (![OS isDirectory:target]) {
+            [out writeAll:@["  Error: '", ns, "' is not installed.\n"]];
+            return 1;
+        }
+        LockFile fetched = [LockFile loadOrCreate:lockPath];
+        if (![fetched hasNamespace:ns]) {
+            [out writeAll:@["  Error: '", ns, "' is part of the platform tree, not a fetched module (platform/modules.lock) — its files stay.\n"]];
+            [out writeAll:@["         To build the platform without it: yeet-platform modules --exclude ", ns, "\n"]];
+            return 1;
+        }
+        if ([CmdModule isCompulsory:ns] && !force) {
+            [out writeAll:@["  Error: '", ns, "' is a compulsory module (Core or Foundation) — every SDK ships it (design §3.3).\n"]];
+            [out writeLine:"         Pass --force to remove it anyway (the next build will report the gap)."];
+            return 1;
+        }
+        Array dependents = [CmdModule dependentsOf:ns in:modulesDir];
+        if ([dependents count] > 0 && !force) {
+            [out writeAll:@["  Error: '", ns, "' is needed by: ", [dependents join:", "], "\n"]];
+            [out writeLine:"         Remove those first, or pass --force (the next build will report the gap)."];
+            return 1;
+        }
+        [Fetcher removeTree:target];
+        LockFile lf = [LockFile loadOrCreate:lockPath];
+        if ([lf hasNamespace:ns]) {
+            [lf removeByNamespace:ns];
+            [lf save];
+        }
+        [out writeAll:@["  ✓ removed ", ns, "\n"]];
+        return 0;
+    }
+
+    + (Int) list:(Args)args {
+        ConsoleStream out = [Console stdout];
+        Bool markdown = [args flag:"--markdown"];
+        String root = [Transpiler platformRoot];
+        String modulesDir = (root ++ "/modules");
+        if (![OS isDirectory:modulesDir]) {
+            [out writeAll:@["  Error: no platform tree found (expected ", modulesDir, ")\n"]];
+            return 1;
+        }
+
+        if (markdown) {
+            String readmePath = ([File dirname:root] ++ "/docs/README.md");
+            if (![File exists:readmePath]) {
+                [out writeAll:@["  Error: ", readmePath, " not found.\n"]];
+                return 1;
+            }
+            String table = [CmdModule renderMarkdownTable:modulesDir];
+            String before = [File readAll:readmePath];
+            String after  = [CmdModule spliceReadme:before table:table];
+            if (after == before) {
+                [out writeAll:@["  Error: no generated-module-table markers found in ", readmePath, "\n"]];
+                [out writeAll:@["         add a block delimited by:\n    ", [CmdModule beginMarker], "\n    ", [CmdModule endMarker], "\n"]];
+                return 1;
+            }
+            [File write:after toFile:readmePath];
+            Array mm = [CmdModule installedModulesIn:modulesDir];
+            [out writeAll:@["  ✓ wrote the module table (", [[mm count] toString], " modules) → ", readmePath, "\n"]];
+            return 0;
+        }
+
+        ProcessResult sr = [CmdModule selectionResult];
+        if ([sr exitCode] != 0) {
+            [out writeText:[sr stdoutText]];
+            [[Console stderr] writeText:[sr stderrText]];
+            return 1;
+        }
+        [out writeText:[CmdModule renderList:modulesDir lock:(root ++ "/modules.lock")
+                                    selection:[JSON parse:[sr stdoutText]]]];
+        return 0;
+    }
+
+    + (Int) deps:(Args)args {
+        ConsoleStream out = [Console stdout];
+        Bool install = [args flag:"--install"];
+        String root = [Transpiler platformRoot];
+        String modulesDir = (root ++ "/modules");
+        if (![OS isDirectory:modulesDir]) {
+            [out writeAll:@["  Error: no platform tree found (expected ", modulesDir, ")\n"]];
+            return 1;
+        }
+        ProcessResult sr = [CmdModule selectionResult];
+        if ([sr exitCode] != 0) {
+            [out writeText:[sr stdoutText]];
+            [[Console stderr] writeText:[sr stderrText]];
+            return 1;
+        }
+        [out writeText:[CmdModule renderDeps:[JSON parse:[sr stdoutText]]]];
+        if (install) {
+            String installer = ([File dirname:root] ++ "/install_deps.sh");
+            if (![File exists:installer]) {
+                [out writeAll:@["  Error: installer not found (", installer, ")\n"]];
+                return 1;
+            }
+            [out writeLine:"  running the platform installer (install_deps.sh) ..."];
+            // argv, no shell (audit §7 follow-up, 2026-11-24): the installer's path is one
+            // argument whatever it contains; stdio is inherited, so its output shows.
+            Process p = [Process command:@["bash", installer]];
+            ProcessResult r = [p execute];
+            return [r exitCode];
+        }
+        return 0;
+    }
+}

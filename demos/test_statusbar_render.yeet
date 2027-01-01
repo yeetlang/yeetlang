@@ -1,0 +1,46 @@
+// Headless render test: StatusBar widget
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: StatusBar, Window;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Window win = [Window headlessWidth:400 height:24];
+        [ThemeRegistry loadFromFile:"themes/dark_theme.json"];
+
+        StatusBar sb = [StatusBar init];
+        [sb applyRole:"statusBar"];
+        [sb setText:"Ready"];
+        [sb addSection:"UTF-8"];
+        [win addChild:sb atX:0 y:0 width:400 height:24];
+
+        [win renderToPng:"test_snapshots/statusbar_default.png"];
+
+        // Background should be themed (not black)
+        Int pixel = [win pixelAt:10 y:12];
+        if (pixel == 0) {
+            [out writeLine:"FAIL — statusbar background is pure black"];
+        } else {
+            [out writeLine:"PASS — statusbar renders with color"];
+        }
+
+        // Test ControlBus text update
+        // A closure's captures are fields of the closure object (copies), so the
+        // flag is a reference type the body can write through.
+        MutableString updated = [MutableString init];
+        Subscription sub = [ControlBus subscribe:"status.test" closureHandler:@(ControlBusPacket)msg with:<updated> do:{
+            [updated setTo:"yes"];
+        }];
+        [sb setMsgKey:"status.test"];
+        [ControlBus publish:"status.test" payload:"Line 42"];
+        [win drainQueue];
+        [win renderToPng:"test_snapshots/statusbar_updated.png"];
+
+        if ([updated toString] == "yes") {
+            [out writeLine:"PASS — statusbar ControlBus subscription works"];
+        } else {
+            [out writeLine:"FAIL — statusbar ControlBus subscription did not fire"];
+        }
+    }
+}

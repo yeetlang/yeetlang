@@ -1,0 +1,1233 @@
+{
+  "module": "Yeet.Media.Audio",
+  "path": "Yeet.Media.Audio",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "AudioClip",
+    "Audio",
+    "AudioCodecs",
+    "AudioDecoder",
+    "AudioFramer",
+    "AudioEncoder",
+    "AudioOutput",
+    "AudioCodecException"
+  ],
+  "cpp": {
+    "header": "yeet_media_audio.h",
+    "headers": [
+      "yeet_media_audio_codec.h",
+      "yeet_media_audio_codec_conformance.h"
+    ],
+    "sources": [
+      "yeet_media_audio.cpp"
+    ],
+    "lib": "yeet_media_audio"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [
+      "asound"
+    ],
+    "system_headers": [
+      "alsa/asoundlib.h"
+    ]
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "AudioClip": {
+      "cpp": "::std::shared_ptr<::Yeet::Media::Audio::AudioClip>",
+      "form": "ptr",
+      "lane_kind": "data"
+    },
+    "AudioDecoder": {
+      "cpp": "::std::shared_ptr<::Yeet::Media::Audio::AudioDecoder>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "AudioFramer": {
+      "cpp": "::std::shared_ptr<::Yeet::Media::Audio::AudioFramer>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "AudioEncoder": {
+      "cpp": "::std::shared_ptr<::Yeet::Media::Audio::AudioEncoder>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "AudioOutput": {
+      "cpp": "::std::shared_ptr<::Yeet::Media::Audio::AudioOutput>",
+      "form": "ptr",
+      "lane_kind": "service"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "AudioClip",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "fromWavFile:",
+          "call": "::Yeet::Media::Audio::AudioClip::fromWavFile({0}).shared()",
+          "returns": "AudioClip",
+          "description": "Decode a PCM WAV file into S16 samples. Integer samples may be 8, 16, 24 or 32 bits, float samples 32 or 64; float samples outside -1..1 clip to full scale. Throws on a malformed or unsupported file (e.g. a compressed/ADPCM WAV, or another sample size), or if the path is not a regular file.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "fromFile:",
+          "call": "::Yeet::Media::Audio::AudioClip::fromFile({0}).shared()",
+          "returns": "AudioClip",
+          "description": "Decode by sniffing the file's header through the codec registry (the built-in \"wav\" plus any installed codec wad). Throws if the file cannot be opened, is not a regular file, or no installed codec recognises it (the message lists the installed ids, so \"install the MP3 codec\" is obvious).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "fromBytes:",
+          "call": "::Yeet::Media::Audio::AudioClip::fromBytes({0}).shared()",
+          "returns": "AudioClip",
+          "description": "Decode compressed audio held in memory, sniffed through the registry. Throws if no installed codec recognises the data (the message lists the installed ids).",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "fromPcm:sampleRate:channels:",
+          "call": "::Yeet::Media::Audio::AudioClip::fromPcm({0}, {1}, {2}).shared()",
+          "returns": "AudioClip",
+          "description": "Wrap interleaved signed-16-bit little-endian PCM bytes (the format pcm, AudioDecoder read and AudioOutput write: use) directly, no decode. Throws on a non-positive sample rate or channel count, more than 8 channels, a sample rate above 1000000 Hz, or a byte count that is not a whole number of frames (2 bytes x channels).",
+          "param_types": [
+            "Bytes",
+            "Int",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "AudioClip",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "pcm",
+          "call": "{recv}->pcm()",
+          "returns": "Bytes",
+          "description": "A copy of the decoded PCM as interleaved signed-16-bit little-endian bytes."
+        },
+        {
+          "selector": "encodeWith:",
+          "call": "{recv}->encodeWith({0})",
+          "returns": "Bytes",
+          "description": "Encode the whole clip with the codec of this id (e.g. \"wav\"), at the clip's own sample rate and channel count, and return the encoded bytes. Throws AudioCodecException if the id is unknown, cannot encode, or encoding fails.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "sampleRate",
+          "call": "{recv}->sampleRate()",
+          "returns": "Int",
+          "query": true,
+          "description": "Samples per second, per channel."
+        },
+        {
+          "selector": "channels",
+          "call": "{recv}->channels()",
+          "returns": "Int",
+          "query": true,
+          "description": "The channel count: 1 = mono, 2 = stereo."
+        },
+        {
+          "selector": "frameCount",
+          "call": "{recv}->frameCount()",
+          "returns": "Int",
+          "query": true,
+          "description": "The number of audio frames (one sample per channel)."
+        },
+        {
+          "selector": "durationSeconds",
+          "call": "{recv}->durationSeconds()",
+          "returns": "Float",
+          "query": true,
+          "description": "The clip's duration in seconds."
+        },
+        {
+          "selector": "play",
+          "call": "{recv}->play()",
+          "returns": "Bool",
+          "description": "Play to the default ALSA device, blocking until the clip finishes. Returns false if no device is available, the device rejects the format, or the clip has no samples; never throws.",
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "receiver_type": "Audio",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "playWavFile:",
+          "call": "::Yeet::Media::Audio::Audio::playWavFile({0})",
+          "returns": "Bool",
+          "description": "Decode and play a WAV file in a single blocking call; throws on a bad file, returns false only on a playback issue.",
+          "param_types": [
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "playFile:",
+          "call": "::Yeet::Media::Audio::Audio::playFile({0})",
+          "returns": "Bool",
+          "description": "Decode and play a file in a single blocking call; throws on a bad file, returns false only on a playback issue.",
+          "param_types": [
+            "String"
+          ],
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "receiver_type": "AudioCodecs",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "installed",
+          "call": "::Yeet::Media::Audio::AudioCodecs::installed()",
+          "returns": "Array",
+          "description": "The ids of all installed codecs, in registration order."
+        },
+        {
+          "selector": "canDecode:",
+          "call": "::Yeet::Media::Audio::AudioCodecs::canDecode({0})",
+          "returns": "Bool",
+          "description": "Whether the codec with this id can decode.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "canEncode:",
+          "call": "::Yeet::Media::Audio::AudioCodecs::canEncode({0})",
+          "returns": "Bool",
+          "description": "Whether the codec with this id can encode.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "canFrame:",
+          "call": "::Yeet::Media::Audio::AudioCodecs::canFrame({0})",
+          "returns": "Bool",
+          "description": "Whether the codec with this id can split a stream into units without decoding.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "idForMimeType:",
+          "call": "::Yeet::Media::Audio::AudioCodecs::idForMimeType({0})",
+          "returns": "String",
+          "description": "The id handling this MIME type (parameters like \"; charset=\" ignored), or \"\" if none.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "idForExtension:",
+          "call": "::Yeet::Media::Audio::AudioCodecs::idForExtension({0})",
+          "returns": "String",
+          "description": "The id handling this file extension (\"mp3\" or \".mp3\", case-insensitive), or \"\" if none.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "sniff:",
+          "call": "::Yeet::Media::Audio::AudioCodecs::sniff({0})",
+          "returns": "String",
+          "description": "The id whose probe scores these leading bytes highest (>= 50), or \"\" if none is confident.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "nameOf:",
+          "call": "::Yeet::Media::Audio::AudioCodecs::nameOf({0})",
+          "returns": "String",
+          "description": "The display name of the codec with this id, or \"\".",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "mimeTypeOf:",
+          "call": "::Yeet::Media::Audio::AudioCodecs::mimeTypeOf({0})",
+          "returns": "String",
+          "description": "The canonical (first) MIME type of the codec with this id, or \"\".",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "licenseOf:",
+          "call": "::Yeet::Media::Audio::AudioCodecs::licenseOf({0})",
+          "returns": "String",
+          "description": "The SPDX licence expression of the codec with this id, or \"\".",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "patentNoteOf:",
+          "call": "::Yeet::Media::Audio::AudioCodecs::patentNoteOf({0})",
+          "returns": "String",
+          "description": "The one-line patent note of the codec with this id, or \"\".",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "AudioDecoder",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "openFor:",
+          "call": "::Yeet::Media::Audio::AudioDecoder::openFor({0}).shared()",
+          "returns": "AudioDecoder",
+          "description": "Open a decoder for the codec with this id. Throws AudioCodecException if the id is unknown, cannot decode, or the decoder fails to open.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "openFor:options:",
+          "call": "::Yeet::Media::Audio::AudioDecoder::openForOptions({0}, {1}).shared()",
+          "returns": "AudioDecoder",
+          "description": "Open with codec-specific \"key=value;...\" options.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "AudioDecoder",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "feed:",
+          "call": "{recv}->feed({0})",
+          "returns": "void",
+          "description": "Copy compressed bytes in. Any split of a stream decodes to the same PCM as one feed of the whole. Throws on a bad argument, wrong call order, or when the decoder needs a read before more input.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "read",
+          "call": "{recv}->read()",
+          "returns": "Bytes",
+          "description": "The PCM decodable now as interleaved S16LE bytes, ONE format per call; empty means \"needs more input\". A sample-rate or channel change starts the next read."
+        },
+        {
+          "selector": "sampleRate",
+          "call": "{recv}->sampleRate()",
+          "returns": "Int",
+          "query": true,
+          "description": "The sample rate of the last non-empty read (0 before any)."
+        },
+        {
+          "selector": "channels",
+          "call": "{recv}->channels()",
+          "returns": "Int",
+          "query": true,
+          "description": "The channel count of the last non-empty read (0 before any)."
+        },
+        {
+          "selector": "finish",
+          "call": "{recv}->finish()",
+          "returns": "void",
+          "description": "Signal end of input; later reads drain the buffered tail, then return empty."
+        },
+        {
+          "selector": "takeTag",
+          "call": "{recv}->takeTag()",
+          "returns": "String",
+          "description": "The next metadata tag as \"KEY=value\" (Vorbis-comment style), or \"\" when there is none."
+        },
+        {
+          "selector": "skippedBytes",
+          "call": "{recv}->skippedBytes()",
+          "returns": "Int",
+          "description": "Input bytes skipped as junk or recoverable corruption so far."
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Release the native decoder. Idempotent."
+        },
+        {
+          "selector": "isOpen",
+          "call": "{recv}->isOpen()",
+          "returns": "Bool",
+          "description": "Whether the decoder is still open."
+        }
+      ]
+    },
+    {
+      "receiver_type": "AudioFramer",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "openFor:",
+          "call": "::Yeet::Media::Audio::AudioFramer::openFor({0}).shared()",
+          "returns": "AudioFramer",
+          "description": "Open a framer for the codec with this id. Throws AudioCodecException if the id is unknown or it cannot frame.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "AudioFramer",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "feed:",
+          "call": "{recv}->feed({0})",
+          "returns": "void",
+          "description": "Copy compressed bytes in; the framer keeps the unscanned tail.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "next",
+          "call": "{recv}->next()",
+          "returns": "Bytes",
+          "description": "The next complete unit as bytes, or empty = \"needs more input\". Junk before a unit is dropped (counted in skippedBytes)."
+        },
+        {
+          "selector": "unitSamples",
+          "call": "{recv}->unitSamples()",
+          "returns": "Int",
+          "description": "PCM frames the last returned unit plays for (0 for a header unit)."
+        },
+        {
+          "selector": "unitSampleRate",
+          "call": "{recv}->unitSampleRate()",
+          "returns": "Int",
+          "description": "Sample rate declared by the last unit (0 if it does not say)."
+        },
+        {
+          "selector": "unitChannels",
+          "call": "{recv}->unitChannels()",
+          "returns": "Int",
+          "description": "Channel count declared by the last unit (0 if it does not say)."
+        },
+        {
+          "selector": "unitBitrateKbps",
+          "call": "{recv}->unitBitrateKbps()",
+          "returns": "Int",
+          "description": "Nominal bitrate of the last unit in kbps (0 if unknown)."
+        },
+        {
+          "selector": "unitIsHeader",
+          "call": "{recv}->unitIsHeader()",
+          "returns": "Bool",
+          "description": "Whether the last unit carries stream headers and must be replayed to a late joiner."
+        },
+        {
+          "selector": "skippedBytes",
+          "call": "{recv}->skippedBytes()",
+          "returns": "Int",
+          "description": "Input bytes dropped as junk so far."
+        },
+        {
+          "selector": "reset",
+          "call": "{recv}->reset()",
+          "returns": "void",
+          "description": "Forget state for a new file / new stream."
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Release the native framer. Idempotent."
+        },
+        {
+          "selector": "isOpen",
+          "call": "{recv}->isOpen()",
+          "returns": "Bool",
+          "description": "Whether the framer is still open."
+        }
+      ]
+    },
+    {
+      "receiver_type": "AudioEncoder",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "openFor:sampleRate:channels:",
+          "call": "::Yeet::Media::Audio::AudioEncoder::openFor({0}, {1}, {2}).shared()",
+          "returns": "AudioEncoder",
+          "description": "Open an encoder for the codec with this id, for interleaved S16LE PCM at the given sample rate and channel count. Throws AudioCodecException if the id is unknown, cannot encode, the rate/channels are out of range, or the encoder fails to open.",
+          "param_types": [
+            "String",
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "openFor:sampleRate:channels:bitrateKbps:",
+          "call": "::Yeet::Media::Audio::AudioEncoder::openForBitrate({0}, {1}, {2}, {3}).shared()",
+          "returns": "AudioEncoder",
+          "description": "As above with a target bitrate in kbps (0 = the codec's default).",
+          "param_types": [
+            "String",
+            "Int",
+            "Int",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "AudioEncoder",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setTag:value:",
+          "call": "{recv}->setTag({0}, {1})",
+          "returns": "void",
+          "description": "Embed a metadata tag before the first write (Vorbis-comment-style KEY). A no-op if the format carries no tags.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "write:",
+          "call": "{recv}->write({0})",
+          "returns": "void",
+          "description": "Queue interleaved S16LE PCM bytes \u2014 a whole number of frames. Throws on a wrong call order or a partial frame.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "read",
+          "call": "{recv}->read()",
+          "returns": "Bytes",
+          "description": "Encoded bytes ready now, or empty = none ready. Cut at unit boundaries for codecs with units."
+        },
+        {
+          "selector": "finish",
+          "call": "{recv}->finish()",
+          "returns": "void",
+          "description": "Signal end of PCM; the tail is flushed so later reads drain everything."
+        },
+        {
+          "selector": "streamHeader",
+          "call": "{recv}->streamHeader()",
+          "returns": "Bytes",
+          "description": "The bytes a listener joining mid-stream must receive before any unit; empty when the format needs none."
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Release the native encoder. Idempotent."
+        },
+        {
+          "selector": "isOpen",
+          "call": "{recv}->isOpen()",
+          "returns": "Bool",
+          "description": "Whether the encoder is still open."
+        }
+      ]
+    },
+    {
+      "receiver_type": "AudioOutput",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "openWithRate:channels:",
+          "call": "::Yeet::Media::Audio::AudioOutput::openWithRate({0}, {1}).shared()",
+          "returns": "AudioOutput",
+          "description": "Open the default device at `rate` Hz / `channels`, with a 1000 ms ring. Returns a CLOSED handle (never throws) when no device is available or it refuses the format \u2014 matching play()'s \"returns false\". v1 does no resampling: if the device's rate differs, the open fails.",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "openWithRate:channels:bufferMillis:",
+          "call": "::Yeet::Media::Audio::AudioOutput::openWithRateBuffered({0}, {1}, {2}).shared()",
+          "returns": "AudioOutput",
+          "description": "As above with an explicit ring capacity in milliseconds.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "openDevice:rate:channels:bufferMillis:",
+          "call": "::Yeet::Media::Audio::AudioOutput::openDevice({0}, {1}, {2}, {3}).shared()",
+          "returns": "AudioOutput",
+          "description": "As above on a named ALSA device (e.g. \"null\" for tests, or a specific card).",
+          "param_types": [
+            "String",
+            "Int",
+            "Int",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "AudioOutput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "write:",
+          "call": "{recv}->write({0})",
+          "returns": "Int",
+          "description": "Queue interleaved S16LE PCM. Never blocks: accepts at most the free space, in whole frames, and returns the bytes accepted \u2014 the caller keeps the rest and writes it later.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "bufferedMillis",
+          "call": "{recv}->bufferedMillis()",
+          "returns": "Int",
+          "description": "Milliseconds of audio queued but not yet heard (in the ring plus the device)."
+        },
+        {
+          "selector": "capacityMillis",
+          "call": "{recv}->capacityMillis()",
+          "returns": "Int",
+          "description": "The ring's capacity in milliseconds."
+        },
+        {
+          "selector": "drop",
+          "call": "{recv}->drop()",
+          "returns": "void",
+          "description": "Discard everything queued and in the device \u2014 silence now, handle stays open (\"jump to live\")."
+        },
+        {
+          "selector": "pause",
+          "call": "{recv}->pause()",
+          "returns": "void",
+          "description": "Stop output, keeping the queue."
+        },
+        {
+          "selector": "resume",
+          "call": "{recv}->resume()",
+          "returns": "void",
+          "description": "Resume output after pause."
+        },
+        {
+          "selector": "setVolume:",
+          "call": "{recv}->setVolume({0})",
+          "returns": "void",
+          "description": "Software gain 0.0\u20131.0, applied as the audio goes to the device.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "volume",
+          "call": "{recv}->volume()",
+          "returns": "Float",
+          "description": "The current gain."
+        },
+        {
+          "selector": "underruns",
+          "call": "{recv}->underruns()",
+          "returns": "Int",
+          "description": "How many times the device ran dry while playing: each is an audible gap."
+        },
+        {
+          "selector": "framesPlayed",
+          "call": "{recv}->framesPlayed()",
+          "returns": "Int",
+          "description": "Frames sent to the device so far \u2014 a position for clocks and progress bars."
+        },
+        {
+          "selector": "isIdle",
+          "call": "{recv}->isIdle()",
+          "returns": "Bool",
+          "description": "The queue is empty and the device has played everything."
+        },
+        {
+          "selector": "finish",
+          "call": "{recv}->finish()",
+          "returns": "void",
+          "description": "Play out what is queued, then go idle (non-blocking; poll isIdle)."
+        },
+        {
+          "selector": "lastError",
+          "call": "{recv}->lastError()",
+          "returns": "String",
+          "description": "\"\" while healthy; set when the device fails (unplugged, etc.)."
+        },
+        {
+          "selector": "sampleRate",
+          "call": "{recv}->sampleRate()",
+          "returns": "Int",
+          "query": true,
+          "description": "The sample rate the output was opened at (0 on a closed handle)."
+        },
+        {
+          "selector": "channels",
+          "call": "{recv}->channels()",
+          "returns": "Int",
+          "query": true,
+          "description": "The channel count the output was opened at (0 on a closed handle)."
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Stop the writer thread and close the device, discarding the queue. Idempotent. Blocks briefly while the writer thread is joined (bounded by one device period).",
+          "blocking": true
+        },
+        {
+          "selector": "isOpen",
+          "call": "{recv}->isOpen()",
+          "returns": "Bool",
+          "description": "Whether the output is open (false after a failed open or after close)."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "Audio": {
+      "methods": {
+        "playFile": [
+          [
+            1,
+            1
+          ]
+        ],
+        "playWavFile": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "AudioClip": {
+      "methods": {
+        "channels": [
+          [
+            0,
+            0
+          ]
+        ],
+        "durationSeconds": [
+          [
+            0,
+            0
+          ]
+        ],
+        "encodeWith": [
+          [
+            1,
+            1
+          ]
+        ],
+        "frameCount": [
+          [
+            0,
+            0
+          ]
+        ],
+        "fromBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fromFile": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fromPcm": [
+          [
+            3,
+            3
+          ]
+        ],
+        "fromWavFile": [
+          [
+            1,
+            1
+          ]
+        ],
+        "pcm": [
+          [
+            0,
+            0
+          ]
+        ],
+        "play": [
+          [
+            0,
+            0
+          ]
+        ],
+        "sampleRate": [
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "AudioCodecException": {
+      "methods": {},
+      "bases": [
+        "Exception"
+      ]
+    },
+    "AudioCodecs": {
+      "methods": {
+        "canDecode": [
+          [
+            1,
+            1
+          ]
+        ],
+        "canEncode": [
+          [
+            1,
+            1
+          ]
+        ],
+        "canFrame": [
+          [
+            1,
+            1
+          ]
+        ],
+        "idForExtension": [
+          [
+            1,
+            1
+          ]
+        ],
+        "idForMimeType": [
+          [
+            1,
+            1
+          ]
+        ],
+        "installed": [
+          [
+            0,
+            0
+          ]
+        ],
+        "licenseOf": [
+          [
+            1,
+            1
+          ]
+        ],
+        "mimeTypeOf": [
+          [
+            1,
+            1
+          ]
+        ],
+        "nameOf": [
+          [
+            1,
+            1
+          ]
+        ],
+        "patentNoteOf": [
+          [
+            1,
+            1
+          ]
+        ],
+        "sniff": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "AudioDecoder": {
+      "methods": {
+        "channels": [
+          [
+            0,
+            0
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "feed": [
+          [
+            1,
+            1
+          ]
+        ],
+        "finish": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isOpen": [
+          [
+            0,
+            0
+          ]
+        ],
+        "openFor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "openForOptions": [
+          [
+            2,
+            2
+          ]
+        ],
+        "read": [
+          [
+            0,
+            0
+          ]
+        ],
+        "sampleRate": [
+          [
+            0,
+            0
+          ]
+        ],
+        "skippedBytes": [
+          [
+            0,
+            0
+          ]
+        ],
+        "takeTag": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "AudioEncoder": {
+      "methods": {
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "finish": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isOpen": [
+          [
+            0,
+            0
+          ]
+        ],
+        "openFor": [
+          [
+            3,
+            3
+          ]
+        ],
+        "openForBitrate": [
+          [
+            4,
+            4
+          ]
+        ],
+        "read": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setTag": [
+          [
+            2,
+            2
+          ]
+        ],
+        "streamHeader": [
+          [
+            0,
+            0
+          ]
+        ],
+        "write": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "AudioFramer": {
+      "methods": {
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "feed": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isOpen": [
+          [
+            0,
+            0
+          ]
+        ],
+        "next": [
+          [
+            0,
+            0
+          ]
+        ],
+        "openFor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "reset": [
+          [
+            0,
+            0
+          ]
+        ],
+        "skippedBytes": [
+          [
+            0,
+            0
+          ]
+        ],
+        "unitBitrateKbps": [
+          [
+            0,
+            0
+          ]
+        ],
+        "unitChannels": [
+          [
+            0,
+            0
+          ]
+        ],
+        "unitIsHeader": [
+          [
+            0,
+            0
+          ]
+        ],
+        "unitSampleRate": [
+          [
+            0,
+            0
+          ]
+        ],
+        "unitSamples": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "AudioOutput": {
+      "methods": {
+        "bufferedMillis": [
+          [
+            0,
+            0
+          ]
+        ],
+        "capacityMillis": [
+          [
+            0,
+            0
+          ]
+        ],
+        "channels": [
+          [
+            0,
+            0
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "drop": [
+          [
+            0,
+            0
+          ]
+        ],
+        "finish": [
+          [
+            0,
+            0
+          ]
+        ],
+        "framesPlayed": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isIdle": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isOpen": [
+          [
+            0,
+            0
+          ]
+        ],
+        "lastError": [
+          [
+            0,
+            0
+          ]
+        ],
+        "openDevice": [
+          [
+            4,
+            4
+          ]
+        ],
+        "openWithRate": [
+          [
+            2,
+            2
+          ]
+        ],
+        "openWithRateBuffered": [
+          [
+            3,
+            3
+          ]
+        ],
+        "pause": [
+          [
+            0,
+            0
+          ]
+        ],
+        "resume": [
+          [
+            0,
+            0
+          ]
+        ],
+        "sampleRate": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setVolume": [
+          [
+            1,
+            1
+          ]
+        ],
+        "underruns": [
+          [
+            0,
+            0
+          ]
+        ],
+        "volume": [
+          [
+            0,
+            0
+          ]
+        ],
+        "write": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

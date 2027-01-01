@@ -1,0 +1,57 @@
+// MatchScopeTests.yeet — regression: sibling match arms that each declare a
+// local of the SAME name.
+//
+// Each match arm is its own C++ block. Before the arm-scope fix, the codegen
+// tracked declared locals at the method level and walked the whole scope, so
+// the first arm's `Int cur = ...` made every later arm's `Int cur = ...` emit
+// as a bare `cur = ...` assignment — referencing a variable that isn't in that
+// arm's C++ block ("'cur' was not declared in this scope"). That produced
+// non-compiling C++, so this file would have failed the `yeet test` build.
+//
+// Binding names are intentionally unusual (msArmCur / msArmVal) so they don't
+// collide with locals in other test files when the suite is compiled as one
+// merged unit.
+
+enum MsColor {
+    red
+    green
+    blue
+}
+
+class MatchScopeTests : YeetTest {
+
+    - (Int) fromString:(String)cmd {
+        match cmd {
+            "a": { Int msArmCur = 1; return msArmCur; }
+            "b": { Int msArmCur = 2; return msArmCur; }
+            "c": {
+                Int msArmCur = 3;
+                if (msArmCur > 0) { Int msArmInner = msArmCur * 10; return msArmInner; }
+                return msArmCur;
+            }
+            _: { Int msArmCur = 0; return msArmCur; }
+        }
+    }
+
+    - (Int) fromEnum:(MsColor)c {
+        match c {
+            MsColor.red   : { Int msArmVal = 1; return msArmVal; }
+            MsColor.green : { Int msArmVal = 2; return msArmVal; }
+            MsColor.blue  : { Int msArmVal = 3; return msArmVal; }
+            _             : { Int msArmVal = 0; return msArmVal; }
+        }
+    }
+
+    - (void) testSiblingArmLocalsString {
+        [self assert:([self fromString:"a"] == 1)  message:"arm a declares its own local"];
+        [self assert:([self fromString:"b"] == 2)  message:"arm b declares its own local"];
+        [self assert:([self fromString:"c"] == 30) message:"arm c: local in nested block"];
+        [self assert:([self fromString:"z"] == 0)  message:"wildcard arm declares its own local"];
+    }
+
+    - (void) testSiblingArmLocalsEnum {
+        [self assert:([self fromEnum:MsColor.red]   == 1) message:"enum arm red declares its own local"];
+        [self assert:([self fromEnum:MsColor.green] == 2) message:"enum arm green declares its own local"];
+        [self assert:([self fromEnum:MsColor.blue]  == 3) message:"enum arm blue declares its own local"];
+    }
+}

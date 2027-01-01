@@ -1,0 +1,11 @@
+// Scorecard fixture — native.date_now. One iteration reads the clock through a native module (Date now).
+// Checksum: "loop <sum of i>". @N@ is substituted.
+import Yeet.Foundation.Time: Date;
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { Date d = [Date now]; total = total + i; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

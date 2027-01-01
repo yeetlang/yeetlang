@@ -1,0 +1,95 @@
+import Yeet.Foundation.OS: File, OS, Path;
+
+// ── PathContainsTests ─────────────────────────────────────────────
+// [Path root:contains:] is the check a program runs before opening a path it did
+// not write — a request line, an archive entry, a config include. The naive
+// `[Path join:root with:requested]` compiles and runs for "../../etc/passwd" and
+// for "/etc/passwd" (join:with: discards the root on an absolute right-hand
+// side); this answers whether the path the kernel will actually open is under
+// the root, following ".", ".." and every symlink the way the kernel does.
+// Fixture under a fresh temp dir: root/sub/f.txt, a sibling `outside`, a link in
+// (good → sub) and a link out (evil → ../outside). The C++ suite
+// (tests/cpp/test_path.cpp, [b9]) covers dangling, chained and looping links.
+
+class PathContainsTests : YeetTest {
+
+    - (String) makeFixture {
+        const base = [File makeTempDir];
+        const root = [Path join:base with:"root"];
+        [File createDirectory:[Path join:root with:"sub"]];
+        [File createDirectory:[Path join:base with:"outside"]];
+        [File write:"hi" toFile:[Path join:root with:"sub/f.txt"]];
+        [File write:"no" toFile:[Path join:base with:"outside/secret"]];
+        [File createSymlink:"sub" at:[Path join:root with:"good"]];
+        [File createSymlink:"../outside" at:[Path join:root with:"evil"]];
+        return root;
+    }
+
+    - (void) removeFixture:(String)root {
+        const base = [Path dirname:root];
+        [File delete:[Path join:root with:"evil"]];
+        [File delete:[Path join:root with:"good"]];
+        [File delete:[Path join:root with:"sub/f.txt"]];
+        [File delete:[Path join:root with:"sub"]];
+        [File delete:root];
+        [File delete:[Path join:base with:"outside/secret"]];
+        [File delete:[Path join:base with:"outside"]];
+        [File delete:base];
+    }
+
+    - (void) testPathsThatStayInside {
+        const root = [self makeFixture];
+        [self assert:([Path root:root contains:"sub/f.txt"]) message:"a plain path under the root"];
+        [self assert:([Path root:root contains:"sub/../sub/f.txt"]) message:".. that stays inside"];
+        [self assert:([Path root:root contains:"./sub"]) message:". is fine"];
+        [self assert:([Path root:root contains:""]) message:"the root itself"];
+        [self assert:([Path root:root contains:"new/not/yet/here.txt"]) message:"a path about to be created"];
+        [self assert:([Path root:root contains:"good/f.txt"]) message:"a symlink that points inside"];
+        [self assert:([Path root:(root ++ "/") contains:"sub/f.txt"]) message:"a trailing slash on the root"];
+        [self removeFixture:root];
+    }
+
+    - (void) testPathsThatEscape {
+        const root = [self makeFixture];
+        [self assert:([Path root:root contains:"../outside/secret"] == false) message:".. out of the root"];
+        [self assert:([Path root:root contains:"sub/../../outside/secret"] == false) message:".. out via a subdir"];
+        [self assert:([Path root:root contains:"/etc/passwd"] == false) message:"an absolute path is always false"];
+        [self assert:([Path root:root contains:(root ++ "/sub/f.txt")] == false) message:"even an absolute path under the root (owner decision)"];
+        [self assert:([Path root:root contains:"evil/secret"] == false) message:"a symlink that points outside"];
+        [self assert:([Path root:root contains:"evil"] == false) message:"the outward link itself"];
+        [self removeFixture:root];
+    }
+
+    - (void) testComponentBoundariesAndARelativeRoot {
+        const root = [self makeFixture];
+        const base = [Path dirname:root];
+        [File createDirectory:[Path join:base with:"root2"]];
+        [self assert:([Path root:root contains:"../root2"] == false) message:"root2 is not inside root (component boundary)"];
+        [File delete:[Path join:base with:"root2"]];
+
+        // A relative root is taken against the current directory.
+        const saved = [OS currentDirectory];
+        [OS setCurrentDirectory:base];
+        [self assert:([Path root:"root" contains:"sub/f.txt"]) message:"relative root, inside"];
+        [self assert:([Path root:"root" contains:"../outside/secret"] == false) message:"relative root, escape"];
+        [OS setCurrentDirectory:saved];
+        [self removeFixture:root];
+    }
+
+    - (void) testTheServerShapedUse {
+        // The reason the selector exists: check, then join and open the same thing.
+        const root = [self makeFixture];
+        const requests = @["sub/f.txt", "../outside/secret", "/etc/passwd", "evil/secret", "good/f.txt"];
+        MutableString log = [MutableString init];
+        repeat [requests count] as i {
+            const r = [requests at:i];
+            if ([Path root:root contains:r]) {
+                [log append:[File readAll:[Path join:root with:r]] ++ ";"];
+            } else {
+                [log append:"403;"];
+            }
+        }
+        [self assert:([log toString] == "hi;403;403;403;hi;") message:"served only what is inside (got '" ++ [log toString] ++ "')"];
+        [self removeFixture:root];
+    }
+}

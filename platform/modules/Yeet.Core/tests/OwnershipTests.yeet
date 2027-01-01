@@ -1,0 +1,140 @@
+// ownership_test.yeet
+// Tests automatic ownership inference && explicit weak/strong annotations.
+
+// --- Tier 1: collection asymmetry ---
+// OwKennel holds Array#OwAnimal → compiler infers OwAnimal.home is weak automatically.
+class OwKennel {
+    String name;
+    Array residents;
+
+    - initWithName:(String)name {
+        self.name = name;
+        self.residents = @[];
+    }
+
+    - (void) addAnimal:(OwAnimal)animal {
+        [self.residents append:animal];
+    }
+}
+
+class OwAnimal {
+    String name;
+    OwKennel? home;   // no annotation — compiler should auto-weaken (Tier 1)
+
+    - initWithName:(String)name {
+        self.name = name;
+        self.home = null;
+    }
+
+    - (String) describe {
+        return self.name;
+    }
+}
+
+// --- Tier 2: const/mutable asymmetry ---
+// Department holds a readonly (fixed) ref to Manager → Manager.dept auto-weakened with note.
+class Department {
+    String title;
+    readonly Manager lead;
+
+    - initWithTitle:(String)title lead:(Manager)lead {
+        self.title = title;
+        self.lead = lead;
+    }
+}
+
+class Manager {
+    String name;
+    Department? dept;  // auto-weakened (Tier 2) — Department.lead is readonly (a fixed reference)
+
+    - initWithName:(String)name {
+        self.name = name;
+        self.dept = null;
+    }
+}
+
+// --- Explicit weak { } annotation (Tier 3 escape hatch) ---
+// Both Node references are single non-const — compiler can't decide, user annotates.
+class Node {
+    String value;
+    Node? next;        // strong — owner of the next node
+
+    weak {
+        Node? parent;  // explicit: this is a back-reference, don't own it
+    }
+
+    - initWithValue:(String)value {
+        self.value = value;
+        self.next = null;
+        self.parent = null;
+    }
+}
+
+// --- Main: basic smoke test ---
+class OwnershipTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        const k = [OwKennel initWithName:"Happy Paws"];
+        const a = [OwAnimal initWithName:"Rex"];
+        a.home = k;
+        [k addAnimal:a];
+        [__sb append:([a describe])];
+
+        const mgr = [Manager initWithName:"Alice"];
+        const dept = [Department initWithTitle:"Engineering" lead:mgr];
+        mgr.dept = dept;
+        [__sb append:(mgr.name)];
+
+        const n1 = [Node initWithValue:"root"];
+        const n2 = [Node initWithValue:"child"];
+        n1.next = n2;
+        n2.parent = n1;
+        [__sb append:(n1.value)];
+
+        [__sb append:("ownership_test OK")];
+
+        [self assert:(([__sb toString]) == "RexAlicerootownership_test OK") message:"output matches captured baseline"];
+    }
+
+    // Every weakened property must still be usable: read back, compared with
+    // null, sent a message. The test above only wrote them; a weak_ptr can't
+    // be compared with nullptr or dereferenced, so reads didn't compile
+    // (handoff issue 2.1).
+    - (void) testWeakPropertiesReadBack {
+        const k = [OwKennel initWithName:"Happy Paws"];
+        const a = [OwAnimal initWithName:"Rex"];
+        [self assert:(a.home == null) message:"Tier 1: unset reads as null"];
+        a.home = k;
+        [k addAnimal:a];
+        [self assert:(a.home != null) message:"Tier 1: set reads as non-null"];
+        [self assert:((a.home.?name ?? "") == "Happy Paws") message:"Tier 1: chained property read"];
+
+        const mgr = [Manager initWithName:"Alice"];
+        const dept = [Department initWithTitle:"Engineering" lead:mgr];
+        mgr.dept = dept;
+        [self assert:((mgr.dept.?title ?? "") == "Engineering") message:"Tier 2: chained property read"];
+
+        const n1 = [Node initWithValue:"root"];
+        const n2 = [Node initWithValue:"child"];
+        n1.next = n2;
+        n2.parent = n1;
+        [self assert:((n2.parent.?value ?? "") == "root") message:"explicit weak: chained read"];
+        n2.parent = null;
+        [self assert:(n2.parent == null) message:"explicit weak: set back to null"];
+    }
+
+    // A weak reference doesn't keep its object alive, and reading it after the
+    // object is gone gives null rather than a dangling reference.
+    - (void) testWeakReferenceDoesNotOwn {
+        const child = [Node initWithValue:"child"];
+        [self setParentOf:child];
+        [self assert:(child.parent == null) message:"the parent went away with its last owner"];
+    }
+
+    - (void) setParentOf:(Node)child {
+        const p = [Node initWithValue:"temp"];
+        child.parent = p;
+    }
+}

@@ -1,0 +1,127 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Divider, Label, ProgressBar, Slider, Spacer, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Slider Demo — Yeet v0.44" width:560 height:500];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:28];
+        [root setGap:0];
+
+        // ── Title ─────────────────────────────────────────────────────────
+        Label title = [Label initWithText:"Controls"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        // ── Volume ────────────────────────────────────────────────────────
+        Label volLabel = [Label initWithText:"Volume: 50"];
+        [volLabel applyRole:"label"];
+        [root addChild:volLabel];
+
+        [root addChild:[Spacer fixed:6]];
+
+        Slider volSlider = [Slider initWithRole:"slider"];
+        [volSlider setMin:0.0 max:100.0];
+        [volSlider setValue:50.0];
+        [volSlider onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"vol.changed" payload:[ev.floatValue toString]];
+        }];
+        [root addChild:volSlider];
+
+        [root addChild:[Spacer fixed:16]];
+
+        // ── Brightness ────────────────────────────────────────────────────
+        Label briLabel = [Label initWithText:"Brightness: 75"];
+        [briLabel applyRole:"label"];
+        [root addChild:briLabel];
+
+        [root addChild:[Spacer fixed:6]];
+
+        Slider briSlider = [Slider initWithRole:"slider"];
+        [briSlider setMin:0.0 max:100.0];
+        [briSlider setValue:75.0];
+        [briSlider onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"bri.changed" payload:[ev.floatValue toString]];
+        }];
+        [root addChild:briSlider];
+
+        [root addChild:[Spacer fixed:16]];
+
+        // ── Speed ─────────────────────────────────────────────────────────
+        Label spdLabel = [Label initWithText:"Speed: 0.50"];
+        [spdLabel applyRole:"label"];
+        [root addChild:spdLabel];
+
+        [root addChild:[Spacer fixed:6]];
+
+        Slider spdSlider = [Slider initWithRole:"slider"];
+        [spdSlider setMin:0.0 max:1.0];
+        [spdSlider setValue:0.5];
+        [spdSlider onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"spd.changed" payload:[ev.floatValue toString]];
+        }];
+        [root addChild:spdSlider];
+
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        // ── Combined progress bar ─────────────────────────────────────────
+        Label pbLabel = [Label initWithText:"Combined output:"];
+        [pbLabel applyRole:"label"];
+        [root addChild:pbLabel];
+
+        [root addChild:[Spacer fixed:6]];
+
+        ProgressBar pb = [ProgressBar init];
+        [pb applyRole:"progressBar"];
+        [pb setValue:0.583];
+        [root addChild:pb];
+
+        // Flex spacer pushes everything up, no awkward stretch at bottom
+        [root addChild:[Spacer init]];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        // ── Shared mutable state ───────────────────────────────────────────
+        Array volArr = [Array initWithType:Float];
+        [volArr append:50.0];
+        Array briArr = [Array initWithType:Float];
+        [briArr append:75.0];
+        Array spdArr = [Array initWithType:Float];
+        [spdArr append:0.5];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<volLabel, briLabel, spdLabel, pb, volArr, briArr, spdArr> do:{
+            if (msg.key == "vol.changed") {
+                Float v = [msg.payload toFloat] ?? 0.0;
+                [volArr set:v at:0];
+                Int d = [v toInt];
+                [volLabel setText:["Volume: " cat:[d toString]]];
+            }
+            if (msg.key == "bri.changed") {
+                Float v = [msg.payload toFloat] ?? 0.0;
+                [briArr set:v at:0];
+                Int d = [v toInt];
+                [briLabel setText:["Brightness: " cat:[d toString]]];
+            }
+            if (msg.key == "spd.changed") {
+                Float v = [msg.payload toFloat] ?? 0.0;
+                [spdArr set:v at:0];
+                [spdLabel setText:("Speed: " ++ msg.payload)];
+            }
+            Float vol = [volArr get:0];
+            Float bri = [briArr get:0];
+            Float spd = [spdArr get:0];
+            Float combined = (vol / 100.0 + bri / 100.0 + spd) / 3.0;
+            [pb setValue:combined];
+        }];
+
+        [win run];
+    }
+}

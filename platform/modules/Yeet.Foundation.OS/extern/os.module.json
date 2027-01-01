@@ -1,0 +1,79 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.OS. exports/types/routing/properties are generated from",
+  "//2": "the marked header. OS/Path/Signal/System are static-only (no types entry). Two sugar entries are",
+  "//3": "irreducible from the OS header: [OS exec:stdout:stderr:] targets a Core helper (_StreamExec::run),",
+  "//4": "and [FileLock path] exposes get_path() as a message selector (the get_ convention would make it a",
+  "//5": "property instead). File's instance write/close/writeBytes/etc. are intentionally not part of the",
+  "//6": "committed surface, so they are left unmarked (exposing them is a separate API decision).",
+  "//7": "derive_ptr_nullability (null-safety A): return nullability comes from the C++ type. File open*,",
+  "//8": "FileLock lock*, Process start*, FileWatcher watch, UnixSocket connect*/listen*/accept throw ->",
+  "//9": "::Yeet::Core::NonNull<T>; the honest absences stay bare -> T?: FileLock tryLock* (contended),",
+  "//9b": "FileWatcher next/nextTimeoutMs (closed / nothing in time), UnixSocket acceptTimeoutMs (nothing in time).",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": {
+    "header": "yeet_foundation_os.h",
+    "sources": [
+      "yeet_foundation_os.cpp"
+    ],
+    "lib": "yeet_foundation_os"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_eventloop"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "forms": {
+    "FileInfo": "value",
+    "Args": "value",
+    "ProcessResult": "value",
+    "File": "ptr",
+    "FileLock": "ptr",
+    "Process": "ptr",
+    "FileWatcher": "ptr",
+    "WatchEvent": "ptr",
+    "UnixSocket": "ptr",
+    "InterfaceAddress": "ptr"
+  },
+  "//11": "PROC-5 (kavik #2): InterfaceAddress — one IPv4 interface address record from System.localAddresses (getifaddrs); property-only (name/ipv4/netmask/isLoopback/isUp), the DBRow Array shape.",
+  "sugar": [
+    {
+      "receiver_type": "OS",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "exec:stdout:stderr:",
+          "param_types": [
+            "Array",
+            "Stream",
+            "Stream"
+          ],
+          "call": "::Yeet::Core::_StreamExec::run({0}, {1}, {2})",
+          "returns": "Int",
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "receiver_type": "FileLock",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "path",
+          "call": "get_path()",
+          "returns": "String"
+        }
+      ]
+    }
+  ],
+  "//10": "PROC-4: Stdio is a module enum (enum registry) — a child's stream routing, Stdio.Inherit / Capture / Discard.",
+  "enums": [
+    "Stdio"
+  ],
+  "generated": true,
+  "derive_ptr_nullability": true
+}

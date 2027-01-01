@@ -1,0 +1,11 @@
+extend Int+Half { - (Float) half { return self / 2; } - (Float) asF { return self; } }
+class Main {
+    + (Float) viaMethod:(Int)n { return n / 2; }
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Float a = [5 half]; Float b = [Main viaMethod:5];
+        [o writeLine:$"ext (Float) half on 5 -> {[5 half]}   method (Float) -> {[Main viaMethod:5]}   [7 asF] / 2 -> {[7 asF] / 2}   [Main viaMethod:14] / 2 -> {[Main viaMethod:14] / 2}"];
+        Map#Int m2 = [Map initWithKeys:String withValues:Int];
+        [o writeLine:$"m2 count={[m2 count]}"];
+    }
+}

@@ -1,0 +1,11 @@
+// Scorecard fixture — collections.array_append. One iteration appends one Int to an Array#Int (growth included).
+// Checksum: "loop <N, the final count>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Array#Int xs = [Array initWithType:Int];
+        Int i = 0;
+        until (i >= @N@) { [xs append:i]; i = i + 1; }
+        [out writeLine:$"loop {[xs count]}"];
+    }
+}

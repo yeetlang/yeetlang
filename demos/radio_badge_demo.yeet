@@ -1,0 +1,107 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Badge, Divider, HorizontalList, Label, RadioGroup, Slider, Spacer, UIEvent, VerticalList,
+    Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"RadioGroup + Badge Demo — Yeet v0.46" width:560 height:500];
+        [win setMinSize:440 height:380];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:28];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"RadioGroup + Badge"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        [root addChild:[Spacer fixed:16]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        // RadioGroup
+        Label rl = [Label initWithText:"Connection type:"];
+        [rl applyRole:"label"];
+        [root addChild:rl];
+        [root addChild:[Spacer fixed:8]];
+
+        RadioGroup rg = [RadioGroup initWithRole:"radioGroup"];
+        [rg onSelect:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"conn.changed" payload:ev.stringValue];
+        }];
+        [rg addOption:"Wi-Fi"];
+        [rg addOption:"Ethernet"];
+        [rg addOption:"Cellular"];
+        [rg addOption:"Bluetooth"];
+        [rg setSelected:0];
+        [root addChild:rg];
+
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        // Badges
+        Label bl = [Label initWithText:"Status badges:"];
+        [bl applyRole:"label"];
+        [root addChild:bl];
+        [root addChild:[Spacer fixed:10]];
+
+        HorizontalList badges = [HorizontalList init];
+        [badges setGap:8];
+
+        Badge b1 = [Badge initWithText:"New" color:"#2a7a2a"];
+        [badges addChild:b1];
+
+        Badge b2 = [Badge initWithText:"3 alerts" color:"#8b2020"];
+        [badges addChild:b2];
+
+        Badge b3 = [Badge initWithText:"Beta" color:"#1a4a8a"];
+        [badges addChild:b3];
+
+        Badge b4 = [Badge initWithText:"Deprecated" color:"#6a4a10"];
+        [badges addChild:b4];
+
+        Badge b5 = [Badge initWithText:"v0.46" color:"#3a2a6a"];
+        [badges addChild:b5];
+
+        [root addChild:badges];
+
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:12]];
+
+        // Slider to show float formatting fix
+        Label sl = [Label initWithText:"Volume (no more 50.000000):"];
+        [sl applyRole:"label"];
+        [root addChild:sl];
+        [root addChild:[Spacer fixed:6]];
+
+        Slider vol = [Slider initWithRole:"slider"];
+        [vol setMin:0.0 max:100.0];
+        [vol setValue:50.0];
+        [vol onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"vol.changed" payload:[ev.floatValue toString]];
+        }];
+        [root addChild:vol];
+
+        [root addChild:[Spacer init]];
+
+        Label status = [Label initWithText:"Connection: Wi-Fi"];
+        [status applyRole:"label"];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<status> do:{
+            if (msg.key == "conn.changed") {
+                [status setText:("Connection: " ++ msg.payload)];
+            }
+            if (msg.key == "vol.changed") {
+                [status setText:("Volume: " ++ msg.payload)];
+            }
+        }];
+
+        [win run];
+    }
+}

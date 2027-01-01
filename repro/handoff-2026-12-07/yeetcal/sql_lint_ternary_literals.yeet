@@ -1,0 +1,10 @@
+import Yeet.Database.SQLite: DB;
+class App {
+    + (void) main {
+        DB db = [DB open:":memory:"];
+        Bool b = true;
+        String sql = b ? "SELECT 1" : "SELECT 2";
+        Array r = [db query:sql];
+        [[Console stdout] writeLine:$"{[r count]}"];
+    }
+}

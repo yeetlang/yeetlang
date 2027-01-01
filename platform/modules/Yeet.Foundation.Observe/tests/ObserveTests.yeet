@@ -1,0 +1,251 @@
+import Yeet.Foundation.Observe: LogEvent, Meter, MetricCounter, MetricGauge, MetricHistogram;
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.OS: OS;
+
+
+// ── ObserveTests ──────────────────────────────────────────────────────────────
+// Observability phase 1 from Yeet: a structured LogEvent is one JSON object with typed
+// fields; MetricCounter / MetricGauge / MetricHistogram record and read back; a bad recording is dropped
+// and counted, never raised; the two export payloads have their shape; and the use the
+// module exists for — four bodies on the pool recording into the same instruments with
+// no hop while main reads. The exact C++ semantics, the encoders byte for byte and the
+// TSan conservation proofs live in tests/cpp and tests/tsan; this suite proves the
+// binding and the cross-lane use.
+
+class ObserveTests : YeetTest {
+
+    // ── LogEvent ──
+
+    - (void) testEventIsOneJsonObjectWithTypedFields {
+        LogEvent ev = [LogEvent named:"auth_fail"];
+        [ev str:"user" is:"u1"];
+        [ev int:"status" is:500];
+        [ev float:"latency_ms" is:88.2];
+        [ev bool:"retry" is:true];
+        [self assert:([ev name] == "auth_fail") message:"the event's name"];
+        [self assert:([ev count] == 4) message:"four fields"];
+        [self assert:([ev has:"status"] && ![ev has:"nope"]) message:"has: knows the fields"];
+        String j = [ev toJSON];
+        [self assert:(j == "{\"event\":\"auth_fail\",\"user\":\"u1\",\"status\":500,\"latency_ms\":88.2,\"retry\":true}")
+             message:$"fields in the order set, as one object: {j}"];
+        // … and it is JSON a parser reads back as TYPED values, not as a formatted string
+        DataTree t = [JSON parse:j];
+        [self assert:(([?[t at:"event"] stringValue] ?? "") == "auth_fail") message:"event name parses"];
+        [self assert:(([?[t at:"status"] intValue] ?? -1) == 500) message:"an Int field is a JSON number"];
+        [self assert:(([?[t at:"retry"] boolValue] ?? false)) message:"a Bool field is a JSON boolean"];
+        [self assert:(([?[t at:"user"] stringValue] ?? "") == "u1") message:"a String field is a JSON string"];
+    }
+
+    - (void) testEventStaysOneLineWhateverAFieldHolds {
+        LogEvent ev = [LogEvent named:"e"];
+        [ev str:"note" is:"line1\nline2\",\"admin\":true"];
+        [ev str:"event" is:"mine"];
+        [ev int:"n" is:1];
+        [ev int:"n" is:2];                                   // set again: replaced in place
+        String j = [ev toJSON];
+        [self assert:(![j contains:"\n"]) message:"a line break in a field is escaped, never written"];
+        [self assert:([ev count] == 3) message:"setting a key again does not add a field"];
+        DataTree t = [JSON parse:j];
+        [self assert:(([?[t at:"n"] intValue] ?? -1) == 2) message:"the later value wins"];
+        [self assert:(([?[t at:"note"] stringValue] ?? "") == "line1\nline2\",\"admin\":true")
+             message:"the field's text survives the round trip exactly"];
+        [self assert:(![t has:"admin"]) message:"a field cannot inject a key of its own"];
+        [self assert:(([?[t at:"event"] stringValue] ?? "") == "e") message:"a field named `event` does not replace the name"];
+    }
+
+    // ── instruments ──
+
+    - (void) testCounterGaugeHistogram {
+        Meter m = [Meter init];
+        MetricCounter hits = [m counter:"hits_total"];
+        [hits inc];
+        [hits incBy:41];
+        [self assert:([hits value] == 42) message:"a counter accumulates"];
+        [self assert:([hits name] == "hits_total") message:"a counter knows its name"];
+        [[m counter:"hits_total"] inc];
+        [self assert:([hits value] == 43) message:"the same name is the same counter"];
+
+        MetricGauge inflight = [m gauge:"inflight_requests"];
+        [inflight set:3.5];
+        [inflight add:1.5];
+        [inflight add:-2.0];
+        [self assert:([inflight value] == 3.0) message:"a gauge is set and added to, both ways"];
+
+        MetricHistogram lat = [m histogram:"request_ms" buckets:@[5.0, 10.0, 25.0]];
+        [lat record:88.2];
+        [lat record:7.0];
+        [lat record:5.0];
+        [self assert:([lat count] == 3) message:"three recordings"];
+        [self assert:([lat sum] > 100.1 && [lat sum] < 100.3) message:"the sum is kept"];
+        Array#Int buckets = [lat bucketCounts];
+        [self assert:([buckets count] == 4) message:"one count per bound, then the overflow bucket"];
+        [self assert:([buckets get:0] == 1 && [buckets get:1] == 1 && [buckets get:2] == 0 && [buckets get:3] == 1)
+             message:"5.0 lands in le=5, 7.0 in le=10, 88.2 in the overflow"];
+        [self assert:([[[m histogram:"default_ms"] bounds] count] == 11) message:"the default ladder has eleven bounds"];
+        [self assert:([m instrumentCount] == 4) message:"four instruments on this meter"];
+        [self assert:([m dropped] == 0) message:"nothing was dropped"];
+    }
+
+    - (void) testLabelsMakeSeries {
+        Meter m = [Meter init];
+        MetricCounter reqs = [m counter:"http_requests_total" labels:@["route", "method"]];
+        [reqs incBy:1 at:@["/login", "POST"]];
+        [reqs incBy:2 at:@["/login", "POST"]];
+        [reqs incBy:5 at:@["/login", "GET"]];
+        [self assert:([reqs valueAt:@["/login", "POST"]] == 3) message:"one series per label value set"];
+        [self assert:([reqs valueAt:@["/login", "GET"]] == 5) message:"another value set is another series"];
+        [self assert:([reqs valueAt:@["/nope", "GET"]] == 0) message:"a series nobody recorded reads 0"];
+
+        MetricCounter home = [reqs labelled:@["/home", "GET"]];      // resolved once: the hot-path form
+        repeat 100 as i { [home inc]; }
+        [self assert:([home value] == 100) message:"a bound counter records into its series"];
+        [self assert:([reqs valueAt:@["/home", "GET"]] == 100) message:"… which is the instrument's own series"];
+
+        MetricGauge temp = [m gauge:"temp" labels:@["room"]];
+        [temp set:20.5 at:@["kitchen"]];
+        [[temp labelled:@["attic"]] set:31.0];
+        [self assert:([temp valueAt:@["kitchen"]] == 20.5 && [temp valueAt:@["attic"]] == 31.0) message:"labelled gauges"];
+
+        MetricHistogram lat = [m histogram:"ms" buckets:@[10.0, 100.0] labels:@["route"]];
+        [lat record:3.0 at:@["/a"]];
+        [lat record:300.0 at:@["/a"]];
+        [self assert:([lat countAt:@["/a"]] == 2 && [lat countAt:@["/b"]] == 0) message:"labelled histograms"];
+        [self assert:([[lat labelled:@["/a"]] sum] == 303.0) message:"a bound histogram reads its series"];
+        [self assert:([m dropped] == 0) message:"nothing was dropped"];
+    }
+
+    // Observability must never take down the program it observes: every misuse is dropped,
+    // counted and described — none of these raises.
+    - (void) testMisuseIsDroppedAndCountedNeverRaised {
+        Meter m = [Meter init];
+        MetricCounter reqs = [m counter:"reqs" labels:@["route", "method"]];
+        [reqs incBy:1 at:@["/only-one-value"]];                // the wrong number of label values
+        [self assert:([m dropped] == 1) message:"a label-count mismatch is counted"];
+        [self assert:([[m lastWarning] contains:"label value"]) message:$"… and described: {[m lastWarning]}"];
+        [reqs inc];                                            // no values on a labelled counter
+        [self assert:([m dropped] == 2) message:"a recording without its labels is dropped"];
+
+        MetricCounter plain = [m counter:"plain"];
+        [plain incBy:5];
+        [plain incBy:-3];                                      // a counter only goes up
+        [self assert:([plain value] == 5) message:"a negative increment is not applied"];
+        [self assert:([m dropped] == 3) message:"… it is counted"];
+
+        MetricGauge wrong = [m gauge:"plain"];                       // the name is a counter already
+        [wrong set:9.0];
+        [self assert:([wrong value] == 0.0 && [wrong name] == "") message:"a name reused as another kind records nothing"];
+        [self assert:([m dropped] == 4) message:"… and is counted"];
+        [self assert:([plain value] == 5) message:"the original instrument is untouched"];
+
+        [m setLabelLimit:2];
+        MetricCounter users = [m counter:"by_user" labels:@["user"]];
+        [users incBy:1 at:@["a"]];
+        [users incBy:1 at:@["b"]];
+        [users incBy:1 at:@["c"]];                             // past the limit
+        [self assert:([users valueAt:@["c"]] == 0) message:"a series past the label limit is not created"];
+        [self assert:([m dropped] == 5 && [[m lastWarning] contains:"label limit"]) message:"… and says why"];
+        [users incBy:1 at:@["a"]];
+        [self assert:([users valueAt:@["a"]] == 2) message:"series inside the limit keep working"];
+    }
+
+    // ── export payloads ──
+
+    - (void) testPrometheusText {
+        Meter m = [Meter init];
+        [[m counter:"http_requests_total" labels:@["route"]] incBy:3 at:@["/login"]];
+        [[m gauge:"inflight"] set:2.0];
+        [[m histogram:"ms" buckets:@[5.0, 10.0]] record:7.0];
+        String text = [m prometheusText];
+        [self assert:([text contains:"# TYPE http_requests_total counter\nhttp_requests_total{route=\"/login\"} 3\n"])
+             message:$"a counter in the exposition format:\n{text}"];
+        [self assert:([text contains:"# TYPE inflight gauge\ninflight 2\n"]) message:"a gauge"];
+        [self assert:([text contains:"ms_bucket{le=\"5\"} 0\nms_bucket{le=\"10\"} 1\nms_bucket{le=\"+Inf\"} 1\nms_sum 7\nms_count 1\n"])
+             message:"a histogram: cumulative buckets, then sum and count"];
+    }
+
+    - (void) testOtlpJsonParsesAndCarriesTheMetrics {
+        Meter m = [Meter init];
+        [m setServiceName:"api"];
+        [self assert:([m serviceName] == "api") message:"the service name is kept"];
+        [[m counter:"http_requests_total" labels:@["route"]] incBy:3 at:@["/login"]];
+        [[m gauge:"inflight"] set:2.5];
+        [[m histogram:"ms" buckets:@[5.0, 10.0]] record:7.0];
+        DataTree t = [JSON parse:[m otlpJSON]];                // a parser accepts it: it is real JSON
+        Array rms = [t childrenAt:"resourceMetrics"];
+        [self assert:([rms count] == 1) message:"one resource"];
+        String text = [JSON stringify:t];
+        [self assert:([text contains:"\"service.name\""] && [text contains:"\"api\""]) message:"the resource names the service"];
+        [self assert:([text contains:"\"http_requests_total\""] && [text contains:"\"asInt\":\"3\""])
+             message:"the counter is a sum data point; its 64-bit value is a string, as OTLP JSON requires"];
+        [self assert:([text contains:"\"isMonotonic\":true"]) message:"a counter is a monotonic sum"];
+        [self assert:([text contains:"\"asDouble\":2.5"]) message:"the gauge is a gauge data point"];
+        [self assert:([text contains:"\"explicitBounds\":[5,10]"] && [text contains:"\"bucketCounts\":[\"0\",\"1\",\"0\"]"])
+             message:"the histogram carries its bounds and per-bucket counts"];
+        [self assert:([text contains:"\"timeUnixNano\""]) message:"data points are timestamped"];
+    }
+
+    // ── the cross-lane use ──
+
+    - (void) testSharedMeterIsOneMeter {
+        MetricCounter a = [[Meter shared] counter:"observe_tests_shared_total"];
+        Int before = [a value];
+        [[[Meter shared] counter:"observe_tests_shared_total"] incBy:2];
+        [self assert:([a value] == before + 2) message:"[Meter shared] is the same meter at every ask"];
+        [self assert:([[[Meter init] counter:"observe_tests_shared_total"] value] == 0) message:"[Meter init] is a private one"];
+    }
+
+    // The shape the module exists for: four bodies on the pool record into the same
+    // instruments — found by name on the shared meter, from the pool, with no hop — while
+    // main reads them. Every recording is an atomic add, so none is lost.
+    - (void) testFourLanesRecordWithNoHopAndNothingIsLost {
+        Meter m = [Meter shared];
+        MetricCounter total = [m counter:"observe_tests_pool_total"];
+        MetricCounter byLane = [m counter:"observe_tests_pool_by_lane_total" labels:@["lane"]];
+        MetricGauge load = [m gauge:"observe_tests_pool_load"];
+        MetricHistogram lat = [m histogram:"observe_tests_pool_ms" buckets:@[2.0, 5.0]];
+        Int totalBefore = [total value];
+        Float loadBefore = [load value];
+        Int latBefore = [lat count];
+        Int droppedBefore = [m dropped];
+
+        Broker b = [Broker init];
+        Coordinator coord = [Coordinator on:b];
+        [coord setMaxParallel:4];
+        repeat 4 as w {
+            Int wid = w;
+            [coord register:$"w{wid}" usingInvocation:@with:<wid> do:{
+                Meter mine = [Meter shared];                                    // by ask, from the pool
+                MetricCounter t = [mine counter:"observe_tests_pool_total"];
+                MetricCounter mineByLane = [[mine counter:"observe_tests_pool_by_lane_total" labels:@["lane"]] labelled:@[$"w{wid}"]];
+                MetricGauge g = [mine gauge:"observe_tests_pool_load"];
+                MetricHistogram h = [mine histogram:"observe_tests_pool_ms" buckets:@[2.0, 5.0]];
+                repeat 5000 as i {
+                    [t inc];
+                    [mineByLane inc];
+                    [g add:1.0];
+                    [h record:1.0];
+                }
+                return "";
+            }];
+        }
+        [coord execute];
+        Int waited = 0;
+        until ([coord isDone] || waited > 20000) {
+            Int seen = [total value] - totalBefore;                             // main reads while the pool writes
+            [self assert:(seen >= 0 && seen <= 20000) message:"a concurrent read is never torn"];
+            [OS sleepMs:1];
+            [ControlBus drainMainLane];
+            waited = waited + 1;
+        }
+        [self assert:([coord isDone]) message:"all four writers finished"];
+        [self assert:([total value] - totalBefore == 20000) message:"no increment was lost across four racing lanes"];
+        Int perLane = 0;
+        repeat 4 as w { perLane = perLane + [byLane valueAt:@[$"w{w}"]]; }
+        [self assert:(perLane == 20000) message:"each lane's bound series holds exactly its own 5000"];
+        [self assert:([load value] - loadBefore == 20000.0) message:"no gauge add was lost"];
+        [self assert:([lat count] - latBefore == 20000) message:"no histogram recording was lost"];
+        [self assert:([m dropped] == droppedBefore) message:"nothing was dropped"];
+    }
+}

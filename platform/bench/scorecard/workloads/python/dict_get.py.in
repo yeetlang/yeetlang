@@ -1,0 +1,16 @@
+# Scorecard fixture — python.dict_get. The Python twin of collections.map_string_get: look up
+# one of 64 string keys per iteration. @N@ is substituted.
+def main():
+    keys = [f"key{j}" for j in range(64)]
+    table = {key: j for j, key in enumerate(keys)}
+    total = 0
+    k = 0
+    for _ in range(@N@):
+        total += table[keys[k]]
+        k += 1
+        if k == 64:
+            k = 0
+    print(f"loop {total}")
+
+
+main()

@@ -1,0 +1,61 @@
+import Yeet.Foundation.ControlBus: Broker, BrokerFault;
+import Yeet.Foundation.Timer: BackgroundTimer;
+import Yeet.Foundation.OS: OS, Args;
+import Life: Rules, World, Ticker;
+
+// LIFE — Conway's Life on a torus, as the platform's sixth demo-as-bug-finder: TYPED COLLECTIONS AT
+// VOLUME (backlog §3a). The grid is a flat `Array#Int`; every generation is one Coordinator of Band
+// units, each handed its rows plus two halo rows as an `Array#Int` VALUE and returning its next rows
+// as text; the serialized World decodes the bands into the next grid on main and chains the next
+// generation from the continuation. `--verify` steps every generation three ways — the bands, a
+// serial dense step, and a sparse `Set#String`/`Map#Int` engine — and compares them cell for cell.
+//
+//     yeet run                                          # 128x128, an R-pentomino, 200 generations, 4 bands, 20 generations/s
+//     yeet run -- --fps 0                               # as fast as the pool goes (what --quiet does)
+//     yeet run -- --pattern random --seed 7 --gens 100  # a 35% soup
+//     yeet run -- --pattern gun --width 64 --height 48  # Gosper's gun
+//     yeet run -- --verify --gens 50                    # every generation checked three ways
+//     yeet run -- --width 512 --height 512 --bands 8 --gens 20 --quiet     # 5.2M cells a generation
+//     YEET_LANES=2 yeet run                             # the bus Broker's lane is a worker lane: continuations run there
+//
+// The last line is "LIFE OK  gen N  alive P  checksum C …" — P and C are deterministic for a pattern and a size.
+class Life {
+    + (void) main {
+        Args args = [OS args];
+        Int width = 128;
+        Int height = 128;
+        Int gens = 200;
+        Int bands = 4;
+        Int seed = 1;
+        String pattern = "rpentomino";
+        String patternOpt = [args option:"--pattern"];
+        width = [args intOption:"--width" or:width];
+        height = [args intOption:"--height" or:height];
+        gens = [args intOption:"--gens" or:gens];
+        bands = [args intOption:"--bands" or:bands];
+        seed = [args intOption:"--seed" or:seed];
+        if (![patternOpt isEmpty]) {
+            pattern = patternOpt;
+        }
+        Bool verify = [args flag:"--verify"];
+        Bool quiet = [args flag:"--quiet"];
+        // a watchable pace: 20 generations a second unless --quiet or --fps 0 (then the continuation chains the next one)
+        Int fps = quiet ? 0 : 20;
+        fps = [args intOption:"--fps" or:fps];
+
+        ConsoleStream err = [Console stderr];
+        Broker bus = [Broker initWithErrorHandler:@(BrokerFault)f with:<err> do:{
+            [err writeLine:$"  !! fault {f.topic}: {f.message}"];
+        }];
+
+        Array#Int grid = [Rules seed:pattern width:width height:height seed:seed];
+        World world = [World initWithBus:bus grid:grid width:width height:height bands:bands gens:gens verify:verify];
+        Ticker ticker = [Ticker initWithWorld:world quiet:quiet];
+        [world setTicker:ticker];
+        [world setPaced:(fps > 0)];
+        [BackgroundTimer register:ticker withInterval:((fps > 0) ? (1000 / fps) : 100)];
+        [BackgroundTimer start:ticker];
+        [world start];
+        // main returns; the loop runs the generations to the end and empties
+    }
+}

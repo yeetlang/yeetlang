@@ -1,0 +1,49 @@
+{
+  "//": "Hand-authored stub for Yeet.Graphics.Theme (hardcoded-codegen tier, emit_types:false).",
+  "//2": "ComponentStyle is a value: its 12 colour getters (YEET_GET fields) and 48 setters (YEET_API)",
+  "//3": "are generated from marks. sugar carries what marks can't express: ThemeRegistry's 8 selectors",
+  "//4": "(they route through the instance()/editing() singletons, some multi-statement), and",
+  "//5": "ComponentStyle's 9 integer getters (wrapped in ::std::to_string so they yield a String, with",
+  "//6": "field renames padding->paddingTop / borderRadius->borderRadiusTL). ThemeRegistry reaches",
+  "//7": "exports as a sugar receiver type.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_graphics_theme.h", "sources": ["yeet_graphics_theme.cpp"], "lib": "yeet_graphics_theme" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "ComponentStyle": "value" },
+  "emit_types": false,
+  "sugar": [
+    {
+      "comment": "ThemeRegistry global/editing registry access. `returns` is declared only for styleFor/editingStyleFor (ComponentStyle), matching the existing _infer_type rung; the rest are intentionally left without `returns` so type inference is unchanged from the hardcoded path.",
+      "receiver_type": "ThemeRegistry",
+      "receiver_form": "static",
+      "selectors": [
+        { "selector": "loadFromFile:", "param_types": ["String"], "call": "::Yeet::Graphics::Theme::ThemeRegistry::instance().loadFromFile({0})" },
+        { "selector": "clearStyles", "call": "::Yeet::Graphics::Theme::ThemeRegistry::clearStyles()" },
+        { "selector": "setDefaultFont:", "param_types": ["String"], "call": "::Yeet::Graphics::Theme::ThemeRegistry::setDefaultFont({0})" },
+        { "selector": "defaultFont", "call": "::Yeet::Graphics::Theme::ThemeRegistry::defaultFont()", "returns": "String" },
+        { "selector": "setStrict:", "param_types": ["Bool"], "call": "::Yeet::Graphics::Theme::ThemeRegistry::setStrict({0})" },
+        { "selector": "isStrict", "call": "::Yeet::Graphics::Theme::ThemeRegistry::isStrict()", "returns": "Bool" },
+        { "selector": "loadFromString:", "param_types": ["String"], "call": "::Yeet::Graphics::Theme::ThemeRegistry::instance().loadFromString({0})" },
+        { "selector": "loadEditingFromFile:", "param_types": ["String"], "call": "::Yeet::Graphics::Theme::ThemeRegistry::editing().replaceFromFile({0})" },
+        { "selector": "hasEditingRole:", "param_types": ["String"], "call": "::Yeet::Graphics::Theme::ThemeRegistry::editing().hasRole({0})" },
+        { "selector": "editingStyleFor:", "param_types": ["String"], "call": "::Yeet::Graphics::Theme::ThemeRegistry::editing().styleFor({0})", "returns": "ComponentStyle" },
+        { "selector": "styleFor:", "param_types": ["String"], "call": "::Yeet::Graphics::Theme::ThemeRegistry::instance().styleFor({0})", "returns": "ComponentStyle" },
+        { "selector": "hasRole:", "param_types": ["String"], "call": "::Yeet::Graphics::Theme::ThemeRegistry::instance().hasRole({0})" }
+      ]
+    },
+    {
+      "comment": "ComponentStyle shorthand getters: padding reads paddingTop and borderRadius reads borderRadiusTL, as a String. Every field is a property (YEET_PROP, C1 2026-12-21): cs.fontSize is an Int, cs.backgroundColor a String; the field getters that duplicated them are gone.",
+      "receiver_type": "ComponentStyle",
+      "receiver_form": "value",
+      "selectors": [
+        { "selector": "padding", "call": "::std::to_string({recv}.paddingTop)", "returns": "String" },
+        { "selector": "borderRadius", "call": "::std::to_string({recv}.borderRadiusTL)", "returns": "String" }
+      ]
+    }
+  ],
+  "//nullsafety": "derive_ptr_nullability (null-safety A): this module has no pointer-returning selector or property, so nothing here is nullable or wrapped; the flag records that its surface is derived, like every other module.",
+  "generated": true,
+  "derive_ptr_nullability": true
+}

@@ -1,0 +1,35 @@
+# Doc blocks that do not build today (test_docs_compile.py).
+#
+#   <path under the repo> <first 12 hex of the block's sha256> <reason>
+#
+# The hash is of the block's text: a waiver follows its block when lines move, and dies when
+# the block is edited (an edited example must build, or be waived again on purpose). A waived
+# block that now builds fails the suite ("stale waiver"), and so does a waiver that matches no
+# block. `python3 test_docs_compile.py --suggest` prints a line for every failing block.
+#
+# Three kinds of entry, by the word the reason starts with:
+#
+#   DOC BUG      the example is wrong. Fix the doc (or the compiler); the waiver then goes stale.
+#   FRAGMENT     the example is right but stands on names declared outside the block. Burn these
+#                down by putting <!-- yeet-setup: … --> / <!-- yeet-decls: … --> above the fence.
+#   EXPRESSIONS  a list of bare expressions with their results in comments, not statements.
+
+# ── FRAGMENT ───────────────────────────────────────────────────────────────────────────────
+docs/app_kit_src/reference/project.md 678724294e23 FRAGMENT: a `: YeetTest` subclass compiles only under `yeet test` (an ordinary build now gives a clean Yeet diagnostic, P2-12); the example is correct in a test
+docs/app_kit_src/guide.md b3f856f0ca9d FRAGMENT: uses `name`, `list`, `c`
+docs/app_kit_src/guide.md cc0bb3cbd117 FRAGMENT: uses `p`
+docs/app_kit_src/guide.md f1deaa692962 FRAGMENT: uses `r`, `nums`, `out`, `t`
+docs/app_kit_src/guide.md acd6e87e94a8 FRAGMENT: `with:<self as me>` must sit in an instance method; the assembler puts statements in a class method
+docs/app_kit_src/guide.md c3b58784f58a FRAGMENT: uses `obj`
+docs/app_kit_src/guide.md 99351ec8f155 FRAGMENT: uses `out`
+docs/app_kit_src/guide.md 90e539373850 FRAGMENT: uses `done`, `stdin`
+docs/yeet_language_overview.md a693fc0e1dc5 FRAGMENT: conforms to `Scorable`, declared in an earlier block
+docs/yeet_stdlib_spec.md 73c44b04fdc0 FRAGMENT: uses `out`
+docs/yeet_stdlib_spec.md d5e563de2b32 FRAGMENT: uses `out`
+docs/yeet_stdlib_spec.md 34c30975f61a FRAGMENT: uses `out`
+docs/yeet_stdlib_spec.md 6450a301e3ea FRAGMENT: `out` is used inside a `forEach do:` closure, which needs `with:<out>`; a yeet-setup only reaches main scope
+
+# ── EXPRESSIONS ────────────────────────────────────────────────────────────────────────────
+docs/BEHAVIORAL_NOTES.md 957bafed99f7 EXPRESSIONS: `[" 🎉 " length]   // counts bytes`
+docs/BEHAVIORAL_NOTES.md 18f44fe207b3 EXPRESSIONS: `[(-7) mod:3]    // → 2`
+docs/BEHAVIORAL_NOTES.md 809172ca0a34 EXPRESSIONS: a bare `$"got {got}, want {want}"` after two declarations

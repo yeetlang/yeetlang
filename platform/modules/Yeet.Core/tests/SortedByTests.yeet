@@ -1,0 +1,86 @@
+// Yeet sortedBy: test — custom comparator closures
+
+class SbDog : YTObject {
+    String name;
+    Int age;
+
+    - initWithName:(String)name age:(Int)age {
+        self.name = name;
+        self.age = age;
+    }
+
+    - (String) describe {
+        return $"{self.name}, age {self.age}";
+    }
+}
+
+class SortedByTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        // ---- Test 1: Sort ints ----
+        [__sb append:("=== Test 1: Sort Ints ===")];
+
+        const nums = @[5, 2, 8, 1, 9, 3];
+        const ascending = [nums sortedBy:@(Int)a compare:(Int)b do:{
+            return a < b;
+        }];
+        [__sb append:($"Ascending: {[ascending join:", "]}\n")];
+
+        const descending = [nums sortedBy:@(Int)a compare:(Int)b do:{
+            return a > b;
+        }];
+        [__sb append:($"Descending: {[descending join:", "]}\n")];
+
+        // ---- Test 2: Sort strings by length ----
+        [__sb append:("=== Test 2: Sort Strings by Length ===")];
+
+        const words = @["banana", "fig", "apple", "kiwi", "elderberry"];
+        const byLength = [words sortedBy:@(String)a compare:(String)b do:{
+            return [a length] < [b length];
+        }];
+        [__sb append:($"By length: {[byLength join:", "]}\n")];
+
+        // ---- Test 3: Sort objects by property ----
+        [__sb append:("=== Test 3: Sort Dogs by Age ===")];
+
+        const dogs = @[
+        [SbDog initWithName:"Rex" age:3],
+        [SbDog initWithName:"Fido" age:1],
+        [SbDog initWithName:"Buddy" age:7],
+        [SbDog initWithName:"Max" age:2]
+        ];
+
+        const byAge = [dogs sortedBy:@(SbDog)a compare:(SbDog)b do:{
+            return a.age < b.age;
+        }];
+        [byAge forEach:@(SbDog)dog with:<__sb> do:{
+            [__sb append:($"  {[dog describe]}\n")];
+        }];
+
+        // ---- Test 4: Sort objects by name (alphabetical) ----
+        [__sb append:("=== Test 4: Sort Dogs by Name ===")];
+
+        const byName = [dogs sortedBy:@(SbDog)a compare:(SbDog)b do:{
+            return a.name < b.name;
+        }];
+        [byName forEach:@(SbDog)dog with:<__sb> do:{
+            [__sb append:($"  {[dog describe]}\n")];
+        }];
+
+        // ---- Test 5: Original unchanged (immutable) ----
+        [__sb append:("=== Test 5: Original Unchanged ===")];
+        [__sb append:($"Original first: {[nums join:", "]}\n")];
+
+        // ---- Test 6: cat: quick test ----
+        [__sb append:("=== Test 6: cat: quick test ===")];
+        const greeting = ("Hello" ++ " world");
+        [__sb append:(greeting)];
+
+        [__sb append:("\nDone!")];
+
+        [self assert:(([__sb toString]) == "=== Test 1: Sort Ints ===Ascending: 1, 2, 3, 5, 8, 9\nDescending: 9, 8, 5, 3, 2, 1\n=== Test 2: Sort Strings by Length ===By length: fig, kiwi, apple, banana, elderberry\n=== Test 3: Sort Dogs by Age ===  Fido, age 1\n  Max, age 2\n  Rex, age 3\n  Buddy, age 7\n=== Test 4: Sort Dogs by Name ===  Buddy, age 7\n  Fido, age 1\n  Max, age 2\n  Rex, age 3\n=== Test 5: Original Unchanged ===Original first: 5, 2, 8, 1, 9, 3\n=== Test 6: cat: quick test ===Hello world\nDone!") message:"output matches captured baseline"];
+    }
+}
+

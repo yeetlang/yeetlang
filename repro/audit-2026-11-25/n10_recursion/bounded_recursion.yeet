@@ -1,0 +1,8 @@
+class M {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int s = [self sum:5000];
+        [out writeLine:$"sum={s}"];
+    }
+    + (Int) sum:(Int)n { if (n <= 0) { return 0; } return n + [self sum:n - 1]; }
+}

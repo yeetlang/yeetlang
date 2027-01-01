@@ -1,0 +1,50 @@
+{
+  "_comment": "Reviewed rulings for check_blocking.py. Each entry records a human decision about a selector the tool would otherwise flag. Key = 'Module:ReceiverType:selector'. status: 'not-blocking' (reaches a primitive but does not park a thread — a non-blocking fd, a local-file read, a cooperative lane wait, or an async-enqueue handle); 'blocking-verified' (correctly marked @blocking, but blocks inside third-party/opaque code the tool can't see); 'known-gap' (genuinely blocking and SHOULD carry blocking:true, but the @blocking mechanism can't reach this selector — a default-argument-derived or re-routed selector — so the fix is in gen_manifest, not a header mark; these stay VISIBLE in the report and the gate tolerates them until the generator is fixed). Only add an entry you have actually verified in source. See HOMELANE-design.md §6.4.",
+  "waivers": [
+    { "selector": "Yeet.Foundation.OS:File:readLine",     "status": "not-blocking", "reason": "local file read — §6.4 excludes local file reads" },
+    { "selector": "Yeet.Foundation.OS:File:readLines",    "status": "not-blocking", "reason": "local file read — §6.4 excludes local file reads" },
+    { "selector": "Yeet.Foundation.OS:File:readAllBytes", "status": "not-blocking", "reason": "local file read — §6.4 excludes local file reads" },
+    { "selector": "Yeet.Foundation.OS:File:readBytes:",   "status": "not-blocking", "reason": "local file read — §6.4 excludes local file reads" },
+    { "selector": "Yeet.Foundation.OS:Process:isRunning", "status": "not-blocking", "reason": "waitpid(pid, &st, WNOHANG) (yeet_foundation_os.cpp Process::isRunning): polls and returns at once; a selector since L2, when it stopped being a property-only accessor" },
+
+    { "selector": "Yeet.Net.Sockets:Socket:setNonBlocking:", "status": "not-blocking", "reason": "sets O_NONBLOCK via fcntl — configures the fd, never waits" },
+    { "selector": "Yeet.Net.Sockets:Socket:onReadable:",     "status": "not-blocking", "reason": "reactor readable callback — recv runs on the non-blocking reactor fd, returns EAGAIN rather than parking" },
+    { "selector": "Yeet.Net.Sockets:Socket:onWritable:",     "status": "not-blocking", "reason": "reactor writable callback — operates on the non-blocking reactor fd" },
+    { "selector": "Yeet.Net.Sockets:Socket:writeBytes:",     "status": "not-blocking", "reason": "writes to the non-blocking reactor fd; the recv/accept the graph reaches are sibling reactor handlers, not a wait on this path" },
+    { "selector": "Yeet.Net.Sockets:Socket:writeString:",    "status": "not-blocking", "reason": "writes to the non-blocking reactor fd; sibling-handler reachability only" },
+
+    { "selector": "Yeet.Core:ConsoleInputStream:readLine",        "status": "not-blocking", "reason": "routes through _stdin_wait_via_lane — the cooperative lane multiplexed wait serves other calls while waiting, so it parks no lane" },
+    { "selector": "Yeet.Core:ConsoleInputStream:readLines",       "status": "not-blocking", "reason": "cooperative lane wait (_stdin_wait_via_lane, 4c)" },
+    { "selector": "Yeet.Core:ConsoleInputStream:prompt:",         "status": "not-blocking", "reason": "cooperative lane wait (_stdin_wait_via_lane, 4c)" },
+    { "selector": "Yeet.Core:ConsoleInputStream:readKey",         "status": "not-blocking", "reason": "cooperative lane wait (_stdin_wait_via_lane, 4c)" },
+    { "selector": "Yeet.Core:ConsoleInputStream:readByteTimeout:", "status": "not-blocking", "reason": "a bounded timeout (ms >= 0) is a pump step — §6.4 leaves bounded reads unmarked; an unbounded wait (ms < 0) routes through the cooperative lane wait like readKey (HL-1), so neither path parks a lane" },
+
+    { "selector": "Yeet.Foundation.OS:FileLock:tryLockExclusive:", "status": "not-blocking", "reason": "flock with LOCK_NB — returns immediately if the lock is held" },
+    { "selector": "Yeet.Foundation.OS:FileLock:tryLockShared:",    "status": "not-blocking", "reason": "flock with LOCK_NB — non-blocking" },
+    { "selector": "Yeet.Foundation.OS:FileLock:release",           "status": "not-blocking", "reason": "flock with LOCK_UN — unlock never blocks" },
+    { "selector": "Yeet.Foundation.OS:OS:after:do:",              "status": "not-blocking", "reason": "arms a TFD_NONBLOCK one-shot timerfd on the shared EventLoop and returns — schedules a callback, never waits" },
+    { "selector": "Yeet.Foundation.OS:System:processName:",       "status": "not-blocking", "reason": "fopen+fgets on /proc/<pid>/comm — a local procfs read, not a wait" },
+
+    { "selector": "Yeet.Media.Audio:AudioClip:fromFile:",         "status": "not-blocking", "reason": "decodes a local audio file from disk — a local file read (§6.4)" },
+
+    { "selector": "Yeet.Net.HTTP:AsyncHTTP:get:",                 "status": "not-blocking", "reason": "async API — enqueues on AsyncEngine and returns an AsyncRequest handle; the blocking drain is runUntilDone: (marked)" },
+    { "selector": "Yeet.Net.HTTP:AsyncHTTP:post:body:",           "status": "not-blocking", "reason": "async enqueue — returns an AsyncRequest handle" },
+    { "selector": "Yeet.Net.HTTP:AsyncHTTP:request:url:body:headers:options:", "status": "not-blocking", "reason": "async enqueue — returns an AsyncRequest handle" },
+    { "selector": "Yeet.Net.HTTP:AsyncHTTP:poll:",               "status": "not-blocking", "reason": "bounded pump step (explicit timeoutMs) — §6.4 leaves it unmarked by design" },
+
+    { "selector": "Yeet.Net.Sockets:Socket:onClose:",            "status": "not-blocking", "reason": "reactor lifecycle callback — sibling-handler reachability only, runs on the loop" },
+    { "selector": "Yeet.Net.Sockets:Socket:onConnection:",       "status": "not-blocking", "reason": "reactor accept callback — operates on the non-blocking listener fd" },
+    { "selector": "Yeet.Net.Sockets:TLSSocket:writeBytes:",      "status": "not-blocking", "reason": "matches the Socket write policy — writes are not classified @blocking in this design (bounded send buffer)" },
+    { "selector": "Yeet.Net.Sockets:TLSSocket:writeString:",     "status": "not-blocking", "reason": "matches the Socket write policy — writes are not @blocking" },
+
+    { "selector": "Yeet.Core:ConsoleInputStream:readAllBytes",   "status": "blocking-verified", "reason": "correctly marked; does a raw blocking read loop over stdin (not the cooperative path) — the tool sees no single leaf" },
+    { "selector": "Yeet.Net.WebSocket:WebSocketConn:receive",    "status": "blocking-verified", "reason": "correctly marked; blocks receiving a frame via SSL_read / the WS transport (opaque to the call-graph here)" },
+    { "selector": "Yeet.Net.WebSocket:WebSocket:accept:",        "status": "blocking-verified", "reason": "correctly marked; blocks on the server accept + WS/TLS handshake (opaque)" },
+
+    { "selector": "Yeet.Foundation.OS:Process:start:",           "status": "not-blocking", "reason": "reads a close-on-exec pipe that reaches end-of-file the moment the child's exec succeeds or fails — bounded by the kernel, not by the child program (the same design as Rust's Command::spawn);" },
+    { "selector": "Yeet.Foundation.OS:Process:start:directory:", "status": "not-blocking", "reason": "as start: — the exec-status pipe; bounded by the kernel" },
+    { "selector": "Yeet.Foundation.OS:Process:spawn",            "status": "not-blocking", "reason": "as start: — the exec-status pipe; bounded by the kernel" },
+    { "selector": "Yeet.System.Sandbox:Sandbox:noNewPrivs",          "status": "not-blocking", "reason": "local file read (/proc/self/task/*/status, to confirm every thread took the change) — §6.4 excludes local file reads" },
+    { "selector": "Yeet.System.Sandbox:Sandbox:dropAllCapabilities", "status": "not-blocking", "reason": "local file read (/proc/self/task/*/status) — §6.4 excludes local file reads" }
+  ]
+}

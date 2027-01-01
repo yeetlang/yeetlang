@@ -1,0 +1,1 @@
+ParseError: const property 'species' has no value. A const is bound to its value at the declaration (const String species = …;). A value set once in init and never changed is a readonly property: readonly String species; @ L2:5 [CONST 'const']

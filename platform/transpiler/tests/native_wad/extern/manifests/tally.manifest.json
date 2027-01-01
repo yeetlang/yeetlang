@@ -1,0 +1,47 @@
+{
+  "module": "Alice.Native.Tally",
+  "path": "Alice.Native.Tally",
+  "version": "0.2.0",
+  "contract": "1.1",
+  "exports": ["Counter", "Tally"],
+  "cpp": {
+    "header": "alice_native_tally.h",
+    "sources": ["alice_native_tally.cpp"],
+    "lib": "alice_native_tally"
+  },
+  "build": {
+    "dependencies": ["yeet_core"],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "types": {
+    "Tally": { "cpp": "::Alice::Native::Tally::Tally", "form": "value" },
+    "Counter": { "cpp": "::Alice::Native::Tally::Counter", "form": "handle",
+                 "release": "alice_native_tally_counter_close" }
+  },
+  "abi": {
+    "alice_native_tally_add":           { "ret": "i64",  "params": ["i64", "i64"] },
+    "alice_native_tally_counter_open":  { "ret": "ptr",  "params": [] },
+    "alice_native_tally_counter_add":   { "ret": "i64",  "params": ["ptr", "i64"] },
+    "alice_native_tally_counter_total": { "ret": "i64",  "params": ["ptr"] },
+    "alice_native_tally_counter_close": { "ret": "void", "params": ["ptr"] },
+    "alice_native_tally_counter_live":  { "ret": "i64",  "params": [] }
+  },
+  "routing": [
+    { "receiver_type": "Tally", "receiver_form": "static", "selectors": [
+        { "selector": "add:to:", "param_types": ["Int", "Int"],
+          "call": "::Alice::Native::Tally::Tally::add({0}, {1})", "returns": "Int" },
+        { "selector": "label", "call": "::Alice::Native::Tally::Tally::label()", "returns": "String" }
+    ] },
+    { "receiver_type": "Counter", "receiver_form": "static", "selectors": [
+        { "selector": "open", "call": "::Alice::Native::Tally::Counter::open()", "returns": "Counter" },
+        { "selector": "live", "call": "::Alice::Native::Tally::Counter::live()", "returns": "Int" }
+    ] },
+    { "receiver_type": "Counter", "receiver_form": "handle", "selectors": [
+        { "selector": "add:", "param_types": ["Int"], "call": "add({0})", "returns": "Int" },
+        { "selector": "total", "call": "total()", "returns": "Int" },
+        { "selector": "close", "call": "close()", "returns": "void" },
+        { "selector": "isOpen", "call": "isOpen()", "returns": "Bool" }
+    ] }
+  ]
+}

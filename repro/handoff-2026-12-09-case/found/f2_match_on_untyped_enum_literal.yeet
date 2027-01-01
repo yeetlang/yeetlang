@@ -1,0 +1,18 @@
+// Before: g++ "expected unqualified-id before 'else'" (the enum of `m` was not known, so
+// the `.case` arms were emitted as an if/else chain with no conditions). Now: builds; exit 7.
+enum Shade {
+    dark
+    light
+    mixed: { Int percent; }
+}
+class Main {
+    + (Int) main {
+        const m = Shade { mixed: { percent: 7 } };
+        Int pct = 0;
+        match m {
+            .mixed parts : { pct = parts.percent; }
+            _ : { pct = 0; }
+        }
+        return pct;
+    }
+}

@@ -1,0 +1,44 @@
+##### cb1
+== cells
+   counter at INT64_MAX, add:1                                -> raises: BrokerCounter add: the result does not fit in an Int (9223372036854775807 + 1)
+   quota 10, tryTake:-5                                       -> raises: BrokerCounter tryTake: the amount is negative (-5); use add: to add
+   counter at INT64_MIN+1, tryTake: INT64_MAX                 -> false
+   counter:"n" asked again with another initial value         -> 9223372036854775807  (the second initial value is ignored)
+== log
+   recentLog: INT64_MIN                                       -> 0 entries
+   recentLog: -1                                              -> 0 entries
+== worker pool
+Yeet: uncaught exception in ControlBus worker job: boom — continuing
+   a job handed to the pool throws                            -> returned normally
+      workerCount = 65536
+   setWorkers: 4294967297 (2^32 + 1), then workerCount        -> returned normally
+   thread limit reached while the pool starts (RLIMIT_NPROC)  -> raises: ControlBus: cannot start a worker thread (Resource temporarily unavailable)
+##### cb2
+== memory held after subscriptions end (200000 subscribe + deactivate each)
+   Broker, one topic never published                    -> +420 kB
+   bus, a fresh topic name each time (reply.<n>)        -> +428 kB
+   bus subscribe:handler:, owner drops the handler      -> +408 kB
+   600 publishes of 1 MiB with no subscriber            -> +2776 kB resident afterwards
+   log entries hold, default limit (256)                -> 125 kB
+   setLogPayloadLimit: Int.max, then lowered to 256     -> 512000 kB, then 125 kB
+== dispatch
+   first handler deactivates the second, same publish   -> second handler ran 0 time(s)
+   a handler publishes its own topic                    -> PROCESS KILLED by signal 11
+   subscriberCount: a=1 (1 main)  b=1 (1 background)  *=1
+   one handler on two topics, second deactivated        -> a delivered 1, b delivered 0; s1 active=1
+##### lane1
+   pumpMainLaneMs: Int.max                      -> still waiting after 2 s (stopped by the probe)
+   pumpMainLaneMs: 10^13 (317 years)            -> still waiting after 2 s (stopped by the probe)
+   pumpMainLaneMs: 300                          -> returned after 300 ms
+   pumpMainLaneMs: -5                           -> returned after 0 ms
+   pumpMainLaneMs: Int.min                      -> returned after 0 ms
+   sleep helper, Int.max ms (on a lane)         -> still waiting after 2 s (stopped by the probe)
+   sleep helper, 10^13 ms (on a lane)           -> still waiting after 2 s (stopped by the probe)
+   blocking wait, timeout Int.max (on a lane)   -> still waiting after 2 s (stopped by the probe)
+   blocking wait, timeout 10^13 (on a lane)     -> still waiting after 2 s (stopped by the probe)
+##### race1 (ThreadSanitizer)
+      1    stress finished: 331673 deliveries, 7762 faults routed
+##### race1 (AddressSanitizer)
+      1    stress finished: 755004 deliveries, 15109 faults routed
+##### life1 (AddressSanitizer)
+      1    lifetimes finished: 3040 deliveries, 1760 faults routed after 2000 Brokers

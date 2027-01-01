@@ -1,0 +1,82 @@
+import Yeet.Foundation.Logging: LogLevel, Logger;
+import Yeet.Foundation.Observe: LogEvent;
+import Yeet.Foundation.Stream: BufferStream;
+import Yeet.Foundation.Data: DataTree, JSON;
+
+
+// ── LoggingTests ──────────────────────────────────────────────────────────────
+// RT-3 leveled text logging — binding smoke through a real (Console) Stream:
+// init, getters, level threshold, and the pid/thread-id toggles. Rigorous output
+// formatting + threshold + pid assertions live in the C++ test (test_logging.cpp),
+// which captures the written bytes.
+
+class LoggingTests : YeetTest {
+
+    - (void) testDefaultsAndLevels {
+        const log = [Logger initWithName:"cfg" outputStream:[ConsoleStream stdout]];
+        [self assert:(([log name]) == ("cfg")) message:"name is set at init"];
+        [self assert:(([log level]) == (LogLevel.Info)) message:"default level is info"];
+        [log setLevel:LogLevel.Warn];
+        [self assert:(([log level]) == (LogLevel.Warn)) message:"setLevel updates threshold"];
+        [self assert:((LogLevel.Debug) < (LogLevel.Fatal)) message:"levels are ordered"];
+    }
+
+    - (void) testEmitsEveryLevel {
+        const log = [Logger initWithName:"emit" outputStream:[ConsoleStream stdout]];
+        [log setLevel:LogLevel.Debug];
+        [log debug:"d"];
+        [log info:"i"];
+        [log warn:"w"];
+        [log error:"e"];
+        [log fatal:"f"];
+        // reaching here proves the calls bind and fatal does not exit the process
+        [self assert:(true) message:"all five level calls return normally"];
+    }
+
+    - (void) testToggles {
+        const log = [Logger initWithName:"svc" outputStream:[ConsoleStream stdout]];
+        [log setShowPid:true];
+        [log setShowThreadId:true];
+        [log info:"decorated"];
+        [self assert:(true) message:"pid/tid toggles bind and emit without error"];
+    }
+
+    // Structured records (observability phase 1): emit:level: writes an LogEvent as ONE JSON
+    // object per line through the same logger — same threshold, same stream. The exact
+    // bytes, the forged-line cases and the never-raises write are pinned in
+    // tests/cpp/test_logging_emit.cpp; this proves the binding and that the line parses
+    // back into typed fields.
+    - (void) testEmitWritesOneJsonObjectPerLine {
+        BufferStream buf = [BufferStream init];
+        const log = [Logger initWithName:"api" outputStream:buf];
+        LogEvent ev = [LogEvent named:"auth_fail"];
+        [ev str:"user" is:"u1"];
+        [ev int:"status" is:500];
+        [ev bool:"retry" is:true];
+        [log emit:ev level:LogLevel.Warn];
+        String line = [buf contentsAsText];
+        [self assert:([line endsWith:"}\n"] && [line startsWith:"{\"ts\":\""]) message:$"one object, one line: {line}"];
+        DataTree t = [JSON parse:line];
+        [self assert:(([?[t at:"level"] stringValue] ?? "") == "WARN") message:"the level is a field"];
+        [self assert:(([?[t at:"logger"] stringValue] ?? "") == "api") message:"the logger's name is a field"];
+        [self assert:(([?[t at:"event"] stringValue] ?? "") == "auth_fail") message:"the event's name is a field"];
+        [self assert:(([?[t at:"status"] intValue] ?? -1) == 500) message:"an Int field stays a number"];
+        [self assert:(([?[t at:"retry"] boolValue] ?? false)) message:"a Bool field stays a boolean"];
+        [self assert:([([?[t at:"time_unix_nano"] stringValue] ?? "") length] == 19) message:"an epoch-nanosecond timestamp is present"];
+        [self assert:([([?[t at:"ts"] stringValue] ?? "") length] == 30) message:"… and an RFC 3339 one, to the nanosecond"];
+    }
+
+    - (void) testEmitHonoursTheThresholdAndSharesTheLoggerWithText {
+        BufferStream buf = [BufferStream init];
+        const log = [Logger initWithName:"api" outputStream:buf];
+        LogEvent ev = [LogEvent named:"e"];
+        [log emit:ev level:LogLevel.Debug];                    // below the default threshold (info)
+        [self assert:([buf contentsAsText] == "") message:"a record below the threshold is dropped"];
+        [log emit:ev level:LogLevel.Error];
+        [log info:"plain text"];
+        Array#String lines = [[buf contentsAsText] split:"\n"];
+        [self assert:([lines count] == 3) message:"one structured line and one text line"];
+        [self assert:([[lines get:0] startsWith:"{"] && [[lines get:1] contains:"INFO  api: plain text"])
+             message:"the text format is unchanged beside a structured line"];
+    }
+}

@@ -1,0 +1,60 @@
+import Yeet.Foundation.OS: Process, ProcessResult;
+import Yeet.Core: Bytes;
+
+// TERM-8: a child can run in a pseudo-terminal instead of with pipes, so a TUI program can
+// enter raw mode and sees a real width — and a YeetTest can drive it, which is what lets kavik's
+// end-to-end tests stop shelling out to Python. setTerminalColumns:rows: before spawn/execute;
+// writeInput: / readOutputTimeout: / resizeTerminalColumns:rows: drive the running child.
+
+class ProcessPtyTests : YeetTest {
+
+    // The child sees a terminal of exactly the size we asked for.
+    - (void) testChildSeesTerminalSize {
+        Process p = [Process command:@["stty", "size"]];
+        [p setTerminalColumns:120 rows:40];
+        ProcessResult r = [p execute];
+        [self assert:([r exitCode] == 0) message:"stty ran on a terminal"];
+        // stty prints "rows cols"; a pty applies ONLCR so the newline arrives as "\r\n".
+        [self assert:([([r stdoutText]) contains:"40 120"] == true) message:"child sees the 120x40 terminal we set"];
+    }
+
+    // stdin is a real terminal (not a pipe): `tty` reports the pts slave rather than "not a tty".
+    - (void) testChildStdinIsATerminal {
+        Process p = [Process command:@["tty"]];
+        [p setTerminalColumns:80 rows:24];
+        ProcessResult r = [p execute];
+        [self assert:([([r stdoutText]) contains:"/dev/pts/"] == true) message:"child's stdin is a pty"];
+    }
+
+    // A running child can be fed input and read back: a line to `cat` comes back (terminal echo
+    // plus cat), then Ctrl-D ends it.
+    - (void) testWriteInputAndReadOutput {
+        Process p = [Process command:@["cat"]];
+        [p setTerminalColumns:80 rows:24];
+        [p spawn];
+        [p writeInput:[Bytes fromString:"hello\n"]];
+        String acc = "";
+        Int tries = 0;
+        until (([acc contains:"hello"]) || (tries >= 20)) {
+            Bytes b = [p readOutputTimeout:500];
+            acc = acc ++ [b toString];
+            tries = tries + 1;
+        }
+        [self assert:([acc contains:"hello"] == true) message:"the terminal echoed the input line"];
+        [p writeInput:[Bytes fromString:"\x04"]];      // Ctrl-D: EOF to cat in cooked mode
+        [self assert:(([p wait]) == 0) message:"cat exits cleanly after EOF"];
+    }
+
+    // A readOutputTimeout: that nothing answers returns empty (the timeout path), and the child
+    // is still running.
+    - (void) testReadTimeoutReturnsEmpty {
+        Process p = [Process command:@["sleep", "5"]];
+        [p setTerminalColumns:80 rows:24];
+        [p spawn];
+        Bytes b = [p readOutputTimeout:100];
+        [self assert:([b isEmpty] == true) message:"nothing to read within the timeout"];
+        [self assert:([p isRunning] == true) message:"child still running after a timed-out read"];
+        [p terminate];
+        [p wait];
+    }
+}

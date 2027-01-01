@@ -1,0 +1,51 @@
+yeet — the Yeet language toolchain
+
+Usage: yeet <command> [options]
+
+Project:
+  new <tmpl> [name]        Create a project (cli, gui, lib)
+  init [name]              Scaffold a blank project
+  setup [--transpiler DIR] Record where the transpiler (yeetc.py) is, in ~/.config/yeet/config
+
+Development:
+  run [file|target] [-- a]  Build, then run the binary (debug; a file build is disposable)
+  build [file] [-o out]    Compile to a binary (debug, re-runnable); --test runs the tests after;
+                           --sanitize=asan|tsan builds under a sanitizer (diagnostic, build-only)
+                           --remap-path-prefix FROM=TO picks how source paths are written into
+                           the output (default: relative to the project, so a build is the
+                           same bytes anywhere)
+  release [target]         Optimised build + bundled files into a release folder, then the tests
+  debug [file|target]      Build (debug), then debug at Yeet level: -b FILE:LINE or -b Class::method
+                           sets a breakpoint (add `if count > 5` for a condition);
+                           at the prompt: break, catch, run, next, step, finish, bt, locals, print, help
+  check [file]             Syntax + codegen check
+  emit [file]              Print generated C++
+  fmt [file...]            Format Yeet source (stdin->stdout with no file; -w in place; --check for CI)
+  doc [path]               Generate API docs from source (text; --markdown; --private; -o FILE)
+  watch [file]             Re-check on every save
+  test [file]              Run project tests; --debug runs them under the debugger
+                           (-b SuiteTests::testName stops in one test)
+  migrate [--check]        Update sources for renamed stdlib names
+  completion [bash]        Print a shell completion script (eval it in your shell)
+
+Packages (wads):
+  wad load <git-url> [ref] Add a wad from git, with its dependencies
+  wad load                 Fetch every declared dependency
+  wad list                 List the project's wads
+  wad unload <ns>          Remove a wad
+  wad bake <ns>            Turn a fetched wad into a local one
+  wad check [dir]          Check a wad's native modules (T1–T5)
+  wad interface [dir]      Write a wad's interface (.yeeti) from its manifests
+  publish                  Publish this project to a git repository (interactive)
+
+Platform (its own command):
+  yeet-platform test all   Build and test the platform in a scratch area;
+                           `yeet-platform install` then makes it the active SDK
+  yeet-platform bump       Bump the platform version      (yeet-platform help for more)
+
+Examples:
+  yeet new gui myapp
+  yeet run
+  yeet check src/main.yeet
+  yeet test
+  yeet release

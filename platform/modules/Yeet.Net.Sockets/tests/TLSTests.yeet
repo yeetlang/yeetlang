@@ -1,0 +1,124 @@
+import Yeet.Foundation.OS: OS, Process, ProcessResult, File;
+import Yeet.Net.Sockets: Socket, TLSContext, TLSSocket;
+import Yeet.Foundation.Crypto: Certificate, KeyPair;
+
+// NET-5: TLS binding tests. The full client<->server handshake and the
+// certificate-rejection path are covered rigorously in C++ (test_tls.cpp); these
+// exercise the Yeet-level TLSSocket / TLSContext bindings end to end.
+//   - testClientAgainstLocalServer: spawns `openssl s_server` (self-signed, -www)
+//     as a local TLS server and drives the Yeet TLS client against it.
+//   - testContextLoadAndClientErrors: deterministic (no network/handshake) — server
+//     context load with good and bad cert paths, plus a client connect to a closed
+//     port.
+//   - testPeerCertificateFingerprint (NET-6): the client reads the server's
+//     certificate off the handshake and pins its SHA-256 fingerprint (TOFU).
+//   - testInMemoryServerContext (NET-6): Certificate selfSignedWith: + TLSContext
+//     serverWithCertificate:key: stand up a TLS server with no PEM files, accept
+//     an `openssl s_client` handshake, and serve bytes over it.
+
+class TLSTests : YeetTest {
+
+    - (void) testClientAgainstLocalServer {
+        String cert = "/tmp/yeet_tlstest_cert.pem";
+        String key  = "/tmp/yeet_tlstest_key.pem";
+        ProcessResult gen = [Process run:@["/usr/bin/openssl", "req", "-x509",
+            "-newkey", "rsa:2048", "-keyout", key, "-out", cert,
+            "-days", "1", "-nodes", "-subj", "/CN=localhost"]];
+        [self assert:([gen succeeded]) message:"openssl generated a self-signed cert"];
+
+        Process srv = [Process start:@["/usr/bin/openssl", "s_server",
+            "-accept", "24391", "-cert", cert, "-key", key, "-www", "-naccept", "1"]];
+        [OS sleepMs:700];
+
+        // Self-signed server, so the client connects with verification off.
+        TLSSocket c = [TLSSocket connect:"127.0.0.1" port:24391 verify:false];
+        [c writeString:"GET / HTTP/1.0\r\n\r\n"];
+        Bytes resp = [c readSome:256];   // audit #13: up to n — read whatever the server served
+        [self assert:(([resp count]) > 0) message:"read TLS-served bytes over the encrypted channel"];
+        [c close];
+        [srv terminate];
+    }
+
+    - (void) testContextLoadAndClientErrors {
+        String cert = "/tmp/yeet_tlstest_cert.pem";
+        String key  = "/tmp/yeet_tlstest_key.pem";
+        // Regenerate so this test is independent of run order.
+        ProcessResult gen = [Process run:@["/usr/bin/openssl", "req", "-x509",
+            "-newkey", "rsa:2048", "-keyout", key, "-out", cert,
+            "-days", "1", "-nodes", "-subj", "/CN=localhost"]];
+        [self assert:([gen succeeded]) message:"cert available for context load"];
+
+        TLSContext ctx = [TLSContext serverWithCertFile:cert keyFile:key];
+        [self assert:(ctx != null) message:"server context loads a valid cert + key"];
+
+        Bool badCert = [self didThrow:@with:<> do:{
+            [TLSContext serverWithCertFile:"/no/such/cert.pem" keyFile:"/no/such/key.pem"];
+        }];
+        [self assert:(badCert == true) message:"missing cert/key throws"];
+
+        Bool refused = [self didThrow:@with:<> do:{
+            [TLSSocket connect:"127.0.0.1" port:1 verify:false];
+        }];
+        [self assert:(refused == true) message:"connect to a closed port throws"];
+    }
+
+    // NET-6 (kavik #4): the TOFU pinning flow — connect with verify:false, read
+    // the server's certificate off the handshake, and compare its SHA-256
+    // fingerprint with the certificate we know the server is using.
+    - (void) testPeerCertificateFingerprint {
+        String cert = "/tmp/yeet_tlstest_cert.pem";
+        String key  = "/tmp/yeet_tlstest_key.pem";
+        ProcessResult gen = [Process run:@["/usr/bin/openssl", "req", "-x509",
+            "-newkey", "rsa:2048", "-keyout", key, "-out", cert,
+            "-days", "1", "-nodes", "-subj", "/CN=localhost"]];
+        [self assert:([gen succeeded]) message:"openssl generated a self-signed cert"];
+        Certificate expected = [Certificate fromPEM:[File readAll:cert]];
+
+        Process srv = [Process start:@["/usr/bin/openssl", "s_server",
+            "-accept", "24392", "-cert", cert, "-key", key, "-www", "-naccept", "1"]];
+        [OS sleepMs:700];
+
+        TLSSocket c = [TLSSocket connect:"127.0.0.1" port:24392 verify:false];
+        Certificate? peer = [c peerCertificate];
+        [self assert:(peer != null) message:"the client sees the server's certificate"];
+        [self assert:([peer fingerprintSHA256] == [expected fingerprintSHA256])
+              message:"the peer certificate's fingerprint matches the server's cert (the pin)"];
+        [self assert:([peer subject] == [expected subject]) message:"and so does its subject"];
+        [c close];
+        [srv terminate];
+    }
+
+    // NET-6 (kavik #4): no PEM files anywhere — mint a self-signed certificate
+    // from an in-process KeyPair, build the server context from it in memory,
+    // and complete a real handshake (openssl s_client as the peer). The
+    // listener binds port 0 and reads the OS-assigned port back (kavik #3).
+    - (void) testInMemoryServerContext {
+        KeyPair kp = [KeyPair generateEC:"P-256"];
+        Certificate cert = [Certificate selfSignedWith:kp subject:"kavik-share" days:7];
+        [self assert:([cert isSelfSigned]) message:"the minted certificate is self-signed"];
+        [self assert:([cert isValidNow]) message:"and currently valid"];
+        [self assert:(([[cert fingerprintSHA256] length]) == 64) message:"with a SHA-256 fingerprint to pin"];
+
+        TLSContext ctx = [TLSContext serverWithCertificate:cert key:kp];
+
+        Socket lis = [Socket listenOnHost:"127.0.0.1" port:0];
+        Int port = [lis localPort];
+        [self assert:(port > 0) message:"bind to port 0 and read the OS-assigned port back"];
+
+        Process cli = [Process start:@["/usr/bin/openssl", "s_client",
+            "-connect", "127.0.0.1:" ++ [port toString], "-quiet", "-verify_quiet", "-no_ign_eof"]];
+
+        TLSSocket t = [TLSSocket acceptOn:lis context:ctx];
+        [t writeString:"hello over in-memory TLS\n"];
+        [t close];
+        [lis close];
+        [cli terminate];
+
+        // A mismatched key is refused up front.
+        KeyPair other = [KeyPair generateEC:"P-256"];
+        Bool mismatch = [self didThrow:@with:<cert, other> do:{
+            [TLSContext serverWithCertificate:cert key:other];
+        }];
+        [self assert:(mismatch == true) message:"a certificate/key mismatch throws"];
+    }
+}

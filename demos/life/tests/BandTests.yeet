@@ -1,0 +1,41 @@
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.EventLoop: EventLoop;
+import Life: Rules, Band;
+
+// Band units on a real Coordinator: a whole generation of a random soup, in bands, equals the serial step.
+class BandTests : YeetTest {
+    + (InvocationResultSet) run:(Coordinator)c {
+        EventLoop loop = [EventLoop shared];
+        until ([c isDone]) {
+            [loop runOnce:5];
+            [ControlBus drainMainLane];
+        }
+        return [c resultSet];
+    }
+
+    - (void) testAGenerationInBandsIsTheSerialGeneration {
+        Int w = 40;
+        Int h = 30;
+        Array#Int g = [Rules seed:"random" width:w height:h seed:5];
+        Broker bus = [Broker init];
+        Coordinator c = [Coordinator on:bus];
+        Int r0 = 0;
+        until (r0 >= h) {
+            Int r1 = [Math min:(r0 + 7) b:h];
+            [c register:[Band initWithSlice:[Rules sliceOf:g width:w height:h from:r0 to:r1] width:w from:r0 to:r1]];
+            r0 = r1;
+        }
+        [c execute];
+        InvocationResultSet r = [BandTests run:c];
+        [self assert:([r succeeded] == 5) message:"five bands (7+7+7+7+2 rows)"];
+        Array#Int next = [Array initWithType:Int];
+        Int i = 0;
+        until (i >= [r count]) {
+            [next appendAll:[Rules decode:[r resultAt:i].value]];
+            i = i + 1;
+        }
+        [self assert:([next equals:[Rules step:g width:w height:h]]) message:"the decoded bands are the serial step"];
+        [self assert:([[r resultAt:0].label startsWith:"rows 0-7"]) message:"labelled by rows"];
+    }
+}

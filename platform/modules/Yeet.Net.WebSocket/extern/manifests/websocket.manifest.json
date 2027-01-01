@@ -1,0 +1,569 @@
+{
+  "module": "Yeet.Net.WebSocket",
+  "path": "Yeet.Net.WebSocket",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "WebSocketMessage",
+    "WebSocketConn",
+    "WebSocketRequest",
+    "WebSocket"
+  ],
+  "cpp": {
+    "header": "yeet_net_websocket.h",
+    "sources": [
+      "yeet_net_websocket.cpp"
+    ],
+    "lib": "yeet_net_websocket"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_net_sockets",
+      "yeet_foundation_eventloop",
+      "yeet_foundation_crypto",
+      "yeet_core"
+    ],
+    "system_libraries": [
+      "ssl",
+      "crypto"
+    ],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "WebSocketMessage": {
+      "cpp": "::std::shared_ptr<::Yeet::Net::WebSocket::WebSocketMessage>",
+      "form": "ptr",
+      "lane_kind": "record"
+    },
+    "WebSocketConn": {
+      "cpp": "::std::shared_ptr<::Yeet::Net::WebSocket::WebSocketConn>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "WebSocketRequest": {
+      "cpp": "::std::shared_ptr<::Yeet::Net::WebSocket::WebSocketRequest>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "WebSocketMessage",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "isText",
+          "call": "{recv}->isText()",
+          "returns": "Bool",
+          "description": "True when this message arrived as a text (UTF-8) frame."
+        },
+        {
+          "selector": "isBinary",
+          "call": "{recv}->isBinary()",
+          "returns": "Bool",
+          "description": "True when this message arrived as a binary frame."
+        },
+        {
+          "selector": "text",
+          "call": "{recv}->text()",
+          "returns": "String",
+          "description": "The payload decoded as text; empty for a binary message."
+        },
+        {
+          "selector": "bytes",
+          "call": "{recv}->bytes()",
+          "returns": "Bytes",
+          "description": "The payload as raw bytes."
+        }
+      ]
+    },
+    {
+      "receiver_type": "WebSocketConn",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "sendText:",
+          "call": "{recv}->sendText({0})",
+          "returns": "void",
+          "description": "Send a text (UTF-8) message to the peer.",
+          "param_types": [
+            "String"
+          ],
+          "lane_kind": "service"
+        },
+        {
+          "selector": "sendBinary:",
+          "call": "{recv}->sendBinary({0})",
+          "returns": "void",
+          "description": "Send a binary message to the peer.",
+          "param_types": [
+            "Bytes"
+          ],
+          "lane_kind": "service"
+        },
+        {
+          "selector": "receive",
+          "call": "{recv}->receive()",
+          "returns": "WebSocketMessage?",
+          "description": "Block for the next text or binary message, for as long as it takes (an open connection may be quiet; TCP keepalive ends one whose peer has silently vanished, after about two and a half minutes); nil when the peer closes, the connection drops, or the peer breaks the protocol (a text message that is not UTF-8, a reserved opcode, a malformed fragment sequence). Ping is answered with pong and close is echoed, transparently.",
+          "blocking": true
+        },
+        {
+          "selector": "ping",
+          "call": "{recv}->ping()",
+          "returns": "void",
+          "description": "Send a zero-payload ping; the peer's pong is handled internally.",
+          "lane_kind": "service"
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Close the connection: send a close frame, then shut the TCP connection down. Idempotent. A receive blocked on another lane returns nil.",
+          "lane_kind": "service"
+        },
+        {
+          "selector": "isOpen",
+          "call": "{recv}->get_isOpen()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the connection is still open \u2014 no close frame has been sent or received."
+        }
+      ]
+    },
+    {
+      "receiver_type": "WebSocketRequest",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "path",
+          "call": "{recv}->path()",
+          "returns": "String",
+          "description": "The request-target path from the request line (\"GET /chat?x=1 HTTP/1.1\" -> \"/chat?x=1\")."
+        },
+        {
+          "selector": "method",
+          "call": "{recv}->method()",
+          "returns": "String",
+          "description": "The HTTP method of the request line (a valid upgrade is always \"GET\")."
+        },
+        {
+          "selector": "header:",
+          "call": "{recv}->header({0})",
+          "returns": "String",
+          "description": "A request header by name (case-insensitive); \"\" when it is absent.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "origin",
+          "call": "{recv}->origin()",
+          "returns": "String",
+          "description": "The Origin header (the page that opened the socket); \"\" when absent. Compare it against an allow-list to refuse cross-site WebSocket hijacking."
+        },
+        {
+          "selector": "headers",
+          "call": "{recv}->headers()",
+          "returns": "Array",
+          "description": "Every request header, each a raw \"Name: value\" line."
+        },
+        {
+          "selector": "accept",
+          "call": "{recv}->accept().shared()",
+          "returns": "WebSocketConn",
+          "description": "Complete the handshake: validate the upgrade and reply 101 Switching Protocols. Throws if it is not a valid WebSocket upgrade. Call accept OR refuse, once.",
+          "blocking": true
+        },
+        {
+          "selector": "refuse",
+          "call": "{recv}->refuse()",
+          "returns": "void",
+          "description": "Decline the handshake: reply 403 Forbidden and close. Call accept OR refuse, once.",
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "receiver_type": "WebSocket",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "connect:",
+          "call": "::Yeet::Net::WebSocket::WebSocket::connect({0}).shared()",
+          "returns": "WebSocketConn",
+          "description": "Client: parse a ws://host[:port][/path] or wss://host[:port][/path] URL, connect (TCP for ws, TCP+TLS for wss, default ports 80/443) and run the upgrade handshake (verifying Sec-WebSocket-Accept), which is given 30 seconds. wss:// verifies the server certificate against the system trust store and that it was issued for the host. A URL containing a space or a control character is refused. Throws (a Core Exception naming the step: bad URL, the socket/TLS error, or a rejected upgrade) on failure; the result is never null.",
+          "param_types": [
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "connectVerify:verify:",
+          "call": "::Yeet::Net::WebSocket::WebSocket::connectVerify({0}, {1}).shared()",
+          "returns": "WebSocketConn",
+          "description": "Like connect:, but for a wss:// URL the verify flag can disable certificate verification (self-signed, pinned out of band, or testing). Ignored for ws://. Throws on failure like connect:; the result is never null.",
+          "param_types": [
+            "String",
+            "Bool"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "accept:",
+          "call": "::Yeet::Net::WebSocket::WebSocket::accept({0}).shared()",
+          "returns": "WebSocketConn",
+          "description": "Server: read the client's upgrade request on a freshly accepted TCP socket and reply 101 Switching Protocols. Throws (a Core Exception) if the request is not a valid WebSocket upgrade or the socket is nil; the result is never null. This answers the upgrade at once without inspecting the Origin header, so on a browser-facing endpoint use readRequest: instead and check origin() against an allow-list before accepting, to refuse cross-site WebSocket hijacking.",
+          "param_types": [
+            "Socket"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "acceptSecure:",
+          "call": "::Yeet::Net::WebSocket::WebSocket::acceptSecure({0}).shared()",
+          "returns": "WebSocketConn",
+          "description": "Server (wss://): run the same upgrade handshake over an already-established TLS socket (e.g. from TLSSocket acceptOn:context:). Throws if the request is not a valid WebSocket upgrade or the socket is nil; the result is never null. Like accept:, this answers without inspecting the Origin header, so on a browser-facing endpoint use readRequestSecure: instead and check origin() against an allow-list before accepting, to refuse cross-site WebSocket hijacking.",
+          "param_types": [
+            "TLSSocket"
+          ]
+        },
+        {
+          "selector": "readRequest:",
+          "call": "::Yeet::Net::WebSocket::WebSocket::readRequest({0}).shared()",
+          "returns": "WebSocketRequest",
+          "description": "Server: read the client's upgrade request on a freshly accepted TCP socket WITHOUT answering it, so the server can inspect Origin / path / headers and then [request accept] or [request refuse]. Throws if the socket is nil; the result is never null.",
+          "param_types": [
+            "Socket"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "readRequestSecure:",
+          "call": "::Yeet::Net::WebSocket::WebSocket::readRequestSecure({0}).shared()",
+          "returns": "WebSocketRequest",
+          "description": "Server (wss://): the same, over an already-established TLS socket.",
+          "param_types": [
+            "TLSSocket"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "setHandshakeTimeoutMs:",
+          "call": "::Yeet::Net::WebSocket::WebSocket::setHandshakeTimeoutMs({0})",
+          "returns": "void",
+          "description": "Set, for the whole process, how long an opening handshake may take on either side, in milliseconds (default 30000; 1 to 3600000). A server handshakes on the thread that called accept: or readRequest:, so a client that connects and sends nothing holds it for this long \u2014 lower it on a server exposed to untrusted clients.",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    }
+  ],
+  "members": {
+    "WSPlainTransport": {
+      "methods": {
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "rawFd": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readSome": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeString": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "WSTransport"
+      ]
+    },
+    "WSTlsTransport": {
+      "methods": {
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "rawFd": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readSome": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeString": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "WSTransport"
+      ]
+    },
+    "WSTransport": {
+      "methods": {
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "rawFd": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readLine": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readSome": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeString": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "WebSocket": {
+      "methods": {
+        "accept": [
+          [
+            1,
+            1
+          ]
+        ],
+        "acceptSecure": [
+          [
+            1,
+            1
+          ]
+        ],
+        "connect": [
+          [
+            1,
+            1
+          ]
+        ],
+        "connectVerify": [
+          [
+            2,
+            2
+          ]
+        ],
+        "readRequest": [
+          [
+            1,
+            1
+          ]
+        ],
+        "readRequestSecure": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setHandshakeTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "WebSocketConn": {
+      "methods": {
+        "_fail": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_readFrame": [
+          [
+            3,
+            3
+          ]
+        ],
+        "_writeFrame": [
+          [
+            2,
+            2
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_isOpen": [
+          [
+            0,
+            0
+          ]
+        ],
+        "ping": [
+          [
+            0,
+            0
+          ]
+        ],
+        "receive": [
+          [
+            0,
+            0
+          ]
+        ],
+        "sendBinary": [
+          [
+            1,
+            1
+          ]
+        ],
+        "sendText": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "enable_shared_from_this",
+        "Homed"
+      ]
+    },
+    "WebSocketMessage": {
+      "methods": {
+        "bytes": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isBinary": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isText": [
+          [
+            0,
+            0
+          ]
+        ],
+        "text": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "WebSocketRequest": {
+      "methods": {
+        "accept": [
+          [
+            0,
+            0
+          ]
+        ],
+        "header": [
+          [
+            1,
+            1
+          ]
+        ],
+        "headers": [
+          [
+            0,
+            0
+          ]
+        ],
+        "method": [
+          [
+            0,
+            0
+          ]
+        ],
+        "origin": [
+          [
+            0,
+            0
+          ]
+        ],
+        "path": [
+          [
+            0,
+            0
+          ]
+        ],
+        "refuse": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    }
+  }
+}

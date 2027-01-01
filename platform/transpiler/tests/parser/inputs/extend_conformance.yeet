@@ -1,0 +1,9 @@
+extend String+Parsing <Parseable, Loggable> {
+    - (Bool) canParse {
+        return true;
+    }
+
+    - (Int) parseValue {
+        return 0;
+    }
+}

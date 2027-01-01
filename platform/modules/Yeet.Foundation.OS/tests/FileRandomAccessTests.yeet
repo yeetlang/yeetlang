@@ -1,0 +1,81 @@
+// FileRandomAccessTests — FS-2 random-access File I/O: seek (absolute, from end,
+// from current), tell, and truncate (shrink + grow), with size verified via stat.
+// Each check uses its own temp file under /tmp.
+// Migrated from platform/tests/file_random_access_test.yeet (app-style -> YeetTest).
+
+import Yeet.Foundation.OS: File, FileInfo;
+
+class FileRandomAccessTests : YeetTest {
+
+    // seek absolute + tell, and reads resume from the seek point
+    - (void) testSeekAbsoluteAndTell {
+        String p1 = "/tmp/yeet_fs2_seek.txt";
+        File w1 = [File openForWriting:p1];
+        [w1 write:"ABCDEFGHIJ"];
+        [w1 close];
+        File f1 = [File open:p1];
+        [f1 seek:4];
+        [self assert:([f1 tell] == 4) message:"tell reports the seeked offset"];
+        String rest = [f1 readAll_inst];
+        [self assert:(rest == "EFGHIJ") message:"reads resume from the seek point"];
+        [f1 close];
+        [File delete:p1];
+    }
+
+    // seek from end resolves to an absolute offset
+    - (void) testSeekFromEnd {
+        String p2 = "/tmp/yeet_fs2_end.txt";
+        File w2 = [File openForWriting:p2];
+        [w2 write:"ABCDEFGHIJ"];
+        [w2 close];
+        File f2 = [File open:p2];
+        [f2 seek:-2 whence:2];
+        [self assert:([f2 tell] == 8) message:"seek from end resolves to absolute offset 8"];
+        String tail = [f2 readAll_inst];
+        [self assert:(tail == "IJ") message:"reading from the end offset yields the tail"];
+        [f2 close];
+        [File delete:p2];
+    }
+
+    // relative seek advances from the current position
+    - (void) testSeekFromCurrent {
+        String p3 = "/tmp/yeet_fs2_cur.txt";
+        File w3 = [File openForWriting:p3];
+        [w3 write:"0123456789"];
+        [w3 close];
+        File f3 = [File open:p3];
+        [f3 seek:3];
+        [f3 seek:2 whence:1];
+        [self assert:([f3 tell] == 5) message:"relative seek advances from current to 5"];
+        [f3 close];
+        [File delete:p3];
+    }
+
+    // truncate cuts the file down to length
+    - (void) testTruncateShrink {
+        String p4 = "/tmp/yeet_fs2_trunc.txt";
+        File w4 = [File openForWriting:p4];
+        [w4 write:"ABCDEFGHIJ"];
+        [w4 close];
+        File t4 = [File openForAppending:p4];
+        [t4 truncate:3];
+        [t4 close];
+        String after = [File readAll:p4];
+        [self assert:(after == "ABC") message:"truncate cuts the file to length 3"];
+        [File delete:p4];
+    }
+
+    // truncate grows the file to length (verified via stat size)
+    - (void) testTruncateGrow {
+        String p5 = "/tmp/yeet_fs2_grow.txt";
+        File w5 = [File openForWriting:p5];
+        [w5 write:"AB"];
+        [w5 close];
+        File t5 = [File openForAppending:p5];
+        [t5 truncate:5];
+        [t5 close];
+        FileInfo gi = [File stat:p5];
+        [self assert:([gi size] == 5) message:"truncate grows the file to length 5"];
+        [File delete:p5];
+    }
+}

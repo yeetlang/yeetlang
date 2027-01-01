@@ -1,0 +1,38 @@
+##### yeetcal
+   #1 narrowing after continue
+      check: OK
+      build: OK;  runs: 1 
+   #1 narrowing after break
+      check: OK
+      build: OK;  runs: 1 
+   #2 a reserved word as a name
+      check: ✖  'until' is a reserved word and cannot be used as a name
+             →  'until' is part of the language. Choose another name, for example 'untilValue'.
+   #3 Args: --db x.db --quiet
+      check: OK
+      build: OK;  runs: count=1 first=serve has=false flag=false option=x.db hasq=true 
+   #5 SQL lint, ternary of two literals
+      check: OK
+      build: OK;  runs: 1 
+##### YeetCast
+   #1 null in a Bytes? method
+      check: OK
+      build: OK;  runs: ok 
+   #2 dot form of a user method
+      check: OK
+      build: OK;  runs: 3 
+   #3 [ConsoleStream write:String]
+      check: ✖  'ConsoleStream' has no method 'write'. That selector isn't routed by the ConsoleStream manifest, so there's nothing to dispatch the call to. Check the selector; if i
+   #4 assertNot:message: (yeet test)
+      All 1 tests passed
+##### found on the way
+   a ternary with a null arm into a non-optional
+      check: ✖  's' is not optional, but it is assigned a value that may be null
+             →  Declare 's' with a '?' type (e.g. 'T?') and guard its uses, or give it a default:  … ?? <value>
+   `if (a or b)`
+      check: ✖  Expected RPAREN (got identifier 'or')
+             →  Yeet writes the logical operators as symbols: '||' for or.
+   SQL and shell lints: lines warned about (12, 14, 15, 17, 18 splice a value into SQL; 20 is the shell lint, literal-only)
+      12 14 15 17 18 20 
+   #7 output redirected to a file, program stopped with SIGTERM after 1 s
+      the log holds 2 line(s) while running, 2 after the signal (2 were written)

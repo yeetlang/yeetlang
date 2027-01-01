@@ -1,0 +1,1 @@
+ParseError: a protocol's method signature has no ';' — remove it @ L2:19 [SEMICOLON ';']

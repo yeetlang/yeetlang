@@ -1,0 +1,12 @@
+// yeet:allow-multiclass
+class Box { readonly Array#Int xs; const Int k = 5; - init { self.xs = @[1]; } }
+class Main {
+    + (void) main {
+        const a = @[1,2];
+        [a append:3];
+        Box b = [Box init];
+        [b.xs append:2];
+        const String s = "x";
+        [[Console stdout] writeLine:$"{a.count} {b.xs.count}"];
+    }
+}

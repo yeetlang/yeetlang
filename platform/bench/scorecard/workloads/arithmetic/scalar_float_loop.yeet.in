@@ -1,0 +1,22 @@
+// Scorecard fixture — arithmetic.scalar_float_loop. The Float shape the ONEVALUE README
+// names: a Float accumulator over a repeat. @N@ is substituted.
+//
+// A2: the loop runs in batches of 1,000,000, and after each batch one batch's sum
+// (0.25 * 1e6 * (1e6 - 1) = 249999750000) is subtracted back off, so the accumulator stays a
+// multiple of 0.5 below 2^52 — exact in a double — for a run of ANY length (the old single sum
+// capped the run at n = 134 M). The subtract, not a reset, is deliberate: a reset would make every
+// batch but the last a dead store that the optimizer removes, and the loop would measure nothing.
+// Because acc carries across the batches, all the work survives. The batch size divides every n
+// used (icount 1M/2M, wall 150M/300M). Final acc is 0; checksum "loop 0" — see float_loop_acc.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int rounds = @N@ / 1000000;
+        Float acc = 0.0;
+        repeat rounds as r {
+            repeat 1000000 as i { acc = acc + i * 0.5; }
+            acc = acc - 249999750000.0;
+        }
+        [out writeLine:$"loop {acc}"];
+    }
+}

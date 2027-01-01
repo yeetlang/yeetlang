@@ -1,0 +1,50 @@
+// Serial without hardware (native wad contract R5): opening a device that
+// doesn't exist gives a closed port. It tests false, closing it (twice) is
+// harmless, and anything else on it throws HandleClosedException.
+// The platform module's own tests (platform modules design v0.1, §3.4): run
+// with `yeet test` in platform/modules/Yeet.Hardware.Serial, and by the gate
+// for every installed module.
+import Yeet.Hardware.Serial: SerialPort;
+
+class SerialPortTests : YeetTest {
+    - (void) testOpenOfMissingDeviceIsClosed {
+        SerialPort p = [SerialPort open:"/dev/yeet-no-such-device" baud:9600];
+        Bool open = false;
+        if (p) { open = true; }
+        [self assert:!open message:"a port that failed to open tests false"];
+        [self assert:![p isOpen] message:"... and isOpen says so"];
+    }
+
+    - (void) testCloseIsOptionalAndHarmlessTwice {
+        SerialPort p = [SerialPort open:"/dev/yeet-no-such-device" baud:9600];
+        [p close];
+        [p close];
+        [self assert:![p isOpen] message:"closed twice, still closed, no throw"];
+    }
+
+    - (void) testUseAfterCloseThrowsHandleClosed {
+        SerialPort p = [SerialPort open:"/dev/yeet-no-such-device" baud:9600];
+        [p close];
+        Bool threw = false;
+        try {
+            [p writeString:"x"];
+        } catch:(HandleClosedException)e {
+            threw = true;
+        }
+        [self assert:threw message:"writing to a closed port throws HandleClosedException"];
+    }
+
+    // a baud rate that is not a standard one raises (it used to
+    // open at 9600); a standard one on a missing device is still just a closed port.
+    - (void) testUnsupportedBaudRaises {
+        Bool threw = false;
+        try {
+            SerialPort bad = [SerialPort open:"/dev/yeet-no-such-device" baud:12345];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:threw message:"an unsupported baud rate raises"];
+        SerialPort fast = [SerialPort open:"/dev/yeet-no-such-device" baud:921600];
+        [self assert:![fast isOpen] message:"a supported rate on a missing device: closed, no throw"];
+    }
+}

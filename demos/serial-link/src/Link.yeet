@@ -1,0 +1,100 @@
+import Yeet.Foundation.OS: OS;
+import Yeet.Foundation.Time: Date;
+import Yeet.Hardware.Serial: SerialPort;
+
+// Link — one end of a serial line, with the framing a real protocol needs on top of
+// SerialPort's raw bytes. A serial read returns whatever has arrived — part of a line, two
+// lines and a half, nothing — so Link keeps what it has read in `pending` and hands out whole
+// lines (`lineWithin:`) and exact byte counts (`bytes:within:`), waiting up to a deadline.
+// [SerialPort readBytes:] never blocks: it returns what is there, empty when nothing is, so
+// waiting is a short sleep between reads.
+class Link {
+    SerialPort port;
+    Bytes pending;
+    Int bytesIn = 0;
+    Int bytesOut = 0;
+    Int reads = 0;
+
+    - initWithPort:(SerialPort)p {
+        self.port = p;
+        self.pending = [Bytes empty];
+    }
+
+    // Writes all of `text`. A serial write may take fewer bytes than offered; what is left is
+    // written again. Throws when the port fails (HandleClosedException once it is closed).
+    - (void) send:(String)text {
+        [self sendBytes:[Bytes fromString:text]];
+    }
+
+    - (void) sendBytes:(Bytes)data {
+        Int at = 0;
+        Int total = [data count];
+        Int stalls = 0;
+        until (at >= total) {
+            Bytes rest = [data slice:at length:total - at];
+            Int n = [self.port writeString:[rest toString]];
+            if (n < 0) {
+                throw [Exception initWithMessage:"the serial write failed"];
+            }
+            if (n == 0) {
+                stalls = stalls + 1;
+                if (stalls > 2000) { throw [Exception initWithMessage:"the serial line stopped taking bytes"]; }
+                [OS sleepMs:1];
+            }
+            at = at + n;
+        }
+        self.bytesOut = self.bytesOut + total;
+    }
+
+    // Reads what has arrived into `pending`; the number of bytes read.
+    - (Int) pump {
+        Bytes got = [self.port readBytes:4096];
+        Int n = [got count];
+        if (n > 0) {
+            [self.pending appendBytes:got];
+            self.bytesIn = self.bytesIn + n;
+            self.reads = self.reads + 1;
+        }
+        return n;
+    }
+
+    // The index of the first newline in `pending`, or -1.
+    - (Int) newlineAt {
+        Int n = [self.pending count];
+        repeat n as i {
+            if ([self.pending byteAt:i] == 10) { return i; }
+        }
+        return -1;
+    }
+
+    - (Bytes) take:(Int)n {
+        Bytes head = [self.pending slice:0 length:n];
+        self.pending = [self.pending slice:n length:[self.pending count] - n];
+        return head;
+    }
+
+    // The next whole line (without its "\n", or a "\r\n"), or null when none arrives in `ms`.
+    - (String?) lineWithin:(Int)ms {
+        Int deadline = [Date monotonicMicros] + ms * 1000;
+        Int at = [self newlineAt];
+        until (at >= 0 || [Date monotonicMicros] > deadline) {
+            if ([self pump] == 0) { [OS sleepMs:1]; }
+            at = [self newlineAt];
+        }
+        if (at < 0) { return null; }
+        String line = [[self take:at + 1] toString];
+        line = [line substringFrom:0 length:[line length] - 1];
+        if ([line endsWith:"\r"]) { line = [line substringFrom:0 length:[line length] - 1]; }
+        return line;
+    }
+
+    // Exactly `n` bytes, or null when they don't all arrive in `ms`.
+    - (Bytes?) bytes:(Int)n within:(Int)ms {
+        Int deadline = [Date monotonicMicros] + ms * 1000;
+        until ([self.pending count] >= n || [Date monotonicMicros] > deadline) {
+            if ([self pump] == 0) { [OS sleepMs:1]; }
+        }
+        if ([self.pending count] < n) { return null; }
+        return [self take:n];
+    }
+}

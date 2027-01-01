@@ -1,0 +1,14 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.Geometry. exports/types/routing/properties are",
+  "//2": "generated from the marked header. Vec3/Vec4/Mat4/Quat are value types (copied on assignment).",
+  "//3": "Vec3/Vec4/Quat ctors are parameterised constructors (YEET_API_AS); x/y/z/w are YEET_PROP fields.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_foundation_geometry.h", "sources": ["yeet_foundation_geometry.cpp"], "lib": "yeet_foundation_geometry" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "Vec3": "value", "Vec4": "value", "Mat4": "value", "Quat": "value" },
+  "//nullsafety": "derive_ptr_nullability (null-safety A): this module has no pointer-returning selector or property, so nothing here is nullable or wrapped; the flag records that its surface is derived, like every other module.",
+  "generated": true,
+  "derive_ptr_nullability": true
+}

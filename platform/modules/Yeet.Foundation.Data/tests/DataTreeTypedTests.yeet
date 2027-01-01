@@ -1,0 +1,85 @@
+import Yeet.Foundation.Data: DataTree, JSON;
+
+// Covers DataTree's typed construction API (setInt/setFloat/setBool/setNull/
+// setString + the append* array builders) and the leaf-kind model that lets
+// stringify emit the correct JSON type instead of guessing from the text.
+
+class DataTreeTypedTests : YeetTest {
+
+    // A typed object stringifies with the right JSON types, in insertion order.
+    - (void) testTypedObject {
+        DataTree obj = [DataTree init];
+        [obj setString:"name" to:"Ada"];
+        [obj setInt:"tier" to:1];
+        [obj setBool:"present" to:true];
+        [obj setNull:"cause"];
+        [self assert:([JSON stringify:obj] == "{\"name\":\"Ada\",\"tier\":1,\"present\":true,\"cause\":null}")
+              message:"typed object stringifies with correct JSON types"];
+    }
+
+    // Dotted paths auto-vivify nested objects (like set_to).
+    - (void) testNestedDottedPath {
+        DataTree o = [DataTree init];
+        [o setInt:"mods.anger" to:2];
+        [o setInt:"mods.joy" to:3];
+        [self assert:([JSON stringify:o] == "{\"mods\":{\"anger\":2,\"joy\":3}}")
+              message:"dotted path builds a nested object"];
+    }
+
+    // append* produces a JSON array (sequential integer keys), typed per element.
+    - (void) testTypedArray {
+        DataTree arr = [DataTree init];
+        [arr appendInt:1];
+        [arr appendString:"two"];
+        [arr appendBool:false];
+        [arr appendNull];
+        [self assert:([JSON stringify:arr] == "[1,\"two\",false,null]")
+              message:"typed array stringifies as a JSON array"];
+    }
+
+    // The round-trip bug: string values that look like number/bool/null must stay
+    // quoted strings, not be reinterpreted.
+    - (void) testStringLookalikesStayStrings {
+        DataTree s = [DataTree init];
+        [s setString:"a" to:"1"];
+        [s setString:"b" to:"true"];
+        [s setString:"c" to:"null"];
+        [self assert:([JSON stringify:s] == "{\"a\":\"1\",\"b\":\"true\",\"c\":\"null\"}")
+              message:"string \"1\"/\"true\"/\"null\" stay quoted strings"];
+    }
+
+    // set:to: writes a STRING leaf (so "1" is the string "1", not the number 1).
+    - (void) testSetToWritesString {
+        DataTree d = [DataTree init];
+        [d set:"k" to:"1"];
+        [self assert:([JSON stringify:d] == "{\"k\":\"1\"}")
+              message:"set:to: writes a string leaf"];
+    }
+
+    // setFloat emits a JSON number; whole-valued floats drop the decimal.
+    - (void) testTypedFloat {
+        DataTree d = [DataTree init];
+        [d setFloat:"pi" to:3.5];
+        [d setFloat:"whole" to:5.0];
+        [self assert:([JSON stringify:d] == "{\"pi\":3.5,\"whole\":5}")
+              message:"setFloat emits numbers (whole floats without a decimal)"];
+    }
+
+    // Parsing typed JSON and stringifying it back preserves every type.
+    - (void) testParseRoundTripPreservesTypes {
+        DataTree p = [JSON parse:"{\"n\":42,\"f\":true,\"z\":null,\"s\":\"hi\"}"];
+        [self assert:([JSON stringify:p] == "{\"n\":42,\"f\":true,\"z\":null,\"s\":\"hi\"}")
+              message:"parse->stringify preserves number/bool/null/string"];
+    }
+
+    // Typed values read back through the typed accessors.
+    - (void) testTypedValuesReadBack {
+        DataTree o = [DataTree init];
+        [o setInt:"n" to:7];
+        [o setBool:"b" to:true];
+        [o setString:"s" to:"hi"];
+        [self assert:(([?[o at:"n"] intValue] ?? 0) == 7) message:"setInt reads back as int"];
+        [self assert:(([?[o at:"b"] boolValue] ?? false) == true) message:"setBool reads back as bool"];
+        [self assert:(([?[o at:"s"] stringValue] ?? "") == "hi") message:"setString reads back as string"];
+    }
+}

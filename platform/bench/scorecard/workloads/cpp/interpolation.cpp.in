@@ -1,0 +1,15 @@
+// Scorecard fixture — cpp.interpolation. The C++ twin of strings.interpolation: build a short
+// std::string from two integers (C++17: std::to_string and +). @N@ is substituted.
+#include <cstdint>
+#include <cstdio>
+#include <string>
+
+int main() {
+    int64_t total = 0;
+    for (int64_t i = 0; i < @N@LL; ++i) {
+        std::string s = std::to_string(i) + "-" + std::to_string(i);
+        total += (int64_t)s.size();
+    }
+    std::printf("loop %lld\n", (long long)total);
+    return 0;
+}

@@ -1,0 +1,377 @@
+// yeet:allow-multiclass
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.OS: OS;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// lanestorm.yeet — an 8-panel reactor-lane stress toy (C1, reactor-per-core)
+//
+// Eight independent computations, one per terminal panel, each driven by a
+// ControlBus *async* subscriber. With worker lanes live (YEET_LANES>0) each
+// subscriber is homed to its own worker reactor lane, so the eight panels are
+// computed genuinely in parallel, off the main lane. The main lane only paces
+// ticks and paints — all terminal writes funnel through it, so the screen never
+// tears no matter how many lanes are churning behind it.
+//
+// Architecture (mirrors fractal.yeet, but workers are async, not sync):
+//   • main lane   : publishes "tick" <n> on a cadence, drains lane 0 to paint.
+//   • 8 workers   : subscribeAsync "tick" — each parses n, computes ITS thing
+//                   (primes, sine, Collatz, Fibonacci, Mandelbrot, LCG noise,
+//                   digit-sum, a bouncing dot), renders a self-positioned ANSI
+//                   block, and publishes "cell" with it. Runs on a worker lane.
+//   • 1 display   : sync subscribe "cell" — writes each block to stdout on lane 0.
+//
+// State is carried in the tick payload (a number), so the worker handlers are
+// stateless and short — which is what lets the pool/reactor join cleanly at exit.
+//
+// Run it:
+//   yeet build demos/lanestorm.yeet -o lanestorm
+//   ./lanestorm              # async workers on the background pool (dark default)
+//   YEET_LANES=8 ./lanestorm # async workers on 8 dedicated reactor lanes
+// Watch the thread count differ:  ps -o nlwp -p $(pgrep -f lanestorm)
+// ─────────────────────────────────────────────────────────────────────────────
+
+class Panels {
+    // ── small helpers ───────────────────────────────────────────────────────
+    + (String) cur:(Int)row col:(Int)col {
+        StringBuilder sb = [StringBuilder init];
+        [sb append:"\033["]; [sb append:[row toString]];
+        [sb append:";"];     [sb append:[col toString]];
+        [sb append:"H"];
+        return [sb toString];
+    }
+
+    + (String) pad:(Int)n width:(Int)w {
+        String s = [n toString];
+        StringBuilder sb = [StringBuilder init];
+        Int spaces = w - [s length];
+        repeat spaces {
+            [sb append:" "];
+        }
+        [sb append:s];
+        return [sb toString];
+    }
+
+    // A filled/empty block bar of the given width.
+    + (String) bar:(Int)filled width:(Int)w {
+        StringBuilder sb = [StringBuilder init];
+        Int b = 0;
+        repeat w {
+            if (b < filled) {
+                [sb append:"\xe2\x96\x88"];
+            } else {
+                [sb append:"\xe2\x96\x91"];
+            }
+            b = b + 1;
+        }
+        return [sb toString];
+    }
+
+    // ── pure computations (these run on the worker lane) ──────────────────────
+    + (Int) isPrime:(Int)x {
+        if (x < 2) {
+            return 0;
+        }
+        Int d = 2; Int res = 1;
+        until (d * d > x) {
+            if ([x mod:d] == 0) {
+                res = 0;
+            }
+            d = d + 1;
+        }
+        return res;
+    }
+
+    + (Int) nthPrime:(Int)n {
+        Int count = 0; Int cand = 1;
+        until (count >= n) {
+            cand = cand + 1;
+            if ([Panels isPrime:cand] == 1) {
+                count = count + 1;
+            }
+        }
+        return cand;
+    }
+
+    + (Int) sineAmp:(Int)t {
+        Int p = [t mod:16];
+        Int a = 0;
+        if (p == 1)  {
+            a = 3;
+        }  if (p == 2)  {
+            a = 6;
+        }  if (p == 3)  {
+            a = 9;
+        }
+        if (p == 4)  {
+            a = 11;
+        } if (p == 5)  {
+            a = 13;
+        } if (p == 6)  {
+            a = 14;
+        }
+        if (p == 7)  {
+            a = 15;
+        } if (p == 8)  {
+            a = 15;
+        } if (p == 9)  {
+            a = 14;
+        }
+        if (p == 10) {
+            a = 13;
+        } if (p == 11) {
+            a = 11;
+        } if (p == 12) {
+            a = 9;
+        }
+        if (p == 13) {
+            a = 6;
+        }  if (p == 14) {
+            a = 3;
+        }
+        return a;
+    }
+
+    + (Int) collatzSteps:(Int)n {
+        Int x = n; Int steps = 0;
+        until (x <= 1) {
+            if ([x mod:2] == 0) {
+                x = x / 2;
+            } else {
+                x = 3 * x + 1;
+            }
+            steps = steps + 1;
+            if (steps > 1000) {
+                x = 1;
+            }
+        }
+        return steps;
+    }
+
+    + (Int) fib:(Int)n {
+        Int a = 0; Int b = 1; Int i = 0;
+        until (i >= n) {
+            Int c = [a + b mod:1000000];
+            a = b; b = c; i = i + 1;
+        }
+        return a;
+    }
+
+    + (Int) mandIter:(Float)cr ci:(Float)ci maxIter:(Int)m {
+        Float zr = 0.0; Float zi = 0.0; Int it = 0;
+        until (it >= m) {
+            Float zr2 = zr * zr; Float zi2 = zi * zi;
+            if (zr2 + zi2 > 4.0) {
+                return it;
+            }
+            Float nzr = zr2 - zi2 + cr;
+            zi = 2.0 * zr * zi + ci;
+            zr = nzr;
+            it = it + 1;
+        }
+        return m;
+    }
+
+    + (Int) lcg:(Int)seed {
+        return [1103515245 * seed + 12345 mod:2147483647];
+    }
+
+    + (Int) digitSum:(Int)n {
+        Int x = n; Int s = 0;
+        until (x <= 0) {
+            s = s + [x mod:10];
+            x = x / 10;
+        }
+        return s;
+    }
+
+    + (Int) tri:(Int)t width:(Int)w {
+        Int period = w + w;
+        Int p = [t mod:period];
+        if (p < w) {
+            return p;
+        } else {
+            return period - p;
+        }
+    }
+
+    // ── render: build a self-positioned block and publish it to "cell" ────────
+    // idx 0..7 maps to a 2-column x 4-row grid. Each cell is a title line plus two
+    // content lines. The whole block is published as one ANSI payload; the display
+    // subscriber on lane 0 writes it verbatim.
+    + (void) emitCell:(Int)idx title:(String)title l1:(String)l1 l2:(String)l2 {
+        Int col = [idx mod:2] * 40 + 2;
+        Int row = (idx / 2) * 5 + 5;
+        StringBuilder b = [StringBuilder init];
+        [b append:[Panels cur:row col:col]];
+        [b append:"\033[1;97m"]; [b append:title]; [b append:"              \033[0m"];
+        [b append:[Panels cur:row + 1 col:col]];
+        [b append:"\033[36m"]; [b append:l1]; [b append:"      \033[0m"];
+        [b append:[Panels cur:row + 2 col:col]];
+        [b append:l2]; [b append:"\033[0m"];
+        [ControlBus publish:"cell" payload:[b toString]];
+    }
+}
+
+class App {
+    + (void) drawChrome {
+        ConsoleStream out = [Console stdout];
+        [out enterAlternateScreen];      // cursor hidden; Ctrl-C and exit restore the terminal (TERM-2)
+        [out writeText:"\033[2J\033[H"];
+        [out writeText:"\033[1;1H\033[44m\033[97m  lanestorm \xe2\x80\x94 8 async panels across reactor lanes (YEET_LANES)                      \033[0m"];
+        Int r = 4;
+        repeat 4 {
+            [out writeText:[Panels cur:r col:1]];
+            [out writeText:"\033[90m"];
+            Int c = 0;
+            repeat 79 {
+                [out writeText:"\xe2\x94\x80"];
+                c = c + 1;
+            }
+            [out writeText:"\033[0m"];
+            r = r + 5;
+        }
+    }
+
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        [App drawChrome];
+
+        // ── Display collector (SYNC → lane 0): paint each arrived cell block. ──
+        // Hold the Subscription (disp): a dropped handle tears the subscription down at
+        // once (ownership == lifetime), so a fire-and-forget subscriber that must outlive
+        // the statement keeps its handle alive — same reason the 8 workers are held below.
+        Subscription disp = [ControlBus subscribe:@(ControlBusPacket)m with:<> do:{
+            if (m.key == "cell") {
+                ConsoleStream o = [Console stdout];
+                [o writeText:m.payload];
+                [o flush];
+            }
+        }];
+
+        // ── 8 async workers. Each homes to a worker lane when YEET_LANES>0. ────
+
+        // 0 — PRIMES: the (cycling) nth prime.
+        Subscription w0 = [ControlBus subscribeAsync:@(ControlBusPacket)m with:<> do:{
+            if (m.key == "tick") {
+                Int t = [m.payload toInt] ?? 0;
+                Int n = [t mod:90] + 10;
+                Int p = [Panels nthPrime:n];
+                [Panels emitCell:0 title:"\xe2\x97\x8f PRIMES"
+                    l1:("  n=" ++ [Panels pad:n width:4] ++ " p=" ++ [Panels pad:p width:6])
+                    l2:[Panels bar:[p mod:30] width:30]];
+            }
+        }];
+
+        // 1 — SINE: a 16-step wave.
+        Subscription w1 = [ControlBus subscribeAsync:@(ControlBusPacket)m with:<> do:{
+            if (m.key == "tick") {
+                Int t = [m.payload toInt] ?? 0;
+                Int a = [Panels sineAmp:t];
+                [Panels emitCell:1 title:"\xe2\x97\x8f SINE"
+                    l1:("  amp=" ++ [Panels pad:a width:3])
+                    l2:[Panels bar:(a + a) width:30]];
+            }
+        }];
+
+        // 2 — COLLATZ: stopping time of a cycling n.
+        Subscription w2 = [ControlBus subscribeAsync:@(ControlBusPacket)m with:<> do:{
+            if (m.key == "tick") {
+                Int t = [m.payload toInt] ?? 0;
+                Int n = [t mod:200] + 6;
+                Int s = [Panels collatzSteps:n];
+                [Panels emitCell:2 title:"\xe2\x97\x8f COLLATZ"
+                    l1:("  n=" ++ [Panels pad:n width:4] ++ " steps=" ++ [Panels pad:s width:4])
+                    l2:[Panels bar:[s mod:30] width:30]];
+            }
+        }];
+
+        // 3 — FIBONACCI: fib(n) mod 1e6.
+        Subscription w3 = [ControlBus subscribeAsync:@(ControlBusPacket)m with:<> do:{
+            if (m.key == "tick") {
+                Int t = [m.payload toInt] ?? 0;
+                Int n = [t mod:60] + 1;
+                Int f = [Panels fib:n];
+                [Panels emitCell:3 title:"\xe2\x97\x8f FIBONACCI"
+                    l1:("  f(" ++ [n toString] ++ ")=" ++ [Panels pad:f width:7])
+                    l2:[Panels bar:[f mod:30] width:30]];
+            }
+        }];
+
+        // 4 — MANDELBROT: escape count for a point sweeping the real axis.
+        Subscription w4 = [ControlBus subscribeAsync:@(ControlBusPacket)m with:<> do:{
+            if (m.key == "tick") {
+                Int t = [m.payload toInt] ?? 0;
+                Float cr = -2.0 + [t mod:90] * 0.03;
+                Int it = [Panels mandIter:cr ci:0.0 maxIter:60];
+                [Panels emitCell:4 title:"\xe2\x97\x8f MANDELBROT"
+                    l1:("  iter=" ++ [Panels pad:it width:4])
+                    l2:[Panels bar:[it mod:30] width:30]];
+            }
+        }];
+
+        // 5 — NOISE: a linear-congruential pseudo-random stream.
+        Subscription w5 = [ControlBus subscribeAsync:@(ControlBusPacket)m with:<> do:{
+            if (m.key == "tick") {
+                Int t = [m.payload toInt] ?? 0;
+                Int x = [Panels lcg:(t + 1)];
+                [Panels emitCell:5 title:"\xe2\x97\x8f NOISE (LCG)"
+                    l1:("  x=" ++ [Panels pad:[x mod:100000] width:7])
+                    l2:[Panels bar:[x mod:30] width:30]];
+            }
+        }];
+
+        // 6 — DIGIT SUM: digit sum of t^3.
+        Subscription w6 = [ControlBus subscribeAsync:@(ControlBusPacket)m with:<> do:{
+            if (m.key == "tick") {
+                Int t = [m.payload toInt] ?? 0;
+                Int cube = (t + 1) * (t + 1) * (t + 1);
+                Int ds = [Panels digitSum:cube];
+                [Panels emitCell:6 title:"\xe2\x97\x8f DIGITSUM t\xc2\xb3"
+                    l1:("  sum=" ++ [Panels pad:ds width:4])
+                    l2:[Panels bar:ds width:30]];
+            }
+        }];
+
+        // 7 — BOUNCE: a dot ping-ponging across the panel.
+        Subscription w7 = [ControlBus subscribeAsync:@(ControlBusPacket)m with:<> do:{
+            if (m.key == "tick") {
+                Int t = [m.payload toInt] ?? 0;
+                Int pos = [Panels tri:t width:29];
+                StringBuilder line = [StringBuilder init];
+                Int i = 0;
+                repeat 30 {
+                    if (i == pos) {
+                        [line append:"\xe2\x97\x8f"];
+                    } else {
+                        [line append:"\xc2\xb7"];
+                    }
+                    i = i + 1;
+                }
+                [Panels emitCell:7 title:"\xe2\x97\x8f BOUNCE"
+                    l1:("  pos=" ++ [Panels pad:pos width:3])
+                    l2:[line toString]];
+            }
+        }];
+
+        // ── Drive: publish ticks, drain lane 0 to paint, pace. ────────────────
+        // Each "tick" fans out to all 8 async workers (on their lanes); they compute
+        // and publish "cell"; drainMainLane paints whatever has arrived. A small status
+        // line (drawn by main) shows progress.
+        [OS sleepMs:60];
+        repeat 300 as n {
+            [ControlBus publish:"tick" payload:[n toString]];
+            [ControlBus drainMainLane];
+            [out writeText:[Panels cur:25 col:2]];
+            [out writeText:"\033[90m tick "];
+            [out writeText:[n toString]];
+            [out writeText:" / 300   (set YEET_LANES to spread the panels across reactor lanes)\033[0m"];
+            [out flush];
+            [OS sleepMs:90];
+        }
+
+        [out writeText:"\033[0m"];
+        [out leaveAlternateScreen];
+        [out writeLine:"lanestorm complete."];
+        [ControlBus shutdown];
+    }
+}

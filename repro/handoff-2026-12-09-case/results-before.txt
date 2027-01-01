@@ -1,0 +1,16 @@
+== names.yeet
+  ✖  Expected TYPE_NAME (got identifier 'thing')
+== found/f1_enum_with_values_compared.yeet
+  ✖  no match for 'operator!=' (operand types are 'Main::Shade' and 'Main::Shade')
+== found/f2_match_on_untyped_enum_literal.yeet
+  ✖  expected unqualified-id before 'else'
+== found/f3_enum_arms_on_a_non_enum.yeet
+  ✖  expected unqualified-id before 'else'
+== found/f4_type_as_an_operand.yeet
+  ✖  expected primary-expression before '+' token
+== found/f5_unknown_superclass.yeet
+  ✖  expected class-name before '{' token
+== found/f6_unknown_protocol.yeet
+  ✖  expected class-name before '{' token
+== found/f7_unknown_catch_type.yeet
+  ✖  'Nope' does not name a type

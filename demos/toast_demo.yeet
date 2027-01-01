@@ -1,0 +1,128 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: ToastOverlay, Button, Divider, HorizontalList, Label, Spacer, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Toast / Notification Demo" width:600 height:460];
+        ToastOverlay toasts = [ToastOverlay init];
+        [win attach:toasts];
+        [win setMinSize:480 height:360];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:24];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Toast / Notification Demo"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+        [root addChild:[Spacer fixed:8]];
+        Label hint = [Label initWithText:"Click buttons to spawn toasts in different corners with different styles."];
+        [hint applyRole:"label"];
+        [root addChild:hint];
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        Label l1 = [Label initWithText:"Simple (bottom-right, 3s):"];
+        [l1 applyRole:"label"];
+        [root addChild:l1];
+        [root addChild:[Spacer fixed:6]];
+        HorizontalList row1 = [HorizontalList init]; [row1 setGap:8];
+        Button b1 = [Button initWithRole:"primaryButton"]; [b1 setLabel:"Info"];    [b1 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"t.info" payload:""];
+        }];    [row1 addChild:b1];
+        Button b2 = [Button initWithRole:"primaryButton"]; [b2 setLabel:"Success"]; [b2 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"t.success" payload:""];
+        }]; [row1 addChild:b2];
+        Button b3 = [Button initWithRole:"primaryButton"]; [b3 setLabel:"Warning"];  [b3 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"t.warn" payload:""];
+        }];    [row1 addChild:b3];
+        Button b4 = [Button initWithRole:"primaryButton"]; [b4 setLabel:"Error"];    [b4 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"t.error" payload:""];
+        }];   [row1 addChild:b4];
+        [root addChild:row1];
+
+        [root addChild:[Spacer fixed:16]];
+        Label l2 = [Label initWithText:"With body text:"];
+        [l2 applyRole:"label"];
+        [root addChild:l2];
+        [root addChild:[Spacer fixed:6]];
+        HorizontalList row2 = [HorizontalList init]; [row2 setGap:8];
+        Button b5 = [Button initWithRole:"secondaryButton"]; [b5 setLabel:"Saved"];   [b5 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"t.saved" payload:""];
+        }];   [row2 addChild:b5];
+        Button b6 = [Button initWithRole:"secondaryButton"]; [b6 setLabel:"Failed"];   [b6 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"t.failed" payload:""];
+        }];  [row2 addChild:b6];
+        Button b7 = [Button initWithRole:"secondaryButton"]; [b7 setLabel:"Long (6s)"]; [b7 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"t.long" payload:""];
+        }];   [row2 addChild:b7];
+        [root addChild:row2];
+
+        [root addChild:[Spacer fixed:16]];
+        Label l3 = [Label initWithText:"Corners:"];
+        [l3 applyRole:"label"];
+        [root addChild:l3];
+        [root addChild:[Spacer fixed:6]];
+        HorizontalList row3 = [HorizontalList init]; [row3 setGap:8];
+        Button c1 = [Button initWithRole:"secondaryButton"]; [c1 setLabel:"Top Left"];     [c1 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"t.tl" payload:""];
+        }]; [row3 addChild:c1];
+        Button c2 = [Button initWithRole:"secondaryButton"]; [c2 setLabel:"Top Right"];    [c2 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"t.tr" payload:""];
+        }]; [row3 addChild:c2];
+        Button c3 = [Button initWithRole:"secondaryButton"]; [c3 setLabel:"Bottom Left"];  [c3 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"t.bl" payload:""];
+        }]; [row3 addChild:c3];
+        Button c4 = [Button initWithRole:"secondaryButton"]; [c4 setLabel:"Bottom Right"]; [c4 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"t.br" payload:""];
+        }]; [row3 addChild:c4];
+        [root addChild:row3];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<win, toasts> do:{
+            // Simple toasts
+            if (msg.key == "t.info")    {
+                [toasts show:"Information"];
+            }
+            if (msg.key == "t.success") {
+                [toasts show:"Success" body:"Operation completed." color:"#16a34a"];
+            }
+            if (msg.key == "t.warn")    {
+                [toasts show:"Warning" body:"Disk space low." color:"#d97706"];
+            }
+            if (msg.key == "t.error")   {
+                [toasts show:"Error" body:"Connection failed." color:"#dc2626"];
+            }
+
+            // With body
+            if (msg.key == "t.saved")   {
+                [toasts show:"File Saved" body:"document.yeet" color:"#2563eb"];
+            }
+            if (msg.key == "t.failed")  {
+                [toasts show:"Upload Failed" body:"Retry in 30s" color:"#dc2626" duration:5000];
+            }
+            if (msg.key == "t.long")    {
+                [toasts show:"Long Toast" body:"Stays for 6 seconds" color:"#7c3aed" duration:6000];
+            }
+
+            // Corners
+            if (msg.key == "t.tl") {
+                [toasts show:"Top Left"     body:"Corner demo" color:"#0891b2" corner:"topLeft"];
+            }
+            if (msg.key == "t.tr") {
+                [toasts show:"Top Right"    body:"Corner demo" color:"#0891b2" corner:"topRight"];
+            }
+            if (msg.key == "t.bl") {
+                [toasts show:"Bottom Left"  body:"Corner demo" color:"#0891b2" corner:"bottomLeft"];
+            }
+            if (msg.key == "t.br") {
+                [toasts show:"Bottom Right" body:"Corner demo" color:"#0891b2" corner:"bottomRight"];
+            }
+        }];
+
+        [win run];
+    }
+}

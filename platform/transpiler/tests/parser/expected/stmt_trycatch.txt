@@ -1,0 +1,25 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='T' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          body:
+            TryCatchStatement @L3:9
+              try_body:
+                ExprStatement @L4:13
+                  expression: MessageSend optional=False @L4:13
+                    receiver: SelfExpr @L4:14
+                    parts:
+                      MessagePart selector='risky' argument=None
+              catches:
+                CatchClause exception_type='IOError' binding='e' @L5:11
+                  body:
+                    ReturnStatement @L6:13
+                      value: IntLiteral value=1 @L6:20
+                CatchClause exception_type='Exception' binding='ex' @L7:11
+                  body:
+                    ReturnStatement @L8:13
+                      value: IntLiteral value=2 @L8:20
+            ReturnStatement @L10:9
+              value: IntLiteral value=0 @L10:16

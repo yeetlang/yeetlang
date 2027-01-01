@@ -1,0 +1,17 @@
+# Scorecard fixture — python.alloc_object. The Python twin of memory.alloc_object: one small
+# object created, written, read and dropped per iteration. @N@ is substituted.
+class Node:
+    def __init__(self):
+        self.v = 0
+
+
+def main():
+    total = 0
+    for i in range(@N@):
+        n = Node()
+        n.v = i
+        total += n.v
+    print(f"loop {total}")
+
+
+main()

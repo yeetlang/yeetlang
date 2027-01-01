@@ -1,0 +1,1 @@
+ParseError: Expected SEMICOLON @ L4:5 [RBRACE '}']

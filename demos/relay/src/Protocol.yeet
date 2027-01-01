@@ -1,0 +1,70 @@
+// Protocol — the relay's wire format, pure. Lines, LF-terminated:
+//   client -> server:  JOIN <name>   |   SAY <text>
+//   server -> client:  <name>: <text>   |   * <name> joined   |   * <name> left
+// A chunk of bytes may hold several lines or a partial one; `linesFrom:buffer:` splits what is
+// complete and returns the remainder as the first element (so callers keep it for the next chunk).
+class Protocol {
+    + (String) join:(String)name {
+        return $"JOIN {name}\n";
+    }
+    + (String) say:(String)text {
+        return $"SAY {text}\n";
+    }
+
+    // The command word of a request line, or "" when it has none.
+    + (String) verb:(String)line {
+        Int sp = [line indexOf:" "];
+        if (sp < 0) {
+            return [line trimmed];
+        }
+        return [line substring:0 length:sp];
+    }
+
+    // Everything after the command word (trimmed), or "".
+    + (String) argument:(String)line {
+        Int sp = [line indexOf:" "];
+        if (sp < 0) {
+            return "";
+        }
+        String rest = [line substringFrom:(sp + 1) length:([line length] - sp - 1)];
+        return [rest trimmed];
+    }
+
+    + (String) broadcast:(String)name text:(String)text {
+        return $"{name}: {text}\n";
+    }
+    + (String) joined:(String)name {
+        return $"* {name} joined\n";
+    }
+    + (String) left:(String)name {
+        return $"* {name} left\n";
+    }
+
+    // Split `buffer ++ chunk` into complete lines. Element 0 of the result is the REMAINDER (a partial
+    // line, possibly ""), the rest are the complete lines without their terminators.
+    + (Array#String) linesFrom:(String)chunk buffer:(String)buffer {
+        String all = buffer ++ chunk;
+        Array#String out = @[];
+        String rest = all;
+        Array#String lines = @[];
+        Int nl = [rest indexOf:"\n"];
+        until (nl < 0) {
+            [lines append:[rest substring:0 length:nl]];
+            rest = [rest substringFrom:(nl + 1) length:([rest length] - nl - 1)];
+            nl = [rest indexOf:"\n"];
+        }
+        [out append:rest];
+        [lines forEach:@(String)l with:<out> do:{
+            [out append:l];
+        }];
+        return out;
+    }
+
+    // A chat line padded to `size` bytes (so a few ticks fill a slow client's buffers).
+    + (String) padded:(String)text to:(Int)size {
+        if ([text length] >= size) {
+            return text;
+        }
+        return text ++ ["." repeat:(size - [text length])];
+    }
+}

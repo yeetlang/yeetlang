@@ -1,0 +1,147 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: ToastOverlay, Button, Divider, HorizontalList, Label, MultiLineTextInput, SelectList, Spacer, Splitter,
+    UIEvent, VerticalList, Window, ZStack;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Splitter Demo — Yeet v0.47" width:800 height:550];
+        ToastOverlay toasts = [ToastOverlay init];
+        [win attach:toasts];
+        [win setMinSize:600 height:400];
+
+        ZStack root = [ZStack init];
+
+        // ── Outer vertical split: toolbar on top, content below ───────────
+        Splitter outer = [Splitter initVertical];
+        [outer setSplitRatio:0.07];
+        [outer setMinFirst:36];
+        [outer setMinSecond:200];
+        [outer setDividerWidth:3];
+
+        // Toolbar (top pane)
+        HorizontalList toolbar = [HorizontalList init];
+        [toolbar applyRole:"toolbar"];
+        [toolbar setGap:0];
+        [toolbar setPadding:4];
+        Button tbNew  = [Button initWithRole:"toolbarButton"]; [tbNew  setLabel:"New"];  [tbNew onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tb.new" payload:""];
+        }];  [toolbar addChild:tbNew];
+        Button tbSave = [Button initWithRole:"toolbarButton"]; [tbSave setLabel:"Save"]; [tbSave onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tb.save" payload:""];
+        }]; [toolbar addChild:tbSave];
+        [toolbar addChild:[Divider initVertical]];
+        Button tbBold = [Button initWithRole:"toolbarButton"]; [tbBold setLabel:"Bold"]; [tbBold onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tb.bold" payload:""];
+        }]; [toolbar addChild:tbBold];
+        [toolbar addChild:[Spacer init]];
+
+        [outer setFirst:toolbar];
+
+        // ── Inner horizontal split: sidebar | main | inspector ────────────
+        Splitter inner = [Splitter initHorizontal];
+        [inner setSplitRatio:0.22];
+        [inner setMinFirst:120];
+        [inner setMinSecond:200];
+        [inner setDividerWidth:5];
+
+        // Left sidebar
+        VerticalList sidebar = [VerticalList init];
+        [sidebar applyRole:"panel"];
+        [sidebar setPadding:10];
+        [sidebar setGap:4];
+        Label sideTitle = [Label initWithText:"Files"];
+        [sideTitle applyRole:"heading"];
+        [sidebar addChild:sideTitle];
+        [sidebar addChild:[Divider init]];
+        [sidebar addChild:[Spacer fixed:4]];
+        SelectList fileList = [SelectList initWithRole:"selectList"];
+        [fileList addItem:"main.yeet"];
+        [fileList addItem:"ui.yeet"];
+        [fileList addItem:"db.yeet"];
+        [fileList addItem:"models.yeet"];
+        [fileList addItem:"utils.yeet"];
+        [fileList addItem:"config.yeet"];
+        [fileList onSelect:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"file.selected" payload:ev.stringValue];
+        }];
+        [sidebar addChild:fileList];
+
+        [inner setFirst:sidebar];
+
+        // Right: another horizontal split for main | inspector
+        Splitter right = [Splitter initHorizontal];
+        [right setSplitRatio:0.70];
+        [right setMinFirst:200];
+        [right setMinSecond:150];
+        [right setDividerWidth:5];
+
+        // Main editor area
+        VerticalList mainArea = [VerticalList init];
+        [mainArea applyRole:"panel"];
+        [mainArea setPadding:16];
+        [mainArea setGap:8];
+        Label edTitle = [Label initWithText:"Editor"];
+        [edTitle applyRole:"heading"];
+        [mainArea addChild:edTitle];
+        MultiLineTextInput editor = [MultiLineTextInput initWithRole:"multiLineTextInput"];
+        [editor setPlaceholder:"Select a file to edit...\n\nDrag the dividers to resize panes.\nThe sidebar, editor, and inspector\nare all independently resizable."];
+        [mainArea addChild:editor];
+
+        [right setFirst:mainArea];
+
+        // Inspector panel
+        VerticalList inspector = [VerticalList init];
+        [inspector applyRole:"panel"];
+        [inspector setPadding:12];
+        [inspector setGap:6];
+        Label insTitle = [Label initWithText:"Inspector"];
+        [insTitle applyRole:"heading"];
+        [inspector addChild:insTitle];
+        [inspector addChild:[Divider init]];
+        [inspector addChild:[Spacer fixed:4]];
+        Label insFile  = [Label initWithText:"File: none"];
+        [insFile applyRole:"label"];
+        [inspector addChild:insFile];
+        Label insLines = [Label initWithText:"Lines: 0"];
+        [insLines applyRole:"label"];
+        [inspector addChild:insLines];
+        Label insSize  = [Label initWithText:"Size: 0 bytes"];
+        [insSize applyRole:"label"];
+        [inspector addChild:insSize];
+        [inspector addChild:[Spacer init]];
+        Button insBtn = [Button initWithRole:"secondaryButton"];
+        [insBtn setLabel:"Format"]; [insBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"ins.format" payload:""];
+        }];
+        [inspector addChild:insBtn];
+
+        [right setSecond:inspector];
+        [inner setSecond:right];
+        [outer setSecond:inner];
+
+        [root addChild:outer flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<insFile, insLines, insSize, win, tbBold, toasts> do:{
+            if (msg.key == "file.selected") {
+                [insFile  setText:("File: " ++ msg.payload)];
+                [insLines setText:"Lines: 42"];
+                [insSize  setText:"Size: 1.2 KB"];
+            }
+            if (msg.key == "tb.new")  {
+                [toasts show:"New file created" color:"#2563eb"];
+            }
+            if (msg.key == "tb.save") {
+                [toasts show:"Saved" body:"Changes written to disk." color:"#16a34a"];
+            }
+            if (msg.key == "tb.bold") {
+                Bool a = [tbBold isActive]; [tbBold setActive:!a];
+            }
+            if (msg.key == "ins.format") {
+                [toasts show:"Formatted" color:"#7c3aed" corner:"topRight"];
+            }
+        }];
+
+        [win run];
+    }
+}

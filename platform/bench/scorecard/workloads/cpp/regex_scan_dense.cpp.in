@@ -1,0 +1,19 @@
+// Scorecard fixture — cpp.regex_scan_dense. The C++ twin of strings.regex_scan_dense: a 220 KB
+// subject where /[0-9]+x/ could begin at almost every byte and never matches. @N@ is substituted.
+#include <cstdint>
+#include <cstdio>
+#include <iterator>
+#include <regex>
+#include <string>
+
+int main() {
+    std::string subject;
+    for (int j = 0; j < 20000; ++j) subject += "0123456789 ";
+    const std::regex pattern("[0-9]+x");
+    int64_t total = 0;
+    for (int64_t i = 0; i < @N@LL; ++i) {
+        total += std::distance(std::sregex_iterator(subject.begin(), subject.end(), pattern), std::sregex_iterator()) + 1;
+    }
+    std::printf("loop %lld\n", (long long)total);
+    return 0;
+}

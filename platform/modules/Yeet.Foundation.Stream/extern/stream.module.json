@@ -1,0 +1,18 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.Stream. exports/routing/properties are generated",
+  "//2": "from the marked header. The FileStream/NetworkStream factories were moved here from the",
+  "//3": "os/sockets manifests when Stream got its own manifest. NullStream is a bare export (a Stream",
+  "//4": "with no Yeet API of its own). emit_types:false — Stream is still half-served by hardcoded",
+  "//5": "codegen and ships no types table (BufferStream's property would otherwise create one).",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_foundation_stream.h", "sources": ["yeet_foundation_stream.cpp"], "lib": "yeet_foundation_stream" },
+  "build": { "dependencies": ["yeet_core", "yeet_foundation_os"], "system_libraries": [], "system_headers": [] },
+  "forms": { "FileStream": "ptr", "BufferStream": "ptr", "NetworkStream": "ptr" },
+  "bare_exports": ["NullStream"],
+  "emit_types": false,
+  "//nullsafety": "derive_ptr_nullability (null-safety A): FileStream openForWriting:/openForAppending: and NetworkStream fromFd: always construct their stream (the ctor throws on failure) -> ::Yeet::Core::NonNull<T>; no nullable pointer return here.",
+  "generated": true,
+  "derive_ptr_nullability": true
+}

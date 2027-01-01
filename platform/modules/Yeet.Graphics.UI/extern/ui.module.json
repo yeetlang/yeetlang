@@ -1,0 +1,2030 @@
+{
+  "module": "Yeet.Graphics.UI",
+  "path": "Yeet.Graphics.UI",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "//enums": "UIEventType is a Yeet ENUM: written `UIEventType.Click`, lowered by codegen from manifest.enums; cases and their /// docs come from the header.",
+  "enums": [
+    "UIEventType"
+  ],
+  "generated": true,
+  "derive_ptr_nullability": true,
+  "emit_types": false,
+  "forms": {
+    "UIContainer": "ptr",
+    "Expander": "ptr",
+    "UIElement": "ptr",
+    "GridContainer": "ptr",
+    "TabView": "ptr",
+    "ContextMenu": "value",
+    "Menu": "value",
+    "MenuBar": "value",
+    "MenuItem": "ptr",
+    "Splitter": "ptr",
+    "MultiLineTextInput": "ptr",
+    "NumberInput": "ptr",
+    "RadioGroup": "ptr",
+    "Badge": "ptr",
+    "ZStack": "ptr",
+    "ScrollView": "ptr",
+    "RenderContext": "ptr",
+    "Label": "ptr",
+    "Divider": "ptr",
+    "Image": "ptr",
+    "Dropdown": "ptr",
+    "Button": "ptr",
+    "ProgressBar": "ptr",
+    "Slider": "ptr",
+    "Checkbox": "ptr",
+    "Toggle": "ptr",
+    "SelectList": "ptr",
+    "TextInput": "ptr",
+    "StatusBar": "ptr",
+    "UIStyleable": "ptr",
+    "Style": "value",
+    "UIEvent": "value",
+    "ToastOverlay": "ptr",
+    "ModalOverlay": "ptr",
+    "FileDialogOverlay": "ptr"
+  },
+  "bare_exports": [
+    "Overlay",
+    "UIClickable",
+    "UIContainerBase",
+    "UIDraggable",
+    "UIEditable"
+  ],
+  "sugar": [
+    {
+      "receiver_type": "Window",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithTitle:width:height:",
+          "param_types": [
+            "String",
+            "Int",
+            "Int"
+          ],
+          "call": "::Yeet::Graphics::UI::Window::create({0}, {1}, {2})"
+        },
+        {
+          "selector": "headlessWidth:height:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "::Yeet::Graphics::UI::Window::create(\"\", {0}, {1})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "TabView",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::TabView>()"
+        },
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::TabView>(); _w->applyRole({0}); return _w; }}()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ScrollView",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ScrollView>()"
+        },
+        {
+          "selector": "initWithContentHeight:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "[&](){{ auto _sv = ::std::make_shared<::Yeet::Graphics::UI::ScrollView>(); _sv->setContentHeight({0}); return _sv; }}()"
+        },
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::ScrollView>(); _w->applyRole({0}); return _w; }}()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ZStack",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ZStack>()"
+        },
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::ZStack>(); _w->applyRole({0}); return _w; }}()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "GridContainer",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::GridContainer>()"
+        },
+        {
+          "selector": "initWithColumns:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "[&](){{ auto _g = ::std::make_shared<::Yeet::Graphics::UI::GridContainer>(); _g->setColumns({0}); return _g; }}()"
+        },
+        {
+          "selector": "initWithColumns:gap:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "[&](){{ auto _g = ::std::make_shared<::Yeet::Graphics::UI::GridContainer>(); _g->setColumns({0}); _g->setGap({1}); return _g; }}()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Expander",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Expander>()"
+        },
+        {
+          "selector": "initWithTitle:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Expander>(); _w->setTitle({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithTitle:expanded:",
+          "param_types": [
+            "String",
+            "Bool"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Expander>(); _w->setTitle({0}); _w->setExpanded({1}); return _w; }}()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "HorizontalList",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::HorizontalList>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "VerticalList",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::VerticalList>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Badge",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Badge>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithText:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Badge>(); _w->setText({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithText:color:",
+          "param_types": [
+            "String",
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Badge>(); _w->setText({0}); _w->setColor({1}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Badge>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Button",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Button>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithLabel:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Button>(); _w->setLabel({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Button>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Checkbox",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Checkbox>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithLabel:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Checkbox>(); _w->setLabel({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Checkbox>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ContextMenu",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::Yeet::Graphics::UI::ContextMenu()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Divider",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Divider>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "initVertical",
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Divider>(); _w->setOrientation(\"vertical\"); return _w; }}()"
+        },
+        {
+          "selector": "color:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Divider>(); _w->_color = {0}; return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Divider>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Dropdown",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Dropdown>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Dropdown>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Image",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Image>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithFile:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Image>(); _w->setFile({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Image>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Label",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Label>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithText:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Label>(); _w->setText({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithText:align:",
+          "param_types": [
+            "String",
+            "Int"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Label>(); _w->setText({0}); _w->setAlign({1}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Label>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Menu",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithTitle:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Graphics::UI::Menu({0})"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Menu>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "MenuBar",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::Yeet::Graphics::UI::MenuBar()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "MultiLineTextInput",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::MultiLineTextInput>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::MultiLineTextInput>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "NumberInput",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::NumberInput>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithValue:",
+          "param_types": [
+            "Float"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::NumberInput>(); _w->setValue({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::NumberInput>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ProgressBar",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::ProgressBar>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ProgressBar>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "RadioGroup",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::RadioGroup>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::RadioGroup>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "SelectList",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::SelectList>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::SelectList>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Slider",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Slider>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Slider>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Spacer",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Spacer>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "fixed:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Spacer>(); _w->setFixed({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Spacer>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Splitter",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Splitter>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "initHorizontal",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Splitter>()"
+        },
+        {
+          "selector": "initVertical",
+          "call": "[&](){{ auto _s = ::std::make_shared<::Yeet::Graphics::UI::Splitter>(); _s->_horizontal = false; return _s; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Splitter>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "StatusBar",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::StatusBar>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithText:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::StatusBar>(); _w->setText({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::StatusBar>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "TextInput",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::TextInput>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithPlaceholder:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::TextInput>(); _w->setPlaceholder({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::TextInput>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Toggle",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Toggle>(); _w->applyRole({0}); return _w; }}()"
+        },
+        {
+          "selector": "initWithLabel:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Toggle>(); _w->setLabel({0}); return _w; }}()"
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Toggle>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "UIContainer",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "addChild:",
+          "param_types": [
+            "UIElement"
+          ],
+          "description": "Adds a child element to the container.",
+          "call": "{recv}->addKid(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}))"
+        },
+        {
+          "selector": "setGap:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "{recv}->setGap({0})"
+        },
+        {
+          "selector": "setPadding:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "{recv}->setPadding({0})"
+        },
+        {
+          "selector": "clearChildren",
+          "call": "{recv}->clearKids()"
+        },
+        {
+          "selector": "setClipsChildren:",
+          "param_types": [
+            "Bool"
+          ],
+          "call": "{recv}->setClipsChildren({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Expander",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "addChild:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "{recv}->addContent(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}))"
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "TabView",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "addTab:panel:",
+          "param_types": [
+            "String",
+            "UIElement"
+          ],
+          "call": "{recv}->addTab({0}, ::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({1}))"
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Menu",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "addItem:itemKey:",
+          "param_types": [
+            "String",
+            "String"
+          ],
+          "call": "{recv}.addItem({0}, {1})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Splitter",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setFirst:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "{recv}->setFirst(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}))"
+        },
+        {
+          "selector": "setSecond:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "{recv}->setSecond(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}))"
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "MultiLineTextInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "NumberInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setMin:max:",
+          "param_types": [
+            "Float",
+            "Float"
+          ],
+          "call": "{recv}->setMin({0}); {recv}->setMax({1})"
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "RadioGroup",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Badge",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ZStack",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "addChild:atX:y:width:height:",
+          "param_types": [
+            "UIElement",
+            "Int",
+            "Int",
+            "Int",
+            "Int"
+          ],
+          "call": "{recv}->addKid(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}), {1}, {2}, {3}, {4})"
+        },
+        {
+          "selector": "addChild:flexX:flexY:flexW:flexH:",
+          "param_types": [
+            "UIElement",
+            "Float",
+            "Float",
+            "Float",
+            "Float"
+          ],
+          "call": "{recv}->addKidFlex(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}), {1}, {2}, {3}, {4})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ScrollView",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setChild:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "{recv}->setChild(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}))"
+        }
+      ]
+    },
+    {
+      "receiver_type": "RenderContext",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "width",
+          "call": "{recv}->width()",
+          "returns": "Int"
+        },
+        {
+          "selector": "height",
+          "call": "{recv}->height()",
+          "returns": "Int"
+        },
+        {
+          "selector": "drawStyle:x:y:width:height:hovered:pressed:",
+          "param_types": [
+            "Style",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Bool",
+            "Bool"
+          ],
+          "call": "{recv}->drawStyle({0}, {1}, {2}, {3}, {4}, {5}, {6}, false)"
+        },
+        {
+          "selector": "fillArc:y:width:height:color:",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String"
+          ],
+          "call": "{recv}->fillArc({0}, {1}, {2}, {3}, 0, 360, {4})"
+        },
+        {
+          "selector": "drawArc:y:width:height:color:",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String"
+          ],
+          "call": "{recv}->drawArc({0}, {1}, {2}, {3}, 0, 360, {4})"
+        },
+        {
+          "selector": "drawText:y:size:color:",
+          "param_types": [
+            "String",
+            "Int",
+            "Float",
+            "String"
+          ],
+          "call": "{recv}->drawText({0}, 0, {1}, {2}, {3})",
+          "as_double": [
+            2
+          ]
+        },
+        {
+          "selector": "drawText:x:y:size:color:",
+          "param_types": [
+            "String",
+            "Int",
+            "Int",
+            "Float",
+            "String"
+          ],
+          "call": "{recv}->drawText({0}, {1}, {2}, {3}, {4})",
+          "as_double": [
+            3
+          ]
+        },
+        {
+          "selector": "drawText:x:y:size:color:align:",
+          "param_types": [
+            "String",
+            "Int",
+            "Int",
+            "Float",
+            "String",
+            "Int"
+          ],
+          "call": "{recv}->drawText({0}, {1}, {2}, {3}, {4}, \"\", {5})",
+          "as_double": [
+            3
+          ]
+        },
+        {
+          "selector": "drawTextWrapped:x:y:maxWidth:lineHeight:size:color:",
+          "param_types": [
+            "String",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Float",
+            "String"
+          ],
+          "call": "{recv}->drawTextWrapped({0}, {1}, {2}, {3}, {4}, {5}, {6})",
+          "as_double": [
+            5
+          ]
+        },
+        {
+          "selector": "textWidth:size:",
+          "param_types": [
+            "String",
+            "Float"
+          ],
+          "call": "{recv}->textWidth({0}, {1})",
+          "as_double": [
+            1
+          ]
+        },
+        {
+          "selector": "drawImage:x:y:",
+          "param_types": [
+            "String",
+            "Int",
+            "Int"
+          ],
+          "call": "{recv}->drawImage({0}, {1}, {2})"
+        },
+        {
+          "selector": "fillGradientV:bottom:x:y:width:height:",
+          "param_types": [
+            "String",
+            "String",
+            "Int",
+            "Int",
+            "Int",
+            "Int"
+          ],
+          "call": "{recv}->fillGradientV({2}, {3}, {4}, {5}, {0}, {1})"
+        },
+        {
+          "selector": "drawStyle:width:height:hovered:pressed:",
+          "param_types": [
+            "Style",
+            "Int",
+            "Int",
+            "Bool",
+            "Bool"
+          ],
+          "description": "Draws a themed component style into a rectangle of the given size, in the given hovered and pressed states.",
+          "call": "[&](){{auto& _s = {0};int64_t _w={1}, _h={2};bool _hov={3}, _prs={4};::std::string _bg = _prs ? _s.activeColor : (_hov ? _s.hoverColor : _s.backgroundColor);if (!_s.topColor.empty() && !_prs) {{  ::std::string _tc = _hov ? _s.hoverColor : _s.topColor;  ::std::string _bc = _hov ? _s.hoverColor : _s.bottomColor;  {recv}->fillGradientVRounded(0,0,_w,_h,_s.borderRadius,_tc,_bc);}} else {{  {recv}->fillRoundedRect(0,0,_w,_h,_s.borderRadius,_bg);}}if (!_s.highlightColor.empty() && !_prs) {{  {recv}->fillRect(0,1,_w,1,_s.highlightColor);}}if (!_s.shadowLineColor.empty() && !_prs) {{  {recv}->fillRect(0,_h-2,_w,1,_s.shadowLineColor);}}if (!_s.borderColor.empty() && _s.borderWidth > 0) {{  {recv}->drawRoundedRect(0,0,_w,_h,_s.borderRadius,(double)_s.borderWidth,_s.borderColor);}}}}()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Label",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Image",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Dropdown",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Button",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ProgressBar",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Slider",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setMin:max:",
+          "param_types": [
+            "Float",
+            "Float"
+          ],
+          "call": "{recv}->setMinMax({0}, {1})"
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Checkbox",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Toggle",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "SelectList",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "TextInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "StatusBar",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setSectionAt:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "{recv}->setSectionAt({0}, \"\")"
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Style",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::Yeet::Graphics::UI::Style{{}}"
+        },
+        {
+          "selector": "defaultStyle",
+          "call": "::Yeet::Graphics::UI::Style::defaultStyle()"
+        },
+        {
+          "selector": "default",
+          "call": "::Yeet::Graphics::UI::Style::defaultStyle()"
+        },
+        {
+          "selector": "dark",
+          "call": "::Yeet::Graphics::UI::Style::dark()"
+        },
+        {
+          "selector": "raised",
+          "call": "::Yeet::Graphics::UI::Style::raised()"
+        },
+        {
+          "selector": "flat",
+          "call": "::Yeet::Graphics::UI::Style::flat()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "EventHandler",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithClosure:",
+          "description": "A reusable handler object around a closure, to share one handler across widgets; `self` in the body is the handler.",
+          "call": "::std::static_pointer_cast<::Yeet::Graphics::UI::EventHandler>({0})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "callback_class": {
+                "base": "::Yeet::Graphics::UI::EventHandler",
+                "method": "fire",
+                "self_type": "EventHandler",
+                "self_expr": "::std::static_pointer_cast<::Yeet::Graphics::UI::EventHandler>(this->shared_from_this())"
+              }
+            }
+          },
+          "returns": "EventHandler"
+        }
+      ],
+      "//": "a shared handler is the closure's object itself — a local EventHandler subclass whose fire is the body, and `self` in the body is that handler."
+    },
+    {
+      "//": "Closures as objects, : the widget event handlers, declared. Each slot STORES its",
+      "//2": "closure on the widget (`stored`), so its owner object holds a WEAK back-reference to the receiver and",
+      "//3": "`self` in the body is the widget — [self setLabel:] inside onClick: needs no capture. The `:null` clear,",
+      "//4": "the bare-unary refusal and an EventHandler value passed in stay in codegen_messages (not closure forms);",
+      "//5": "the closure form renders through these templates (the gate's T5 smoke exercises each).",
+      "receiver_type": "Button",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onClick:",
+          "description": "Register the handler run when the button is clicked (a UIEvent).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Button"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "TextInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onChange:",
+          "description": "Register the handler run when the value changes (a UIEvent carrying the new value).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "TextInput"
+            }
+          }
+        },
+        {
+          "selector": "onFocus:",
+          "description": "Register the handler run when the control gains focus.",
+          "call": "{recv}->setOnFocus(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "TextInput"
+            }
+          }
+        },
+        {
+          "selector": "onBlur:",
+          "description": "Register the handler run when the control loses focus.",
+          "call": "{recv}->setOnBlur(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "TextInput"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "MultiLineTextInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onChange:",
+          "description": "Register the handler run when the value changes (a UIEvent carrying the new value).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "MultiLineTextInput"
+            }
+          }
+        },
+        {
+          "selector": "onFocus:",
+          "description": "Register the handler run when the control gains focus.",
+          "call": "{recv}->setOnFocus(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "MultiLineTextInput"
+            }
+          }
+        },
+        {
+          "selector": "onBlur:",
+          "description": "Register the handler run when the control loses focus.",
+          "call": "{recv}->setOnBlur(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "MultiLineTextInput"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "NumberInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onChange:",
+          "description": "Register the handler run when the value changes (a UIEvent carrying the new value).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "NumberInput"
+            }
+          }
+        },
+        {
+          "selector": "onFocus:",
+          "description": "Register the handler run when the control gains focus.",
+          "call": "{recv}->setOnFocus(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "NumberInput"
+            }
+          }
+        },
+        {
+          "selector": "onBlur:",
+          "description": "Register the handler run when the control loses focus.",
+          "call": "{recv}->setOnBlur(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "NumberInput"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "Slider",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onChange:",
+          "description": "Register the handler run when the value changes (a UIEvent carrying the new value).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Slider"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "Checkbox",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onToggle:",
+          "description": "Register the handler run when the control is toggled (a UIEvent carrying the new state).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Checkbox"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "Toggle",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onToggle:",
+          "description": "Register the handler run when the control is toggled (a UIEvent carrying the new state).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Toggle"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "RadioGroup",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onSelect:",
+          "description": "Register the handler run when a selection is made (a UIEvent carrying the selected key).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "RadioGroup"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "Dropdown",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onSelect:",
+          "description": "Register the handler run when a selection is made (a UIEvent carrying the selected key).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Dropdown"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "SelectList",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onSelect:",
+          "description": "Register the handler run when a selection is made (a UIEvent carrying the selected key).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "SelectList"
+            }
+          }
+        },
+        {
+          "selector": "onFocus:",
+          "description": "Register the handler run when the control gains focus.",
+          "call": "{recv}->setOnFocus(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "SelectList"
+            }
+          }
+        },
+        {
+          "selector": "onBlur:",
+          "description": "Register the handler run when the control loses focus.",
+          "call": "{recv}->setOnBlur(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "SelectList"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "TabView",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onTabChange:",
+          "description": "Register the handler run when the active tab changes.",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "TabView"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "Expander",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onToggle:",
+          "description": "Register the handler run when the control is toggled (a UIEvent carrying the new state).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Expander"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "ScrollView",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onScroll:",
+          "description": "Register the handler run when the content scrolls.",
+          "call": "{recv}->setOnScroll(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "ScrollView"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "//": "the Window's stored handlers and dialog completions — `self` in each body is the Window.",
+      "//2": "onKey: takes a @(UIEvent) or a @(String) handler (codegen adapts the String form to the key name);",
+      "//3": "a dialog completion receives a UIEvent whose stringValue is the chosen path (empty on cancel).",
+      "receiver_type": "Window",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onRightClick:",
+          "description": "Register the handler run on a right click anywhere in the window (no payload).",
+          "call": "{recv}->onRightClick({0})",
+          "closure_args": {
+            "0": {
+              "stored": true,
+              "owner": "Window"
+            }
+          }
+        },
+        {
+          "selector": "onMenuSelect:",
+          "description": "Register the handler run when a menubar or context-menu item is activated (a UIEvent whose stringValue is the item's key).",
+          "call": "{recv}->setOnMenuSelect(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Window"
+            }
+          }
+        },
+        {
+          "selector": "onKey:",
+          "description": "Add a window-level key handler: @(UIEvent)ev, or @(String)key for just the key name. [win onKey:null] drops every key handler.",
+          "call": "{recv}->addKeyHandlerRaw({0})",
+          "closure_args": {
+            "0": {
+              "stored": true,
+              "owner": "Window"
+            }
+          }
+        },
+        {
+          "selector": "fillRect:y:width:height:color:onClick:",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String",
+            null
+          ],
+          "description": "Fill a rectangle on the window's canvas and register a click handler for it (no payload).",
+          "call": "{recv}->fillRectClick({0}, {1}, {2}, {3}, {4}, {5})",
+          "closure_args": {
+            "5": {
+              "no_payload": true,
+              "stored": true,
+              "owner": "Window"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "ToastOverlay",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ToastOverlay>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ToastOverlay",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "show:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->show({0}, ::std::string(), ::std::string(), 3000, ::std::string(\"bottomRight\"))"
+        },
+        {
+          "selector": "show:duration:",
+          "param_types": [
+            "String",
+            "Int"
+          ],
+          "call": "{recv}->show({0}, ::std::string(), ::std::string(), {1}, ::std::string(\"bottomRight\"))"
+        },
+        {
+          "selector": "show:color:",
+          "param_types": [
+            "String",
+            "String"
+          ],
+          "call": "{recv}->show({0}, ::std::string(), {1}, 3000, ::std::string(\"bottomRight\"))"
+        },
+        {
+          "selector": "show:color:corner:",
+          "param_types": [
+            "String",
+            "String",
+            "String"
+          ],
+          "call": "{recv}->show({0}, ::std::string(), {1}, 3000, {2})"
+        },
+        {
+          "selector": "show:body:color:",
+          "param_types": [
+            "String",
+            "String",
+            "String"
+          ],
+          "call": "{recv}->show({0}, {1}, {2}, 3000, ::std::string(\"bottomRight\"))"
+        },
+        {
+          "selector": "show:body:color:duration:",
+          "param_types": [
+            "String",
+            "String",
+            "String",
+            "Int"
+          ],
+          "call": "{recv}->show({0}, {1}, {2}, {3}, ::std::string(\"bottomRight\"))"
+        },
+        {
+          "selector": "show:body:color:corner:",
+          "param_types": [
+            "String",
+            "String",
+            "String",
+            "String"
+          ],
+          "call": "{recv}->show({0}, {1}, {2}, 3000, {3})"
+        },
+        {
+          "selector": "show:body:color:corner:duration:",
+          "param_types": [
+            "String",
+            "String",
+            "String",
+            "String",
+            "Int"
+          ],
+          "call": "{recv}->show({0}, {1}, {2}, {4}, {3})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ModalOverlay",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ModalOverlay>()"
+        },
+        {
+          "selector": "initWithPanel:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ModalOverlay>({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ModalOverlay",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setPanel:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "{recv}->setPanel({0})"
+        },
+        {
+          "selector": "setScrimColor:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->setScrimColor({0})"
+        }
+      ]
+    },
+    {
+      "//": "FileDialogOverlay constructors (WINDOW-OVERLAYS). static form: the receiver is the type. Each makes the overlay, installs the per-open result continuation (the {0} closure, wrapped in an EventHandler) and opens the dialog in its mode; present it with [win attach:dlg]. The closure is `stored` (fires on a later loop turn, so by-value captures) with owner `Invocation` — the Broker initWithErrorHandler shape: a plain escaping closure, NOT bound to a receiver instance (a static ctor has none); a self-naming body becomes an escaping Invocation unit. Replaces Window's removed show* launch verbs.",
+      "receiver_type": "FileDialogOverlay",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "open:",
+          "description": "An open file-chooser; the completion receives a UIEvent whose stringValue is the chosen path, empty on cancel.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpen(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "open:filter:",
+          "param_types": [
+            null,
+            "String"
+          ],
+          "description": "An open file-chooser filtered to one pattern (no filter UI).",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpen(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "open:startIn:",
+          "param_types": [
+            null,
+            "String"
+          ],
+          "description": "An open file-chooser starting in a directory.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpen(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), ::std::string(), {1})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "open:filter:startIn:",
+          "param_types": [
+            null,
+            "String",
+            "String"
+          ],
+          "description": "An open file-chooser filtered to one pattern, starting in a directory.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpen(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1}, {2})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "open:filters:",
+          "param_types": [
+            null,
+            "Array"
+          ],
+          "description": "An open file-chooser with a selectable set of filters (an indicator or dropdown).",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpenFiltered(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "open:filters:startIn:",
+          "param_types": [
+            null,
+            "Array",
+            "String"
+          ],
+          "description": "An open file-chooser with selectable filters, starting in a directory.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpenFiltered(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1}, {2})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "save:",
+          "description": "A save file-chooser; the completion receives the chosen path (directory joined with the typed filename), empty on cancel.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeSave(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "save:filename:",
+          "param_types": [
+            null,
+            "String"
+          ],
+          "description": "A save file-chooser pre-filled with a default filename.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeSave(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "save:filename:startIn:",
+          "param_types": [
+            null,
+            "String",
+            "String"
+          ],
+          "description": "A save file-chooser with a default filename, starting in a directory.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeSave(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1}, {2})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "directory:",
+          "description": "A directory-chooser; the completion receives the chosen directory, empty on cancel.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeDirectory(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "directory:startIn:",
+          "param_types": [
+            null,
+            "String"
+          ],
+          "description": "A directory-chooser starting in a directory.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeDirectory(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "cpp": {
+    "header": "yeet_graphics_ui.h",
+    "headers": [
+      "yeet_graphics_ui_event.h",
+      "yeet_graphics_ui_overlay.h",
+      "yeet_graphics_ui_widgets.h",
+      "yeet_graphics_ui_frame.h",
+      "yeet_graphics_ui_backend.h",
+      "yeet_graphics_ui_driver.h",
+      "yeet_graphics_ui_present.h",
+      "yeet_graphics_ui_keymap.h",
+      "yeet_graphics_ui_defaults.h"
+    ],
+    "sources": [
+      "yeet_graphics_ui.cpp"
+    ],
+    "lib": "yeet_graphics_ui",
+    "inline": true,
+    "//inline": "The headers define the whole module, so a monolithic build compiles none of its sources: the program includes the header (imports step 3-2). The headless variant needs no preamble since step 3-8b: its PNGs are encoded by Bitmap, not by a copy of stb_image_write of its own.",
+    "variants": {
+      "headless": {
+        "//": "Offscreen Blend2D rendering to PNG, no XCB: `yeet test` and `--headless` builds.",
+        "header": "yeet_graphics_ui_headless.h",
+        "sources": [
+          "yeet_graphics_ui_headless.cpp"
+        ],
+        "lib": "yeet_graphics_ui_headless",
+        "system_libraries": [
+          "blend2d",
+          "pthread"
+        ]
+      }
+    }
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_controlbus",
+      "yeet_graphics_theme",
+      "yeet_foundation_timer",
+      "yeet_graphics_bitmap"
+    ],
+    "system_libraries": [
+      "xcb",
+      "blend2d",
+      "pthread",
+      "dl"
+    ],
+    "system_headers": [
+      "xcb/xcb.h",
+      "dlfcn.h",
+      "blend2d/blend2d.h",
+      "sys/eventfd.h",
+      "time.h",
+      "sys/select.h"
+    ]
+  },
+  "serialized": [
+    "Badge",
+    "Button",
+    "Checkbox",
+    "Divider",
+    "Dropdown",
+    "Expander",
+    "GridContainer",
+    "Image",
+    "Label",
+    "MenuItem",
+    "MultiLineTextInput",
+    "NumberInput",
+    "ProgressBar",
+    "RadioGroup",
+    "ScrollView",
+    "SelectList",
+    "Slider",
+    "Splitter",
+    "StatusBar",
+    "TabView",
+    "TextInput",
+    "Toggle",
+    "UIContainer",
+    "UIContainerBase",
+    "UIElement",
+    "UIStyleable",
+    "Window",
+    "ZStack"
+  ]
+}

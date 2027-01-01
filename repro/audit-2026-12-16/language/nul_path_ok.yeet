@@ -1,0 +1,11 @@
+import Yeet.Foundation.OS: File, OS;
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        String p = "/etc/hostname\x00.png";
+        [o writeLine:$"length={[p length]} endsWith .png={[p endsWith:".png"]}"];
+        try { [o writeLine:$"exists={[File exists:p]}"]; } catch:(Exception)e { [o writeLine:"exists: " ++ e.message]; }
+        try { String t = [File readAll:p]; [o writeLine:$"read {[t length]} bytes through a path that 'ends in .png'"]; } catch:(Exception)e { [o writeLine:"readAll: " ++ e.message]; }
+        try { [o writeLine:$"env={[OS environment:"HOME\x00X"] ?? "null"}"]; } catch:(Exception)e { [o writeLine:"env: " ++ e.message]; }
+    }
+}

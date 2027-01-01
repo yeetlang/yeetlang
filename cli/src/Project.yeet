@@ -1,0 +1,37 @@
+// yeet CLI — Project
+import Yeet.Foundation.OS: File, OS;
+
+class Project {
+    // Find yeet.json searching upward from cwd, return its path or ""
+    + (String) findFile {
+        String dir = [OS currentDirectory];
+        repeat 8 as i {
+            String candidate = [dir join:@["/", "yeet.json"]];
+            if ([File exists:candidate]) {
+                return candidate;
+            }
+            // Go up one level
+            Int lastSlash = [dir lastIndexOf:"/"];
+            if (lastSlash == 0) {
+                return "";
+            }
+            dir = [dir substringFrom:0 to:lastSlash];
+            if (dir == "/") {
+                return "";
+            }
+        }
+        return "";
+    }
+
+    + (String) lockFile:(String)projectFile {
+        // Replace yeet.json with yeet.lock in the same directory
+        Int lastSlash = [projectFile lastIndexOf:"/"];
+        String dir = [projectFile substringFrom:0 to:lastSlash];
+        return [dir join:@["/", "yeet.lock"]];
+    }
+}
+
+// ── ProjectFile — typed wrapper around yeet.json ──────────────────────────────
+//
+// Owns a DataTree for the project config. All reads and writes go through
+// the tree; JSON.stringify:indent: handles serialisation cleanly.

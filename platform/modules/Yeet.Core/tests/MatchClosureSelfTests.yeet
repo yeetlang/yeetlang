@@ -1,0 +1,105 @@
+// MatchClosureSelfTests — match arms inside forEach closures with self capture,
+// dot-shorthand enum patterns (.Case), and arm comma delimiters.
+// Migrated from platform/tests/match_closure_self_test.yeet (app-style -> YeetTest).
+
+enum MoveDirection {
+    North
+    South
+    East
+    West
+}
+
+enum RobotStatus {
+    Active
+    Inactive
+    Pending
+}
+
+class Robot {
+    String name;
+    Int x;
+    Int y;
+    Int steps;
+
+    - initWithName:(String)name {
+        self.name = name;
+        self.x = 0;
+        self.y = 0;
+        self.steps = 0;
+    }
+
+    - (void) moveInDirection:(MoveDirection)dir {
+        match dir {
+            .North : { self.y = self.y + 1; },
+            .South : { self.y = self.y - 1; },
+            .East  : { self.x = self.x + 1; },
+            .West  : { self.x = self.x - 1; }
+        }
+        self.steps = self.steps + 1;
+    }
+
+    - (String) position {
+        return $"({self.x}, {self.y})";
+    }
+
+    - (Int) totalSteps {
+        return self.steps;
+    }
+
+    - (void) applyDirections:(Array)directions {
+        [directions forEach:@(MoveDirection)dir with:<self as me> do:{   // closures as objects: the enclosing object is `me`
+            match dir {
+                .North : { [me moveInDirection:MoveDirection.North]; },
+                .South : { [me moveInDirection:MoveDirection.South]; },
+                .East  : { [me moveInDirection:MoveDirection.East]; },
+                .West  : { [me moveInDirection:MoveDirection.West]; }
+            }
+        }];
+    }
+
+    - (String) statusDescription:(RobotStatus)s {
+        match s {
+            .Active   : { return self.name ++ " is active"; },
+            .Inactive : { return self.name ++ " is inactive"; },
+            .Pending  : { return self.name ++ " is pending"; }
+        }
+    }
+}
+
+class MatchClosureSelfTests : YeetTest {
+
+    // match inside a forEach closure mutates self correctly
+    - (void) testMatchInClosureMutatesSelf {
+        const r = [Robot initWithName:"R2D2"];
+        [r applyDirections:@[MoveDirection.North, MoveDirection.North, MoveDirection.East]];
+        const pos = [r position];
+        [self assert:(pos == "(1, 2)") message:"position after NNE is (1, 2)"];
+        const steps = [r totalSteps];
+        [self assert:(steps == 3) message:"step count is 3 after three moves"];
+    }
+
+    // a longer sequence resolves to the right coordinate
+    - (void) testLongerSequence {
+        const r2 = [Robot initWithName:"C3PO"];
+        [r2 applyDirections:@[MoveDirection.North, MoveDirection.East, MoveDirection.East, MoveDirection.South, MoveDirection.West]];
+        const pos2 = [r2 position];
+        [self assert:(pos2 == "(1, 0)") message:"position after NEESW is (1, 0)"];
+    }
+
+    // a match arm reads self.name in its body
+    - (void) testMatchReadsSelfInArm {
+        const r3 = [Robot initWithName:"BB8"];
+        const desc1 = [r3 statusDescription:RobotStatus.Active];
+        const desc2 = [r3 statusDescription:RobotStatus.Pending];
+        [self assert:(desc1 == "BB8 is active") message:"active description reads self.name"];
+        [self assert:(desc2 == "BB8 is pending") message:"pending description reads self.name"];
+    }
+
+    // four opposing directions cancel back to the origin
+    - (void) testFourDirectionsCancel {
+        const r4 = [Robot initWithName:"HAL"];
+        [r4 applyDirections:@[MoveDirection.North, MoveDirection.South, MoveDirection.East, MoveDirection.West]];
+        const pos4 = [r4 position];
+        [self assert:(pos4 == "(0, 0)") message:"opposing directions cancel to origin"];
+    }
+}

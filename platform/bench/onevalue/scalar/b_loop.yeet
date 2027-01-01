@@ -1,0 +1,13 @@
+class Acc {
+    Int _total;
+    - (void) add:(Int)n { self._total = self._total + n; }
+    - (Int) total { return self._total; }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int sum = 0; Int i = 0;
+        until (i >= 100000000) { sum = (sum + (i * 7)) % 1000003; i = i + 1; }
+        [out writeLine:$"loop {sum}"];
+    }
+}

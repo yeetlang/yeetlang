@@ -1,0 +1,19 @@
+##### bm1
+== sizes whose byte count does not fit
+   blankWidth:4294967296 height:4294967296                    -> 4294967296x4294967296, isValid=true, buffer 0 bytes
+   … then setPixel:5 y:5 on it                              -> CRASH (SIGSEGV)
+   blankWidth:100000 height:100000 (40 GB)                    -> NATIVE std::bad_alloc, not a Yeet exception
+   crop:0 y:0 width:4294967296 height:4294967296              -> CRASH (SIGSEGV)
+   resizeTo:4294967301 height:5 (2^32 + 5)                    -> NATIVE std::bad_alloc, not a Yeet exception
+   resizeTo:100000 height:100000                              -> NATIVE std::bad_alloc, not a Yeet exception
+== paths and bytes
+   fromFile: "<good>.png\0.txt"                               -> decoded 2x2, isValid=true, buffer 16 bytes
+   fromFile: a directory                                      -> raises: Bitmap.fromFile: cannot decode /tmp: unknown image type
+   toBytes:"gif" (a format it cannot write)                   -> 0 bytes, no error
+== a small file that claims a large image
+   a 16384 x 16384 PNG header, 60 bytes of file               -> raises: Bitmap.fromBytes: cannot decode 57 bytes: no IDAT
+##### window_dead_display
+   window 320x200
+   after the X server died: shouldClose stayed false for 2 s (198 polls)
+##### window_title  (the title is "café": 63 61 66 C3 A9 in UTF-8)
+   WM_NAME (STRING): 63 61 66 C3 A9 

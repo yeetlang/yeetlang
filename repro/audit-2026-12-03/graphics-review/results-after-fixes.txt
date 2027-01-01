@@ -1,0 +1,20 @@
+##### bm1
+== sizes whose byte count does not fit
+   blankWidth:4294967296 height:4294967296                    -> raises: Bitmap.blankWidth:height:: 4294967296x4294967296 is too large (a bitmap holds at most 1 GiB of pixels, 16384x16384)
+   … then setPixel:5 y:5 on it                              -> raises: Bitmap.blankWidth:height:: 4294967296x4294967296 is too large (a bitmap holds at most 1 GiB of pixels, 16384x16384)
+   blankWidth:100000 height:100000 (40 GB)                    -> raises: Bitmap.blankWidth:height:: 100000x100000 is too large (a bitmap holds at most 1 GiB of pixels, 16384x16384)
+   crop:0 y:0 width:4294967296 height:4294967296              -> raises: Bitmap.crop:y:width:height:: 4294967296x4294967296 is too large (a bitmap holds at most 1 GiB of pixels, 16384x16384)
+   resizeTo:4294967301 height:5 (2^32 + 5)                    -> raises: Bitmap.resizeTo:height:: 4294967301x5 is too large (a bitmap holds at most 1 GiB of pixels, 16384x16384)
+   resizeTo:100000 height:100000                              -> raises: Bitmap.resizeTo:height:: 100000x100000 is too large (a bitmap holds at most 1 GiB of pixels, 16384x16384)
+== paths and bytes
+   fromFile: "<good>.png\0.txt"                               -> raises: Bitmap.fromFile: the path has a NUL byte in it
+   fromFile: a directory                                      -> raises: Bitmap.fromFile: cannot decode /tmp: unknown image type
+   toBytes:"gif" (a format it cannot write)                   -> 0 bytes, no error
+== a small file that claims a large image
+   a 16384 x 16384 PNG header, 60 bytes of file               -> raises: Bitmap.fromBytes: cannot decode 57 bytes: no IDAT
+##### window_dead_display
+   window 320x200
+   after the X server died: shouldClose became true (0 polls)
+##### window_title  (the title is "café": 63 61 66 C3 A9 in UTF-8)
+   WM_NAME (STRING): 63 61 66 C3 A9 
+   _NET_WM_NAME (UTF8_STRING): 63 61 66 C3 A9 

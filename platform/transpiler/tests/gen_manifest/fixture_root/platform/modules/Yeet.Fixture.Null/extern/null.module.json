@@ -1,0 +1,11 @@
+{
+  "//": "Null-safety (Option A) fixture stub: derive_ptr_nullability SET. A bare shared_ptr/TPtr return",
+  "//2": "projects as T?, a Core NonNull<T> return as T (call gets .shared()), YEET_NULLABLE is refused.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_fixture_null.h", "sources": ["yeet_fixture_null.cpp"], "lib": "yeet_fixture_null" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "Table": "ptr", "Row": "ptr", "Pt": "value" },
+  "derive_ptr_nullability": true
+}

@@ -1,0 +1,124 @@
+import Yeet.Foundation.Data: JSON;
+import Yeet.Foundation.OS: OS;
+
+// ── NilTest ───────────────────────────────────────────────────────────────────
+// Tests nil coalescing and nullable values under the loud-fail null-receiver model
+// (O-NULLGUARD): a message sent to a null receiver traps, so a node from a missing
+// key is checked (== null) rather than descended into with a second send. ?? still
+// coalesces a nullable *value* (a present node whose typed read is absent).
+// Note: explicit nullable local declarations (e.g. Int? x = null) are not yet
+// supported by the parser — all nullable values come from method returns here.
+
+class NilTests : YeetTest {
+
+    - (void) testWithStringFromEnvironment {
+        // [OS environment:] returns String?
+        const home    = [OS environment:"HOME"] ?? "no-home";
+        const missing = [OS environment:"YEET_DEFINITELY_MISSING_XYZ"] ?? "fallback";
+        [self assert:([home length] > 0) message:"HOME non-null path"];
+        [self assert:((missing) == ("fallback")) message:"missing → fallback"];
+    }
+
+    - (void) testWithDataTreeNullableAccess {
+        const tree = [JSON parse:"{\"name\":\"yeet\",\"version\":2,\"active\":true,\"ratio\":3.14}"];
+
+        // Present keys: the node is non-null, so the typed accessor runs and ?? passes
+        // the value through.
+        const name    = [?[tree at:"name"]    stringValue] ?? "none";
+        [self assert:((name) == ("yeet")) message:"stringValue — found"];
+        const version = [?[tree at:"version"]  intValue]   ?? 0;
+        [self assert:((version) == (2)) message:"intValue — found"];
+        const ratio   = [?[tree at:"ratio"]    floatValue] ?? 0.0;
+        Float __ef0 = (ratio) - (3.14);
+        [self assert:([__ef0 abs] < 0.0001) message:"floatValue — found"];
+        const active  = [?[tree at:"active"]   boolValue]  ?? false;
+        [self assert:(active) message:"boolValue — found"];
+
+        // Missing key: at: yields a null node. Under loud-fail a value accessor sent to
+        // it would trap, so the node is checked rather than coalesced through a second
+        // send. (?? on a nullable VALUE is covered by testWithStringFromEnvironment and
+        // testToIntToFloatReturnNilNot0.)
+        const missingNode = [tree at:"nope"];
+        [self assert:(missingNode == null) message:"missing key → null node"];
+    }
+
+    - (void) testNullCheckWithIf {
+        const tree = [JSON parse:"{\"name\":\"yeet\",\"version\":2,\"active\":true,\"ratio\":3.14}"];
+        const found   = [tree at:"name"];
+        const absent  = [tree at:"nope"];
+
+        Int foundCheck = 0;
+        if (found != null) {
+            foundCheck = 1;
+        }
+        [self assert:((foundCheck) == (1)) message:"found != null"];
+
+        Int absentCheck = 0;
+        if (absent == null) {
+            absentCheck = 1;
+        }
+        [self assert:((absentCheck) == (1)) message:"absent == null"];
+    }
+
+    - (void) testChainedViaNestedCalls {
+        const tree = [JSON parse:"{\"name\":\"yeet\",\"version\":2,\"active\":true,\"ratio\":3.14}"];
+        // Inner value present — the node is non-null, so the chained accessor runs.
+        const inner = [?[tree at:"name"] stringValue] ?? "inner-default";
+        [self assert:((inner) == ("yeet")) message:"chained — inner value"];
+
+        // Inner missing — at: returns a null node; under loud-fail the chain stops there
+        // rather than propagating a silent nil through a second send.
+        const missingInner = [tree at:"nope"];
+        [self assert:(missingInner == null) message:"chained — missing inner is null"];
+    }
+
+    - (void) testToIntToFloatReturnNilNot0 {
+        // String toInt / toFloat are Int? / Float?, so ?? supplies the default.
+        const badInt   = ["xyz" toInt]   ?? 99;
+        const badFloat = ["xyz" toFloat] ?? 9.9;
+        [self assert:((badInt) == (99)) message:"toInt invalid → the default"];
+        Float __ef2 = (badFloat) - (9.9);
+        [self assert:([__ef2 abs] < 0.0001) message:"toFloat invalid → the default"];
+    }
+
+    - (void) testNullableObjectQueryOneStyle {
+        // File.exists returns Bool (non-nullable), readAll returns String
+        // We test nullable indirectly via DataTree at: returning null for missing keys
+        const nested = [JSON parse:"{\"a\":{\"b\":42}}"];
+        const deep   = [?[nested at:"a"] at:"b"];
+        [self assert:(deep != null) message:"nested found != null"];
+        const deepVal = [?deep intValue] ?? 0;
+        [self assert:((deepVal) == (42)) message:"nested deep value"];
+
+        const gone = [?[nested at:"a"] at:"missing"];
+        [self assert:(gone == null) message:"nested missing == null"];
+    }
+
+    - (void) testChainedOptionalAccessDeepNullPropagation {
+        // Loud-fail contract (O-NULLGUARD): a send to a null receiver traps, so chaining
+        // at: is safe only while each intermediate is present. A missing key yields a null
+        // node, which you check before descending — you do not send a second at: to it.
+        const deepTree = [JSON parse:"{\"a\":{\"b\":42}}"];
+
+        // Good path — both levels exist, so every intermediate is non-null.
+        const deepGood = [?[deepTree at:"a"] at:"b"];
+        [self assert:(deepGood != null) message:"deep good != null"];
+        const deepGoodVal = [?deepGood intValue] ?? 0;
+        [self assert:((deepGoodVal) == (42)) message:"deep good value"];
+
+        // Second key missing — the first level is present, so the final at: runs on a
+        // non-null node and returns null.
+        const deepBad = [?[deepTree at:"a"] at:"missing"];
+        [self assert:(deepBad == null) message:"deep bad == null"];
+
+        // First key missing — the intermediate is itself null. Check it; do not descend
+        // (that second at: is exactly the send loud-fail traps).
+        const missingMid = [deepTree at:"missing"];
+        [self assert:(missingMid == null) message:"missing intermediate is null"];
+
+        // A first-level miss at any depth is the same: stop at the null node.
+        const tripleMid = [deepTree at:"x"];
+        [self assert:(tripleMid == null) message:"missing first level is null (no deeper send)"];
+    }
+}
+

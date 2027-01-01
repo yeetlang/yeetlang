@@ -1,0 +1,100 @@
+import Yeet.Foundation.ControlBus: Broker;
+import ZombieTown: World, Log;
+
+// The resolver's rules on a deterministic board (no random walls, hit chance 100%).
+class WorldTests : YeetTest {
+    + (World) emptyWorld:(Broker)b {
+        Log events = [Log init];
+        World w = [World initEmptyWidth:10
+                                 height:6
+                                 events:events
+                                  kills:[b counter:"kills" initial:0]
+                                 losses:[b counter:"losses" initial:0]
+                                  phase:[b status:"phase" initial:"calm"]];
+        [w setHitChance:100];
+        return w;
+    }
+
+    - (void) testBiteWoundsThenKillsAndPhaseFollows {
+        Broker b = [Broker init];
+        World w = [WorldTests emptyWorld:b];
+        [w placeKind:"Z" x:2 y:2 hp:1];      // id 0
+        [w placeKind:"S" x:3 y:2 hp:2];      // id 1
+        [self assert:([w survivors] == 1 && [w zombies] == 1) message:"one of each placed"];
+        [w propose:"bite 0 1"];
+        [w resolve];
+        [self assert:([w hpOf:1] == 1) message:"the first bite wounds"];
+        [self assert:([w isAlive:1]) message:"...the survivor is still up"];
+        [self assert:(([[b status:"phase" initial:""] get]) == "alert") message:"a zombie within 2 of a survivor: alert"];
+        [w propose:"bite 0 1"];
+        [w resolve];
+        [self assert:(![w isAlive:1]) message:"the second bite kills"];
+        [self assert:([w survivors] == 0) message:"the survivor count fell"];
+        [self assert:([[b counter:"losses" initial:0] get] == 1) message:"the losses cell counted it"];
+        [self assert:(([[b status:"phase" initial:""] get]) == "overrun") message:"no survivors: overrun"];
+        Array dead = [w reapDead];
+        [self assert:([dead count] == 1) message:"the dead id was reaped once"];
+        Int d0 = [dead at:0];
+        [self assert:(d0 == 1) message:"...and it is the survivor's"];
+        Array again = [w reapDead];
+        [self assert:([again count] == 0) message:"a second reap is empty"];
+        [self assert:([w isOver]) message:"the game is over"];
+    }
+
+    - (void) testShotInRangeKillsOutOfRangeMisses {
+        Broker b = [Broker init];
+        World w = [WorldTests emptyWorld:b];
+        [w placeKind:"Z" x:2 y:2 hp:1];      // id 0
+        [w placeKind:"Z" x:1 y:4 hp:1];      // id 1 — distance 4 from the survivor (out of range)
+        [w placeKind:"S" x:5 y:2 hp:2];      // id 2 — distance 3 from Z0
+        [w propose:"shoot 2 1"];              // out of range
+        [w resolve];
+        [self assert:([w isAlive:1]) message:"a shot at range 4 misses"];
+        [self assert:([w shots] == 1) message:"...but counts as a shot"];
+        [w propose:"shoot 2 0"];
+        [w resolve];
+        [self assert:(![w isAlive:0]) message:"a shot at range 3 with 100% accuracy kills"];
+        [self assert:([[b counter:"kills" initial:0] get] == 1) message:"the kills cell counted it"];
+        [self assert:([w zombies] == 1) message:"one zombie left"];
+    }
+
+    - (void) testMovesRespectWallsAndOccupancy {
+        Broker b = [Broker init];
+        World w = [WorldTests emptyWorld:b];
+        [w placeKind:"Z" x:1 y:1 hp:1];      // id 0, in the corner
+        [w placeKind:"Z" x:2 y:1 hp:1];      // id 1, right next to it
+        [w propose:"move 0 -1 0"];            // into the wall
+        [w propose:"move 0 1 0"];             // onto Z1
+        [w propose:"move 1 1 1"];             // free
+        [w resolve];
+        [self assert:([w xOf:0] == 1 && [w yOf:0] == 1) message:"neither the wall nor the occupied cell was entered"];
+        [self assert:([w xOf:1] == 3 && [w yOf:1] == 2) message:"the free move happened"];
+    }
+
+    - (void) testShotsResolveBeforeBites {
+        Broker b = [Broker init];
+        World w = [WorldTests emptyWorld:b];
+        [w placeKind:"Z" x:2 y:2 hp:1];      // id 0
+        [w placeKind:"S" x:3 y:2 hp:1];      // id 1, adjacent, 1 hp
+        [w propose:"bite 0 1"];               // arrives first...
+        [w propose:"shoot 1 0"];              // ...but shots resolve first
+        [w resolve];
+        [self assert:(![w isAlive:0]) message:"the zombie was shot"];
+        [self assert:([w isAlive:1]) message:"...so its bite never landed"];
+    }
+
+    - (void) testSnapshotListsLivingEntitiesOnly {
+        Broker b = [Broker init];
+        World w = [WorldTests emptyWorld:b];
+        [w placeKind:"Z" x:2 y:2 hp:1];
+        [w placeKind:"S" x:5 y:2 hp:2];
+        String snap = [w snapshot];
+        [self assert:([snap contains:"0 Z 2 2 1"]) message:"the zombie line is present"];
+        [self assert:([snap contains:"1 S 5 2 2"]) message:"the survivor line is present"];
+        [w propose:"shoot 1 0"];
+        [w resolve];
+        String after = [w snapshot];
+        [self assert:(![after contains:"0 Z 2 2 1"]) message:"a dead entity leaves the snapshot"];
+        [self assert:([after startsWith:"10 6 1"]) message:"the header carries the size and the tick"];
+    }
+}

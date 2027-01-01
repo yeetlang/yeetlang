@@ -1,0 +1,1290 @@
+{
+  "module": "Yeet.Foundation.Crypto",
+  "path": "Yeet.Foundation.Crypto",
+  "version": "0.3.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "HashAlgorithm",
+    "Hash",
+    "Base64",
+    "Crypto",
+    "AES",
+    "Random",
+    "Password",
+    "JWT",
+    "Certificate",
+    "KeyPair"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_crypto.h",
+    "sources": [
+      "yeet_foundation_crypto.cpp"
+    ],
+    "lib": "yeet_foundation_crypto"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [
+      "ssl",
+      "crypto",
+      "argon2"
+    ],
+    "system_headers": [
+      "openssl/ssl.h"
+    ]
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "Certificate": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Crypto::Certificate>",
+      "form": "ptr",
+      "lane_kind": "record"
+    },
+    "KeyPair": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Crypto::KeyPair>",
+      "form": "ptr",
+      "lane_kind": "record"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "Hash",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "sha256:",
+          "call": "::Yeet::Foundation::Crypto::Hash::sha256({0})",
+          "returns": "String",
+          "description": "The SHA-256 digest of the input (FIPS 180-4). Legacy hex-string form; prefer `digest:using:`.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "md5:",
+          "call": "::Yeet::Foundation::Crypto::Hash::md5({0})",
+          "returns": "String",
+          "description": "The MD5 digest of the input (RFC 1321). Legacy hex-string form; prefer `digest:using:`.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "hmacSha256:key:",
+          "call": "::Yeet::Foundation::Crypto::Hash::hmacSha256({0}, {1})",
+          "returns": "String",
+          "description": "The HMAC-SHA256 of the message under the key. Legacy hex-string form; prefer `hmac:key:using:`.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "equalsConstantTime:to:",
+          "call": "::Yeet::Foundation::Crypto::Hash::equalsConstantTime({0}, {1})",
+          "returns": "Bool",
+          "description": "Compares two strings (e.g. HMACs or tokens) in constant time \u2014 no early exit on the first differing byte, so it leaks no timing signal. Use this to compare secrets instead of ==, which short-circuits.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "digest:using:",
+          "call": "::Yeet::Foundation::Crypto::Hash::digest({0}, {1})",
+          "returns": "Bytes",
+          "description": "The digest of the bytes under the given algorithm, as raw bytes (not hex).",
+          "param_types": [
+            "Bytes",
+            "HashAlgorithm"
+          ]
+        },
+        {
+          "selector": "hmac:key:using:",
+          "call": "::Yeet::Foundation::Crypto::Hash::hmac({0}, {1}, {2})",
+          "returns": "Bytes",
+          "description": "The HMAC (RFC 2104) of the message under the key and algorithm, as raw bytes.",
+          "param_types": [
+            "Bytes",
+            "Bytes",
+            "HashAlgorithm"
+          ]
+        },
+        {
+          "selector": "digestBytesFor:",
+          "call": "::Yeet::Foundation::Crypto::Hash::digestBytesFor({0})",
+          "returns": "Int",
+          "description": "The digest length in bytes for the algorithm (e.g. 32 for SHA-256, 64 for SHA-512).",
+          "param_types": [
+            "HashAlgorithm"
+          ]
+        },
+        {
+          "selector": "blockBytesFor:",
+          "call": "::Yeet::Foundation::Crypto::Hash::blockBytesFor({0})",
+          "returns": "Int",
+          "description": "The internal block size in bytes for the algorithm (64, or 128 for SHA-384/512).",
+          "param_types": [
+            "HashAlgorithm"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Base64",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "encode:",
+          "call": "::Yeet::Foundation::Crypto::Base64::encode({0})",
+          "returns": "String",
+          "description": "Base64-encode the input (RFC 4648). Legacy string form; prefer `[bytes base64]`.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "decode:",
+          "call": "::Yeet::Foundation::Crypto::Base64::decode({0})",
+          "returns": "String",
+          "description": "Base64-decode the input (RFC 4648). Legacy string form; prefer `[Bytes fromBase64:s]`. Malformed input returns \"\" \u2014 the same as empty input \u2014 so this form cannot tell you the input was bad.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Crypto",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "randomHex:",
+          "call": "::Yeet::Foundation::Crypto::Crypto::randomHex({0})",
+          "returns": "String",
+          "description": "n random bytes as a lowercase hex string (length 2n).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "pbkdf2:salt:iterations:length:",
+          "call": "::Yeet::Foundation::Crypto::Crypto::pbkdf2({0}, {1}, {2}, {3})",
+          "returns": "String",
+          "description": "PBKDF2-HMAC-SHA256. `salt` is hex-encoded; returns `length` derived bytes as a lowercase hex string. Throws on bad hex / params (iterations must be 1 to 100,000,000).",
+          "param_types": [
+            "String",
+            "String",
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "rsaEncryptOAEP:publicPEM:",
+          "call": "::Yeet::Foundation::Crypto::Crypto::rsaEncryptOAEP({0}, {1})",
+          "returns": "Bytes",
+          "description": "RSA-OAEP-encrypt a short blob with an RSA public key given in PEM form. The data must fit the key (for a 2048-bit key, at most ~190 bytes). Throws if the PEM cannot be parsed, the key is under 2048 bits, or the data is too large. Public-key encryption \u2014 only the matching private key can decrypt. (Used, for example, for MySQL caching_sha2_password full authentication over a channel without TLS.)",
+          "param_types": [
+            "Bytes",
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "AES",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "encrypt:password:",
+          "call": "::Yeet::Foundation::Crypto::AES::encrypt({0}, {1})",
+          "returns": "String",
+          "description": "Encrypt the plaintext under the password, returning a self-describing Base64 blob (version, KDF iterations, salt, IV, ciphertext, MAC). A fresh random salt + IV per call, so output differs every time. Throws on an empty password.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "decrypt:password:",
+          "call": "::Yeet::Foundation::Crypto::AES::decrypt({0}, {1})",
+          "returns": "String",
+          "description": "Decrypt a blob produced by encrypt:password:. Throws if the password is wrong or the blob was tampered with (indistinguishable by design); returns the recovered plaintext on success.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "aeadSeal:key:nonce:aad:",
+          "call": "::Yeet::Foundation::Crypto::AES::aeadSeal({0}, {1}, {2}, {3})",
+          "returns": "Bytes",
+          "description": "Seal plaintext with AES-256-GCM: key is 32 raw bytes, nonce 12 bytes (unique per key \u2014 never reuse a (key, nonce) pair), aad is authenticated-but-not-encrypted data (may be empty). Returns ciphertext with the 16-byte tag appended. No KDF \u2014 derive the key once (Crypto.pbkdf2 or KeyPair ECDH) and seal per frame cheaply.",
+          "param_types": [
+            "Bytes",
+            "Bytes",
+            "Bytes",
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "aeadOpen:key:nonce:aad:",
+          "call": "::Yeet::Foundation::Crypto::AES::aeadOpen({0}, {1}, {2}, {3})",
+          "returns": "Bytes",
+          "description": "Open an aeadSeal: box (ciphertext with the 16-byte tag appended) under the same key, nonce and aad; returns the plaintext, and throws on authentication failure (wrong key, nonce or AAD, or tampered bytes).",
+          "param_types": [
+            "Bytes",
+            "Bytes",
+            "Bytes",
+            "Bytes"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Random",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "secureBytes:",
+          "call": "::Yeet::Foundation::Crypto::Random::secureBytes({0})",
+          "returns": "Bytes",
+          "description": "n cryptographically secure bytes (getrandom(2)); n==0 \u2192 empty; throws for n<0 or n over 1 GiB.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "secureInt",
+          "call": "::Yeet::Foundation::Crypto::Random::secureInt()",
+          "returns": "Int",
+          "description": "A full-range uniform secure 64-bit value."
+        },
+        {
+          "selector": "secureIntBelow:",
+          "call": "::Yeet::Foundation::Crypto::Random::secureIntBelow({0})",
+          "returns": "Int",
+          "description": "An unbiased uniform integer in 0..bound-1 (rejection sampling); bound<=0 \u2192 throws.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "hexToken:",
+          "call": "::Yeet::Foundation::Crypto::Random::hexToken({0})",
+          "returns": "String",
+          "description": "nBytes secure bytes as a lowercase hex string (length 2\u00b7nBytes); nBytes<0 \u2192 throws.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "uuid4",
+          "call": "::Yeet::Foundation::Crypto::Random::uuid4()",
+          "returns": "String",
+          "description": "An RFC-4122 version-4 UUID string (8-4-4-4-12 lowercase hex)."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Password",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "hash:",
+          "call": "::Yeet::Foundation::Crypto::Password::hash({0})",
+          "returns": "String",
+          "description": "Hash a password for storage with argon2id (the default, OWASP's first choice). Throws on an empty password.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "hash:iterations:",
+          "call": "::Yeet::Foundation::Crypto::Password::hashWithIterations({0}, {1})",
+          "returns": "String",
+          "description": "Hash a password with PBKDF2-HMAC-SHA256 at the given iteration count, 1 to 100,000,000 (for callers who need PBKDF2, e.g. FIPS contexts). A low count is accepted as given; an empty password throws.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "verify:stored:",
+          "call": "::Yeet::Foundation::Crypto::Password::verify({0}, {1})",
+          "returns": "Bool",
+          "description": "Verify a password against a stored hash, dispatching on its algorithm prefix; constant-time, never throws on malformed input (returns false \u2014 as it does for a PBKDF2 hash shorter than 16 bytes). One thing throws, because it is not a mismatch: a stored hash that names more work than the ceiling allows \u2014 for argon2, over 1 GiB of memory, over 4 GiB-passes of memory times passes, or over 16 lanes (change these with setArgon2MaxMemoryKiB:maxWorkKiB:maxParallelism:); for PBKDF2, over 100,000,000 iterations or a hash longer than 64 bytes.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "setArgon2MaxMemoryKiB:maxWorkKiB:maxParallelism:",
+          "call": "::Yeet::Foundation::Crypto::Password::setArgon2Limits({0}, {1}, {2})",
+          "returns": "void",
+          "description": "Set, for the whole process, the most work verify: will do for a stored argon2 hash: the most memory in KiB, the most memory-times-passes in KiB, and the most lanes. The defaults are 1048576 (1 GiB), 4194304 (4 GiB-passes) and 16. Raise them to verify hashes imported from a system with stronger settings; lower them where a stored hash can come from someone you do not trust. Each must be at least 1; throws otherwise.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "JWT",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "signHS256:key:",
+          "call": "::Yeet::Foundation::Crypto::JWT::signHS256({0}, {1})",
+          "returns": "String",
+          "description": "Sign the claims as an HS256 (HMAC-SHA256) JWT under the key. Throws on an empty key.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "verifyHS256:key:",
+          "call": "::Yeet::Foundation::Crypto::JWT::verifyHS256({0}, {1})",
+          "returns": "Bool",
+          "description": "Verify an HS256 token's SIGNATURE under the key. Does NOT check exp/nbf \u2014 pair with claimsActive() before trusting the token. Throws on an empty key (a secret that was never loaded is a configuration error, not a bad token).",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "signRS256:privatePEM:",
+          "call": "::Yeet::Foundation::Crypto::JWT::signRS256({0}, {1})",
+          "returns": "String",
+          "description": "Sign the claims as an RS256 (RSA PKCS#1 v1.5 + SHA-256) JWT with the private-key PEM. Throws on an RSA key under 2048 bits.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "verifyRS256:publicPEM:",
+          "call": "::Yeet::Foundation::Crypto::JWT::verifyRS256({0}, {1})",
+          "returns": "Bool",
+          "description": "Verify an RS256 token's SIGNATURE against the signer's public-key PEM. Does NOT check exp/nbf \u2014 pair with claimsActive() before trusting the token. Throws on an RSA key under 2048 bits (a key that weak is a configuration error, not a bad token).",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "signES256:privatePEM:",
+          "call": "::Yeet::Foundation::Crypto::JWT::signES256({0}, {1})",
+          "returns": "String",
+          "description": "Sign the claims as an ES256 (ECDSA P-256 + SHA-256, JOSE raw r||s) JWT with the private-key PEM.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "verifyES256:publicPEM:",
+          "call": "::Yeet::Foundation::Crypto::JWT::verifyES256({0}, {1})",
+          "returns": "Bool",
+          "description": "Verify an ES256 token's SIGNATURE against the signer's public-key PEM. Does NOT check exp/nbf \u2014 pair with claimsActive() before trusting the token.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "claimsOf:",
+          "call": "::Yeet::Foundation::Crypto::JWT::claimsOf({0})",
+          "returns": "String",
+          "description": "Decode a token's payload WITHOUT verifying; \"\" if malformed. Always verify separately before trusting claims.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "claimsActive:",
+          "call": "::Yeet::Foundation::Crypto::JWT::claimsActive({0})",
+          "returns": "Bool",
+          "description": "True if the claims JSON is currently time-valid: its `exp` (if present) is in the future and its `nbf` (if present) is in the past, each with 60s of clock-skew leeway. A signature check (verifyHS256/RS256/ES256) proves authenticity; this proves the token hasn't expired and has become active \u2014 call both. A token with neither claim is treated as active. Only top-level claims count; malformed JSON, or an `exp`/`nbf` that is duplicated or not a number, is not active.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Certificate",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "fromPEM:",
+          "call": "::Yeet::Foundation::Crypto::Certificate::fromPEM({0}).shared()",
+          "returns": "Certificate",
+          "description": "Parse a certificate from a PEM string. Throws (a Core Exception with OpenSSL's reason) if the text is not a PEM X.509 certificate; the result is never null.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "fromDER:",
+          "call": "::Yeet::Foundation::Crypto::Certificate::fromDER({0}).shared()",
+          "returns": "Certificate",
+          "description": "Parse a certificate from raw DER bytes. Throws (with OpenSSL's reason) for empty or undecodable bytes; the result is never null.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "selfSignedWith:subject:days:",
+          "call": "::Yeet::Foundation::Crypto::Certificate::selfSignedWith({0}, {1}, {2}).shared()",
+          "returns": "Certificate",
+          "description": "Mint a self-signed X.509 v3 certificate (SHA-256, CA:FALSE, random serial) over the key pair, with subject and issuer CN set to `cn`, valid for `days` days from now (and from five minutes before now, so a peer with a slightly slow clock accepts it). When `cn` is a host name or an IP address it is also written as the certificate's subjectAltName, which is where clients look when they verify a host. The key pair must hold a private key; throws on a public-only pair, days < 1, or an OpenSSL failure. The result is never null.",
+          "param_types": [
+            "KeyPair",
+            "String",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Certificate",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "pem",
+          "call": "{recv}->get_pem()",
+          "returns": "String",
+          "query": true,
+          "description": "This certificate as PEM text (the inverse of fromPEM:)."
+        },
+        {
+          "selector": "subject",
+          "call": "{recv}->get_subject()",
+          "returns": "String",
+          "query": true,
+          "description": "The subject distinguished name, one-line form (e.g. \"/CN=localhost/O=Acme\")."
+        },
+        {
+          "selector": "issuer",
+          "call": "{recv}->get_issuer()",
+          "returns": "String",
+          "query": true,
+          "description": "The issuer distinguished name, one-line form."
+        },
+        {
+          "selector": "serialNumber",
+          "call": "{recv}->get_serialNumber()",
+          "returns": "String",
+          "query": true,
+          "description": "The serial number, uppercase hex."
+        },
+        {
+          "selector": "notBefore",
+          "call": "{recv}->get_notBefore()",
+          "returns": "String",
+          "query": true,
+          "description": "The start of the validity window, human-readable UTC (e.g. \"Jun 25 15:00:00 2026 GMT\")."
+        },
+        {
+          "selector": "notAfter",
+          "call": "{recv}->get_notAfter()",
+          "returns": "String",
+          "query": true,
+          "description": "The end of the validity window, human-readable UTC."
+        },
+        {
+          "selector": "version",
+          "call": "{recv}->get_version()",
+          "returns": "Int",
+          "query": true,
+          "description": "The X.509 version (1/2/3)."
+        },
+        {
+          "selector": "signatureAlgorithm",
+          "call": "{recv}->get_signatureAlgorithm()",
+          "returns": "String",
+          "query": true,
+          "description": "The signature algorithm (e.g. \"sha256WithRSAEncryption\")."
+        },
+        {
+          "selector": "publicKeyAlgorithm",
+          "call": "{recv}->get_publicKeyAlgorithm()",
+          "returns": "String",
+          "query": true,
+          "description": "The public-key algorithm (e.g. \"rsaEncryption\")."
+        },
+        {
+          "selector": "publicKeyBits",
+          "call": "{recv}->get_publicKeyBits()",
+          "returns": "Int",
+          "query": true,
+          "description": "The public-key size in bits."
+        },
+        {
+          "selector": "fingerprintSHA256",
+          "call": "{recv}->get_fingerprintSHA256()",
+          "returns": "String",
+          "query": true,
+          "description": "The SHA-256 fingerprint, lowercase hex, no colons."
+        },
+        {
+          "selector": "fingerprintSHA1",
+          "call": "{recv}->get_fingerprintSHA1()",
+          "returns": "String",
+          "query": true,
+          "description": "The SHA-1 fingerprint, lowercase hex, no colons."
+        },
+        {
+          "selector": "isCA",
+          "call": "{recv}->get_isCA()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the basic-constraints CA flag is set."
+        },
+        {
+          "selector": "isSelfSigned",
+          "call": "{recv}->get_isSelfSigned()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the certificate is self-signed: its subject equals its issuer and its own key made its signature."
+        },
+        {
+          "selector": "isValidNow",
+          "call": "{recv}->get_isValidNow()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether notBefore <= now <= notAfter."
+        },
+        {
+          "selector": "isExpired",
+          "call": "{recv}->get_isExpired()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether now is past notAfter."
+        },
+        {
+          "selector": "daysUntilExpiry",
+          "call": "{recv}->get_daysUntilExpiry()",
+          "returns": "Int",
+          "query": true,
+          "description": "Days from now until notAfter (negative if past)."
+        },
+        {
+          "selector": "subjectAltNames",
+          "call": "{recv}->subjectAltNames()",
+          "returns": "Array",
+          "description": "The Subject Alternative Names as \"DNS:host\" / \"IP:addr\" strings (empty if none)."
+        },
+        {
+          "selector": "verifyAgainstCA:",
+          "call": "{recv}->verifyAgainstCA({0})",
+          "returns": "Bool",
+          "description": "Whether this certificate is signed by `ca` (the sole trust anchor) and currently valid; false on any failure.",
+          "param_types": [
+            "Certificate"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "KeyPair",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "generateRSA:",
+          "call": "::Yeet::Foundation::Crypto::KeyPair::generateRSA({0}).shared()",
+          "returns": "KeyPair",
+          "description": "Generate a fresh RSA key pair of the given bit size (2048 to 8192); throws on an invalid size or generation failure.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "generateEC:",
+          "call": "::Yeet::Foundation::Crypto::KeyPair::generateEC({0}).shared()",
+          "returns": "KeyPair",
+          "description": "Generate a fresh EC key pair on the named curve (\"P-256\", \"P-384\", or \"P-521\"); throws on an unsupported curve or generation failure.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "fromPrivatePEM:",
+          "call": "::Yeet::Foundation::Crypto::KeyPair::fromPrivatePEM({0}).shared()",
+          "returns": "KeyPair",
+          "description": "Load a key pair from a private-key PEM; throws if it is not a valid private key, or is an RSA key under 2048 bits.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "fromPublicPEM:",
+          "call": "::Yeet::Foundation::Crypto::KeyPair::fromPublicPEM({0}).shared()",
+          "returns": "KeyPair",
+          "description": "Load a public-only key pair from a public-key PEM (can verify/encrypt, not sign/decrypt/derive); throws if it is not a valid public key, or is an RSA key under 2048 bits.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "KeyPair",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "sign:",
+          "call": "{recv}->sign({0})",
+          "returns": "String",
+          "description": "Sign the message (RSA-PSS or ECDSA over SHA-256); returns the signature as unpadded base64url.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "verify:signature:",
+          "call": "{recv}->verify({0}, {1})",
+          "returns": "Bool",
+          "description": "Verify a signature over the message: what sign: returns (unpadded base64url), or standard base64 \u2014 one alphabet or the other, not a mix.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "encrypt:",
+          "call": "{recv}->encrypt({0})",
+          "returns": "String",
+          "description": "Encrypt a small plaintext with RSA-OAEP (RSA keys only); returns unpadded base64url. EC keys raise.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "decrypt:",
+          "call": "{recv}->decrypt({0})",
+          "returns": "String",
+          "description": "Decrypt an RSA-OAEP blob \u2014 what encrypt: returns (unpadded base64url), or standard base64; returns the plaintext.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "sharedSecretWith:",
+          "call": "{recv}->sharedSecretWith({0})",
+          "returns": "String",
+          "description": "Derive an ECDH shared secret with the peer key (EC keys only), returned as hex.",
+          "param_types": [
+            "KeyPair"
+          ]
+        },
+        {
+          "selector": "deriveSharedKeyWith:",
+          "call": "{recv}->deriveSharedKeyWith({0})",
+          "returns": "String",
+          "param_types": [
+            "KeyPair"
+          ]
+        },
+        {
+          "selector": "algorithm",
+          "call": "{recv}->get_algorithm()",
+          "returns": "String",
+          "query": true,
+          "description": "The key algorithm: \"RSA\", \"EC\", or \"\"."
+        },
+        {
+          "selector": "bits",
+          "call": "{recv}->get_bits()",
+          "returns": "Int",
+          "query": true,
+          "description": "The key size in bits."
+        },
+        {
+          "selector": "hasPrivateKey",
+          "call": "{recv}->get_hasPrivateKey()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the pair holds a private key."
+        },
+        {
+          "selector": "publicPEM",
+          "call": "{recv}->publicPEM()",
+          "returns": "String",
+          "query": true,
+          "description": "The public key as SubjectPublicKeyInfo PEM."
+        },
+        {
+          "selector": "privatePEM",
+          "call": "{recv}->privatePEM()",
+          "returns": "String",
+          "query": true,
+          "description": "The private key as PKCS#8 PEM (raises if public-only)."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "AES": {
+      "methods": {
+        "aeadOpen": [
+          [
+            4,
+            4
+          ]
+        ],
+        "aeadSeal": [
+          [
+            4,
+            4
+          ]
+        ],
+        "decrypt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "encrypt": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Base64": {
+      "methods": {
+        "decode": [
+          [
+            1,
+            1
+          ]
+        ],
+        "encode": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Base64Impl": {
+      "methods": {
+        "decode": [
+          [
+            1,
+            1
+          ]
+        ],
+        "encode": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Certificate": {
+      "methods": {
+        "fromDER": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fromPEM": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_daysUntilExpiry": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_fingerprintSHA1": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_fingerprintSHA256": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_isCA": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_isExpired": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_isSelfSigned": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_isValidNow": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_issuer": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_notAfter": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_notBefore": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_pem": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_publicKeyAlgorithm": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_publicKeyBits": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_serialNumber": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_signatureAlgorithm": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_subject": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_version": [
+          [
+            0,
+            0
+          ]
+        ],
+        "selfSignedWith": [
+          [
+            3,
+            3
+          ]
+        ],
+        "subjectAltNames": [
+          [
+            0,
+            0
+          ]
+        ],
+        "verifyAgainstCA": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Crypto": {
+      "methods": {
+        "pbkdf2": [
+          [
+            4,
+            4
+          ]
+        ],
+        "randomHex": [
+          [
+            1,
+            1
+          ]
+        ],
+        "rsaEncryptOAEP": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "HMAC": {
+      "methods": {
+        "sha256": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Hash": {
+      "methods": {
+        "blockBytesFor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "digest": [
+          [
+            2,
+            2
+          ]
+        ],
+        "digestBytesFor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "equalsConstantTime": [
+          [
+            2,
+            2
+          ]
+        ],
+        "hmac": [
+          [
+            3,
+            3
+          ]
+        ],
+        "hmacSha256": [
+          [
+            2,
+            2
+          ]
+        ],
+        "md5": [
+          [
+            1,
+            1
+          ]
+        ],
+        "sha256": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "JWT": {
+      "methods": {
+        "claimsActive": [
+          [
+            1,
+            1
+          ]
+        ],
+        "claimsOf": [
+          [
+            1,
+            1
+          ]
+        ],
+        "signES256": [
+          [
+            2,
+            2
+          ]
+        ],
+        "signHS256": [
+          [
+            2,
+            2
+          ]
+        ],
+        "signRS256": [
+          [
+            2,
+            2
+          ]
+        ],
+        "verifyES256": [
+          [
+            2,
+            2
+          ]
+        ],
+        "verifyHS256": [
+          [
+            2,
+            2
+          ]
+        ],
+        "verifyRS256": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "KeyPair": {
+      "methods": {
+        "decrypt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "deriveSharedKeyWith": [
+          [
+            1,
+            1
+          ]
+        ],
+        "encrypt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fromPrivatePEM": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fromPublicPEM": [
+          [
+            1,
+            1
+          ]
+        ],
+        "generateEC": [
+          [
+            1,
+            1
+          ]
+        ],
+        "generateRSA": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_algorithm": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_bits": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_hasPrivateKey": [
+          [
+            0,
+            0
+          ]
+        ],
+        "privatePEM": [
+          [
+            0,
+            0
+          ]
+        ],
+        "publicPEM": [
+          [
+            0,
+            0
+          ]
+        ],
+        "sharedSecretWith": [
+          [
+            1,
+            1
+          ]
+        ],
+        "sign": [
+          [
+            1,
+            1
+          ]
+        ],
+        "verify": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "MD5": {
+      "methods": {
+        "hash": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Password": {
+      "methods": {
+        "hash": [
+          [
+            1,
+            1
+          ]
+        ],
+        "hashWithIterations": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setArgon2Limits": [
+          [
+            3,
+            3
+          ]
+        ],
+        "verify": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Random": {
+      "methods": {
+        "hexToken": [
+          [
+            1,
+            1
+          ]
+        ],
+        "secureBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "secureInt": [
+          [
+            0,
+            0
+          ]
+        ],
+        "secureIntBelow": [
+          [
+            1,
+            1
+          ]
+        ],
+        "uuid4": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "SHA256": {
+      "methods": {
+        "hash": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    }
+  },
+  "enums": {
+    "HashAlgorithm": {
+      "cpp": "::Yeet::Foundation::Crypto::HashAlgorithm",
+      "cases": [
+        {
+          "name": "Sha256",
+          "value": 0,
+          "description": "SHA-256 (FIPS 180-4) \u2014 the default choice for new code."
+        },
+        {
+          "name": "Sha384",
+          "value": 1,
+          "description": "SHA-384 (FIPS 180-4)."
+        },
+        {
+          "name": "Sha512",
+          "value": 2,
+          "description": "SHA-512 (FIPS 180-4)."
+        },
+        {
+          "name": "Sha1",
+          "value": 3,
+          "description": "SHA-1 \u2014 legacy, cryptographically weak; interop only (e.g. TOTP), never new work."
+        },
+        {
+          "name": "Md5",
+          "value": 4,
+          "description": "MD5 (RFC 1321) \u2014 legacy, cryptographically broken; non-security checksums / interop only."
+        }
+      ]
+    }
+  }
+}

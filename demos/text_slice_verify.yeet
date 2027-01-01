@@ -1,0 +1,16 @@
+// Bandolier slice #2 verification (Text).
+// [s matches:pat] is routed via the Text manifest to the free-function form
+// yeet_string_matches(s, pat), returning the structured type MatchResult.
+// Expected output:  match count=1
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        String s = "hello world 42";
+        MatchResult r = [s matches:"[0-9]+"];   // routed: free-function call form
+        if (r.isMatch) {
+            Int c = r.count;
+            [out writeText:"match count="];
+            [out writeText:[c toString]];
+        }
+    }
+}

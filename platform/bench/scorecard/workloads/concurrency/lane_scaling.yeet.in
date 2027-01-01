@@ -1,0 +1,32 @@
+// yeet:allow-multiclass
+// Scorecard fixture — concurrency.scaling_*. Eight independent units, each running the scalar
+// Int loop for N iterations with no shared state: fixed total work, with at most @P@ units
+// running at once. Checksum: "loop <8 * the loop's sum>". @N@ and @P@ are substituted.
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.OS: OS;
+class Spinner : Invocation {
+    Int n = 0;
+    - initWith:(Int)n label:(String)l { [self setLabel:l]; self.n = n; }
+    - (String) run {
+        Int sum = 0; Int i = 0;
+        until (i >= self.n) { sum = (sum + (i * 7)) % 1000003; i = i + 1; }
+        return [sum toString];
+    }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Coordinator c = [Coordinator on:[Broker init]];
+        Int k = 0;
+        until (k >= 8) { [c register:[Spinner initWith:@N@ label:$"s{k}"]]; k = k + 1; }
+        [c setMaxParallel:@P@];
+        [c execute];
+        until ([c isDone]) { [ControlBus drainMainLane]; [OS sleepMs:1]; }
+        InvocationResultSet r = [c resultSet];
+        Int total = 0; k = 0;
+        until (k >= 8) { total = total + ([[r valueAt:k] toInt] ?? 0); k = k + 1; }
+        [out writeLine:$"loop {total}"];
+        [ControlBus shutdown];
+    }
+}

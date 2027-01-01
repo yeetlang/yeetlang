@@ -1,0 +1,323 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, Checkbox, Divider, HorizontalList, Label, RadioGroup, Spacer, Splitter, Toggle,
+    UIEvent, VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// stress_selection.yeet — Checkbox, Toggle & RadioGroup Stress Test
+//
+// Covers:
+//   · 8 Checkboxes: initial true/false mix, disabled, tooltips, handler each
+//   · "Select All / Deselect All" buttons wired to individual checkboxes
+//   · 6 Toggles: initial on/off mix, disabled, tooltip, label update
+//   · 3 RadioGroups side by side: different option counts, different selections
+//   · Live state summary label tracking all selections
+// ─────────────────────────────────────────────────────────────────────────────
+
+// A handler that runs later holds a read-only copy of an Array it captures, so state a
+// handler changes lives in a small object instead (objects are shared, not copied).
+class StrCell {
+    String v = "";
+}
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Selection Stress Test — Yeet" width:900 height:700];
+        [win setMinSize:700 height:540];
+        [ThemeRegistry loadFromFile:"stress_theme.json"];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:20];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Selection Stress Test"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+        [root addChild:[Spacer fixed:4]];
+        Label sub = [Label initWithText:"Checkbox, Toggle, and RadioGroup — state tracking and edge cases."];
+        [sub applyRole:"label"];
+        [root addChild:sub];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        Label status = [Label initWithText:"Status: conn=Wi-Fi  theme=Dark  quality=High"];
+        [status applyRole:"label"];
+
+        // Shared radio state
+        StrCell connArr = [StrCell init];
+        connArr.v = "Wi-Fi";
+        StrCell themeArr = [StrCell init];
+        themeArr.v = "Dark";
+        StrCell qualArr = [StrCell init];
+        qualArr.v = "High";
+
+        // ── Checkbox section ──────────────────────────────────────────────
+        Splitter checkTop = [Splitter initHorizontal];
+        [checkTop setSplitRatio:0.45];
+        [checkTop setMinFirst:280];
+        [checkTop setMinSecond:200];
+        [checkTop setDividerWidth:8];
+
+        VerticalList checkLeft = [VerticalList init];
+        [checkLeft setGap:0];
+        [checkLeft setPadding:14];
+
+        Label cbHead = [Label initWithText:"Checkboxes"];
+        [cbHead applyRole:"heading"];
+        [checkLeft addChild:cbHead];
+        [checkLeft addChild:[Spacer fixed:8]];
+
+        Checkbox cb1 = [Checkbox initWithLabel:"Enable notifications"];
+        Checkbox cb2 = [Checkbox initWithLabel:"Auto-save (every 30s)"];
+        Checkbox cb3 = [Checkbox initWithLabel:"Dark mode"];
+        Checkbox cb4 = [Checkbox initWithLabel:"Sync to cloud"];
+        Checkbox cb5 = [Checkbox initWithLabel:"Show line numbers"];
+        Checkbox cb6 = [Checkbox initWithLabel:"Word wrap"];
+        Checkbox cb7 = [Checkbox initWithLabel:"Spell check"];
+
+        // "Select All / Deselect All" row
+        HorizontalList cbCtrl = [HorizontalList init];
+        [cbCtrl setGap:8];
+        Button selAll = [Button initWithRole:"secondaryButton"];
+        [selAll setLabel:"Select All"];
+        [selAll onClick:@(UIEvent)ev with:<cb1, cb2, cb3, cb4, cb5, cb6, cb7, status> do:{
+            [cb1 setChecked:true]; [cb2 setChecked:true]; [cb3 setChecked:true];
+            [cb4 setChecked:true]; [cb5 setChecked:true]; [cb6 setChecked:true];
+            [cb7 setChecked:true];
+            [status setText:"All checkboxes selected"];
+        }];
+        [cbCtrl addChild:selAll];
+        Button deselAll = [Button initWithRole:"secondaryButton"];
+        [deselAll setLabel:"Deselect All"];
+        [deselAll onClick:@(UIEvent)ev with:<cb1, cb2, cb3, cb4, cb5, cb6, cb7, status> do:{
+            [cb1 setChecked:false]; [cb2 setChecked:false]; [cb3 setChecked:false];
+            [cb4 setChecked:false]; [cb5 setChecked:false]; [cb6 setChecked:false];
+            [cb7 setChecked:false];
+            [status setText:"All checkboxes deselected"];
+        }];
+        [cbCtrl addChild:deselAll];
+        [checkLeft addChild:cbCtrl];
+        [checkLeft addChild:[Spacer fixed:10]];
+
+        [cb1 setChecked:true];
+        [cb1 setTooltip:"Receive desktop notifications"];
+        [cb1 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Notifications: " ++ [ev.boolValue toString])];
+        }];
+        [checkLeft addChild:cb1];
+
+        [cb2 setChecked:true];
+        [cb2 setTooltip:"Automatically save your work"];
+        [cb2 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Auto-save: " ++ [ev.boolValue toString])];
+        }];
+        [checkLeft addChild:cb2];
+
+        [cb3 setChecked:false];
+        [cb3 setTooltip:"Switch to dark color scheme"];
+        [cb3 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Dark mode: " ++ [ev.boolValue toString])];
+        }];
+        [checkLeft addChild:cb3];
+
+        [cb4 setChecked:true];
+        [cb4 setTooltip:"Keep files synced with the cloud"];
+        [cb4 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Sync: " ++ [ev.boolValue toString])];
+        }];
+        [checkLeft addChild:cb4];
+
+        [cb5 setChecked:false];
+        [cb5 setTooltip:"Display line numbers in the editor"];
+        [cb5 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Line numbers: " ++ [ev.boolValue toString])];
+        }];
+        [checkLeft addChild:cb5];
+
+        [cb6 setChecked:true];
+        [cb6 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Word wrap: " ++ [ev.boolValue toString])];
+        }];
+        [checkLeft addChild:cb6];
+
+        [cb7 setChecked:false];
+        [cb7 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Spell check: " ++ [ev.boolValue toString])];
+        }];
+        [checkLeft addChild:cb7];
+
+        Checkbox cb8 = [Checkbox initWithLabel:"Disabled option (read-only)"];
+        [cb8 setChecked:false];
+        [cb8 setEnabled:false];
+        [cb8 setTooltip:"This option cannot be changed"];
+        [checkLeft addChild:cb8];
+
+        [checkTop setFirst:checkLeft];
+
+        // ── Toggle section ────────────────────────────────────────────────
+        VerticalList toggleCol = [VerticalList init];
+        [toggleCol setGap:0];
+        [toggleCol setPadding:14];
+        [checkTop setSecond:toggleCol];
+        [root addChild:checkTop];
+
+        Label togHead = [Label initWithText:"Toggles"];
+        [togHead applyRole:"heading"];
+        [toggleCol addChild:togHead];
+        [toggleCol addChild:[Spacer fixed:18]];
+
+        Toggle t1 = [Toggle initWithRole:"toggle"];
+        [t1 setLabel:"Wi-Fi"];
+        [t1 setOn:true];
+        [t1 setTooltip:"Toggle Wi-Fi connection"];
+        [t1 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Wi-Fi: " ++ [ev.boolValue toString])];
+        }];
+        [toggleCol addChild:t1];
+        [toggleCol addChild:[Spacer fixed:10]];
+
+        Toggle t2 = [Toggle initWithRole:"toggle"];
+        [t2 setLabel:"Bluetooth"];
+        [t2 setOn:false];
+        [t2 setTooltip:"Toggle Bluetooth"];
+        [t2 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Bluetooth: " ++ [ev.boolValue toString])];
+        }];
+        [toggleCol addChild:t2];
+        [toggleCol addChild:[Spacer fixed:10]];
+
+        Toggle t3 = [Toggle initWithRole:"toggle"];
+        [t3 setLabel:"Location services"];
+        [t3 setOn:true];
+        [t3 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Location: " ++ [ev.boolValue toString])];
+        }];
+        [toggleCol addChild:t3];
+        [toggleCol addChild:[Spacer fixed:10]];
+
+        Toggle t4 = [Toggle initWithRole:"toggle"];
+        [t4 setLabel:"Analytics"];
+        [t4 setOn:false];
+        [t4 setTooltip:"Share anonymous usage data"];
+        [t4 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Analytics: " ++ [ev.boolValue toString])];
+        }];
+        [toggleCol addChild:t4];
+        [toggleCol addChild:[Spacer fixed:10]];
+
+        Toggle t5 = [Toggle initWithRole:"toggle"];
+        [t5 setLabel:"Beta features"];
+        [t5 setOn:false];
+        [t5 setTooltip:"Enable experimental features"];
+        [t5 onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Beta: " ++ [ev.boolValue toString])];
+        }];
+        [toggleCol addChild:t5];
+        [toggleCol addChild:[Spacer fixed:10]];
+
+        Toggle t6 = [Toggle initWithRole:"toggle"];
+        [t6 setLabel:"Disabled toggle"];
+        [t6 setOn:true];
+        [t6 setEnabled:false];
+        [t6 setTooltip:"This toggle is disabled"];
+        [toggleCol addChild:t6];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // ── RadioGroup section ─────────────────────────────────────────────
+        Label rgHead = [Label initWithText:"RadioGroups (3 independent groups):"];
+        [rgHead applyRole:"heading"];
+        [root addChild:rgHead];
+        [root addChild:[Spacer fixed:10]];
+
+        HorizontalList rgRow = [HorizontalList init];
+        [rgRow setGap:30];
+
+        // Group 1: Connection type (4 options)
+        VerticalList rgCol1 = [VerticalList init];
+        [rgCol1 setGap:4];
+        Label rg1lbl = [Label initWithText:"Connection:"];
+        [rg1lbl applyRole:"label"];
+        [rgCol1 addChild:rg1lbl];
+        RadioGroup rg1 = [RadioGroup initWithRole:"radioGroup"];
+        [rg1 addOption:"Wi-Fi"];
+        [rg1 addOption:"Ethernet"];
+        [rg1 addOption:"Cellular"];
+        [rg1 addOption:"Bluetooth"];
+        [rg1 setSelected:0];
+        [rg1 onSelect:@(UIEvent)ev with:<status, connArr, themeArr, qualArr> do:{
+            connArr.v = ev.stringValue;
+            String conn  = connArr.v;
+            String theme = themeArr.v;
+            String qual  = qualArr.v;
+            [status setText:("conn=" ++ conn ++ "  theme=" ++ theme ++ "  quality=" ++ qual)];
+        }];
+        [rgCol1 addChild:rg1];
+        [rgRow addChild:rgCol1];
+
+        // Group 2: Theme (3 options)
+        VerticalList rgCol2 = [VerticalList init];
+        [rgCol2 setGap:4];
+        Label rg2lbl = [Label initWithText:"Theme:"];
+        [rg2lbl applyRole:"label"];
+        [rgCol2 addChild:rg2lbl];
+        RadioGroup rg2 = [RadioGroup initWithRole:"radioGroup"];
+        [rg2 addOption:"System default"];
+        [rg2 addOption:"Dark"];
+        [rg2 addOption:"Light"];
+        [rg2 setSelected:1];
+        [rg2 onSelect:@(UIEvent)ev with:<status, connArr, themeArr, qualArr> do:{
+            themeArr.v = ev.stringValue;
+            String conn  = connArr.v;
+            String theme = themeArr.v;
+            String qual  = qualArr.v;
+            [status setText:("conn=" ++ conn ++ "  theme=" ++ theme ++ "  quality=" ++ qual)];
+        }];
+        [rgCol2 addChild:rg2];
+        [rgRow addChild:rgCol2];
+
+        // Group 3: Quality (5 options)
+        VerticalList rgCol3 = [VerticalList init];
+        [rgCol3 setGap:4];
+        Label rg3lbl = [Label initWithText:"Quality:"];
+        [rg3lbl applyRole:"label"];
+        [rgCol3 addChild:rg3lbl];
+        RadioGroup rg3 = [RadioGroup initWithRole:"radioGroup"];
+        [rg3 addOption:"Low"];
+        [rg3 addOption:"Medium"];
+        [rg3 addOption:"High"];
+        [rg3 addOption:"Ultra"];
+        [rg3 addOption:"Custom"];
+        [rg3 setSelected:2];
+        [rg3 onSelect:@(UIEvent)ev with:<status, connArr, themeArr, qualArr> do:{
+            qualArr.v = ev.stringValue;
+            String conn  = connArr.v;
+            String theme = themeArr.v;
+            String qual  = qualArr.v;
+            [status setText:("conn=" ++ conn ++ "  theme=" ++ theme ++ "  quality=" ++ qual)];
+        }];
+        [rgCol3 addChild:rg3];
+        [rgRow addChild:rgCol3];
+
+        [root addChild:rgRow];
+
+        [root addChild:[Spacer init]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:8]];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        [win onKey:@(String)key with:<win> do:{
+            if (key == "Escape" || key == "Ctrl+Q" || key == "Ctrl+q") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

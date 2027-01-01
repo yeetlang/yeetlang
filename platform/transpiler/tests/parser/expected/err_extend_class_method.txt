@@ -1,0 +1,1 @@
+ParseError: class (+) methods are not allowed in an extend block; extensions add instance methods only @ L2:5 [PLUS '+']

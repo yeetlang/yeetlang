@@ -1,0 +1,1 @@
+ParseError: const 'k' has no value. A const is bound to its value at the declaration: const k = …;  Use a plain declaration (Int k;) for a variable assigned later. @ L3:9 [CONST 'const']

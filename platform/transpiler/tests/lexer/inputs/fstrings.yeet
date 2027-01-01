@@ -1,0 +1,19 @@
+$"plain text"
+$"n is {n}"
+$"{first}{second}"
+$"{  spaced  }"
+$"send {[store title:cid maxLen:60]} done"
+$"math {secs / 60} min"
+$"braces {{literal}} and {x}"
+$"esc \" \n \t \\ \x41 \101"
+$""
+$"block {[arr forEach:@(Int)v do:{ [v show]; }]} after"
+$"multi
+line {x}
+end"
+const a = $"one" ++ $"{two}";
+$"slot on
+{
+  y
+} lines"
+$"café {x} ✓ {y}"

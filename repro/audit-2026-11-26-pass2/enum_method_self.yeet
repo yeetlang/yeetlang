@@ -1,0 +1,9 @@
+// yeet:allow-multiclass
+enum Coin { penny nickel
+  - (Int) cents { if (self == Coin.penny) { return 1; } return 5; }
+  - (Int) viaLocal { Coin me = self; match me { .penny : { return 1; }, .nickel : { return 5; } } }
+}
+enum Shape { circle: { Float r; } square: { Float s; }
+  - (Float) area { match self { .circle c : { return c.r * c.r * 3.14; }, .square q : { return q.s * q.s; }, _ : { return 0.0; } } }
+}
+class Main { + (void) main { Coin c = Coin.nickel; Shape s = Shape { circle: { r: 2.0 } }; [[Console stdout] writeLine:$"{[c cents]} {[c viaLocal]} {[s area]}"]; } }

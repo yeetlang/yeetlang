@@ -1,0 +1,61 @@
+import Yeet.Net.Sockets: Socket, SocketException;
+
+// Hub — the room. Homed on main (the listener's lane): every connection's handler void-sends here,
+// so membership and broadcast order are one lane's. The open SSE streams are kept by their socket fd.
+// A broadcast writes one `data:` frame to every stream — each write is to a socket homed on a reactor
+// lane, so off main it is a tell POSTED to that lane (HOMELANE-design §7.1 / D11): N streams fanned
+// out by N reactors in parallel, not serially on main. A write that throws (a vanished peer) sheds
+// that stream. This is relay's Hub shape, specialised to a write-only SSE downstream.
+class Hub {
+    Map#Socket streams;        // fd -> open SSE response socket
+    Int broadcasts = 0;
+    Int framesOut = 0;
+    Int shed = 0;
+
+    - init {
+        self.streams = [Map initWithKeys:String withValues:Socket];
+    }
+
+    - (void) add:(Int)fd socket:(Socket)s {
+        [self.streams set:[fd toString] to:s];
+    }
+
+    - (void) remove:(Int)fd {
+        String key = [fd toString];
+        if ([self.streams containsKey:key]) {
+            [self.streams remove:key];
+        }
+    }
+
+    - (Int) members {
+        return [self.streams count];
+    }
+
+    // Fan `msg` out to every open stream as an SSE data frame.
+    - (void) broadcast:(String)msg {
+        self.broadcasts = self.broadcasts + 1;
+        String frame = "data: " ++ msg ++ "\n\n";
+        Array#String dead = @[];
+        [[self.streams entries] forEach:@(Entry)e with:<frame, dead, self as me> do:{
+            Socket s = e.value;
+            try {
+                [s writeString:frame];                 // off main → posted to the stream's reactor lane
+                me.framesOut = me.framesOut + 1;
+            } catch:(SocketException)ex {
+                [dead append:e.key];
+            }
+        }];
+        [dead forEach:@(String)k with:<self as me> do:{
+            me.shed = me.shed + 1;
+            [me.streams remove:k];
+        }];
+    }
+
+    - (void) closeAll {
+        [[self.streams entries] forEach:@(Entry)e do:{
+            Socket s = e.value;
+            [s close];
+        }];
+        [self.streams removeAll];
+    }
+}

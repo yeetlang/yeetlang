@@ -1,0 +1,73 @@
+{
+  "//": "Hand-authored stub for Yeet.Net.Sockets. exports/types/routing/properties are generated",
+  "//2": "from the marked header. forms gives each type's C++ shape: Socket/UDPSocket/TLSSocket/",
+  "//3": "TLSContext are reference handles (ptr), Datagram a copied value. TLSContext has no instance",
+  "//4": "surface of its own — it is a factory handle (serverWithCertFile:keyFile: returns one,",
+  "//5": "acceptOn:context: consumes one), so its types entry is materialized from routing.",
+  "//6": "One sugar selector: Socket connect:port: is the 2-arg form of C++ connect(host,port,",
+  "//7": "timeout_ms=0) — a default argument the marks surface only in full as connect:port:timeoutMs:.",
+  "//8": "derive_ptr_nullability (null-safety A): return nullability comes from the C++ type. Every factory",
+  "//9": "(TCP connect*/listen*/accept, UDP, TLS) throws SocketException on failure and is ::Yeet::Core::NonNull<T>",
+  "//10": "(the sugar connect:port: says Socket by hand); only acceptTimeoutMs: is Socket? (nil = nothing arrived in time).",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": {
+    "header": "yeet_net_sockets.h",
+    "sources": [
+      "yeet_net_sockets.cpp"
+    ],
+    "lib": "yeet_net_sockets"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_eventloop",
+      "yeet_foundation_controlbus",
+      "yeet_foundation_crypto",
+      "yeet_foundation_tls"
+    ],
+    "system_libraries": [
+      "ssl",
+      "crypto"
+    ],
+    "system_headers": [
+      "openssl/ssl.h",
+      "openssl/err.h"
+    ]
+  },
+  "//net6": "NET-6 (kavik requests #4/#1-3): depends on yeet_foundation_crypto for TLSSocket peerCertificate (a Crypto Certificate, pinnable by fingerprint) and TLSContext serverWithCertificate:key: (in-memory cert+key, no PEM files).",
+  "//exc": "SocketException: every failing socket operation throws it, so Yeet code must be able to name it in a catch: — a bare export (caught, never sent anything), a value like HTTP's NetworkException family. Found by the Relay demo: it was thrown but not exported.",
+  "bare_exports": [
+    "SocketException"
+  ],
+  "forms": {
+    "Socket": "ptr",
+    "UDPSocket": "ptr",
+    "TLSSocket": "ptr",
+    "TLSContext": "ptr",
+    "Datagram": "value",
+    "SocketException": "value"
+  },
+  "sugar": [
+    {
+      "receiver_type": "Socket",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "connect:port:",
+          "param_types": [
+            "String",
+            "Int"
+          ],
+          "call": "::Yeet::Net::Sockets::Socket::connect({0}, {1}).shared()",
+          "returns": "Socket",
+          "blocking": true,
+          "description": "Connect a client TCP socket to host:port, optionally bounded by a connect timeout (ms). Throws SocketException (naming the host, port and OS reason) when the host cannot be resolved, the connection is refused or the timeout elapses; the result is never null."
+        }
+      ]
+    }
+  ],
+  "generated": true,
+  "derive_ptr_nullability": true
+}

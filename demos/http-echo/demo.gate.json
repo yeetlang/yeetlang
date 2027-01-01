@@ -1,0 +1,4 @@
+{
+  "runs": [ { "args": [], "lanes": [1, 2], "timeout": 120, "expect": "4/4 requests ok" } ],
+  "tsan": { "lanes": [1, 2], "timeout": 900 }
+}

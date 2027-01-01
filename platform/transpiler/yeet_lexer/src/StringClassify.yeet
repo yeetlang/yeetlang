@@ -1,0 +1,96 @@
+// ── StringClassify ────────────────────────────────────────────────────────────
+// Character-classification predicates used by the lexer, added to String as an
+// extension. Each receiver is a single character (a length-1 String), or the
+// empty EOF sentinel "" — every predicate guards against the empty case the same
+// way the original YeetLex helpers did, so they are safe to call at end-of-input.
+//
+// Names are chosen to avoid shadowing String built-ins (isDigit / isLetter /
+// isAlphanumeric / isUppercase): built-ins always win, and a shadowing extension
+// is a compile error.
+
+extend String+Classify {
+
+    // Guarded form of the built-in [isDigit] that tolerates the EOF sentinel.
+    - (Bool) isDigitSafe {
+        if ([self length] == 0) {
+            return false;
+        }
+        return [self isDigit];
+    }
+
+    - (Bool) isIdentStart {
+        if ([self length] == 0) {
+            return false;
+        }
+        if ([self isLetter]) {
+            return true;
+        }
+        return (self == "_");
+    }
+
+    - (Bool) isIdentChar {
+        if ([self length] == 0) {
+            return false;
+        }
+        if ([self isAlphanumeric]) {
+            return true;
+        }
+        return (self == "_");
+    }
+
+    - (Bool) isHexDigit {
+        if ([self length] == 0) {
+            return false;
+        }
+        if ([self isDigit]) {
+            return true;
+        }
+        const v = [self asciiValue];
+        if ((v >= 97) && (v <= 102)) {
+            return true;
+        }
+        if ((v >= 65) && (v <= 70)) {
+            return true;
+        }
+        return false;
+    }
+
+    - (Bool) isOctalDigit {
+        if ([self length] == 0) {
+            return false;
+        }
+        const v = [self asciiValue];
+        return ((v >= 48) && (v <= 55));
+    }
+
+    // True for the ASCII characters Python's str.isspace() accepts: space,
+    // \t \n \v \f \r, and the separators 0x1C-0x1F. (The built-in isWhitespace
+    // may not match that set exactly, and the lexers must agree byte for byte.)
+    - (Bool) isAsciiSpace {
+        if ([self length] == 0) {
+            return false;
+        }
+        const v = [self asciiValue];
+        if (v == 32) {
+            return true;
+        }
+        if ((v >= 9) && (v <= 13)) {
+            return true;
+        }
+        return ((v >= 28) && (v <= 31));
+    }
+
+    // The string without leading and trailing isAsciiSpace characters: what
+    // Python's str.strip() does to ASCII text. Used to trim a {slot}'s source.
+    - (String) strippedAsciiSpace {
+        Int first = 0;
+        Int last = [self length];
+        until ((first >= last) || ([[self charAt:first] isAsciiSpace] == false)) {
+            first = first + 1;
+        }
+        until ((last <= first) || ([[self charAt:(last - 1)] isAsciiSpace] == false)) {
+            last = last - 1;
+        }
+        return [self substringFrom:first to:last];
+    }
+}

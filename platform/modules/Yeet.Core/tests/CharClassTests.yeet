@@ -1,0 +1,41 @@
+class CharClassTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        // charAt: && classification
+        String word = "Hello, World! 42";
+
+        const h = [word charAt:0];
+        const comma = [word charAt:5];
+        const space = [word charAt:6];
+        const bang = [word charAt:13];
+        const four = [word charAt:14];
+
+        [__sb append:($"charAt(0)='{h}' isLetter:{[h isLetter]} isUppercase:{[h isUppercase]}\n")];
+        [__sb append:($"charAt(5)='{comma}' isPunctuation:{[comma isPunctuation]}\n")];
+        [__sb append:($"charAt(6)='{space}' isWhitespace:{[space isWhitespace]}\n")];
+        [__sb append:($"charAt(13)='{bang}' isPunctuation:{[bang isPunctuation]}\n")];
+        [__sb append:($"charAt(14)='{four}' isDigit:{[four isDigit]} isAlphanumeric:{[four isAlphanumeric]}\n")];
+
+        // asciiValue && fromAscii
+        const aVal = [h asciiValue];
+        [__sb append:($"asciiValue('H')={aVal}\n")];
+        const backToChar = [String fromAscii:72];
+        [__sb append:($"fromAscii(72)='{backToChar}'\n")];
+
+        // isBlank
+        String blank = "   ";
+        String notBlank = "  x  ";
+        [__sb append:($"isBlank('   ')={[blank isBlank]} isBlank('  x  ')={[notBlank isBlank]}\n")];
+
+        // lowercase classification
+        const w = [word charAt:1];
+        [__sb append:($"charAt(1)='{w}' isLowercase:{[w isLowercase]}\n")];
+
+        [__sb append:("charclass_test OK\n")];
+
+        [self assert:(([__sb toString]) == "charAt(0)='H' isLetter:true isUppercase:true\ncharAt(5)=',' isPunctuation:true\ncharAt(6)=' ' isWhitespace:true\ncharAt(13)=' ' isPunctuation:false\ncharAt(14)='4' isDigit:true isAlphanumeric:true\nasciiValue('H')=72\nfromAscii(72)='H'\nisBlank('   ')=true isBlank('  x  ')=false\ncharAt(1)='e' isLowercase:true\ncharclass_test OK\n") message:"output matches captured baseline"];
+    }
+}
+

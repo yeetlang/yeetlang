@@ -1,0 +1,1236 @@
+{
+  "module": "Yeet.Graphics.Theme",
+  "path": "Yeet.Graphics.Theme",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "ComponentStyle",
+    "ThemeRegistry"
+  ],
+  "cpp": {
+    "header": "yeet_graphics_theme.h",
+    "sources": [
+      "yeet_graphics_theme.cpp"
+    ],
+    "lib": "yeet_graphics_theme"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "routing": [
+    {
+      "receiver_type": "ComponentStyle",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "setMinWidth:",
+          "call": "{recv}.setMinWidth({0})",
+          "returns": "void",
+          "description": "Set the minimum width.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setMaxWidth:",
+          "call": "{recv}.setMaxWidth({0})",
+          "returns": "void",
+          "description": "Set the maximum width.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setMinHeight:",
+          "call": "{recv}.setMinHeight({0})",
+          "returns": "void",
+          "description": "Set the minimum height.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setMaxHeight:",
+          "call": "{recv}.setMaxHeight({0})",
+          "returns": "void",
+          "description": "Set the maximum height.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setMargin:",
+          "call": "{recv}.setMargin({0})",
+          "returns": "void",
+          "description": "Set the outer margin.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setPaddingTop:",
+          "call": "{recv}.setPaddingTop({0})",
+          "returns": "void",
+          "description": "Set the top padding.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setPaddingRight:",
+          "call": "{recv}.setPaddingRight({0})",
+          "returns": "void",
+          "description": "Set the right padding.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setPaddingBottom:",
+          "call": "{recv}.setPaddingBottom({0})",
+          "returns": "void",
+          "description": "Set the bottom padding.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setPaddingLeft:",
+          "call": "{recv}.setPaddingLeft({0})",
+          "returns": "void",
+          "description": "Set the left padding.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setBackgroundColor:",
+          "call": "{recv}.setBackgroundColor({0})",
+          "returns": "void",
+          "description": "Set the background color.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setHoverColor:",
+          "call": "{recv}.setHoverColor({0})",
+          "returns": "void",
+          "description": "Set the background color when hovered.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setActiveColor:",
+          "call": "{recv}.setActiveColor({0})",
+          "returns": "void",
+          "description": "Set the background color when pressed or active.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setDisabledColor:",
+          "call": "{recv}.setDisabledColor({0})",
+          "returns": "void",
+          "description": "Set the background color when disabled.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setFocusColor:",
+          "call": "{recv}.setFocusColor({0})",
+          "returns": "void",
+          "description": "Set the focus-ring color.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setTextColor:",
+          "call": "{recv}.setTextColor({0})",
+          "returns": "void",
+          "description": "Set the text color.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setHoverTextColor:",
+          "call": "{recv}.setHoverTextColor({0})",
+          "returns": "void",
+          "description": "Set the text color when hovered.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setDisabledTextColor:",
+          "call": "{recv}.setDisabledTextColor({0})",
+          "returns": "void",
+          "description": "Set the text color when disabled.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setFontSize:",
+          "call": "{recv}.setFontSize({0})",
+          "returns": "void",
+          "description": "Set the font size, in points.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setFontWeight:",
+          "call": "{recv}.setFontWeight({0})",
+          "returns": "void",
+          "description": "Set the font weight (CSS-like; 600 or more selects a bold face).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setFontPath:",
+          "call": "{recv}.setFontPath({0})",
+          "returns": "void",
+          "description": "Set an explicit font file path.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBorderColor:",
+          "call": "{recv}.setBorderColor({0})",
+          "returns": "void",
+          "description": "Set the border color (a Top/Right/Bottom/Left shorthand expands into the four edges).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBorderWidth:",
+          "call": "{recv}.setBorderWidth({0})",
+          "returns": "void",
+          "description": "Set the border width.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setBorderRadiusTL:",
+          "call": "{recv}.setBorderRadiusTL({0})",
+          "returns": "void",
+          "description": "Set the top-left corner radius.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setBorderRadiusTR:",
+          "call": "{recv}.setBorderRadiusTR({0})",
+          "returns": "void",
+          "description": "Set the top-right corner radius.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setBorderRadiusBL:",
+          "call": "{recv}.setBorderRadiusBL({0})",
+          "returns": "void",
+          "description": "Set the bottom-left corner radius.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setBorderRadiusBR:",
+          "call": "{recv}.setBorderRadiusBR({0})",
+          "returns": "void",
+          "description": "Set the bottom-right corner radius.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setTopColor:",
+          "call": "{recv}.setTopColor({0})",
+          "returns": "void",
+          "description": "Set the gradient's top color.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBottomColor:",
+          "call": "{recv}.setBottomColor({0})",
+          "returns": "void",
+          "description": "Set the gradient's bottom color.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setShadowColor:",
+          "call": "{recv}.setShadowColor({0})",
+          "returns": "void",
+          "description": "Set the drop-shadow color.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setShadowBlur:",
+          "call": "{recv}.setShadowBlur({0})",
+          "returns": "void",
+          "description": "Set the drop-shadow blur radius.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setShadowOffsetX:",
+          "call": "{recv}.setShadowOffsetX({0})",
+          "returns": "void",
+          "description": "Set the drop-shadow horizontal offset.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setShadowOffsetY:",
+          "call": "{recv}.setShadowOffsetY({0})",
+          "returns": "void",
+          "description": "Set the drop-shadow vertical offset.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setAccentColor:",
+          "call": "{recv}.setAccentColor({0})",
+          "returns": "void",
+          "description": "Set the accent color.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBorderColorTop:",
+          "call": "{recv}.setBorderColorTop({0})",
+          "returns": "void",
+          "description": "Set the top-edge border color.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBorderColorRight:",
+          "call": "{recv}.setBorderColorRight({0})",
+          "returns": "void",
+          "description": "Set the right-edge border color.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBorderColorBottom:",
+          "call": "{recv}.setBorderColorBottom({0})",
+          "returns": "void",
+          "description": "Set the bottom-edge border color.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBorderColorLeft:",
+          "call": "{recv}.setBorderColorLeft({0})",
+          "returns": "void",
+          "description": "Set the left-edge border color.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBorderColorInnerTop:",
+          "call": "{recv}.setBorderColorInnerTop({0})",
+          "returns": "void",
+          "description": "Set the inner-ring top border color (the second ring of a double bevel).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBorderColorInnerRight:",
+          "call": "{recv}.setBorderColorInnerRight({0})",
+          "returns": "void",
+          "description": "Set the inner-ring right border color (the second ring of a double bevel).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBorderColorInnerBottom:",
+          "call": "{recv}.setBorderColorInnerBottom({0})",
+          "returns": "void",
+          "description": "Set the inner-ring bottom border color (the second ring of a double bevel).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBorderColorInnerLeft:",
+          "call": "{recv}.setBorderColorInnerLeft({0})",
+          "returns": "void",
+          "description": "Set the inner-ring left border color (the second ring of a double bevel).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setHeaderGap:",
+          "call": "{recv}.setHeaderGap({0})",
+          "returns": "void",
+          "description": "Set the spacing between tab headers.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setThumbRadius:",
+          "call": "{recv}.setThumbRadius({0})",
+          "returns": "void",
+          "description": "Set the slider thumb radius (0 = auto).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setTrackThickness:",
+          "call": "{recv}.setTrackThickness({0})",
+          "returns": "void",
+          "description": "Set the slider track thickness (0 = auto).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setBorderRadius:",
+          "call": "{recv}.setBorderRadius({0})",
+          "returns": "void",
+          "description": "Set all four corner radii at once.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setPadding:",
+          "call": "{recv}.setPadding({0})",
+          "returns": "void",
+          "description": "Set all four paddings at once.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setPaddingH:",
+          "call": "{recv}.setPaddingH({0})",
+          "returns": "void",
+          "description": "Set the left and right padding at once.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setPaddingV:",
+          "call": "{recv}.setPaddingV({0})",
+          "returns": "void",
+          "description": "Set the top and bottom padding at once.",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "comment": "ThemeRegistry global/editing registry access. `returns` is declared only for styleFor/editingStyleFor (ComponentStyle), matching the existing _infer_type rung; the rest are intentionally left without `returns` so type inference is unchanged from the hardcoded path.",
+      "receiver_type": "ThemeRegistry",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "loadFromFile:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::instance().loadFromFile({0})",
+          "description": "Loads and applies theme styles from a file, replacing the current styles."
+        },
+        {
+          "selector": "clearStyles",
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::clearStyles()",
+          "description": "Removes all loaded styles from the active registry."
+        },
+        {
+          "selector": "setDefaultFont:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::setDefaultFont({0})",
+          "description": "Sets the font file used for all text whose role names no `fontPath` \u2014 the widgets and every `drawText`. Bold text uses the file's `-Bold` sibling. The empty string goes back to the built-in font. A theme can name it too, with a top-level `\"defaultFont\": \"/path/Font.ttf\"`; loading a theme REPLACES it (a theme without the entry clears it), so call this after `loadFromString:`."
+        },
+        {
+          "selector": "defaultFont",
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::defaultFont()",
+          "returns": "String",
+          "description": "The default font file set by the theme or by `setDefaultFont:` (empty: the built-in font)."
+        },
+        {
+          "selector": "setStrict:",
+          "param_types": [
+            "Bool"
+          ],
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::setStrict({0})",
+          "description": "Turn strict theme loading on or off (off by default). When on, `loadFromFile:` and `loadFromString:` raise for a missing or unreadable file, malformed text, an unknown property, a value of the wrong kind, an `extends` of a role that is not defined (or a cycle), and a `$token` that is not defined \u2014 and a load that raises changes nothing. When off, each of those is passed over."
+        },
+        {
+          "selector": "isStrict",
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::isStrict()",
+          "returns": "Bool",
+          "description": "True if strict theme loading is on."
+        },
+        {
+          "selector": "loadFromString:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::instance().loadFromString({0})",
+          "description": "Loads and applies theme styles from a source string, replacing the current styles."
+        },
+        {
+          "selector": "loadEditingFromFile:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::editing().replaceFromFile({0})",
+          "description": "Loads a theme file into the editing registry, replacing its styles; the live theme is not touched."
+        },
+        {
+          "selector": "hasEditingRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::editing().hasRole({0})",
+          "description": "True when a style is defined for the role."
+        },
+        {
+          "selector": "editingStyleFor:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::editing().styleFor({0})",
+          "returns": "ComponentStyle",
+          "description": "The resolved component style for a role."
+        },
+        {
+          "selector": "styleFor:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::instance().styleFor({0})",
+          "returns": "ComponentStyle",
+          "description": "The resolved component style for a role."
+        },
+        {
+          "selector": "hasRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Graphics::Theme::ThemeRegistry::instance().hasRole({0})",
+          "description": "True when a style is defined for the role."
+        }
+      ]
+    },
+    {
+      "comment": "ComponentStyle shorthand getters: padding reads paddingTop and borderRadius reads borderRadiusTL, as a String. Every field is a property (YEET_PROP, C1 2026-12-21): cs.fontSize is an Int, cs.backgroundColor a String; the field getters that duplicated them are gone.",
+      "receiver_type": "ComponentStyle",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "padding",
+          "call": "::std::to_string({recv}.paddingTop)",
+          "returns": "String",
+          "description": "The inner padding, in pixels."
+        },
+        {
+          "selector": "borderRadius",
+          "call": "::std::to_string({recv}.borderRadiusTL)",
+          "returns": "String",
+          "description": "The corner radius, in pixels."
+        }
+      ]
+    }
+  ],
+  "properties": {
+    "ComponentStyle": {
+      "minWidth": {
+        "call": "{recv}.minWidth",
+        "returns": "Int"
+      },
+      "maxWidth": {
+        "call": "{recv}.maxWidth",
+        "returns": "Int"
+      },
+      "minHeight": {
+        "call": "{recv}.minHeight",
+        "returns": "Int"
+      },
+      "maxHeight": {
+        "call": "{recv}.maxHeight",
+        "returns": "Int"
+      },
+      "margin": {
+        "call": "{recv}.margin",
+        "returns": "Int",
+        "description": "The outer margin around the component, in pixels."
+      },
+      "paddingTop": {
+        "call": "{recv}.paddingTop",
+        "returns": "Int",
+        "description": "The inner padding, in pixels."
+      },
+      "paddingRight": {
+        "call": "{recv}.paddingRight",
+        "returns": "Int",
+        "description": "The inner padding, in pixels."
+      },
+      "paddingBottom": {
+        "call": "{recv}.paddingBottom",
+        "returns": "Int",
+        "description": "The inner padding, in pixels."
+      },
+      "paddingLeft": {
+        "call": "{recv}.paddingLeft",
+        "returns": "Int",
+        "description": "The inner padding, in pixels."
+      },
+      "backgroundColor": {
+        "call": "{recv}.backgroundColor",
+        "returns": "String",
+        "description": "The widget's background color."
+      },
+      "hoverColor": {
+        "call": "{recv}.hoverColor",
+        "returns": "String",
+        "description": "The background color when hovered."
+      },
+      "activeColor": {
+        "call": "{recv}.activeColor",
+        "returns": "String",
+        "description": "The background color when pressed or active."
+      },
+      "disabledColor": {
+        "call": "{recv}.disabledColor",
+        "returns": "String",
+        "description": "The background color when disabled."
+      },
+      "focusColor": {
+        "call": "{recv}.focusColor",
+        "returns": "String",
+        "description": "The background color when disabled."
+      },
+      "textColor": {
+        "call": "{recv}.textColor",
+        "returns": "String",
+        "description": "The text color."
+      },
+      "hoverTextColor": {
+        "call": "{recv}.hoverTextColor",
+        "returns": "String",
+        "description": "The text color when hovered."
+      },
+      "disabledTextColor": {
+        "call": "{recv}.disabledTextColor",
+        "returns": "String",
+        "description": "The text color when disabled."
+      },
+      "fontSize": {
+        "call": "{recv}.fontSize",
+        "returns": "Int",
+        "description": "The font size, in points."
+      },
+      "fontWeight": {
+        "call": "{recv}.fontWeight",
+        "returns": "Int",
+        "description": "The font weight (CSS-like; 600 and up renders bold)."
+      },
+      "fontPath": {
+        "call": "{recv}.fontPath",
+        "returns": "String",
+        "description": "The font weight (CSS-like; 600 and up renders bold)."
+      },
+      "borderColor": {
+        "call": "{recv}.borderColor",
+        "returns": "String",
+        "description": "The border color (a Top/Right/Bottom/Left shorthand expands into the four edges)."
+      },
+      "borderWidth": {
+        "call": "{recv}.borderWidth",
+        "returns": "Int",
+        "description": "The border width, in pixels."
+      },
+      "borderRadiusTL": {
+        "call": "{recv}.borderRadiusTL",
+        "returns": "Int",
+        "description": "The corner radius, in pixels."
+      },
+      "borderRadiusTR": {
+        "call": "{recv}.borderRadiusTR",
+        "returns": "Int",
+        "description": "The corner radius, in pixels."
+      },
+      "borderRadiusBL": {
+        "call": "{recv}.borderRadiusBL",
+        "returns": "Int",
+        "description": "The corner radius, in pixels."
+      },
+      "borderRadiusBR": {
+        "call": "{recv}.borderRadiusBR",
+        "returns": "Int",
+        "description": "The corner radius, in pixels."
+      },
+      "topColor": {
+        "call": "{recv}.topColor",
+        "returns": "String",
+        "description": "The gradient's top color."
+      },
+      "bottomColor": {
+        "call": "{recv}.bottomColor",
+        "returns": "String",
+        "description": "The gradient's bottom color."
+      },
+      "borderColorTop": {
+        "call": "{recv}.borderColorTop",
+        "returns": "String"
+      },
+      "borderColorRight": {
+        "call": "{recv}.borderColorRight",
+        "returns": "String"
+      },
+      "borderColorBottom": {
+        "call": "{recv}.borderColorBottom",
+        "returns": "String"
+      },
+      "borderColorLeft": {
+        "call": "{recv}.borderColorLeft",
+        "returns": "String"
+      },
+      "borderColorInnerTop": {
+        "call": "{recv}.borderColorInnerTop",
+        "returns": "String"
+      },
+      "borderColorInnerRight": {
+        "call": "{recv}.borderColorInnerRight",
+        "returns": "String"
+      },
+      "borderColorInnerBottom": {
+        "call": "{recv}.borderColorInnerBottom",
+        "returns": "String"
+      },
+      "borderColorInnerLeft": {
+        "call": "{recv}.borderColorInnerLeft",
+        "returns": "String"
+      },
+      "shadowColor": {
+        "call": "{recv}.shadowColor",
+        "returns": "String",
+        "description": "The drop-shadow color."
+      },
+      "shadowBlur": {
+        "call": "{recv}.shadowBlur",
+        "returns": "Int",
+        "description": "The drop-shadow blur radius, in pixels."
+      },
+      "shadowOffsetX": {
+        "call": "{recv}.shadowOffsetX",
+        "returns": "Int",
+        "description": "The drop-shadow horizontal offset, in pixels."
+      },
+      "shadowOffsetY": {
+        "call": "{recv}.shadowOffsetY",
+        "returns": "Int",
+        "description": "The drop-shadow vertical offset, in pixels."
+      },
+      "accentColor": {
+        "call": "{recv}.accentColor",
+        "returns": "String",
+        "description": "The accent color (focus rings, selected state, highlights)."
+      },
+      "wellColor": {
+        "call": "{recv}.wellColor",
+        "returns": "String"
+      },
+      "wellColorTop": {
+        "call": "{recv}.wellColorTop",
+        "returns": "String"
+      },
+      "wellColorBottom": {
+        "call": "{recv}.wellColorBottom",
+        "returns": "String"
+      },
+      "headerGap": {
+        "call": "{recv}.headerGap",
+        "returns": "Int"
+      },
+      "thumbRadius": {
+        "call": "{recv}.thumbRadius",
+        "returns": "Int"
+      },
+      "trackThickness": {
+        "call": "{recv}.trackThickness",
+        "returns": "Int"
+      }
+    }
+  },
+  "members": {
+    "ComponentStyle": {
+      "methods": {
+        "isSet": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setAccentColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setActiveColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBackgroundColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderColorBottom": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderColorInnerBottom": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderColorInnerLeft": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderColorInnerRight": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderColorInnerTop": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderColorLeft": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderColorRight": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderColorTop": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderRadius": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderRadiusBL": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderRadiusBR": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderRadiusTL": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderRadiusTR": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderWidth": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBottomColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setDisabledColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setDisabledTextColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFocusColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFontPath": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFontSize": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFontWeight": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setHeaderGap": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setHoverColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setHoverTextColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMargin": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMaxHeight": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMaxWidth": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMinHeight": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMinWidth": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPadding": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPaddingBottom": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPaddingH": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPaddingLeft": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPaddingRight": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPaddingTop": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPaddingV": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setShadowBlur": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setShadowColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setShadowOffsetX": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setShadowOffsetY": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTextColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setThumbRadius": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTopColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTrackThickness": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setWellColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setWellColorBottom": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setWellColorTop": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "ThemeRegistry": {
+      "methods": {
+        "_applyProp": [
+          [
+            3,
+            3
+          ]
+        ],
+        "_strictFlag": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_trim": [
+          [
+            1,
+            1
+          ]
+        ],
+        "clearOwnStyles": [
+          [
+            0,
+            0
+          ]
+        ],
+        "clearStyles": [
+          [
+            0,
+            0
+          ]
+        ],
+        "defaultFont": [
+          [
+            0,
+            0
+          ]
+        ],
+        "editing": [
+          [
+            0,
+            0
+          ]
+        ],
+        "hasRole": [
+          [
+            1,
+            1
+          ]
+        ],
+        "instance": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isStrict": [
+          [
+            0,
+            0
+          ]
+        ],
+        "loadFromFile": [
+          [
+            1,
+            1
+          ]
+        ],
+        "loadFromString": [
+          [
+            1,
+            1
+          ]
+        ],
+        "problemsIn": [
+          [
+            1,
+            1
+          ]
+        ],
+        "replaceFromFile": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setDefaultFont": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setStrict": [
+          [
+            1,
+            1
+          ]
+        ],
+        "styleFor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "themeFontPath": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

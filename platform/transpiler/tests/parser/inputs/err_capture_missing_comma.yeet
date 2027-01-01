@@ -1,0 +1,9 @@
+class T {
+    - (Int) f {
+        Int total = 0;
+        [r each:@(Int)i with:<total self as app> do:{
+            total = 1;
+        }];
+        return total;
+    }
+}

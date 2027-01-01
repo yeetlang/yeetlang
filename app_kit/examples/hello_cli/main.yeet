@@ -1,0 +1,12 @@
+// hello — a minimal CLI app. The entry file: a class with `+ (void) main`.
+// Greeter lives under src/, in the project's root namespace Hello: this file imports it
+// by name, as every file imports what it uses. (Console is in the prelude — no import.)
+
+import Hello: Greeter;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        [out writeLine:[Greeter greet:"World"]];   // -> "Hello, World!"
+    }
+}

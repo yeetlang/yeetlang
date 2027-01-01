@@ -1,0 +1,9 @@
+<snippet>
+  <content><![CDATA[[${1:win} onKey:@(UIEvent)${2:event} with:<${3:${1:win}}> do:{
+    String key = ${2:event}.stringValue;
+    ${0}
+}];]]></content>
+  <tabTrigger>onkey</tabTrigger>
+  <scope>source.yeet</scope>
+  <description>Yeet onKey handler</description>
+</snippet>

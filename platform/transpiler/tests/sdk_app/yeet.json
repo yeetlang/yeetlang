@@ -1,0 +1,9 @@
+{
+  "name": "sdk-app",
+  "namespace": "Yeet.SdkApp",
+  "version": "0.1.0",
+  "entry": "main.yeet",
+  "payload": {
+    "greeting": "hello from the payload"
+  }
+}

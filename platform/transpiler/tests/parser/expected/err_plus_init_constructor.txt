@@ -1,0 +1,1 @@
+ParseError: a constructor ('initShared') must be declared with '-' (an instance method) — it initialises the new instance's own properties. Change the '+' to '-'. @ L2:5 [PLUS '+']

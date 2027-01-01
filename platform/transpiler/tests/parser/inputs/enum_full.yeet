@@ -1,0 +1,9 @@
+enum Shape {
+    point
+    circle: { Float radius; }
+    rectangle: { Float width; Float height; }
+
+    - (Float) area {
+        return 0.0;
+    }
+}

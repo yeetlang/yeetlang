@@ -1,0 +1,128 @@
+// ── MutableStringTest ─────────────────────────────────────────────────────────
+
+class MutableStringTests : YeetTest {
+
+    - (void) testAppendToString {
+        MutableString ms = [MutableString init];
+        [ms append:"hello"];
+        [ms append:" world"];
+        [self assert:(([ms toString]) == ("hello world")) message:"append"];
+    }
+
+    - (void) testAppendLine {
+        MutableString ms2 = [MutableString init];
+        [ms2 appendLine:"line1"];
+        [ms2 appendLine:"line2"];
+        [self assert:(([ms2 toString]) == ("line1\nline2\n")) message:"appendLine"];
+    }
+
+    - (void) testPrepend {
+        MutableString ms3 = [MutableString initWithString:"world"];
+        [ms3 prepend:"hello "];
+        [self assert:(([ms3 toString]) == ("hello world")) message:"prepend"];
+    }
+
+    - (void) testSetTo {
+        MutableString ms4 = [MutableString initWithString:"old"];
+        [ms4 setTo:"new"];
+        [self assert:(([ms4 toString]) == ("new")) message:"setTo replaces content"];
+        // setTo empty string — clears content without calling clear
+        [ms4 setTo:""];
+        [self assert:(([ms4 toString]) == ("")) message:"setTo empty"];
+        [self assert:(([[ms4 toString] length]) == (0)) message:"setTo empty length"];
+        // setTo on an already-empty buffer
+        MutableString ms4b = [MutableString init];
+        [ms4b setTo:"hello"];
+        [self assert:(([ms4b toString]) == ("hello")) message:"setTo from empty"];
+        // setTo twice — last write wins
+        [ms4b setTo:"first"];
+        [ms4b setTo:"second"];
+        [self assert:(([ms4b toString]) == ("second")) message:"setTo last wins"];
+    }
+
+    - (void) testInsertAt {
+        MutableString ms5 = [MutableString initWithString:"helo"];
+        [ms5 insert:"l" at:3];
+        [self assert:(([ms5 toString]) == ("hello")) message:"insert mid"];
+        // Insert at position 0 — prepend without prepend:
+        MutableString ms5b = [MutableString initWithString:"world"];
+        [ms5b insert:"hello " at:0];
+        [self assert:(([ms5b toString]) == ("hello world")) message:"insert at start"];
+        // Insert at end — append without append:
+        MutableString ms5c = [MutableString initWithString:"hello"];
+        [ms5c insert:"!" at:5];
+        [self assert:(([ms5c toString]) == ("hello!")) message:"insert at end"];
+        // Insert multi-char string
+        MutableString ms5d = [MutableString initWithString:"helloworld"];
+        [ms5d insert:" " at:5];
+        [self assert:(([ms5d toString]) == ("hello world")) message:"insert space"];
+    }
+
+    - (void) testDeleteFromLength {
+        MutableString ms6 = [MutableString initWithString:"hello world"];
+        [ms6 deleteFrom:5 length:6];
+        [self assert:(([ms6 toString]) == ("hello")) message:"deleteFrom mid"];
+        // Delete from start
+        MutableString ms6b = [MutableString initWithString:"***hello"];
+        [ms6b deleteFrom:0 length:3];
+        [self assert:(([ms6b toString]) == ("hello")) message:"deleteFrom start"];
+        // Delete from end
+        MutableString ms6c = [MutableString initWithString:"hello***"];
+        [ms6c deleteFrom:5 length:3];
+        [self assert:(([ms6c toString]) == ("hello")) message:"deleteFrom end"];
+        // Zero-length delete — no-op
+        MutableString ms6d = [MutableString initWithString:"hello"];
+        [ms6d deleteFrom:2 length:0];
+        [self assert:(([ms6d toString]) == ("hello")) message:"deleteFrom zero-length"];
+    }
+
+    - (void) testClear {
+        MutableString ms7 = [MutableString initWithString:"something"];
+        [ms7 clear];
+        [self assert:(([ms7 toString]) == ("")) message:"clear"];
+    }
+
+    - (void) testAppendAll {
+        MutableString ms8 = [MutableString init];
+        Array parts = @["x", "y", "z"];
+        [ms8 appendAll:parts];
+        [self assert:(([ms8 toString]) == ("xyz")) message:"appendAll"];
+        // appendAll into non-empty buffer — appends, does not replace
+        MutableString ms8b = [MutableString initWithString:"prefix:"];
+        Array more = @["a", "b", "c"];
+        [ms8b appendAll:more];
+        [self assert:(([ms8b toString]) == ("prefix:abc")) message:"appendAll non-empty"];
+        // appendAll empty array — no-op
+        MutableString ms8c = [MutableString initWithString:"unchanged"];
+        Array empty = [Array initWithType:String];
+        [ms8c appendAll:empty];
+        [self assert:(([ms8c toString]) == ("unchanged")) message:"appendAll empty array"];
+        // appendAll single element
+        MutableString ms8d = [MutableString init];
+        [ms8d appendAll:@["only"]];
+        [self assert:(([ms8d toString]) == ("only")) message:"appendAll single"];
+    }
+
+    - (void) testPropertiesLengthIsEmpty {
+        MutableString ms7 = [MutableString initWithString:"something"];
+        MutableString prop = [MutableString initWithString:"hello"];
+        [self assert:(([prop length]) == (5)) message:"length"];
+        [self assert:(([prop isEmpty]) == false) message:"isEmpty non-empty"];
+        [ms7 clear];   // ms7 was cleared above — reuse it
+        [self assert:([ms7 isEmpty]) message:"isEmpty after clear"];
+        [self assert:(([ms7 length]) == (0)) message:"length after clear"];
+        // Length tracks mutations
+        [prop append:" world"];
+        [self assert:(([prop length]) == (11)) message:"length after append"];
+    }
+
+    - (void) testReferenceSemanticsClosureCapture {
+        MutableString shared = [MutableString init];
+        Array words = @["a", "b", "c"];
+        [words forEach:@(String)w with:<shared> do:{
+            [shared append:w];
+        }];
+        [self assert:(([shared toString]) == ("abc")) message:"closure capture"];
+    }
+}
+

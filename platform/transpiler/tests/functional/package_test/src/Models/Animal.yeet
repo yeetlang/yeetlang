@@ -1,0 +1,15 @@
+class Animal : YTObject {
+    String name;
+    String species;
+    Int age;
+
+    - initWithName:(String)name species:(String)species age:(Int)age {
+        self.name = name;
+        self.species = species;
+        self.age = age;
+    }
+
+    - (String) describe {
+        return $"{self.name} the {self.species} (age {self.age})";
+    }
+}

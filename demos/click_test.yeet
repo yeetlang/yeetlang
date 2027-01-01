@@ -1,0 +1,32 @@
+import Yeet.Graphics.UI: Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Click Test" width:640 height:480];
+        [win setBackground:"#1a1a2e"];
+
+        // Three clickable buttons — each changes the background
+        [win fillRect:60  y:180 width:140 height:60 color:"#e94560" onClick:@with:<win> do:{
+            ConsoleStream out = [Console stdout];
+            [win setBackground:"#3d0015"];
+            [out writeLine:"Red!"];
+        }];
+
+        [win fillRect:250 y:180 width:140 height:60 color:"#0f3460" onClick:@with:<win> do:{
+            ConsoleStream out = [Console stdout];
+            [win setBackground:"#020d1f"];
+            [out writeLine:"Blue!"];
+        }];
+
+        [win fillRect:440 y:180 width:140 height:60 color:"#533483" onClick:@with:<win> do:{
+            ConsoleStream out = [Console stdout];
+            [win setBackground:"#1a0a2e"];
+            [out writeLine:"Purple!"];
+        }];
+
+        // Static label rect (no callback)
+        [win fillRect:60 y:80 width:520 height:50 color:"#16213e"];
+
+        [win run];
+    }
+}

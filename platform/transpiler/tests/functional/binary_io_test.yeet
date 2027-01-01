@@ -1,0 +1,40 @@
+class App {
+    + (void) main {
+        ConsoleStream consoleOut = [Console stdout];
+        // Run as: python3 -c "import sys; sys.stdout.buffer.write(bytes([0xde,0xad,0xbe,0xef]))" | ./binary_io_test
+
+        // readAllBytes — slurp all stdin as binary
+        const buf = [[Console stdin] readAllBytes];
+
+        if ([buf count] == 4) { 
+            [consoleOut writeLine:"PASS — readAllBytes length = 4"]; 
+        } else { 
+            [consoleOut writeLine:"FAIL — length: "++[[buf count] toString]]; 
+        }
+
+        const b0 = [buf byteAt:0];
+        if (b0 == 222) { 
+            [consoleOut writeLine:"PASS — byte 0 = 0xDE"]; 
+        } else { 
+            [consoleOut writeLine:"FAIL — byte 0: "++[b0 toString]]; 
+        }
+
+        const b3 = [buf byteAt:3];
+        if (b3 == 239) { 
+            [consoleOut writeLine:"PASS — byte 3 = 0xEF"]; 
+        } else { 
+            [consoleOut writeLine:"FAIL — byte 3: "++[b3 toString]]; 
+        }
+
+        // writeBytes — binary output to stdout
+        Bytes out = [Bytes empty];
+        [out appendBytes:@[72, 105, 10]];   // H i \n
+        [[Console stdout] writeBytes:out];
+
+        // writeBytesErr — binary output to stderr
+        Bytes err = [Bytes fromString:"stderr_ok\n"];
+        [[Console stderr] writeBytes:err];
+
+        [consoleOut writeLine:"binary_io_test: 4/4"];
+    }
+}

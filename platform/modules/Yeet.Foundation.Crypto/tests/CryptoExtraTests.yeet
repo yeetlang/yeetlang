@@ -1,0 +1,52 @@
+import Yeet.Foundation.Crypto: AES, Crypto, Random;
+
+// Covers interface gaps: AES.encrypt:password:/decrypt:password:,
+// Crypto.pbkdf2:salt:iterations:length:, Crypto.randomHex:,
+// Random.secureInt, Random.uuid4. (Hash/Base64 already in CryptoTests.)
+
+class CryptoExtraTests : YeetTest {
+
+    - (void) testAesRoundTrip {
+        String blob = [AES encrypt:"the eagle lands at dawn" password:"hunter2"];
+        [self assert:(blob != "the eagle lands at dawn") message:"ciphertext differs from plaintext"];
+        String back = [AES decrypt:blob password:"hunter2"];
+        [self assert:(back == "the eagle lands at dawn") message:"decrypt recovers plaintext"];
+    }
+
+    - (void) testAesWrongPasswordThrows {
+        Bool threw = [self didThrow:@with:<> do:{
+            String blob = [AES encrypt:"top secret" password:"correct"];
+            [AES decrypt:blob password:"wrong"];
+        }];
+        [self assert:(threw == true) message:"wrong password throws"];
+    }
+
+    - (void) testPbkdf2DeterministicAndSaltSensitive {
+        // salt is hex-encoded; output is a hex string of length 2*length.
+        String a = [Crypto pbkdf2:"pw" salt:"00112233" iterations:1000 length:32];
+        String b = [Crypto pbkdf2:"pw" salt:"00112233" iterations:1000 length:32];
+        String c = [Crypto pbkdf2:"pw" salt:"aabbccdd" iterations:1000 length:32];
+        [self assert:(a == b) message:"same inputs -> same key"];
+        [self assert:(a != c) message:"different salt -> different key"];
+        [self assert:(([a length]) == 64) message:"length:32 -> 64 hex chars"];
+    }
+
+    - (void) testRandomHexLength {
+        String h = [Crypto randomHex:8];
+        [self assert:(([h length]) == 16) message:"randomHex:n yields 2n hex chars"];
+    }
+
+    - (void) testRandomSecureInt {
+        Int x = [Random secureInt];
+        Int y = [Random secureInt];
+        [self assert:(x != y) message:"two secureInts differ (overwhelmingly likely)"];
+    }
+
+    - (void) testUuid4Shape {
+        String u = [Random uuid4];
+        [self assert:(([u length]) == 36) message:"uuid4 is 36 chars"];
+        [self assert:(([u charAt:8]) == "-") message:"dash at index 8"];
+        [self assert:(([u charAt:13]) == "-") message:"dash at index 13"];
+        [self assert:(([u charAt:23]) == "-") message:"dash at index 23"];
+    }
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>name</key>
+    <string>Yeet Symbol Index</string>
+    <key>scope</key>
+    <string>entity.name.class.yeet, entity.name.protocol.yeet, entity.name.enum.yeet, entity.name.function.yeet, entity.name.function.selector.yeet, entity.name.property.yeet, variable.other.property.yeet</string>
+    <key>settings</key>
+    <dict>
+        <key>showInSymbolList</key>
+        <integer>1</integer>
+        <key>showInIndexedSymbolList</key>
+        <integer>1</integer>
+    </dict>
+    <key>uuid</key>
+    <string>b7e3c1a4-9f2d-4e6b-8a1c-yeet00symbol</string>
+</dict>
+</plist>

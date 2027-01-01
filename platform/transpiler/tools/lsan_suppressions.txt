@@ -1,0 +1,22 @@
+# LeakSanitizer suppressions for the gate's ASan/UBSan lane (yeet-platform build, phase
+# `asan`). Format: leak:<pattern>, matched against the module, function and source-file
+# names of every frame in a leaked block's allocation stack.
+#
+# Only for libraries this project does not own, and only by the library's own name. A
+# leak whose stack is entirely the platform's is fixed, not listed here.
+
+# PipeWire, reached through ALSA when Yeet.Media.Audio opens a real sound device
+# (snd_pcm_open -> the "pipewire" PCM plugin -> pw_context_new). PipeWire keeps its
+# context, its loaded modules and a data-loop thread's state alive after the device is
+# closed — AudioClip::play() does call snd_pcm_close on every path. Seen on a desktop
+# with a sound card; a box without one never gets this far.
+#
+# libasound itself is deliberately NOT listed: a block allocated by snd_pcm_open and
+# never released would mean the platform forgot snd_pcm_close, and that must be reported.
+leak:libpipewire
+leak:libspa-
+leak:libasound_module_
+
+# The other sound servers an ALSA "default" device can route to; same shape, same reason.
+leak:libpulse
+leak:libjack

@@ -1,0 +1,13 @@
+// Scorecard fixture — collections.array_untyped_at. The same read from an untyped Array (vector<Value>): the typed/untyped ratio.
+// Checksum: "loop <sum of the elements read>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Array xs = @[];
+        Int j = 0;
+        until (j >= 1024) { [xs append:j]; j = j + 1; }
+        Int total = 0; Int i = 0; Int k = 0;
+        until (i >= @N@) { Int v = [xs at:k]; total = total + v; k = k + 1; if (k == 1024) { k = 0; } i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

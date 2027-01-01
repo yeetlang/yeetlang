@@ -1,0 +1,40 @@
+import Yeet.Net.HTTP: HTTP, NetworkException;
+
+// ── HttpExceptionTests ─ the one HTTP case from Core's ExceptionTests: a bad URL
+// raises a NetworkException a Yeet catch sees. It moved here because Core's tests
+// import only compulsory modules (design v0.1 §3.4, P5).
+
+class HttpExceptionTests : YeetTest {
+
+    - (void) testNetworkExceptionBadURL {
+        Bool netCaught = false;
+        String netMsg = "";
+        try {
+            const _ = [HTTP get:"http://localhost:1"];
+        } catch:(NetworkException)e {
+            netCaught = true;
+            netMsg = e.message;
+        } catch:(Exception)e {
+            netCaught = true;
+        }
+        [self assert:(netCaught) message:"network error caught"];
+    }
+
+    // url and status are readable: the URL as given, and the HTTP status —
+    // 0 here, the request got no HTTP answer (a 401 or 500 to [HTTP stream:…] carries it;
+    // tests/cpp/test_http_audit_20261203.cpp H-5 checks that one)
+    - (void) testNetworkExceptionCarriesItsUrlAndStatus {
+        String url = "";
+        Int status = -1;
+        try {
+            const _ = [HTTP get:"http://user:secret@localhost:1/x?key=abc"];
+        } catch:(NetworkException)e {
+            url = e.url;
+            status = e.status;
+            [self assert:(![e.message contains:"secret"] && ![e.message contains:"key=abc"])
+                 message:"the message leaves out the credentials and the query"];
+        }
+        [self assert:(url == "http://user:secret@localhost:1/x?key=abc") message:"e.url is the URL exactly as given"];
+        [self assert:(status == 0) message:"e.status is 0 when there was no HTTP answer"];
+    }
+}

@@ -1,0 +1,44 @@
+import Yeet.Foundation.Data: DataTree, JSON;
+
+// ── TraverseOwnerTests ────────────────────────────────────────────────────────
+// Closures as objects, : inside a
+// `traverse:` body, `self` IS the tree the send was made to (the root — the receiver,
+// bound once for the walk), never the node being visited (that is the parameter) and
+// never the enclosing object (`with:<self as me>`).
+
+class TraverseOwnerTests : YeetTest {
+
+    - (void) testSelfIsTheRootTheWalkWasSentTo {
+        const root = [JSON parse:"{\"a\":{\"b\":1},\"c\":2}"];
+        Int visits = 0;
+        Int rootCounts = 0;
+        Int nodeCounts = 0;
+        [root traverse:@(DataTree)node ancestors:(Array)ancestors with:<visits, rootCounts, nodeCounts> do:{
+            visits = visits + 1;
+            rootCounts = rootCounts + [self count];
+            nodeCounts = nodeCounts + [node count];
+            return true;
+        }];
+        [self assert:(visits == 4) message:"root, a, b, c"];
+        [self assert:(rootCounts == 8) message:"[self count] is the root's 2 children, on every visit"];
+        [self assert:(nodeCounts == 3) message:"[node count] varies: 2 + 1 + 0 + 0 — the node is not self"];
+    }
+
+    - (void) testAncestorsAndSelfTogether {
+        const root = [JSON parse:"{\"a\":{\"b\":{\"c\":1}}}"];
+        Int deepest = 0;
+        [root traverse:@(DataTree)node ancestors:(Array)ancestors with:<deepest> do:{
+            if ([ancestors count] > deepest) { deepest = [ancestors count]; }
+            return [self count] > 0;
+        }];
+        [self assert:(deepest == 3) message:"c sits under root/a/b"];
+    }
+
+    Int seen = 0;
+    - (void) note { self.seen = self.seen + 1; }
+    - (void) testEnclosingObjectIsMe {
+        const root = [JSON parse:"{\"a\":1,\"b\":2}"];
+        [root traverse:@(DataTree)node ancestors:(Array)ancestors with:<self as me> do:{ [me note]; return true; }];
+        [self assert:(self.seen == 3) message:"me reached the test object for root, a, b"];
+    }
+}

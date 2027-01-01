@@ -1,0 +1,59 @@
+import Yeet.Net.Sockets: Socket, SocketException;
+import Yeet.Foundation.EventLoop: EventLoop;
+import Yeet.Foundation.ControlBus: ControlBus, BrokerOverflow;
+
+// ── HomelaneTests ─────────────────────────────────────────────────────────────
+// Homelane (HOMELANE-design.md §3.5 H11, §6.2, §7.1 D11) at the Yeet surface, on the
+// dark default (one lane): every non-`service` send and property read on a Socket compiles to
+// the home check and PASSES when the socket is used where it lives — a connection on the lane
+// that accepted it, a client on the lane that connected it, a client moved into an `offload:`
+// body (adopted by the pool: unhomed, so at home there). The `service` members —
+// writeString:/writeBytes:, close, setOutboundLimit:policy:, outboundPending/outboundDropped —
+// run inline on the home lane. The multi-lane fault (main touching a reactor-homed socket) is
+// pinned in tests/cpp/test_homelane.cpp, which can start worker lanes; a Yeet suite cannot.
+//
+// Nothing here says `@lane`: the marks are a module author's assertion about C++ (§4); an
+// application author never sees them.
+class HomelaneTests : YeetTest {
+
+    - (void) testASocketIsAtHomeWhereItWasAcceptedAndWhereItWasConnected {
+        Socket server = [Socket listenOnPort:0];
+        MutableString log = [MutableString init];
+        [server onConnection:@(Socket)conn with:<log> do:{
+            Int fd = [conn rawFd];                         // a property read: H11-checked, at home
+            [log append:$"conn fd>0:{fd > 0};"];
+            [conn setOutboundLimit:65536 policy:BrokerOverflow.DropNewest];   // a service member
+            [conn onReadable:@(Bytes)data with:<log, conn> do:{
+                [log append:"read:" ++ [data toString] ++ ";"];
+                [conn writeBytes:data];                  // echo: a service member, inline on its lane
+            }];
+        }];
+        Socket client = [Socket connect:"127.0.0.1" port:[server localPort]];
+        [client setReadTimeoutMs:2000];
+        [client writeString:"hello\n"];
+        EventLoop loop = [EventLoop shared];
+        repeat 20 { [loop runOnce:10]; }
+        String back = [client readLine];                 // a non-service send on the connecting lane
+        String seen = [log toString];
+        [self assert:([seen contains:"conn fd>0:true;"]) message:"the connection's property read ran at home"];
+        [self assert:([seen contains:"read:hello"]) message:"the readable handler ran"];
+        [self assert:(back == "hello") message:"the echo (a posted-or-inline service write) came back"];
+        [self assert:([client outboundPending] == 0) message:"the counters read from any lane"];
+        [client close];
+        [server close];
+    }
+
+    - (void) testAWriteAfterCloseFailsFastAndCloseIsIdempotent {
+        Socket server = [Socket listenOnPort:0];
+        [server onConnection:@(Socket)conn with:<> do:{ [conn onClose:@with:<conn> do:{ [conn unwatch]; }]; }];
+        Socket client = [Socket connect:"127.0.0.1" port:[server localPort]];
+        EventLoop loop = [EventLoop shared];
+        repeat 10 { [loop runOnce:10]; }
+        [client close];
+        [client close];                                  // idempotent
+        Bool threw = false;
+        try { [client writeString:"late"]; } catch:(SocketException)e { threw = true; }
+        [self assert:threw message:"a write on a closed socket throws SocketException (the fail-fast of D11's _closing)"];
+        [server close];
+    }
+}

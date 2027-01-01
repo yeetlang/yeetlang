@@ -1,0 +1,264 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Foundation.Timer: WindowTimerHandler;
+import Yeet.Graphics.UI: HorizontalList, RenderContext, UIClickable, UIControl, UIElement, UIEvent, VerticalList,
+    Window;
+
+// ── Animated pulse bar ────────────────────────────────────────────────────────
+// Fills left-to-right over 2 seconds, then resets. Driven by a 50ms timer.
+class PulseBar <UIElement> {
+    Int progress;    // 0..100
+    String color;
+
+    - initWithColor:(String)color {
+        self.color    = color;
+        self.progress = 0;
+    }
+
+    - (void) tick {
+        self.progress = self.progress + 2;
+        if (self.progress > 100) {
+            self.progress = 0;
+        }
+    }
+
+    - (void) render:(RenderContext)ctx {
+        // Background track
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#1a1a2e"];
+        // Filled portion
+        Int filled = (self.frameWidth * self.progress) / 100;
+        if (filled > 0) {
+            [ctx fillRect:0 y:0 width:filled height:self.frameHeight color:self.color];
+        }
+        // Bright leading edge
+        if (filled > 4) {
+            Int edge = filled - 4;
+            [ctx fillRect:edge y:0 width:4 height:self.frameHeight color:"#ffffff"];
+        }
+    }
+}
+
+// ── Click counter cell ────────────────────────────────────────────────────────
+class CounterCell : UIControl <UIClickable> {
+    Int count;
+    String color;
+    String activeColor;
+
+    - initWithColor:(String)color active:(String)active {
+        self.count       = 0;
+        self.color       = color;
+        self.activeColor = active;
+    }
+
+    - (Int) minWidth  {
+        return 80;
+    }
+    - (Int) minHeight {
+        return 60;
+    }
+
+    - (void) onClick:(UIEvent)event {
+        self.count = self.count + 1;
+        [ControlBus publish:"counter.clicked" payload:"1"];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.color];
+        // Draw count as stacked squares (1 square per click, max 9)
+        Int shown = self.count;
+        if (shown > 9) {
+            shown = 9;
+        }
+        Int i = 0;
+        Int sq = 10;
+        Int gap = 4;
+        Int startX = (self.frameWidth - (shown * (sq + gap))) / 2;
+        Int y = (self.frameHeight - sq) / 2;
+        if (startX < 4) {
+            startX = 4;
+        }
+        Int cx = startX;
+        until (i == shown) {
+            [ctx fillRect:cx y:y width:sq height:sq color:self.activeColor];
+            cx = cx + sq + gap;
+            i = i + 1;
+        }
+    }
+}
+
+// ── Blinker — toggles color on a timer ───────────────────────────────────────
+class Blinker <UIElement> {
+    Bool on;
+    String onColor;
+    String offColor;
+
+    - initOn:(String)onColor off:(String)offColor {
+        self.on       = false;
+        self.onColor  = onColor;
+        self.offColor = offColor;
+    }
+
+    - (Int) minWidth  {
+        return 24;
+    }
+    - (Int) minHeight {
+        return 24;
+    }
+
+    - (void) toggle {
+        if (self.on) {
+            self.on = false;
+        } else {
+            self.on = true;
+        }
+    }
+
+    - (void) render:(RenderContext)ctx {
+        String fill = self.offColor;
+        if (self.on) {
+            fill = self.onColor;
+        }
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:fill];
+    }
+}
+
+// ── PulseHandler — advances all three pulse bars every 50ms ──────────────────
+class PulseHandler : WindowTimerHandler {
+    PulseBar _bar1;
+    PulseBar _bar2;
+    PulseBar _bar3;
+
+    - initWithBar1:(PulseBar)b1 bar2:(PulseBar)b2 bar3:(PulseBar)b3 {
+        self._bar1 = b1;
+        self._bar2 = b2;
+        self._bar3 = b3;
+    }
+
+    - (void) onTick {
+        [self._bar1 tick]; [self._bar1 markDirty];
+        [self._bar2 tick]; [self._bar2 markDirty];
+        [self._bar3 tick]; [self._bar3 markDirty];
+    }
+
+    - (void) onWindowClose { }
+}
+
+// ── BlinkerFastHandler — toggles blinkers 1, 3, 5 every 400ms ────────────────
+class BlinkerFastHandler : WindowTimerHandler {
+    Blinker _bl1;
+    Blinker _bl3;
+    Blinker _bl5;
+
+    - initWithBl1:(Blinker)bl1 bl3:(Blinker)bl3 bl5:(Blinker)bl5 {
+        self._bl1 = bl1;
+        self._bl3 = bl3;
+        self._bl5 = bl5;
+    }
+
+    - (void) onTick {
+        [self._bl1 toggle]; [self._bl1 markDirty];
+        [self._bl3 toggle]; [self._bl3 markDirty];
+        [self._bl5 toggle]; [self._bl5 markDirty];
+    }
+
+    - (void) onWindowClose { }
+}
+
+// ── BlinkerSlowHandler — toggles blinkers 2, 4 every 600ms ──────────────────
+class BlinkerSlowHandler : WindowTimerHandler {
+    Blinker _bl2;
+    Blinker _bl4;
+
+    - initWithBl2:(Blinker)bl2 bl4:(Blinker)bl4 {
+        self._bl2 = bl2;
+        self._bl4 = bl4;
+    }
+
+    - (void) onTick {
+        [self._bl2 toggle]; [self._bl2 markDirty];
+        [self._bl4 toggle]; [self._bl4 markDirty];
+    }
+
+    - (void) onWindowClose { }
+}
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Timer Demo — Yeet v0.74" width:640 height:480];
+        [win setBackground:"#0d0d1a"];
+
+        // ── Pulse bars ───────────────────────────────────────────────────────
+        PulseBar bar1 = [PulseBar initWithColor:"#e94560"];
+        PulseBar bar2 = [PulseBar initWithColor:"#00bcd4"];
+        PulseBar bar3 = [PulseBar initWithColor:"#4caf50"];
+
+        VerticalList bars = [VerticalList init];
+        [bars setGap:8];
+        [bars setPadding:0];
+        [bars addChild:bar1];
+        [bars addChild:bar2];
+        [bars addChild:bar3];
+        [win addChild:bars atX:40 y:40 width:560 height:120];
+
+        // ── Counter row ──────────────────────────────────────────────────────
+        HorizontalList counters = [HorizontalList init];
+        [counters setGap:8];
+
+        CounterCell c1 = [CounterCell initWithColor:"#16213e" active:"#e94560"];
+        CounterCell c2 = [CounterCell initWithColor:"#16213e" active:"#00bcd4"];
+        CounterCell c3 = [CounterCell initWithColor:"#16213e" active:"#4caf50"];
+        CounterCell c4 = [CounterCell initWithColor:"#16213e" active:"#ff9800"];
+        CounterCell c5 = [CounterCell initWithColor:"#16213e" active:"#9c27b0"];
+
+        [counters addChild:c1];
+        [counters addChild:c2];
+        [counters addChild:c3];
+        [counters addChild:c4];
+        [counters addChild:c5];
+        [win addChild:counters atX:40 y:200 width:560 height:80];
+
+        // ── Blinker row ──────────────────────────────────────────────────────
+        HorizontalList blinkers = [HorizontalList init];
+        [blinkers setGap:8];
+        [blinkers setPadding:4];
+
+        Blinker bl1 = [Blinker initOn:"#e94560" off:"#1a0a10"];
+        Blinker bl2 = [Blinker initOn:"#00bcd4" off:"#001a20"];
+        Blinker bl3 = [Blinker initOn:"#4caf50" off:"#0a1a0a"];
+        Blinker bl4 = [Blinker initOn:"#ff9800" off:"#1a0f00"];
+        Blinker bl5 = [Blinker initOn:"#9c27b0" off:"#100a1a"];
+
+        [blinkers addChild:bl1];
+        [blinkers addChild:bl2];
+        [blinkers addChild:bl3];
+        [blinkers addChild:bl4];
+        [blinkers addChild:bl5];
+        [win addChild:blinkers atX:40 y:320 width:200 height:40];
+
+        // ── Separators ───────────────────────────────────────────────────────
+        [win fillRect:40 y:172 width:560 height:2 color:"#2a2a4a"];
+        [win fillRect:40 y:292 width:560 height:2 color:"#2a2a4a"];
+
+        // ── Timers ───────────────────────────────────────────────────────────
+        PulseHandler pulse = [PulseHandler initWithBar1:bar1 bar2:bar2 bar3:bar3];
+        [win registerTimer:pulse withInterval:50];
+        [win startTimer:pulse];
+
+        BlinkerFastHandler fast = [BlinkerFastHandler initWithBl1:bl1 bl3:bl3 bl5:bl5];
+        [win registerTimer:fast withInterval:400];
+        [win startTimer:fast];
+
+        BlinkerSlowHandler slow = [BlinkerSlowHandler initWithBl2:bl2 bl4:bl4];
+        [win registerTimer:slow withInterval:600];
+        [win startTimer:slow];
+
+        // ── Events ───────────────────────────────────────────────────────────
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<win> do:{
+            ConsoleStream out = [Console stdout];
+            if (msg.key == "counter.clicked") {
+                [out writeLine:"click"];
+            }
+        }];
+
+        [win run];
+    }
+}

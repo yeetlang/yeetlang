@@ -1,0 +1,1144 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: ToastOverlay, ModalOverlay, FileDialogOverlay, Badge, Button, Checkbox, ContextMenu, Divider, Dropdown, Expander, GridContainer,
+    HorizontalList, Label, Menu, MenuBar, MultiLineTextInput, NumberInput, ProgressBar, RadioGroup, ScrollView,
+    SelectList, Slider, Spacer, Splitter, TabView, TextInput, Toggle, UIEvent, VerticalList, Window, ZStack;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Yeet UI Showcase — v0.47" width:1900 height:1000];
+        ToastOverlay toasts = [ToastOverlay init];
+        [win attach:toasts];
+        [win setMinSize:1200 height:700];
+        [ThemeRegistry loadFromFile:"themes/warm_theme.json"];  // initial load
+
+        // ── MenuBar ──────────────────────────────────────────────────────
+        // Drives the SAME message keys the toolbar and theme bar already
+        // publish, so there is one handler per action rather than two paths
+        // that can drift. addChildFlex offsets content by the menubar height,
+        // so the ZStack below needs no repositioning.
+        MenuBar menubar = [MenuBar init];
+
+        // Open.../Save... carry the trailing ellipsis because they now raise a
+        // modal FileDialog rather than acting immediately. Both share their
+        // itemKey with the toolbar, so either path opens the same dialog.
+        Menu mFile = [Menu initWithTitle:"File"];
+        [mFile addItem:"New"     itemKey:"tb.new"    shortcut:"Ctrl+N"];
+        [mFile addItem:"Open..." itemKey:"tb.open"   shortcut:"Ctrl+O"];
+        [mFile addItem:"Save..." itemKey:"tb.save"   shortcut:"Ctrl+S"];
+        [mFile addSeparator];
+        [mFile addItem:"Quit"    itemKey:"file.quit" shortcut:"Ctrl+Q"];
+        [menubar addMenu:mFile];
+
+        Menu mEdit = [Menu initWithTitle:"Edit"];
+        [mEdit addItem:"Undo"       itemKey:"tb.undo"      shortcut:"Ctrl+Z"];
+        [mEdit addItem:"Redo"       itemKey:"tb.redo"      shortcut:"Ctrl+Y"];
+        [mEdit addSeparator];
+        [mEdit addItem:"Copy"       itemKey:"ctx.copy"     shortcut:"Ctrl+C"];
+        [mEdit addItem:"Paste"      itemKey:"ctx.paste"    shortcut:"Ctrl+V"];
+        [mEdit addItem:"Select All" itemKey:"ctx.selectAll" shortcut:"Ctrl+A"];
+        [menubar addMenu:mEdit];
+
+        Menu mView = [Menu initWithTitle:"View"];
+        [mView addItem:"Warm Theme"     itemKey:"theme.warm"];
+        [mView addItem:"Light Theme"    itemKey:"theme.light"];
+        [mView addItem:"Ocean Theme"    itemKey:"theme.ocean"];
+        [mView addItem:"Terminal Theme" itemKey:"theme.terminal"];
+        [mView addItem:"Rose Theme"     itemKey:"theme.rose"];
+        [mView addItem:"Win95 Theme"    itemKey:"theme.win95"];
+        [mView addItem:"Blender Theme"  itemKey:"theme.blender"];
+        [mView addItem:"Blendy Theme"   itemKey:"theme.blendy"];
+        [menubar addMenu:mView];
+
+        Menu mHelp = [Menu initWithTitle:"Help"];
+        [mHelp addItem:"Show Modal" itemKey:"zs.show"];
+        [mHelp addSeparator];
+        [mHelp addItem:"About"      itemKey:"help.about"];
+        [menubar addMenu:mHelp];
+
+        [win setMenuBar:menubar];
+
+        // ── Root ZStack: theme bar on top, tabs filling the rest ──────────
+        ZStack root = [ZStack init];
+
+        // ── Toolbar ──────────────────────────────────────────────────────
+        HorizontalList toolbar = [HorizontalList init];
+        [toolbar applyRole:"toolbar"];
+        [toolbar setGap:0];
+        [toolbar setPadding:4];
+
+        Button tbNew  = [Button initWithRole:"toolbarButton"]; [tbNew  setLabel:"New"];  [tbNew onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tb.new" payload:""];
+        }];  [toolbar addChild:tbNew];
+        Button tbOpen = [Button initWithRole:"toolbarButton"]; [tbOpen setLabel:"Open"]; [tbOpen onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tb.open" payload:""];
+        }]; [toolbar addChild:tbOpen];
+        Button tbSave = [Button initWithRole:"toolbarButton"]; [tbSave setLabel:"Save"]; [tbSave onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tb.save" payload:""];
+        }]; [toolbar addChild:tbSave];
+        [toolbar addChild:[Divider initVertical]];
+        Button tbBold   = [Button initWithRole:"toolbarButton"]; [tbBold   setLabel:"Bold"];   [tbBold onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tb.bold" payload:""];
+        }];   [toolbar addChild:tbBold];
+        Button tbItalic = [Button initWithRole:"toolbarButton"]; [tbItalic setLabel:"Italic"];  [tbItalic onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tb.italic" payload:""];
+        }]; [toolbar addChild:tbItalic];
+        [toolbar addChild:[Divider initVertical]];
+        Button tbUndo = [Button initWithRole:"toolbarButton"]; [tbUndo setLabel:"Undo"]; [tbUndo onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tb.undo" payload:""];
+        }]; [toolbar addChild:tbUndo];
+        Button tbRedo = [Button initWithRole:"toolbarButton"]; [tbRedo setLabel:"Redo"]; [tbRedo onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tb.redo" payload:""];
+        }]; [toolbar addChild:tbRedo];
+        [toolbar addChild:[Spacer init]];
+        Button tbSearch = [Button initWithRole:"toolbarButton"]; [tbSearch setLabel:"Search"]; [tbSearch onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tb.search" payload:""];
+        }]; [toolbar addChild:tbSearch];
+
+        [root addChild:toolbar flexX:0.0 flexY:0.0 flexW:1.0 flexH:0.05];
+
+        // ── Main tab area (fills whole window, sits behind the bar) ───────
+        TabView tabs = [TabView init];
+        [tabs applyRole:"tabView"];
+        [tabs setTabHeight:40];
+        [tabs onTabChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tab.changed" payload:[ev.intValue toString]];
+        }];
+        [root addChild:tabs flexX:0.0 flexY:0.05 flexW:1.0 flexH:0.90];
+
+        // ════════════════════════════════════════════════════════════════
+        // TAB 1 — Buttons, Labels, Badges, Progress
+        // ════════════════════════════════════════════════════════════════
+        ZStack p1 = [ZStack init];
+        [p1 applyRole:"panel"];
+
+        // Left col
+        VerticalList p1col1 = [VerticalList init];
+        [p1col1 setGap:0];
+
+        Label p1h1 = [Label initWithText:"Buttons"];
+        [p1h1 applyRole:"heading"];
+        [p1col1 addChild:p1h1];
+        [p1col1 addChild:[Spacer fixed:12]];
+
+        Button btn1 = [Button initWithRole:"primaryButton"];
+        [btn1 setLabel:"Primary Button"];
+        [btn1 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.primary" payload:""];
+        }];
+        [btn1 setTooltip:"This is a primary action button"];
+        [p1col1 addChild:btn1];
+        [p1col1 addChild:[Spacer fixed:8]];
+
+        Button btn2 = [Button initWithRole:"secondaryButton"];
+        [btn2 setLabel:"Secondary Button"];
+        [btn2 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.secondary" payload:""];
+        }];
+        [btn2 setTooltip:"Secondary / less prominent action"];
+        [p1col1 addChild:btn2];
+        [p1col1 addChild:[Spacer fixed:8]];
+
+        Button btn3 = [Button initWithRole:"primaryButton"];
+        [btn3 setLabel:"Disabled Button"];
+        [btn3 setEnabled:false];
+        [p1col1 addChild:btn3];
+        [p1col1 addChild:[Spacer fixed:20]];
+        [p1col1 addChild:[Divider init]];
+        [p1col1 addChild:[Spacer fixed:16]];
+
+        Label p1h2 = [Label initWithText:"Badges"];
+        [p1h2 applyRole:"heading"];
+        [p1col1 addChild:p1h2];
+        [p1col1 addChild:[Spacer fixed:10]];
+
+        HorizontalList badgeRow = [HorizontalList init];
+        [badgeRow setGap:8];
+        Badge badge1 = [Badge initWithText:"New" color:"#16a34a"];
+        [badgeRow addChild:badge1];
+        Badge badge2 = [Badge initWithText:"5 alerts" color:"#dc2626"];
+        [badgeRow addChild:badge2];
+        Badge badge3 = [Badge initWithText:"Beta" color:"#2563eb"];
+        [badgeRow addChild:badge3];
+        Badge badge4 = [Badge initWithText:"v0.47" color:"#7c3aed"];
+        [badgeRow addChild:badge4];
+        Badge badge5 = [Badge initWithText:"Deprecated" color:"#b45309"];
+        [badgeRow addChild:badge5];
+        [p1col1 addChild:badgeRow];
+
+        [p1col1 addChild:[Spacer fixed:20]];
+        [p1col1 addChild:[Divider init]];
+        [p1col1 addChild:[Spacer fixed:16]];
+
+        Label p1h3 = [Label initWithText:"Progress Bars"];
+        [p1h3 applyRole:"heading"];
+        [p1col1 addChild:p1h3];
+        [p1col1 addChild:[Spacer fixed:10]];
+
+        ProgressBar pb1 = [ProgressBar initWithRole:"progressBar"];
+        [pb1 setValue:0.25];
+        [pb1 setShowLabel:true];
+        [p1col1 addChild:pb1];
+        [p1col1 addChild:[Spacer fixed:8]];
+
+        ProgressBar pb2 = [ProgressBar initWithRole:"progressBar"];
+        [pb2 setValue:0.6];
+        [pb2 setShowLabel:true];
+        [p1col1 addChild:pb2];
+        [p1col1 addChild:[Spacer fixed:8]];
+
+        ProgressBar pb3 = [ProgressBar initWithRole:"progressBar"];
+        [pb3 setValue:0.92];
+        [pb3 setShowLabel:true];
+        [p1col1 addChild:pb3];
+        [p1col1 addChild:[Spacer init]];
+
+        [p1 addChild:p1col1 flexX:0.0 flexY:0.0 flexW:0.33 flexH:1.0];
+
+        // Middle col
+        VerticalList p1col2 = [VerticalList init];
+        [p1col2 setGap:0];
+
+        Label p1h4 = [Label initWithText:"Checkboxes & Toggles"];
+        [p1h4 applyRole:"heading"];
+        [p1col2 addChild:p1h4];
+        [p1col2 addChild:[Spacer fixed:12]];
+
+        Checkbox cb1 = [Checkbox initWithLabel:"Enable notifications"];
+        [cb1 setChecked:true];
+        [cb1 setTooltip:"Show desktop notifications"];
+        [p1col2 addChild:cb1];
+        Checkbox cb2 = [Checkbox initWithLabel:"Auto-save documents"];
+        [cb2 setChecked:true];
+        [p1col2 addChild:cb2];
+        Checkbox cb3 = [Checkbox initWithLabel:"Dark mode"];
+        [p1col2 addChild:cb3];
+        Checkbox cb4 = [Checkbox initWithLabel:"Sync to cloud"];
+        [cb4 setChecked:true];
+        [p1col2 addChild:cb4];
+        Checkbox cb5 = [Checkbox initWithLabel:"Disabled option"];
+        [cb5 setEnabled:false];
+        [p1col2 addChild:cb5];
+        [p1col2 addChild:[Spacer fixed:16]];
+        [p1col2 addChild:[Divider init]];
+        [p1col2 addChild:[Spacer fixed:12]];
+
+        Toggle tog1 = [Toggle initWithRole:"toggle"];
+        [tog1 setLabel:"Wi-Fi"];
+        [tog1 setOn:true];
+        [tog1 setTooltip:"Toggle wireless connection"];
+        [p1col2 addChild:tog1];
+        Toggle tog2 = [Toggle initWithRole:"toggle"];
+        [tog2 setLabel:"Bluetooth"];
+        [tog2 setOn:false];
+        [p1col2 addChild:tog2];
+        Toggle tog3 = [Toggle initWithRole:"toggle"];
+        [tog3 setLabel:"Location Services"];
+        [tog3 setOn:true];
+        [p1col2 addChild:tog3];
+        Toggle tog4 = [Toggle initWithRole:"toggle"];
+        [tog4 setLabel:"Do Not Disturb"];
+        [p1col2 addChild:tog4];
+        [p1col2 addChild:[Spacer init]];
+
+        [p1 addChild:p1col2 flexX:0.34 flexY:0.0 flexW:0.33 flexH:1.0];
+
+        // Right col - GridContainer of buttons
+        VerticalList p1col3 = [VerticalList init];
+        [p1col3 setGap:0];
+
+        Label p1h5 = [Label initWithText:"Grid Layout (3 columns)"];
+        [p1h5 applyRole:"heading"];
+        [p1col3 addChild:p1h5];
+        [p1col3 addChild:[Spacer fixed:12]];
+
+        GridContainer grid = [GridContainer initWithColumns:3 gap:8];
+        String gLabels = "Cut,Copy,Paste,Undo,Redo,Find,Bold,Italic,Under,Left,Center,Right";
+        Button gb1 = [Button initWithRole:"secondaryButton"]; [gb1 setLabel:"Cut"];    [gb1 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"grid.btn" payload:""];
+        }]; [grid addChild:gb1];
+        Button gb2 = [Button initWithRole:"secondaryButton"]; [gb2 setLabel:"Copy"];   [gb2 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"grid.btn" payload:""];
+        }]; [grid addChild:gb2];
+        Button gb3 = [Button initWithRole:"secondaryButton"]; [gb3 setLabel:"Paste"];  [gb3 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"grid.btn" payload:""];
+        }]; [grid addChild:gb3];
+        Button gb4 = [Button initWithRole:"secondaryButton"]; [gb4 setLabel:"Undo"];   [gb4 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"grid.btn" payload:""];
+        }]; [grid addChild:gb4];
+        Button gb5 = [Button initWithRole:"secondaryButton"]; [gb5 setLabel:"Redo"];   [gb5 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"grid.btn" payload:""];
+        }]; [grid addChild:gb5];
+        Button gb6 = [Button initWithRole:"secondaryButton"]; [gb6 setLabel:"Find"];   [gb6 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"grid.btn" payload:""];
+        }]; [grid addChild:gb6];
+        Button gb7 = [Button initWithRole:"secondaryButton"]; [gb7 setLabel:"Bold"];   [gb7 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"grid.btn" payload:""];
+        }]; [grid addChild:gb7];
+        Button gb8 = [Button initWithRole:"secondaryButton"]; [gb8 setLabel:"Italic"];  [gb8 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"grid.btn" payload:""];
+        }]; [grid addChild:gb8];
+        Button gb9 = [Button initWithRole:"secondaryButton"]; [gb9 setLabel:"Underline"]; [gb9 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"grid.btn" payload:""];
+        }]; [grid addChild:gb9];
+        [p1col3 addChild:grid];
+        [p1col3 addChild:[Spacer init]];
+
+        [p1 addChild:p1col3 flexX:0.67 flexY:0.0 flexW:0.33 flexH:1.0];
+
+        [tabs addTab:"Controls" panel:p1];
+
+        // ════════════════════════════════════════════════════════════════
+        // TAB 2 — Text inputs, Number inputs, Dropdowns, SelectList
+        // ════════════════════════════════════════════════════════════════
+        ZStack p2 = [ZStack init];
+        [p2 applyRole:"panel"];
+
+        VerticalList p2col1 = [VerticalList init];
+        [p2col1 setGap:0];
+
+        Label p2h1 = [Label initWithText:"Text Inputs"];
+        [p2h1 applyRole:"heading"];
+        [p2col1 addChild:p2h1];
+        [p2col1 addChild:[Spacer fixed:10]];
+
+        Label p2l1 = [Label initWithText:"Username:"];
+        [p2l1 applyRole:"label"];
+        [p2col1 addChild:p2l1];
+        [p2col1 addChild:[Spacer fixed:4]];
+        TextInput ti1 = [TextInput initWithRole:"textInput"];
+        [ti1 setPlaceholder:"Enter username..."];
+        [p2col1 addChild:ti1];
+
+        [p2col1 addChild:[Spacer fixed:10]];
+        Label p2l2 = [Label initWithText:"Email:"];
+        [p2l2 applyRole:"label"];
+        [p2col1 addChild:p2l2];
+        [p2col1 addChild:[Spacer fixed:4]];
+        TextInput ti2 = [TextInput initWithRole:"textInput"];
+        [ti2 setPlaceholder:"user@example.com"];
+        [p2col1 addChild:ti2];
+
+        [p2col1 addChild:[Spacer fixed:16]];
+        [p2col1 addChild:[Divider init]];
+        [p2col1 addChild:[Spacer fixed:12]];
+
+        Label p2h2 = [Label initWithText:"Number Inputs"];
+        [p2h2 applyRole:"heading"];
+        [p2col1 addChild:p2h2];
+        [p2col1 addChild:[Spacer fixed:10]];
+
+        Label p2l3 = [Label initWithText:"Age (0–120):"];
+        [p2l3 applyRole:"label"];
+        [p2col1 addChild:p2l3];
+        [p2col1 addChild:[Spacer fixed:4]];
+        NumberInput ni1 = [NumberInput initWithRole:"numberInput"];
+        [ni1 setMin:0.0 max:120.0];
+        [ni1 setValue:25.0];
+        [ni1 setStep:1.0];
+        [ni1 onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"ni.age" payload:[ev.floatValue toString]];
+        }];
+        [p2col1 addChild:ni1];
+
+        [p2col1 addChild:[Spacer fixed:10]];
+        Label p2l4 = [Label initWithText:"Temperature (°C, step 0.5):"];
+        [p2l4 applyRole:"label"];
+        [p2col1 addChild:p2l4];
+        [p2col1 addChild:[Spacer fixed:4]];
+        NumberInput ni2 = [NumberInput initWithRole:"numberInput"];
+        [ni2 setMin:-50.0 max:150.0];
+        [ni2 setValue:20.5];
+        [ni2 setStep:0.5];
+        [ni2 setDecimals:1];
+        [ni2 onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"ni.temp" payload:[ev.floatValue toString]];
+        }];
+        [p2col1 addChild:ni2];
+
+        [p2col1 addChild:[Spacer init]];
+        [p2 addChild:p2col1 flexX:0.0 flexY:0.0 flexW:0.33 flexH:1.0];
+
+        VerticalList p2col2 = [VerticalList init];
+        [p2col2 setGap:0];
+
+        Label p2h3 = [Label initWithText:"Dropdowns"];
+        [p2h3 applyRole:"heading"];
+        [p2col2 addChild:p2h3];
+        [p2col2 addChild:[Spacer fixed:10]];
+
+        Label p2l5 = [Label initWithText:"Language:"];
+        [p2l5 applyRole:"label"];
+        [p2col2 addChild:p2l5];
+        [p2col2 addChild:[Spacer fixed:4]];
+        Dropdown dd1 = [Dropdown initWithRole:"dropdown"];
+        [dd1 setPlaceholder:"Select language..."];
+        [dd1 onSelect:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"dd.lang" payload:ev.stringValue];
+        }];
+        [dd1 addItem:"English"]; [dd1 addItem:"French"]; [dd1 addItem:"German"];
+        [dd1 addItem:"Spanish"]; [dd1 addItem:"Japanese"]; [dd1 addItem:"Portuguese"];
+        [p2col2 addChild:dd1];
+
+        [p2col2 addChild:[Spacer fixed:10]];
+        Label p2l6 = [Label initWithText:"Theme:"];
+        [p2l6 applyRole:"label"];
+        [p2col2 addChild:p2l6];
+        [p2col2 addChild:[Spacer fixed:4]];
+        Dropdown dd2 = [Dropdown initWithRole:"dropdown"];
+        [dd2 setPlaceholder:"Select theme..."];
+        [dd2 onSelect:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"dd.theme" payload:ev.stringValue];
+        }];
+        [dd2 addItem:"Warm (default)"]; [dd2 addItem:"Light"]; [dd2 addItem:"Ocean"];
+        [dd2 addItem:"Terminal"]; [dd2 addItem:"Rose"];
+        [p2col2 addChild:dd2];
+
+        [p2col2 addChild:[Spacer fixed:16]];
+        [p2col2 addChild:[Divider init]];
+        [p2col2 addChild:[Spacer fixed:12]];
+
+        Label p2h4 = [Label initWithText:"Radio Group"];
+        [p2h4 applyRole:"heading"];
+        [p2col2 addChild:p2h4];
+        [p2col2 addChild:[Spacer fixed:8]];
+        RadioGroup rg = [RadioGroup initWithRole:"radioGroup"];
+        [rg onSelect:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"rg.conn" payload:ev.stringValue];
+        }];
+        [rg addOption:"Wi-Fi (auto)"];
+        [rg addOption:"Ethernet (wired)"];
+        [rg addOption:"Cellular (LTE)"];
+        [rg addOption:"Bluetooth tether"];
+        [rg setSelected:0];
+        [p2col2 addChild:rg];
+        [p2col2 addChild:[Spacer init]];
+        [p2 addChild:p2col2 flexX:0.34 flexY:0.0 flexW:0.33 flexH:1.0];
+
+        VerticalList p2col3 = [VerticalList init];
+        [p2col3 setGap:0];
+
+        Label p2h5 = [Label initWithText:"SelectList"];
+        [p2h5 applyRole:"heading"];
+        [p2col3 addChild:p2h5];
+        [p2col3 addChild:[Spacer fixed:4]];
+        Label p2l7 = [Label initWithText:"Click to select, Up/Down/Home/End to navigate:"];
+        [p2l7 applyRole:"label"];
+        [p2col3 addChild:p2l7];
+        [p2col3 addChild:[Spacer fixed:8]];
+        SelectList sl = [SelectList initWithRole:"selectList"];
+        [sl onSelect:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"sl.changed" payload:ev.stringValue];
+        }];
+        [sl addItem:"Apple"]; [sl addItem:"Banana"]; [sl addItem:"Cherry"];
+        [sl addItem:"Date"]; [sl addItem:"Elderberry"]; [sl addItem:"Fig"];
+        [sl addItem:"Grape"]; [sl addItem:"Honeydew"]; [sl addItem:"Kiwi"];
+        [sl addItem:"Lemon"]; [sl addItem:"Mango"]; [sl addItem:"Nectarine"];
+        [p2col3 addChild:sl];
+
+        [p2col3 addChild:[Spacer fixed:16]];
+        [p2col3 addChild:[Divider init]];
+        [p2col3 addChild:[Spacer fixed:12]];
+
+        Label p2h6 = [Label initWithText:"Multi-Line Text Input"];
+        [p2h6 applyRole:"heading"];
+        [p2col3 addChild:p2h6];
+        [p2col3 addChild:[Spacer fixed:6]];
+        MultiLineTextInput mlt = [MultiLineTextInput initWithRole:"multiLineTextInput"];
+        [mlt setPlaceholder:"Type notes here...\nEnter for new line\nArrow keys navigate"];
+        [p2col3 addChild:mlt];
+        [p2col3 addChild:[Spacer init]];
+        [p2 addChild:p2col3 flexX:0.67 flexY:0.0 flexW:0.33 flexH:1.0];
+
+        [tabs addTab:"Inputs" panel:p2];
+
+        // ════════════════════════════════════════════════════════════════
+        // TAB 3 — Sliders (H+V), ScrollView (V+H)
+        // ════════════════════════════════════════════════════════════════
+        ZStack p3 = [ZStack init];
+        [p3 applyRole:"panel"];
+
+        VerticalList p3col1 = [VerticalList init];
+        [p3col1 setGap:0];
+
+        Label p3h1 = [Label initWithText:"Horizontal Sliders"];
+        [p3h1 applyRole:"heading"];
+        [p3col1 addChild:p3h1];
+        [p3col1 addChild:[Spacer fixed:12]];
+
+        Label p3l1 = [Label initWithText:"Volume:"];
+        [p3l1 applyRole:"label"];
+        [p3col1 addChild:p3l1];
+        [p3col1 addChild:[Spacer fixed:4]];
+        Slider sl1 = [Slider initWithRole:"slider"];
+        [sl1 setMin:0.0 max:100.0]; [sl1 setValue:75.0];
+        [sl1 onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"sl.vol" payload:[ev.floatValue toString]];
+        }]; [sl1 setTooltip:"Adjust volume (0-100)"];
+        [p3col1 addChild:sl1];
+
+        [p3col1 addChild:[Spacer fixed:10]];
+        Label p3l2 = [Label initWithText:"Brightness:"];
+        [p3l2 applyRole:"label"];
+        [p3col1 addChild:p3l2];
+        [p3col1 addChild:[Spacer fixed:4]];
+        Slider sl2 = [Slider initWithRole:"slider"];
+        [sl2 setMin:0.0 max:100.0]; [sl2 setValue:50.0];
+        [sl2 onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"sl.bright" payload:[ev.floatValue toString]];
+        }]; [sl2 setTooltip:"Adjust brightness"];
+        [p3col1 addChild:sl2];
+
+        [p3col1 addChild:[Spacer fixed:10]];
+        Label p3l3 = [Label initWithText:"Contrast:"];
+        [p3l3 applyRole:"label"];
+        [p3col1 addChild:p3l3];
+        [p3col1 addChild:[Spacer fixed:4]];
+        Slider sl3 = [Slider initWithRole:"slider"];
+        [sl3 setMin:0.0 max:100.0]; [sl3 setValue:60.0];
+        [sl3 onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"sl.contrast" payload:[ev.floatValue toString]];
+        }];
+        [p3col1 addChild:sl3];
+
+        [p3col1 addChild:[Spacer fixed:20]];
+        [p3col1 addChild:[Divider init]];
+        [p3col1 addChild:[Spacer fixed:12]];
+
+        Label p3h2 = [Label initWithText:"Vertical Sliders — RGB Mixer"];
+        [p3h2 applyRole:"heading"];
+        [p3col1 addChild:p3h2];
+        [p3col1 addChild:[Spacer fixed:10]];
+
+        HorizontalList vsliders = [HorizontalList init];
+        [vsliders setGap:24];
+
+        VerticalList vsc1 = [VerticalList init]; [vsc1 setGap:6];
+        Slider vsl1 = [Slider initWithRole:"vslider"];
+        [vsl1 setOrientation:"vertical"]; [vsl1 setMin:0.0 max:255.0]; [vsl1 setValue:200.0];
+        [vsl1 onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"vs.r" payload:[ev.floatValue toString]];
+        }]; [vsl1 setTooltip:"Red channel (0-255)"];
+        [vsc1 addChild:vsl1];
+        Label vsl1l = [Label initWithText:"R"]; [vsl1l applyRole:"label"];
+        [vsc1 addChild:vsl1l];
+        [vsliders addChild:vsc1];
+
+        VerticalList vsc2 = [VerticalList init]; [vsc2 setGap:6];
+        Slider vsl2 = [Slider initWithRole:"vslider"];
+        [vsl2 setOrientation:"vertical"]; [vsl2 setMin:0.0 max:255.0]; [vsl2 setValue:128.0];
+        [vsl2 onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"vs.g" payload:[ev.floatValue toString]];
+        }]; [vsl2 setTooltip:"Green channel (0-255)"];
+        [vsc2 addChild:vsl2];
+        Label vsl2l = [Label initWithText:"G"]; [vsl2l applyRole:"label"];
+        [vsc2 addChild:vsl2l];
+        [vsliders addChild:vsc2];
+
+        VerticalList vsc3 = [VerticalList init]; [vsc3 setGap:6];
+        Slider vsl3 = [Slider initWithRole:"vslider"];
+        [vsl3 setOrientation:"vertical"]; [vsl3 setMin:0.0 max:255.0]; [vsl3 setValue:80.0];
+        [vsl3 onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"vs.b" payload:[ev.floatValue toString]];
+        }]; [vsl3 setTooltip:"Blue channel (0-255)"];
+        [vsc3 addChild:vsl3];
+        Label vsl3l = [Label initWithText:"B"]; [vsl3l applyRole:"label"];
+        [vsc3 addChild:vsl3l];
+        [vsliders addChild:vsc3];
+
+        [p3col1 addChild:vsliders];
+        [p3col1 addChild:[Spacer init]];
+        [p3 addChild:p3col1 flexX:0.0 flexY:0.0 flexW:0.40 flexH:1.0];
+
+        // ScrollViews col
+        VerticalList p3col2 = [VerticalList init];
+        [p3col2 setGap:0];
+
+        Label p3h3 = [Label initWithText:"Vertical ScrollView"];
+        [p3h3 applyRole:"heading"];
+        [p3col2 addChild:p3h3];
+        [p3col2 addChild:[Spacer fixed:8]];
+
+        ScrollView sv1 = [ScrollView init];
+        [sv1 setScrollbarWidth:16];
+        VerticalList svcontent = [VerticalList init];
+        [svcontent applyRole:"panel"];
+        [svcontent setGap:4];
+        [svcontent setPadding:8];
+        String items = "Alpha,Bravo,Charlie,Delta,Echo,Foxtrot,Golf,Hotel,India,Juliet,Kilo,Lima,Mike,November,Oscar,Papa,Quebec,Romeo,Sierra,Tango";
+        [svcontent addChild:[Label initWithText:"Alpha"]];
+        [svcontent addChild:[Label initWithText:"Bravo"]];
+        [svcontent addChild:[Label initWithText:"Charlie"]];
+        [svcontent addChild:[Label initWithText:"Delta"]];
+        [svcontent addChild:[Label initWithText:"Echo"]];
+        [svcontent addChild:[Label initWithText:"Foxtrot"]];
+        [svcontent addChild:[Label initWithText:"Golf"]];
+        [svcontent addChild:[Label initWithText:"Hotel"]];
+        [svcontent addChild:[Label initWithText:"India"]];
+        [svcontent addChild:[Label initWithText:"Juliet"]];
+        [svcontent addChild:[Label initWithText:"Kilo"]];
+        [svcontent addChild:[Label initWithText:"Lima"]];
+        [svcontent addChild:[Label initWithText:"Mike"]];
+        [svcontent addChild:[Label initWithText:"November"]];
+        [svcontent addChild:[Label initWithText:"Oscar"]];
+        [sv1 setChild:svcontent];
+        [p3col2 addChild:sv1];
+
+        [p3col2 addChild:[Spacer fixed:16]];
+        [p3col2 addChild:[Divider init]];
+        [p3col2 addChild:[Spacer fixed:10]];
+
+        Label p3h4 = [Label initWithText:"Horizontal ScrollView"];
+        [p3h4 applyRole:"heading"];
+        [p3col2 addChild:p3h4];
+        [p3col2 addChild:[Spacer fixed:8]];
+
+        ScrollView sv2 = [ScrollView init];
+        [sv2 setOrientation:"horizontal"];
+        [sv2 setScrollbarWidth:16];
+        HorizontalList hcontent = [HorizontalList init];
+        [hcontent setGap:8]; [hcontent setPadding:8];
+        Button hb1 = [Button initWithRole:"secondaryButton"]; [hb1 setLabel:"File"];       [hcontent addChild:hb1];
+        Button hb2 = [Button initWithRole:"secondaryButton"]; [hb2 setLabel:"Edit"];       [hcontent addChild:hb2];
+        Button hb3 = [Button initWithRole:"secondaryButton"]; [hb3 setLabel:"View"];       [hcontent addChild:hb3];
+        Button hb4 = [Button initWithRole:"secondaryButton"]; [hb4 setLabel:"Format"];     [hcontent addChild:hb4];
+        Button hb5 = [Button initWithRole:"secondaryButton"]; [hb5 setLabel:"Insert"];     [hcontent addChild:hb5];
+        Button hb6 = [Button initWithRole:"secondaryButton"]; [hb6 setLabel:"Tools"];      [hcontent addChild:hb6];
+        Button hb7 = [Button initWithRole:"secondaryButton"]; [hb7 setLabel:"Window"];     [hcontent addChild:hb7];
+        Button hb8 = [Button initWithRole:"secondaryButton"]; [hb8 setLabel:"Help"];       [hcontent addChild:hb8];
+        Button hb9 = [Button initWithRole:"secondaryButton"]; [hb9 setLabel:"Extensions"]; [hcontent addChild:hb9];
+        Button hb10 = [Button initWithRole:"secondaryButton"]; [hb10 setLabel:"Preferences"]; [hcontent addChild:hb10];
+        Button hb11 = [Button initWithRole:"secondaryButton"]; [hb11 setLabel:"Account"];  [hcontent addChild:hb11];
+        Button hb12 = [Button initWithRole:"secondaryButton"]; [hb12 setLabel:"About"];    [hcontent addChild:hb12];
+        [sv2 setChild:hcontent];
+        [p3col2 addChild:sv2];
+        [p3col2 addChild:[Spacer init]];
+        [p3 addChild:p3col2 flexX:0.41 flexY:0.0 flexW:0.59 flexH:1.0];
+
+        [tabs addTab:"Sliders & Scroll" panel:p3];
+
+        // ════════════════════════════════════════════════════════════════
+        // TAB 4 — Containers: TabView (nested), ZStack, GridContainer
+        // ════════════════════════════════════════════════════════════════
+        ZStack p4 = [ZStack init];
+        [p4 applyRole:"panel"];
+
+        VerticalList p4col1 = [VerticalList init];
+        [p4col1 setGap:0];
+
+        Label p4h1 = [Label initWithText:"Nested TabView"];
+        [p4h1 applyRole:"heading"];
+        [p4col1 addChild:p4h1];
+        [p4col1 addChild:[Spacer fixed:10]];
+
+        TabView innerTabs = [TabView init];
+        [innerTabs applyRole:"tabView"];
+        [innerTabs setTabHeight:32];
+
+        VerticalList ip1 = [VerticalList init]; [ip1 applyRole:"panel"]; [ip1 setPadding:12]; [ip1 setGap:6];
+        [ip1 addChild:[Label initWithText:"General settings panel"]];
+        Toggle it1 = [Toggle initWithRole:"toggle"]; [it1 setLabel:"Enable feature A"]; [it1 setOn:true]; [ip1 addChild:it1];
+        Toggle it2 = [Toggle initWithRole:"toggle"]; [it2 setLabel:"Enable feature B"]; [ip1 addChild:it2];
+        [ip1 addChild:[Spacer init]];
+
+        VerticalList ip2 = [VerticalList init]; [ip2 applyRole:"panel"]; [ip2 setPadding:12]; [ip2 setGap:6];
+        [ip2 addChild:[Label initWithText:"Advanced settings panel"]];
+        Slider is1 = [Slider initWithRole:"slider"]; [is1 setMin:0.0 max:10.0]; [is1 setValue:5.0]; [ip2 addChild:is1];
+        NumberInput in1 = [NumberInput initWithRole:"numberInput"]; [in1 setMin:1.0 max:100.0]; [in1 setValue:42.0]; [ip2 addChild:in1];
+        [ip2 addChild:[Spacer init]];
+
+        VerticalList ip3 = [VerticalList init]; [ip3 applyRole:"panel"]; [ip3 setPadding:12]; [ip3 setGap:6];
+        [ip3 addChild:[Label initWithText:"About panel"]];
+        Badge ib1 = [Badge initWithText:"v0.47" color:"#7c3aed"]; [ip3 addChild:ib1];
+        [ip3 addChild:[Spacer fixed:8]];
+        [ip3 addChild:[Label initWithText:"Yeet UI Toolkit"]];
+        [ip3 addChild:[Spacer init]];
+
+        [innerTabs addTab:"General"  panel:ip1];
+        [innerTabs addTab:"Advanced" panel:ip2];
+        [innerTabs addTab:"About"    panel:ip3];
+        [p4col1 addChild:innerTabs];
+        [p4col1 addChild:[Spacer init]];
+        [p4 addChild:p4col1 flexX:0.0 flexY:0.0 flexW:0.24 flexH:1.0];
+
+        VerticalList p4col2 = [VerticalList init];
+        [p4col2 setGap:0];
+
+        Label p4h2 = [Label initWithText:"ZStack (Modal Overlay)"];
+        [p4h2 applyRole:"heading"];
+        [p4col2 addChild:p4h2];
+        [p4col2 addChild:[Spacer fixed:10]];
+
+        ZStack zs = [ZStack init];
+
+        VerticalList zsbg = [VerticalList init];
+        [zsbg applyRole:"panel"];
+        [zsbg setPadding:16];
+        [zsbg setGap:8];
+        [zsbg addChild:[Label initWithText:"Background content"]];
+        [zsbg addChild:[Label initWithText:"Stripe 1"]];
+        [zsbg addChild:[Label initWithText:"Stripe 2"]];
+        [zsbg addChild:[Label initWithText:"Stripe 3"]];
+        [zs addChild:zsbg flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        VerticalList zsmodal = [VerticalList init];
+        [zsmodal applyRole:"panel"];
+        [zsmodal setPadding:20];
+        [zsmodal setGap:8];
+        Label zstitle = [Label initWithText:"Modal Panel"];
+        [zstitle applyRole:"heading"];
+        [zsmodal addChild:zstitle];
+        [zsmodal addChild:[Label initWithText:"This overlays the background."]];
+        [zsmodal addChild:[Label initWithText:"Alpha: #000000AA dimmer"]];
+        Button zsbtn = [Button initWithRole:"primaryButton"];
+        [zsbtn setLabel:"Close Modal"];
+        [zsbtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"zs.close" payload:""];
+        }];
+        [zsmodal addChild:zsbtn];
+        // Start hidden. It used to default to visible, so switching to this
+        // tab showed a modal nobody opened — and with no scrim, since no
+        // ModalOverlay had been attached for it.
+        [zsmodal setVisible:false];
+        [zs addChild:zsmodal flexX:0.1 flexY:0.15 flexW:0.8 flexH:0.7];
+        // The modal panel is presented through a generic ModalOverlay:
+        // it dims the whole window and draws zsmodal — still a tree member, so its
+        // layout and its Close button work unchanged — on top of the scrim. Show =
+        // [win attach:zsmodalOv]; hide = [win detach:zsmodalOv]. Replaces the old
+        // welded [win setModal:zsmodal] / [win clearModal].
+        ModalOverlay zsmodalOv = [ModalOverlay initWithPanel:zsmodal];
+
+        [p4col2 addChild:zs];
+        [p4col2 addChild:[Spacer fixed:8]];
+        Button showModalBtn = [Button initWithRole:"secondaryButton"];
+        [showModalBtn setLabel:"Show Modal"];
+        [showModalBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"zs.show" payload:""];
+        }];
+        [p4col2 addChild:showModalBtn];
+        [p4col2 addChild:[Spacer init]];
+        [p4 addChild:p4col2 flexX:0.25 flexY:0.0 flexW:0.19 flexH:1.0];
+
+        // 4-col checkbox grid
+        VerticalList p4col3 = [VerticalList init];
+        [p4col3 setGap:0];
+
+        Label p4h3 = [Label initWithText:"GridContainer (4 columns)"];
+        [p4h3 applyRole:"heading"];
+        [p4col3 addChild:p4h3];
+        [p4col3 addChild:[Spacer fixed:10]];
+
+        GridContainer grid4 = [GridContainer initWithColumns:4 gap:6];
+        Checkbox gc1 = [Checkbox initWithLabel:"Bold"];       [grid4 addChild:gc1];
+        Checkbox gc2 = [Checkbox initWithLabel:"Italic"];     [grid4 addChild:gc2];
+        Checkbox gc3 = [Checkbox initWithLabel:"Underline"];  [grid4 addChild:gc3];
+        Checkbox gc4 = [Checkbox initWithLabel:"Strike"];     [grid4 addChild:gc4];
+        Checkbox gc5 = [Checkbox initWithLabel:"Wrap"];       [grid4 addChild:gc5];
+        Checkbox gc6 = [Checkbox initWithLabel:"Spell"];      [grid4 addChild:gc6];
+        Checkbox gc7 = [Checkbox initWithLabel:"Auto-indent"]; [grid4 addChild:gc7];
+        Checkbox gc8 = [Checkbox initWithLabel:"Line nums"];  [grid4 addChild:gc8];
+        Checkbox gc9 = [Checkbox initWithLabel:"Minimap"];    [grid4 addChild:gc9];
+        Checkbox gc10 = [Checkbox initWithLabel:"Breadcrumb"]; [grid4 addChild:gc10];
+        Checkbox gc11 = [Checkbox initWithLabel:"Zen mode"];  [grid4 addChild:gc11];
+        Checkbox gc12 = [Checkbox initWithLabel:"Preview"];   [grid4 addChild:gc12];
+        [p4col3 addChild:grid4];
+        [p4col3 addChild:[Spacer init]];
+        [p4 addChild:p4col3 flexX:0.45 flexY:0.0 flexW:0.30 flexH:1.0];
+
+        // ── Column 4: Expander (collapsible sections) ─────────────────────
+        // The thing to watch here is the SIBLING REFLOW. Collapsing "Display"
+        // must pull "Modifiers" up to meet it, not leave a hole where the
+        // content was. That works because Expander reports a real minHeight
+        // (header alone when shut, header + content when open) and
+        // VerticalList's layout is minHeight-driven, so the column re-flows
+        // on its own with nothing here to coordinate it.
+        VerticalList p4col4 = [VerticalList init];
+        [p4col4 setGap:0];
+
+        Label p4h4 = [Label initWithText:"Expander (collapsible)"];
+        [p4h4 applyRole:"heading"];
+        [p4col4 addChild:p4h4];
+        [p4col4 addChild:[Spacer fixed:10]];
+
+        // Starts open.
+        Expander xp1 = [Expander initWithTitle:"Display"];
+        [xp1 setGap:4];
+        [xp1 onToggle:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"showcase.display" payload:[ev.boolValue toString]];
+        }];
+        Checkbox xc1 = [Checkbox initWithLabel:"Wireframe"];  [xp1 addChild:xc1];
+        Checkbox xc2 = [Checkbox initWithLabel:"Bounds"];     [xp1 addChild:xc2];
+        Checkbox xc3 = [Checkbox initWithLabel:"Overlays"];   [xp1 addChild:xc3];
+        [p4col4 addChild:xp1];
+        [p4col4 addChild:[Spacer fixed:6]];
+
+        // Starts collapsed. Content added while shut stays hidden, so this
+        // does not flash open on the first frame.
+        Expander xp2 = [Expander initWithTitle:"Shading" expanded:false];
+        [xp2 setGap:4];
+        Checkbox xc4 = [Checkbox initWithLabel:"Smooth"];        [xp2 addChild:xc4];
+        Checkbox xc5 = [Checkbox initWithLabel:"Cast shadows"];  [xp2 addChild:xc5];
+        [p4col4 addChild:xp2];
+        [p4col4 addChild:[Spacer fixed:6]];
+
+        // Nested. Indentation is the CALLER's job -- the inner Expander has
+        // no notion of its own depth; it is simply inside a padded list.
+        Expander xp3 = [Expander initWithTitle:"Modifiers"];
+        [xp3 setGap:4];
+        Toggle xt1 = [Toggle init];
+        [xt1 setLabel:"Subdivision"];
+        [xt1 setOn:true];
+        [xp3 addChild:xt1];
+
+        VerticalList xindent = [VerticalList init];
+        [xindent setPadding:12];
+        [xindent setGap:0];
+        Expander xp3a = [Expander initWithTitle:"Advanced" expanded:false];
+        [xp3a setGap:4];
+        Checkbox xc6 = [Checkbox initWithLabel:"Optimal display"]; [xp3a addChild:xc6];
+        Checkbox xc7 = [Checkbox initWithLabel:"On cage"];         [xp3a addChild:xc7];
+        [xindent addChild:xp3a];
+        [xp3 addChild:xindent];
+
+        [p4col4 addChild:xp3];
+        [p4col4 addChild:[Spacer init]];
+        [p4 addChild:p4col4 flexX:0.76 flexY:0.0 flexW:0.24 flexH:1.0];
+
+        [tabs addTab:"Containers" panel:p4];
+
+        // ════════════════════════════════════════════════════════════════
+        // TAB 5 — Tooltips, Alpha, Dropdown combos, status
+        // ════════════════════════════════════════════════════════════════
+        // Horizontal split rather than two fixed-fraction ZStack children, so
+        // the boundary between the two columns is draggable.
+        Splitter p5 = [Splitter initHorizontal];
+        [p5 setSplitRatio:0.50];
+        [p5 setMinFirst:240];
+        [p5 setMinSecond:240];
+        [p5 setDividerWidth:5];
+        [p5 applyRole:"panel"];
+
+        VerticalList p5col1 = [VerticalList init];
+        [p5col1 setGap:0];
+
+        Label p5h1 = [Label initWithText:"Tooltips (hover any button below)"];
+        [p5h1 applyRole:"heading"];
+        [p5col1 addChild:p5h1];
+        [p5col1 addChild:[Spacer fixed:10]];
+
+        // Segmented button group. The four buttons butt directly together
+        // (no Spacers, gap 0) and the GROUP owns the outer corners — it crops
+        // them via UIContainerBase's RoundedClip.
+        //
+        // The buttons take `groupedButton`, which is primaryButton with radius
+        // 0. That squareness is what makes the crop mean anything: with the
+        // normal rounded button role every child's corner already nests inside
+        // the group's, nothing overflows, and the result reads as four separate
+        // buttons stacked rather than one segmented control.
+        //
+        // The slider and checkbox stay outside the group deliberately.
+        VerticalList ttgroup = [VerticalList init];
+        [ttgroup applyRole:"buttonGroup"];
+        [ttgroup setGap:0];
+        [ttgroup setClipsChildren:true];
+
+        Button tt1 = [Button initWithRole:"groupedButton"]; [tt1 setLabel:"New Document"];
+        [tt1 setTooltip:"Create a new blank document (Ctrl+N)"];
+        [tt1 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tt.action" payload:""];
+        }]; [ttgroup addChild:tt1];
+        Button tt2 = [Button initWithRole:"groupedButton"]; [tt2 setLabel:"Open File"];
+        [tt2 setTooltip:"Open an existing file from disk (Ctrl+O)"];
+        [tt2 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tt.action" payload:""];
+        }]; [ttgroup addChild:tt2];
+        Button tt3 = [Button initWithRole:"groupedButton"]; [tt3 setLabel:"Save"];
+        [tt3 setTooltip:"Save current document (Ctrl+S)"];
+        [tt3 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tt.action" payload:""];
+        }]; [ttgroup addChild:tt3];
+        Button tt4 = [Button initWithRole:"groupedButton"]; [tt4 setLabel:"Export as PDF"];
+        [tt4 setTooltip:"Export the document as a PDF file — opens a save dialog"];
+        [tt4 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tt.action" payload:""];
+        }]; [ttgroup addChild:tt4];
+
+        [p5col1 addChild:ttgroup];
+        [p5col1 addChild:[Spacer fixed:12]];
+
+        Slider ttsl = [Slider initWithRole:"slider"]; [ttsl setMin:0.0 max:100.0]; [ttsl setValue:60.0];
+        [ttsl setTooltip:"Hover this slider for 600ms to see the tooltip"];
+        [p5col1 addChild:ttsl];
+        [p5col1 addChild:[Spacer fixed:6]];
+        Checkbox ttcb = [Checkbox initWithLabel:"Auto-backup enabled"];
+        [ttcb setTooltip:"Automatically saves a backup every 5 minutes"];
+        [ttcb setChecked:true]; [p5col1 addChild:ttcb];
+
+        [p5col1 addChild:[Spacer init]];
+        [p5 setFirst:p5col1];
+
+        VerticalList p5col2 = [VerticalList init];
+        [p5col2 setGap:0];
+
+        Label p5h2 = [Label initWithText:"Alpha Colors & Transparency"];
+        [p5h2 applyRole:"heading"];
+        [p5col2 addChild:p5h2];
+        [p5col2 addChild:[Spacer fixed:10]];
+
+        Label p5l1 = [Label initWithText:"Alpha in theme JSON: #RRGGBBAA"];
+        [p5l1 applyRole:"label"]; [p5col2 addChild:p5l1];
+        [p5col2 addChild:[Spacer fixed:4]];
+        Label p5l2 = [Label initWithText:"#00000088 = 53% transparent black"];
+        [p5l2 applyRole:"label"]; [p5col2 addChild:p5l2];
+        [p5col2 addChild:[Spacer fixed:4]];
+        Label p5l3 = [Label initWithText:"#RGBA shorthand also supported"];
+        [p5l3 applyRole:"label"]; [p5col2 addChild:p5l3];
+
+        [p5col2 addChild:[Spacer fixed:16]];
+        [p5col2 addChild:[Divider init]];
+        [p5col2 addChild:[Spacer fixed:12]];
+
+        Label p5h3 = [Label initWithText:"Event Log"];
+        [p5h3 applyRole:"heading"];
+        [p5col2 addChild:p5h3];
+        [p5col2 addChild:[Spacer fixed:8]];
+
+        Label evLog = [Label initWithText:"(interact with any widget)"];
+        [evLog applyRole:"statusDisplay"];
+        [p5col2 addChild:evLog];
+        [p5col2 addChild:[Spacer fixed:4]];
+        Label evLog2 = [Label initWithText:""];
+        [evLog2 applyRole:"label"];
+        [p5col2 addChild:evLog2];
+        [p5col2 addChild:[Spacer fixed:4]];
+        Label evLog3 = [Label initWithText:""];
+        [evLog3 applyRole:"label"];
+        [p5col2 addChild:evLog3];
+
+        [p5col2 addChild:[Spacer init]];
+        [p5 setSecond:p5col2];
+
+        [tabs addTab:"Tooltips & Events" panel:p5];
+
+        // ── Theme switcher bar (fixed at bottom, above everything) ────────
+        VerticalList themeBar = [VerticalList init];
+        [themeBar applyRole:"panel"];
+        [themeBar setPadding:10];
+        [themeBar setGap:0];
+
+        HorizontalList themeRow = [HorizontalList init];
+        [themeRow setGap:8];
+
+        Label themeLabel = [Label initWithText:"Theme:"];
+        [themeLabel applyRole:"label"];
+        [themeRow addChild:themeLabel];
+
+        Button warmBtn = [Button initWithRole:"secondaryButton"];
+        [warmBtn setLabel:"Warm"]; [warmBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"theme.warm" payload:""];
+        }];
+        [themeRow addChild:warmBtn];
+        Button lightBtn = [Button initWithRole:"secondaryButton"];
+        [lightBtn setLabel:"Light"]; [lightBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"theme.light" payload:""];
+        }];
+        [themeRow addChild:lightBtn];
+        Button oceanBtn = [Button initWithRole:"secondaryButton"];
+        [oceanBtn setLabel:"Ocean"]; [oceanBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"theme.ocean" payload:""];
+        }];
+        [themeRow addChild:oceanBtn];
+        Button termBtn = [Button initWithRole:"secondaryButton"];
+        [termBtn setLabel:"Terminal"]; [termBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"theme.terminal" payload:""];
+        }];
+        [themeRow addChild:termBtn];
+        Button roseBtn = [Button initWithRole:"secondaryButton"];
+        [roseBtn setLabel:"Rose"]; [roseBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"theme.rose" payload:""];
+        }];
+        [themeRow addChild:roseBtn];
+        Button win95Btn = [Button initWithRole:"secondaryButton"];
+        [win95Btn setLabel:"Win95"]; [win95Btn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"theme.win95" payload:""];
+        }];
+        [themeRow addChild:win95Btn];
+        Button blenderBtn = [Button initWithRole:"secondaryButton"];
+        [blenderBtn setLabel:"Blender"]; [blenderBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"theme.blender" payload:""];
+        }];
+        [themeRow addChild:blenderBtn];
+        Button blendyBtn = [Button initWithRole:"secondaryButton"];
+        [blendyBtn setLabel:"Blendy"]; [blendyBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"theme.blendy" payload:""];
+        }];
+        [themeRow addChild:blendyBtn];
+
+        [themeRow addChild:[Spacer init]];
+        Label activeTheme = [Label initWithText:"Active: Warm"];
+        [activeTheme applyRole:"statusDisplay"];
+        [themeRow addChild:activeTheme];
+
+        [themeBar addChild:themeRow];
+        [root addChild:themeBar flexX:0.0 flexY:0.95 flexW:1.0 flexH:0.05];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        // ── Message subscriptions ─────────────────────────────────────────
+        Array logLines = [Array initWithType:String];
+        [logLines append:""];
+        [logLines append:""];
+        [logLines append:""];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<evLog, evLog2, evLog3, activeTheme, win, logLines, zsmodal, zsmodalOv, tbBold, tbItalic, toasts> do:{
+            // Event log — rotate
+            String prev1 = [logLines get:0];
+            String prev2 = [logLines get:1];
+            [logLines set:prev2 at:2];
+            [logLines set:prev1 at:1];
+            String newLine = [msg.key cat:(": " ++ msg.payload)];
+            [logLines set:newLine at:0];
+            [evLog3 setText:prev2];
+            [evLog2 setText:prev1];
+            [evLog setText:newLine];
+
+            // Toolbar actions
+            if (msg.key == "tb.new")    {
+                [toasts show:"New Document" body:"Untitled.yeet" color:"#2563eb"];
+            }
+            // FileDialog — window-owned modals, same as the context menu and
+            // tooltip. The result arrives in the closure below (a UIEvent whose
+            // stringValue is the chosen path, empty on cancel), so each handler
+            // tests stringValue before using it. Fired from both the toolbar
+            // and the File menu.
+            // filters: shows the filter row. With one entry it is an
+            // indicator; with several it is a dropdown. "*" means All files.
+            // A silent filter that matches nothing in the start directory just
+            // looks like a broken dialog — folders and no files, with nothing
+            // on screen saying why. Now the reason is visible and switchable.
+            if (msg.key == "tb.open")   {
+                FileDialogOverlay dlg = [FileDialogOverlay open:@(UIEvent)ev with:<toasts> do:{
+                    if ([ev.stringValue length] == 0) {
+                        [toasts show:"Open cancelled" color:"#6b7280"];
+                    }
+                    else {
+                        [toasts show:"Opened" body:ev.stringValue color:"#16a34a"];
+                    }
+                } filters:@[".yeet", ".md", "*"]];
+                [win attach:dlg];
+            }
+            if (msg.key == "tb.save")   {
+                FileDialogOverlay dlg = [FileDialogOverlay save:@(UIEvent)ev with:<toasts> do:{
+                    if ([ev.stringValue length] == 0) {
+                        [toasts show:"Save cancelled" color:"#6b7280"];
+                    }
+                    else {
+                        [toasts show:"Saved" body:ev.stringValue color:"#16a34a"];
+                    }
+                } filename:"untitled.yeet"];
+                [win attach:dlg];
+            }
+
+            if (msg.key == "tb.undo")   {
+                [toasts show:"Undo" color:"#7c3aed" corner:"topRight"];
+            }
+            if (msg.key == "tb.redo")   {
+                [toasts show:"Redo" color:"#7c3aed" corner:"topRight"];
+            }
+            if (msg.key == "tb.search") {
+                [toasts show:"Search" color:"#0891b2" corner:"topRight"];
+            }
+            if (msg.key == "tb.bold")   {
+                Bool a = [tbBold isActive]; [tbBold setActive:!a];
+                [evLog setText:"Toolbar: Bold toggle"];
+            }
+            if (msg.key == "tb.italic") {
+                Bool a = [tbItalic isActive]; [tbItalic setActive:!a];
+                [evLog setText:"Toolbar: Italic toggle"];
+            }
+
+            // Context menu actions
+            // These fire from BOTH the right-click context menu and the Edit
+            // menu, which is the point of sharing the message key. The event
+            // log alone was easy to miss — a toast makes the round trip from
+            // click to handler visible.
+            if (msg.key == "ctx.copy")      { [evLog setText:"ctx: Copy"];
+                                              [toasts show:"Copied" color:"#16a34a"]; }
+            if (msg.key == "ctx.paste")     { [evLog setText:"ctx: Paste"];
+                                              [toasts show:"Pasted" color:"#2563eb"]; }
+            if (msg.key == "ctx.selectAll") { [evLog setText:"ctx: Select All"];
+                                              [toasts show:"Selected all" color:"#7c3aed"]; }
+            if (msg.key == "ctx.reset")     { [evLog setText:"ctx: Reset Tab"];
+                                              [toasts show:"Tab reset" body:"Context menu action" color:"#d97706"]; }
+            if (msg.key == "help.about")    {
+                [toasts show:"Yeet UI Showcase" body:"v0.47 — menu bar, context menu, toasts." color:"#7c3aed"];
+            }
+            if (msg.key == "file.quit")     { [evLog setText:"File: Quit"];
+                                              [toasts show:"Quit requested" color:"#dc2626"]; }
+
+            // Modal show/hide
+            // The ModalOverlay dims the ENTIRE window and draws the panel above the
+            // scrim, which is what a modal implies — the component-scoped scrim only
+            // dimmed inside the ZStack, leaving the tab strip and toolbar bright and
+            // clickable. attach: presents it (queuing behind any active modal);
+            // detach: dismisses it.
+            if (msg.key == "zs.close") {
+                [zsmodal setVisible:false];
+                [win detach:zsmodalOv];
+            }
+            if (msg.key == "zs.show")  {
+                [zsmodal setVisible:true];
+                [win attach:zsmodalOv];
+            }
+
+            // Theme switching
+            if (msg.key == "theme.warm")     {
+                [win reloadTheme:"themes/warm_theme.json"];
+                [activeTheme setText:"Active: Warm"];
+            }
+            if (msg.key == "theme.light")    {
+                [win reloadTheme:"themes/light_theme.json"];
+                [activeTheme setText:"Active: Light"];
+            }
+            if (msg.key == "theme.ocean")    {
+                [win reloadTheme:"themes/ocean_theme.json"];
+                [activeTheme setText:"Active: Ocean"];
+            }
+            if (msg.key == "theme.terminal") {
+                [win reloadTheme:"themes/terminal_theme.json"];
+                [activeTheme setText:"Active: Terminal"];
+            }
+            if (msg.key == "theme.rose")     {
+                [win reloadTheme:"themes/rose_theme.json"];
+                [activeTheme setText:"Active: Rose"];
+            }
+            if (msg.key == "theme.win95")    {
+                [win reloadTheme:"themes/win95_theme.json"];
+                [activeTheme setText:"Active: Win95"];
+            }
+            if (msg.key == "theme.blender")  {
+                [win reloadTheme:"themes/blender_theme.json"];
+                [activeTheme setText:"Active: Blender"];
+            }
+            if (msg.key == "theme.blendy")   {
+                [win reloadTheme:"themes/blendy_theme.json"];
+                [activeTheme setText:"Active: Blendy"];
+            }
+        }];
+
+        // ── Context menu ──────────────────────────────────────────────────
+        ContextMenu ctxMenu = [ContextMenu init];
+        [ctxMenu addItem:"Copy"       itemKey:"ctx.copy"];
+        [ctxMenu addItem:"Paste"      itemKey:"ctx.paste"];
+        [ctxMenu addSeparator];
+        [ctxMenu addItem:"Select All" itemKey:"ctx.selectAll"];
+        [ctxMenu addSeparator];
+        [ctxMenu addItem:"Reset Tab"  itemKey:"ctx.reset"];
+
+        [win onRightClick:@(UIEvent)_ with:<win, ctxMenu> do:{
+            [win showContextMenu:ctxMenu];
+        }];
+
+        [win run];
+    }
+}

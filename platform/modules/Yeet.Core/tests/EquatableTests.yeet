@@ -1,0 +1,134 @@
+// Yeet Equatable protocol test
+// Note: protocol Equatable is a known built-in protocol.
+// Classes declare conformance with <Equatable> && implement equals:.
+// ---- Test 1: Simple value class ----
+
+class EqPoint <Equatable> {
+    Int x;
+    Int y;
+
+    - initWithX:(Int)x y:(Int)y {
+        self.x = x;
+        self.y = y;
+    }
+
+    - (Bool) equals:(EqPoint)other {
+        return self.x == other.x && self.y == other.y;
+    }
+
+    - (String) describe {
+        return $"({self.x}, {self.y})";
+    }
+}
+
+// ---- Test 2: Class with string field ----
+
+class EqColor <Equatable> {
+    String name;
+    Int r;
+    Int g;
+    Int b;
+
+    - initWithName:(String)name r:(Int)r g:(Int)g b:(Int)b {
+        self.name = name;
+        self.r = r;
+        self.g = g;
+        self.b = b;
+    }
+
+    - (Bool) equals:(EqColor)other {
+        return self.r == other.r && self.g == other.g && self.b == other.b;
+    }
+
+    - (String) describe {
+        return $"{self.name} ({self.r}, {self.g}, {self.b})";
+    }
+}
+
+class EquatableTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        // ---- Test 1: EqPoint equality ----
+        [__sb append:("=== Test 1: Point equals: ===\n")];
+
+        const p1 = [EqPoint initWithX:3 y:4];
+        const p2 = [EqPoint initWithX:3 y:4];
+        const p3 = [EqPoint initWithX:1 y:2];
+
+        if ([p1 equals:p2]) {
+            [__sb append:("p1 equals p2: true\n")];
+        } else {
+            [__sb append:("p1 equals p2: false\n")];
+        }
+
+        if ([p1 equals:p3]) {
+            [__sb append:("p1 equals p3: true\n")];
+        } else {
+            [__sb append:("p1 equals p3: false\n")];
+        }
+
+        // ---- Test 2: EqColor equality ----
+        [__sb append:("=== Test 2: Color equals: ===\n")];
+
+        const red1 = [EqColor initWithName:"red" r:255 g:0 b:0];
+        const red2 = [EqColor initWithName:"crimson" r:255 g:0 b:0];
+        const blue = [EqColor initWithName:"blue" r:0 g:0 b:255];
+
+        if ([red1 equals:red2]) {
+            [__sb append:("red1 equals red2 (same RGB, different name): true\n")];
+        } else {
+            [__sb append:("red1 equals red2: false\n")];
+        }
+
+        if ([red1 equals:blue]) {
+            [__sb append:("red1 equals blue: true\n")];
+        } else {
+            [__sb append:("red1 equals blue: false\n")];
+        }
+
+        // ---- Test 3: Array equals: on primitives ----
+        [__sb append:("=== Test 3: Array equals: (primitives) ===\n")];
+
+        const a = @[1, 2, 3];
+        const b = @[1, 2, 3];
+        const c = @[1, 2, 99];
+        const d = @[1, 2];
+
+        if ([a equals:b]) {
+            [__sb append:("a equals b: true\n")];
+        } else {
+            [__sb append:("a equals b: false\n")];
+        }
+
+        if ([a equals:c]) {
+            [__sb append:("a equals c: true\n")];
+        } else {
+            [__sb append:("a equals c: false\n")];
+        }
+
+        if ([a equals:d]) {
+            [__sb append:("a equals d (different length): true\n")];
+        } else {
+            [__sb append:("a equals d (different length): false\n")];
+        }
+
+        // ---- Test 4: Empty arrays ----
+        [__sb append:("=== Test 4: Empty array equals: ===\n")];
+
+        const empty1 = @[];
+        const empty2 = @[];
+
+        if ([empty1 equals:empty2]) {
+            [__sb append:("empty1 equals empty2: true\n")];
+        } else {
+            [__sb append:("empty1 equals empty2: false\n")];
+        }
+
+        [__sb append:("\nDone!")];
+
+        [self assert:(([__sb toString]) == "=== Test 1: Point equals: ===\np1 equals p2: true\np1 equals p3: false\n=== Test 2: Color equals: ===\nred1 equals red2 (same RGB, different name): true\nred1 equals blue: false\n=== Test 3: Array equals: (primitives) ===\na equals b: true\na equals c: false\na equals d (different length): false\n=== Test 4: Empty array equals: ===\nempty1 equals empty2: true\n\nDone!") message:"output matches captured baseline"];
+    }
+}
+

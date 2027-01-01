@@ -1,0 +1,297 @@
+// yeet:allow-multiclass
+// Testing.yeet — pure-Yeet test runtime (migration option 1).
+// Closure-free: the generated runner instantiates each suite, calls each test by
+// name inside an inline timing + try/catch wrapper, and records into the runner.
+// These classes are data + formatting only. Results live in the runner (self) so
+// element-type tracking on `self.results at:i` works. Assertions stay compiler-
+// assisted for now (narrowed dispatch throws TestFailure -> caught by the wrapper).
+//
+// NOTE: keeps the real names YeetTest / YeetTestRunner, so it can only be compiled
+// together with the compiler seam that disables emit_module_testing + the auto
+// test-main; standalone (with a real `X : YeetTest` suite) it would collide.
+//
+// Time  -> [Date monotonicMicros] for per-test elapsed timing.
+// OS    -> [OS args] so the generated entry can honor --seed N at runtime.
+// Output goes to stderr to match the built-in C++ runner.
+// SPDX-License-Identifier: GPL-3.0-or-later WITH Yeet-Runtime-Library-Exception-1.0
+// Part of the Yeet Runtime Library: GPLv3 with the Yeet Runtime Library Exception
+// (LICENSE.RUNTIME-EXCEPTION at the repository root). A program built with Yeet may
+// include this code and be distributed under terms of its author's choice.
+
+import Yeet.Foundation.OS: OS;
+
+class TestFailure : Exception {
+    Int failLine;
+    - initWithMessage:(String)m line:(Int)n {
+        self.message  = m;
+        self.failLine = n;
+    }
+}
+
+// Thrown by `requiresDisplay` when there is no display: the test stops there and is
+// reported as skipped, with the reason. The only skip the platform allows (module
+// selection design §6): everything else a selected module needs must be present.
+class TestSkipped : Exception {
+    - initWithMessage:(String)m {
+        self.message = m;
+    }
+}
+
+class TestResult {
+    String suiteName;
+    String testName;
+    Bool   passed;
+    Bool   skipped;
+    String message;
+    Int    line;
+    String file;
+    Int    micros;
+    - initWithSuite:(String)s test:(String)n passed:(Bool)p message:(String)msg line:(Int)l file:(String)f micros:(Int)t {
+        self.suiteName = s;
+        self.testName  = n;
+        self.passed    = p;
+        self.skipped   = false;
+        self.message   = msg;
+        self.line      = l;
+        self.file      = f;
+        self.micros    = t;
+    }
+}
+
+// Small reproducible PRNG (Numerical Recipes LCG, modulus 2^32). Seeded by the
+// runner so a given seed always produces the same shuffle. Kept in pure Yeet on
+// purpose: the stdlib Math RNG is not seedable, so it can't reproduce a run.
+class TestRng {
+    Int state;
+    - initWithState:(Int)s {
+        self.state = s % 4294967296;
+        if (self.state < 0) {
+            self.state = self.state + 4294967296;
+        }
+    }
+    - (Int) next {
+        self.state = (self.state * 1664525 + 1013904223) % 4294967296;
+        return self.state;
+    }
+}
+
+class YeetTest {
+    - (void) setup { }
+    - (void) teardown { }
+
+    // For a test that needs a real window or real input: with no display (neither
+    // DISPLAY nor WAYLAND_DISPLAY set) the test stops here and is reported as skipped,
+    // with the reason. Everything that can run headless runs headless; this is the
+    // only skip there is (module selection design §6).
+    - (void) requiresDisplay {
+        String x = [OS environment:"DISPLAY"] ?? "";
+        String w = [OS environment:"WAYLAND_DISPLAY"] ?? "";
+        if ([x length] == 0 && [w length] == 0) {
+            throw [TestSkipped initWithMessage:"no display (neither DISPLAY nor WAYLAND_DISPLAY is set)"];
+        }
+    }
+
+    // Boolean-only assertion core. Equivalence/ordering/containment are computed
+    // in Yeet-space (via each type's own ==, <, >, contains:, equals, …) and the
+    // framework only gates the resulting Bool — so it never has to know operand
+    // types. This keeps the runtime 100% pure Yeet with zero compiler assistance.
+    // (Note: a pure method can't capture the caller's source line, so failures
+    // carry line 0; pass a `message:` to describe the check.)
+    - (void) assert:(Bool)cond {
+        if (!cond) {
+            throw [TestFailure initWithMessage:"assertion failed" line:0];
+        }
+    }
+    - (void) assert:(Bool)cond message:(String)msg {
+        if (!cond) {
+            throw [TestFailure initWithMessage:msg line:0];
+        }
+    }
+    // The negated forms. The project guide showed
+    // `[self assertNot:…]`, and `assertNot:message:` reads as the natural pair of
+    // `assert:message:` — but neither existed: both passed `yeet check` and failed
+    // in g++ ("has no member named 'assertNot_message'").
+    - (void) assertNot:(Bool)cond {
+        if (cond) {
+            throw [TestFailure initWithMessage:"assertion failed (expected false)" line:0];
+        }
+    }
+    - (void) assertNot:(Bool)cond message:(String)msg {
+        if (cond) {
+            throw [TestFailure initWithMessage:msg line:0];
+        }
+    }
+
+    // The same four with the line of the send. A test never writes
+    // these: `yeet test` appends `line:` to each `[self assert…]` in a suite, with the line
+    // it is written on, so a failure is reported as "at FooTests.yeet:12" instead of with no
+    // location at all. (The plain forms above stay for a send the build cannot see as one —
+    // through a captured alias inside a closure, say — and report line 0.)
+    - (void) assert:(Bool)cond line:(Int)n {
+        if (!cond) {
+            throw [TestFailure initWithMessage:"assertion failed" line:n];
+        }
+    }
+    - (void) assert:(Bool)cond message:(String)msg line:(Int)n {
+        if (!cond) {
+            throw [TestFailure initWithMessage:msg line:n];
+        }
+    }
+    - (void) assertNot:(Bool)cond line:(Int)n {
+        if (cond) {
+            throw [TestFailure initWithMessage:"assertion failed (expected false)" line:n];
+        }
+    }
+    - (void) assertNot:(Bool)cond message:(String)msg line:(Int)n {
+        if (cond) {
+            throw [TestFailure initWithMessage:msg line:n];
+        }
+    }
+
+    // Throw-testing also lives in Yeet-space: run a block, report whether it
+    // threw, then assert on the Bool — e.g. [self assert:[self didThrow:@with:<> do:{ ... }]].
+    - (Bool) didThrow:(Do)block {
+        try {
+            [block invoke];
+            return false;
+        } catch:(Exception)e {
+            return true;
+        }
+    }
+}
+
+class YeetTestRunner {
+    Array results;
+    Int seed;
+    TestRng rng;
+    Bool declaredOrder;
+
+    // the seed decides the order tests RUN in. It used to be resolved
+    // in `report`, after every test had run in declaration order, and only shuffled the
+    // lines of the report — so `--seed` reproduced nothing, and a test that passed only
+    // because an earlier one had run never failed. The seed is now read here, before the
+    // first test, and the generated runner asks `orderFor:` for each suite's order.
+    //
+    // YEET_TEST_ORDER=declared runs every suite in declaration order (to bisect an order
+    // dependence the shuffle has turned up).
+    - init {
+        self.results = [Array initWithType:TestResult];
+        String s = [[OS args] option:"--seed"];
+        Int raw = 0;
+        if (s == "") {
+            raw = [Math randomInt];
+        } else {
+            const n = [s toInt];
+            guard (n != null) else { throw [Exception initWithMessage:$"--seed expects an integer, got '{s}'"]; }
+            raw = n;
+        }
+        if (raw < 0) {
+            unchecked { raw = 0 - raw; }
+            if (raw < 0) { raw = 0; }
+        }
+        self.seed = raw % 4294967296;
+        self.rng = [TestRng initWithState:self.seed];
+        self.declaredOrder = (([OS environment:"YEET_TEST_ORDER"] ?? "") == "declared");
+    }
+
+    - (void) recordPass:(String)suite test:(String)name micros:(Int)micros {
+        [self.results append:[TestResult initWithSuite:suite test:name passed:true message:"" line:0 file:"" micros:micros]];
+    }
+    - (void) recordFail:(String)suite test:(String)name message:(String)msg line:(Int)line file:(String)file micros:(Int)micros {
+        [self.results append:[TestResult initWithSuite:suite test:name passed:false message:msg line:line file:file micros:micros]];
+    }
+    - (void) recordSkip:(String)suite test:(String)name reason:(String)msg micros:(Int)micros {
+        TestResult r = [TestResult initWithSuite:suite test:name passed:false message:msg line:0 file:"" micros:micros];
+        r.skipped = true;
+        [self.results append:r];
+    }
+
+    // The order to run a suite's `n` tests in: the indices 0…n-1, Fisher-Yates shuffled by
+    // the run's one seeded generator (suites themselves stay in declaration order, as the
+    // report has always grouped them).
+    - (Array#Int) orderFor:(Int)n {
+        Array#Int order = @[];
+        repeat n as i {
+            [order append:i];
+        }
+        if (self.declaredOrder) {
+            return order;
+        }
+        repeat n as t {
+            Int remaining = n - t;
+            Int j         = t + ([self.rng next] % remaining);
+            Int tmp       = [order at:t];
+            [order set:[order at:j] at:t];
+            [order set:tmp at:j];
+        }
+        return order;
+    }
+
+    // Results are printed in the order the tests ran.
+    - (Int) report {
+        ConsoleStream err = [Console stderr];
+        Int total  = 0;
+        Int passed = 0;
+        Int failed = 0;
+        Int skipped = 0;
+        Int n = [self.results count];
+        String currentSuite = "";
+
+        repeat n as i {
+            TestResult r = [self.results at:i];
+            total = total + 1;
+            if (r.suiteName != currentSuite) {
+                [err writeLine:$"\n  {r.suiteName}"];
+                currentSuite = r.suiteName;
+            }
+            if (r.passed) {
+                passed = passed + 1;
+                Int tenths = r.micros / 100;
+                Int whole  = tenths / 10;
+                Int frac   = tenths % 10;
+                if (frac == 0) {
+                    [err writeLine:$"    \033[1;32m✓\033[0m  {r.testName}  \033[2m{whole}ms\033[0m"];
+                } else {
+                    [err writeLine:$"    \033[1;32m✓\033[0m  {r.testName}  \033[2m{whole}.{frac}ms\033[0m"];
+                }
+            } else if (r.skipped) {
+                skipped = skipped + 1;
+                [err writeLine:$"    \033[1;33m–\033[0m  {r.testName}  \033[2mskipped: {r.message}\033[0m"];
+            } else {
+                failed = failed + 1;
+                [err writeLine:$"    \033[1;31m✗\033[0m  {r.testName}"];
+            }
+        }
+
+        [err writeLine:"\n  \033[2m--------------------------------------------------\033[0m"];
+        if (failed == 0 && skipped == 0) {
+            [err writeLine:$"  \033[1;32mAll {total} tests passed\033[0m\n"];
+        } else if (failed == 0) {
+            [err writeLine:$"  \033[1;32m{passed} passed\033[0m  \033[1;33m{skipped} skipped (no display)\033[0m  \033[2m({total} total)\033[0m\n"];
+        } else {
+            [err writeLine:$"  \033[1;32m{passed} passed\033[0m  \033[1;31m{failed} failed\033[0m  \033[2m({total} total)\033[0m"];
+            repeat n as j {
+                TestResult fr = [self.results at:j];
+                if (fr.passed || fr.skipped) {
+                } else {
+                    [err writeLine:$"  \033[1;31m✗\033[0m  {fr.suiteName}::{fr.testName}"];
+                    [err writeLine:$"    {fr.message}"];
+                    if (fr.line > 0) {
+                        [err writeLine:$"    \033[2mat {fr.file}:{fr.line}\033[0m"];
+                    }
+                    [err writeLine:""];
+                }
+            }
+        }
+        if (self.declaredOrder) {
+            [err writeLine:"  order: as declared (YEET_TEST_ORDER=declared)\n"];
+        } else {
+            [err writeLine:$"  seed: {self.seed}  (tests ran in this seed's order; use --seed N to run them so again)\n"];
+        }
+
+        if (failed > 0) {
+            return 1;
+        }
+        return 0;
+    }
+}

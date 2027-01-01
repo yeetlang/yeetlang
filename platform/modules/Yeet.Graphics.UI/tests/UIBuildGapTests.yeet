@@ -1,0 +1,158 @@
+import Yeet.Foundation.Timer: TimerHandler;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, Label, RenderContext, UIControl, UIElement, UIEvent, VerticalList, Window;
+
+
+// ── UIBuildGapTests ──────────────────────────────────────────────────────────────────
+// What two older GUI apps tripped over, written the
+// way an app writes it. Every test here used to fail to BUILD — one on a compiler false
+// positive, the others in the C++ compiler after `yeet check` had passed — and no test
+// did any of it, because every text call in the existing tests drew a literal and no
+// builder returned a widget as its base type. That these compile is the first assertion.
+// Requires the UI module (Blend2D).
+
+// A custom widget that draws text it HOLDS — a String property and a String parameter —
+// through every text route of RenderContext. (A String property is a Value in C++; the
+// routes declared no type for their text and colour slots, so nothing converted it.)
+class CaptionPanel <UIElement> {
+    String caption = "caption";
+    String color = "#ffffff";
+    Int measured = 0;
+    Int wrappedHeight = 0;
+
+    - (void) drawLabel:(String)text in:(RenderContext)ctx atY:(Int)y {
+        [ctx drawText:text x:10 y:y size:14 color:self.color];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#000000"];
+        [ctx drawText:self.caption y:20 size:14 color:self.color];
+        [ctx drawText:self.caption x:10 y:40 size:14 color:self.color];
+        [ctx drawText:self.caption x:100 y:60 size:14 color:self.color align:1];
+        self.wrappedHeight = [ctx drawTextWrapped:self.caption x:10 y:80 maxWidth:60 lineHeight:14 size:11 color:self.color];
+        self.measured = [ctx textWidth:self.caption size:14];
+        [self drawLabel:self.caption in:ctx atY:120];
+    }
+}
+
+// A builder that hands back each concrete widget as its base type — the obvious way to
+// write one, and what a typical UI builder's buildNode: does.
+class WidgetBuilder {
+    + (UIElement) list {
+        VerticalList v = [VerticalList init];
+        return v;
+    }
+    + (UIElement) label:(String)text {
+        Label l = [Label initWithText:text];
+        return l;
+    }
+    + (UIControl) button:(String)text {
+        Button b = [Button initWithRole:"primaryButton"];
+        [b setLabel:text];
+        return b;
+    }
+    + (UIElement) inline {
+        return [VerticalList init];
+    }
+}
+
+// State a handler changes lives in an object: a handler's copy of an Array is read-only.
+class Tally {
+    Int clicks = 0;
+    Int rightClicks = 0;
+}
+
+class TickCount : TimerHandler {
+    Int ticks = 0;
+    - (void) onTick { self.ticks = self.ticks + 1; }
+}
+
+class UIBuildGapTests : YeetTest {
+
+    - (void) testWidgetDrawsTheStringsItHolds {
+        Window win = [Window headlessWidth:200 height:140];
+        [ThemeRegistry loadFromString:"{}"];
+        CaptionPanel p = [CaptionPanel init];
+        p.caption = "Hello there";
+        [win addChild:p atX:0 y:0 width:200 height:140];
+        [win renderToPng:"/tmp/_yeet_buildgap.png"];
+        [self assert:(p.measured > 0) message:"textWidth: measured a String property"];
+        [self assert:(p.wrappedHeight > 0) message:"drawTextWrapped: drew a String property and returned its height"];
+        Bool lit = false;
+        repeat 190 as x {
+            if ([win pixelAt:x + 5 y:14] != [win pixelAt:1 y:1]) { lit = true; }
+        }
+        [self assert:lit message:"drawText:y:size:color: put pixels on the frame"];
+    }
+
+    - (void) testAnEmptyStringPropertyDraws {
+        Window win = [Window headlessWidth:200 height:140];
+        [ThemeRegistry loadFromString:"{}"];
+        CaptionPanel p = [CaptionPanel init];
+        p.caption = "";
+        [win addChild:p atX:0 y:0 width:200 height:140];
+        [win drainQueue];
+        Int px = [win pixelAt:1 y:1];
+        [self assert:(p.measured == 0) message:"an empty String measures 0 and the frame is drawn"];
+    }
+
+    - (void) testBuilderReturnsWidgetsAsTheirBaseType {
+        UIElement a = [WidgetBuilder list];
+        UIElement b = [WidgetBuilder label:"x"];
+        UIControl c = [WidgetBuilder button:"ok"];
+        UIElement d = [WidgetBuilder inline];
+        VerticalList v = [VerticalList init];
+        UIElement asBase = v;                      // a typed local assigned to its base type
+        Window win = [Window headlessWidth:200 height:140];
+        [ThemeRegistry loadFromString:"{}"];
+        VerticalList root = [VerticalList init];
+        [root addChild:a];
+        [root addChild:b];
+        [root addChild:c];
+        [root addChild:d];
+        [root addChild:asBase];
+        [win addChild:root atX:0 y:0 width:200 height:140];
+        [win drainQueue];
+        Int px = [win pixelAt:1 y:1];
+        [self assert:true message:"five widgets built as their base types were added and drawn"];
+    }
+
+    - (void) testWindowRectanglesAndTheirClicksHeadless {
+        Window win = [Window headlessWidth:200 height:140];
+        [ThemeRegistry loadFromString:"{}"];
+        Tally t = [Tally init];
+        [win fillRect:0 y:0 width:200 height:140 color:"#000000"];
+        [win fillRect:10 y:10 width:40 height:40 color:"#ff0000" onClick:@with:<t> do:{
+            t.clicks = t.clicks + 1;
+        }];
+        [win renderToPng:"/tmp/_yeet_buildgap_rect.png"];
+        [self assert:([win pixelAt:20 y:20] != [win pixelAt:100 y:100]) message:"the rectangle is drawn"];
+        [win fireClick:20 y:20];
+        [win fireClick:120 y:120];
+        [self assert:(t.clicks == 1) message:"a click inside the rectangle runs its handler; one outside does not"];
+    }
+
+    - (void) testRightClickAndWindowTimerHeadless {
+        Window win = [Window headlessWidth:200 height:140];
+        [ThemeRegistry loadFromString:"{}"];
+        Tally t = [Tally init];
+        [win onRightClick:@(UIEvent)ev with:<t> do:{ t.rightClicks = t.rightClicks + 1; }];
+        [win fireRightClick];
+        [win fireRightClick];
+        [self assert:(t.rightClicks == 2) message:"the right-click handler runs headless"];
+
+        TickCount tc = [TickCount init];
+        [win registerTimer:tc withInterval:50];
+        [self assert:([win tickTimers] == 0) message:"a registered timer that was not started does not tick"];
+        [win startTimer:tc];
+        Int n = [win tickTimers];
+        [self assert:(n == 1 && tc.ticks == 1) message:"a started timer ticks once per tickTimers"];
+        [win stopTimer:tc];
+        n = [win tickTimers];
+        [self assert:(n == 0 && tc.ticks == 1) message:"a stopped timer does not tick"];
+        [win startTimer:tc];
+        [win cancelTimer:tc];
+        n = [win tickTimers];
+        [self assert:(n == 0 && tc.ticks == 1) message:"a cancelled timer is gone"];
+    }
+}

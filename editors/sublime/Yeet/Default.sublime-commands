@@ -1,0 +1,14 @@
+[
+    { "caption": "Yeet: Run File",             "command": "build", "args": { "variant": "Run" } },
+    { "caption": "Yeet: Check File",           "command": "build" },
+    { "caption": "Yeet: Build Project",        "command": "build", "args": { "variant": "Build Project" } },
+    { "caption": "Yeet: Run Tests",            "command": "build", "args": { "variant": "Run Tests" } },
+    { "caption": "Yeet: Emit C++",             "command": "build", "args": { "variant": "Emit C++" } },
+    { "caption": "Yeet: Check Wad",            "command": "build", "args": { "variant": "Check Wad" } },
+    { "caption": "Yeet: Format File",          "command": "yeet_format" },
+    { "caption": "Yeet: Show Errors",          "command": "yeet_show_errors" },
+    { "caption": "Yeet: Next Error",           "command": "yeet_next_error" },
+    { "caption": "Yeet: Clear Errors",         "command": "yeet_clear_errors" },
+    { "caption": "Yeet: Go to SDK Definition", "command": "yeet_goto_sdk_definition" },
+    { "caption": "Yeet: Rebuild SDK Index",    "command": "yeet_rebuild_sdk_index" }
+]

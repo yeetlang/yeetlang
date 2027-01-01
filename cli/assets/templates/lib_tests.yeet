@@ -1,0 +1,16 @@
+import {{libNs}}: {{ns}};
+
+class {{ns}}Tests : YeetTest {
+
+    - (void) testGreet {
+        String r = [{{ns}} greet:"World"];
+        [self assert:(r == "Hello, World!")];
+    }
+
+    - (void) testValue {
+        {{ns}} obj = [{{ns}} init];
+        [obj setValue:42];
+        [self assert:([obj value] == 42)];
+    }
+
+}

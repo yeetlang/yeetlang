@@ -1,0 +1,1 @@
+ParseError: readonly property 'name' has no type. A readonly declared in a class states its type explicitly: readonly Type name; @ L2:5 [READONLY 'readonly']

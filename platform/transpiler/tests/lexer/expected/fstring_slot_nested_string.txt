@@ -1,0 +1,7 @@
+Token(CONST, 'const', L1:1)
+Token(IDENTIFIER, 's', L1:7)
+Token(EQUALS, '=', L1:9)
+Token(FSTRING, [('expr', '[x join:" "]', 1, 14)], L1:11)
+Token(SEMICOLON, ';', L1:28)
+Token(NEWLINE, '\\n', L1:29)
+Token(EOF, '', L2:1)

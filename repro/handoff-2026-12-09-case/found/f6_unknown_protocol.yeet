@@ -1,0 +1,11 @@
+// Before: g++ "expected class-name before '{' token". Now: "'Shapee' is not a type this
+// program knows — did you mean 'Shape'?"
+protocol Shape {
+    - (Int) sides
+}
+class Square <Shapee> {
+    - (Int) sides { return 4; }
+}
+class Main {
+    + (Int) main { return 0; }
+}

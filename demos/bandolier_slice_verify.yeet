@@ -1,0 +1,29 @@
+// Bandolier slice verification.
+// Exercises all three routed Bytes selectors, including xorWith: which marshals
+// Bytes IN (the argument) and OUT (the return) in a single call — the
+// both-directions round-trip (success criterion #4).
+//
+// Expected output (no newlines, like Console print elsewhere):
+//     xor[0]=240 slice.count=2
+// 240 = 0xFF ^ 0x0F.  With the manifest present the tripwire stays silent;
+// remove it and this build dies on 'xorWith'/'byteAt'/'slice_length'.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Bytes a = [Bytes withLength:4];
+        [a setByte:255 at:0];                 // a[0] = 0xFF
+
+        Bytes b = [Bytes withLength:4];
+        [b setByte:15 at:0];                  // b[0] = 0x0F
+
+        Bytes x = [a xorWith:b];               // routed: Bytes -> Bytes (both directions)
+        Int first = [x byteAt:0];              // routed: Bytes -> Int
+        [out writeText:"xor[0]="];
+        [out writeText:[first toString]];
+
+        Bytes head = [x slice:0 length:2];     // routed: -> Bytes
+        Int n = [head count];                  // count via an Int var (matches your pattern)
+        [out writeText:" slice.count="];
+        [out writeText:[n toString]];
+    }
+}

@@ -1,0 +1,163 @@
+// ── MapTest ───────────────────────────────────────────────────────────────────
+
+class MapTests : YeetTest {
+
+    - (void) testMap {
+        // ── set / get / count / isEmpty ──
+        Map m = [Map initWithKeys:String withValues:Int];
+        [self assert:([m isEmpty]) message:"isEmpty initially"];
+        [m set:"a" to:1];
+        [m set:"b" to:2];
+        [m set:"c" to:3];
+        [self assert:(([m count]) == (3)) message:"count"];
+        [self assert:(([m isEmpty]) == false) message:"isEmpty"];
+        // Map.get returns optional — unwrap with ??
+        [self assert:(([m get:"a"] ?? 0) == (1)) message:"get a"];
+        [self assert:(([m get:"b"] ?? 0) == (2)) message:"get b"];
+
+        // ── update existing key ──
+        [m set:"a" to:99];
+        [self assert:(([m get:"a"] ?? 0) == (99)) message:"update a"];
+        [self assert:(([m count]) == (3)) message:"count unchanged"];
+
+        // ── containsKey ──
+        [self assert:([m containsKey:"b"]) message:"containsKey found"];
+        [self assert:(([m containsKey:"z"]) == false) message:"containsKey missing"];
+
+        // ── getOrDefault ──
+        [self assert:(([m getOrDefault:"b" default:0]) == (2)) message:"found"];
+        [self assert:(([m getOrDefault:"z" default:42]) == (42)) message:"missing"];
+
+        // ── remove / removeAll ──
+        [m remove:"b"];
+        [self assert:(([m count]) == (2)) message:"count after remove"];
+        [self assert:(([m containsKey:"b"]) == false) message:"containsKey after remove"];
+        [m removeAll];
+        [self assert:([m isEmpty]) message:"isEmpty after removeAll"];
+
+        // ── keys / values ──
+        Map kv = [Map initWithKeys:String withValues:String];
+        [kv set:"name" to:"yeet"];
+        [kv set:"type" to:"lang"];
+        [self assert:(([[kv keys] count]) == (2)) message:"keys count"];
+        [self assert:(([[kv values] count]) == (2)) message:"values count"];
+
+        // ── merge ──
+        Map m1 = [Map initWithKeys:String withValues:Int];
+        Map m2 = [Map initWithKeys:String withValues:Int];
+        [m1 set:"x" to:1];
+        [m2 set:"y" to:2];
+        [m2 set:"z" to:3];
+        [m1 merge:m2];
+        [self assert:(([m1 count]) == (3)) message:"merge count"];
+        [self assert:(([m1 get:"y"] ?? 0) == (2)) message:"merge key y"];
+
+        // ── forEach via entries ──
+        Map fm = [Map initWithKeys:String withValues:Int];
+        [fm set:"a" to:10];
+        [fm set:"b" to:20];
+        Int total = 0;
+        [[fm entries] forEach:@(Entry)e with:<total> do:{
+            Int val = e.value ?? 0;
+            total = total + val;
+        }];
+        [self assert:((total) == (30)) message:"forEach sum"];
+
+        // ── large map — hash collision stress ──
+        // 100 sequential integer keys exercises the hash table past the initial
+        // bucket count, ensuring resize/rehash doesn't corrupt entries.
+        Map bigMap = [Map initWithKeys:String withValues:Int];
+        repeat 100 as mi {
+            Int mapKey = mi;
+            [bigMap set:[mapKey toString] to:mapKey];
+        }
+        [self assert:(([bigMap count]) == (100)) message:"large map count"];
+        [self assert:(([bigMap get:"0"]  ?? -1) == (0)) message:"large map get 0"];
+        [self assert:(([bigMap get:"50"] ?? -1) == (50)) message:"large map get 50"];
+        [self assert:(([bigMap get:"99"] ?? -1) == (99)) message:"large map get 99"];
+
+        // ── overwrite preserves count ──
+        // Repeated set: on the same key must not grow the map.
+        Map overMap = [Map initWithKeys:String withValues:Int];
+        [overMap set:"a" to:1];
+        [overMap set:"a" to:2];
+        [overMap set:"a" to:3];
+        [self assert:(([overMap count]) == (1)) message:"overwrite count"];
+        [self assert:(([overMap get:"a"] ?? 0) == (3)) message:"overwrite value"];
+
+        // Overwrite with same value — still one entry
+        [overMap set:"a" to:3];
+        [self assert:(([overMap count]) == (1)) message:"same-value overwrite count"];
+
+        // ── remove — return value ──
+        Map rv = [Map initWithKeys:String withValues:Int];
+        [rv set:"a" to:42];
+        [rv set:"b" to:99];
+        // Remove a present key — returns the removed value
+        const removedVal = [rv remove:"a"] ?? -1;
+        [self assert:((removedVal) == (42)) message:"remove present → value"];
+        [self assert:(([rv count]) == (1)) message:"count after remove"];
+        // Remove an absent key — returns null, ?? fallback fires
+        const missingVal = [rv remove:"z"] ?? -1;
+        [self assert:((missingVal) == (-1)) message:"remove absent → null"];
+        [self assert:(([rv count]) == (1)) message:"count unchanged"];
+        // Removed key is now gone — second remove also returns null
+        const secondRemove = [rv remove:"a"] ?? -1;
+        [self assert:((secondRemove) == (-1)) message:"remove already gone"];
+    }
+
+    // ── an Entry as a method parameter (imports step 3-8b): its key and value
+    // types are the method's template parameters, so any map's entries pass ──
+    - (String) entryLine:(Entry)e {
+        return $"{e.key}={e.value}";
+    }
+
+    + (Int) doubledValue:(Entry)e {
+        return e.value * 2;
+    }
+
+    - (void) testEntryParameter {
+        Map m = [Map initWithKeys:String withValues:Int];
+        [m set:"a" to:21];
+        String line = "";
+        Int doubled = 0;
+        [[m entries] forEach:@(Entry)e with:<line, doubled, self as me> do:{   // closures as objects: the test object is `me`, not `self`
+            line = [me entryLine:e];
+            doubled = [MapTests doubledValue:e];
+        }];
+        [self assert:(line == "a=21") message:"an Entry passed to an instance method"];
+        [self assert:(doubled == 42) message:"an Entry passed to a class method"];
+    }
+
+    // remove: is now O(1) amortized via tombstones. Pin that insertion
+    // order survives removals, that a removed-then-reinserted key is listed exactly once (at
+    // its new position), and that many churned removals keep the map correct (the compaction
+    // path is exercised — >8 dead and past half).
+    - (void) testRemoveKeepsOrderAndReinsertListsOnce {
+        Map#Int m = [Map initWithKeys:String withValues:Int];
+        [m set:"a" to:1]; [m set:"b" to:2]; [m set:"c" to:3]; [m set:"d" to:4];
+        [m remove:"b"];
+        Array#String ks = [m keys];
+        [self assert:([ks count] == 3) message:"three keys after one removal"];
+        [self assert:([ks at:0] == "a" && [ks at:1] == "c" && [ks at:2] == "d") message:"order preserved across a removal"];
+        [m set:"b" to:20];                       // re-insert: goes to the end, listed once
+        Array#String ks2 = [m keys];
+        [self assert:([ks2 count] == 4) message:"re-inserted key present"];
+        [self assert:([ks2 at:3] == "b") message:"re-inserted key is at the end, not its old slot"];
+        Int seen = 0;
+        repeat [ks2 count] as i { if ([ks2 at:i] == "b") { seen = seen + 1; } }
+        [self assert:(seen == 1) message:"re-inserted key is listed exactly once"];
+        [self assert:(([m get:"b"] ?? 0) == 20) message:"and carries the new value"];
+    }
+
+    - (void) testChurnedRemovalsStayCorrect {
+        Map#Int m = [Map initWithKeys:String withValues:Int];
+        repeat 100 as i { [m set:$"base-{i}" to:i]; }
+        repeat 500 as i { [m set:$"tmp-{i}" to:i]; [m remove:$"tmp-{i}"]; }   // forces compaction
+        [self assert:([m count] == 100) message:"steady-state count after 500 insert/remove churns"];
+        [self assert:([[m keys] count] == 100) message:"keys snapshot matches after compaction"];
+        [self assert:(([m get:"base-50"] ?? -1) == 50) message:"survivors intact after compaction"];
+        [self assert:([[m keys] at:0] == "base-0") message:"original order survives compaction"];
+    }
+}
+

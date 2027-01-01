@@ -1,0 +1,19 @@
+// Scorecard fixture — C++ baseline of arithmetic.scalar_float_loop. @N@ is substituted.
+// A2: batched to match the Yeet fixture — the accumulator carries across batches of 1,000,000 and
+// one batch's sum (249999750000) is subtracted back off after each, so it stays exact in a double
+// for a run of any length. Subtracting (not resetting) keeps every batch's work live. Checksum:
+// final acc = 0. g++ cannot fold the sum away: floating-point addition is not reassociative
+// without -ffast-math, which the suite does not pass.
+#include <cstdint>
+#include <cstdio>
+
+int main() {
+    double acc = 0.0;
+    int64_t rounds = @N@LL / 1000000LL;
+    for (int64_t r = 0; r < rounds; ++r) {
+        for (int64_t i = 0; i < 1000000LL; ++i) { acc = acc + (double)i * 0.5; }
+        acc = acc - 249999750000.0;
+    }
+    std::printf("loop %.17g\n", acc);
+    return 0;
+}

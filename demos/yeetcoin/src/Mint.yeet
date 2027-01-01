@@ -1,0 +1,228 @@
+import Yeet.Foundation.ControlBus: Broker, BrokerCounter, BrokerFlag;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.Timer: BackgroundTimer;
+import Yeet.Foundation.Time: Date;
+import YeetCoin: Chain, Miner, Verifier, Difficulty, Ticker;
+
+// Mint — the orchestrator, SERIALIZED and homed on main. A round is one Coordinator: `miners`
+// Miner units partition the nonce space; `executeWithTimeout:then:` caps the round (a round that
+// finds nothing is a MISS: the difficulty eases). The continuation runs on the Broker's lane and
+// only void-sends the InvocationResultSet (a value) to `roundDone:` — the chain append, the
+// retarget and the NEXT round all happen here, on main, in order. After the last block an audit
+// Coordinator re-verifies every block with setFailFast:. Nothing in this program busy-waits:
+// main returns after `start`, and the EventLoop drain runs the rounds to the end.
+class Mint {
+    Broker bus;
+    Chain chain;
+    Int miners = 4;
+    Int targetMs = 300;
+    Int roundCapMs = 3000;
+    Int blocksWanted = 10;
+    Int tamperAt = -1;
+    Int zeros = 3;
+    Int nibble = 16;
+    Int misses = 0;
+    Int lateClaims = 0;
+    Int cancelledMiners = 0;    // miners that saw isCancelled in their loop (a capped round)
+    Int lostMiners = 0;         // miners that saw a sibling's claim on the flag
+    Int roundsRun = 0;
+    Int roundStartUs = 0;
+    Int lastRoundMs = 0;
+    String lastOutcome = "";
+    String phase = "starting";
+    BrokerCounter hashes;
+    BrokerFlag found;
+    Bool done = false;
+    weak {
+        Ticker ticker;
+    }    // the Ticker owns the Mint for the HUD; this edge is the way back
+    ConsoleStream out;
+
+    - initWithBus:(Broker)b chain:(Chain)c miners:(Int)m targetMs:(Int)t roundCapMs:(Int)cap blocks:(Int)n tamperAt:(Int)tamper {
+        self.bus = b;
+        self.chain = c;
+        self.miners = m;
+        self.targetMs = t;
+        self.roundCapMs = cap;
+        self.blocksWanted = n;
+        self.tamperAt = tamper;
+        self.hashes = [b counter:"hashes" initial:0];
+        self.found = [b flag:"found" initial:false];
+        self.out = [Console stdout];
+    }
+
+    - (void) setTicker:(Ticker)t {
+        self.ticker = t;
+    }
+
+    - (void) start {
+        Bool quiet = [?self.ticker isQuiet] ?? true;
+        if (!quiet) {
+            [self.out enterAlternateScreen];
+        }
+        [self startRound];
+    }
+
+    - (void) startRound {
+        [self.found set:false];
+        self.roundsRun = self.roundsRun + 1;
+        self.phase = "mining";
+        Int index = [self.chain height];
+        String prev = [self.chain tipHash];
+        String payload = $"block {index} minted at difficulty {self.zeros}:{self.nibble}";
+        self.roundStartUs = [Date monotonicMicros];
+        Coordinator c = [Coordinator on:self.bus];
+        Int i = 0;
+        until (i >= self.miners) {
+            [c register:[Miner initWithId:i of:self.miners index:index prev:prev payload:payload zeros:self.zeros nibble:self.nibble found:self.found hashes:self.hashes]];
+            i = i + 1;
+        }
+        Mint me = self;
+        [c executeWithTimeout:self.roundCapMs then:@(InvocationResultSet)results with:<me> do:{
+            [me roundDone:results];     // a value, void-sent to main's Mint; the next round starts there
+        }];
+    }
+
+    // One round's complete result set. Exactly one "block:" value when a block was found; none when
+    // the round timed out (every miner reports "cancelled:<n>") — a miss.
+    - (void) roundDone:(InvocationResultSet)results {
+        Int ms = ([Date monotonicMicros] - self.roundStartUs) / 1000;
+        self.lastRoundMs = ms;
+        String block = "";
+        String finder = "";
+        Int hashesThisRound = 0;
+        [[results results] forEach:@(InvocationResult)r with:<self as me> do:{
+            if (!r.ok) {
+                return;
+            }
+            Array parts = [r.value split:":"];
+            String kind = [parts at:0];
+            if (kind == "block") {
+                me.lastOutcome = r.value;
+            }
+            if (kind == "late") {
+                me.lateClaims = me.lateClaims + 1;
+            }
+            if (kind == "cancelled") {
+                me.cancelledMiners = me.cancelledMiners + 1;
+            }
+            if (kind == "lost") {
+                me.lostMiners = me.lostMiners + 1;
+            }
+        }];
+        // the finder's value: "block:<nonce>:<hash>:<hashes>"
+        Int i = 0;
+        until (i >= [results count]) {
+            InvocationResult r = [results resultAt:i];
+            if (r.ok && [r.value startsWith:"block:"]) {
+                block = r.value;
+                finder = r.label;
+            }
+            if (r.ok) {
+                Array parts = [r.value split:":"];
+                if ([parts count] >= 2 && [parts at:0] != "late") {
+                    hashesThisRound = hashesThisRound + ([[parts at:([parts count] - 1)] toInt] ?? 0);
+                }
+            }
+            i = i + 1;
+        }
+        if ([block isEmpty]) {
+            self.misses = self.misses + 1;
+            String eased = [Difficulty easier:self.zeros nibble:self.nibble];
+            self.zeros = [Difficulty zerosOf:eased];
+            self.nibble = [Difficulty nibbleOf:eased];
+            self.lastOutcome = [results timedOut] ? $"miss: round capped at {self.roundCapMs} ms, eased to {self.zeros}:{self.nibble}" : "miss: no block and no timeout?!";
+            [self.bus publish:"blocks" payload:self.lastOutcome];
+        } else {
+            Array parts = [block split:":"];
+            Int nonce = [[parts at:1] toInt] ?? 0;   // "block:<nonce>:<hash>", a miner's reply
+            String hash = [parts at:2];
+            Int index = [self.chain height];
+            [self.chain append:index
+                          prev:[self.chain tipHash]
+                       payload:$"block {index} minted at difficulty {self.zeros}:{self.nibble}"
+                         nonce:nonce
+                          hash:hash
+                         zeros:self.zeros
+                        nibble:self.nibble
+                        finder:finder
+                            ms:ms
+                        hashes:hashesThisRound];
+            [self.bus publish:"blocks" payload:$"#{index} {hash} by {finder} in {ms} ms"];
+            if (index == self.tamperAt) {
+                [self.chain tamperBlock:index];
+            }
+            String next = [Difficulty retarget:self.zeros nibble:self.nibble tookMs:ms targetMs:self.targetMs];
+            self.zeros = [Difficulty zerosOf:next];
+            self.nibble = [Difficulty nibbleOf:next];
+        }
+        if ([self.chain height] >= self.blocksWanted) {
+            [self audit];
+            return;
+        }
+        [self startRound];
+    }
+
+    // The audit: one Verifier per block, fail-fast. Its continuation only reports; then we stop.
+    - (void) audit {
+        self.phase = "auditing";
+        Coordinator c = [Coordinator on:self.bus];
+        [c setFailFast:true];
+        Array#String lines = [self.chain lines];
+        [lines forEach:@(String)line with:<c> do:{
+            [c register:[Verifier initWithIndex:[Chain intField:line at:0] prev:[Chain field:line at:1] payload:[Chain field:line at:2] nonce:[Chain intField:line at:3] hash:[Chain field:line at:4] zeros:[Chain intField:line at:5] nibble:[Chain intField:line at:6]]];
+        }];
+        Mint me = self;
+        [c executeThen:@(InvocationResultSet)results with:<me> do:{
+            [me auditDone:results];
+        }];
+    }
+
+    - (void) auditDone:(InvocationResultSet)results {
+        self.phase = ([results failed] == 0) ? "audit passed" : $"audit FAILED: {[results failed]} bad, {[results dropped]} unchecked (fail-fast)";
+        Int i = 0;
+        until (i >= [results count]) {
+            InvocationResult r = [results resultAt:i];
+            if (!r.ok && !r.dropped) {
+                self.lastOutcome = r.error;
+            }
+            i = i + 1;
+        }
+        self.done = true;
+        [self draw];
+        if (self.ticker != null) {
+            [BackgroundTimer cancel:self.ticker];
+        }
+    }
+
+    // ── the HUD (read on main; drawn by the Ticker, and once at the end) ──
+    - (void) draw {
+        StringBuilder sb = [StringBuilder init];
+        Int elapsedMs = self.done ? self.lastRoundMs : ([Date monotonicMicros] - self.roundStartUs) / 1000;
+        Int total = [self.hashes get];
+        [sb appendLine:$"  YEETCOIN   height {[self.chain height]} of {self.blocksWanted}   difficulty {self.zeros}:{self.nibble} (~{[Difficulty expectedHashes:self.zeros nibble:self.nibble] / 1000}k hashes/block)   {self.miners} miners   {self.phase}"];
+        [sb appendLine:$"  rounds {self.roundsRun}   misses {self.misses}   late claims {self.lateClaims}   hashes {total / 1000}k   this round {elapsedMs} ms   target {self.targetMs} ms, cap {self.roundCapMs} ms"];
+        [sb appendLine:$"  miners that stopped on a sibling's claim: {self.lostMiners}   on the round's deadline (isCancelled): {self.cancelledMiners}"];
+        [sb appendLine:""];
+        Array#String lines = [self.chain lines];
+        Int from = [Math max:0 b:([lines count] - 8)];
+        Int i = from;
+        until (i >= [lines count]) {
+            [sb appendLine:[Chain describe:[lines at:i]]];
+            i = i + 1;
+        }
+        [sb appendLine:""];
+        [sb appendLine:$"  last: {self.lastOutcome}"];
+        if (self.done) {
+            [self.out leaveAlternateScreen];      // the final frame lands on the normal screen
+            [self.out writeText:[sb toString]];
+            [self.out flush];
+            return;
+        }
+        [self.out drawFrame:[sb toString]];       // in place, on the alternate screen (plain text when piped)
+    }
+
+    - (Bool) isDone {
+        return self.done;
+    }
+}

@@ -1,0 +1,115 @@
+// ParamMoveTests — a String parameter that a method stores is MOVED into place, not copied
+//
+//
+// The move is of the method's own parameter, never of the caller's variable: everything
+// here checks that the caller still has its value afterwards, that what was stored is right,
+// and that the shapes where the parameter is mentioned more than once (returned as well,
+// stored in a loop, captured, interpolated) keep working. Long strings are used throughout:
+// a String of 23 bytes or more lives on the heap, which is the case the move changes.
+
+class PMBox {
+    String held = "";
+    String other = "";
+    Int stores = 0;
+
+    - initWithText:(String)t { self.held = t; }
+    - initWithText:(String)t other:(String)o { self.held = t; self.other = o; }
+
+    - (void) keep:(String)s { self.held = s; }
+    - (void) keepBoth:(String)a and:(String)b { self.held = a; self.other = b; }
+    - (String) keepAndReturn:(String)s { self.held = s; return s; }
+    - (void) keepTwice:(String)s { self.held = s; self.other = s; }
+    - (void) keepInLoop:(String)s { repeat 3 as i { self.held = s; self.stores = self.stores + 1; } }
+    - (void) keepIfLong:(String)s { if ([s length] > 5) { self.held = s; } }
+    - (void) keepLater:(String)s { self.stores = self.stores + 1; self.other = "set"; self.held = s; }
+    - (String) describeAndKeep:(String)s { String d = $"<{s}>"; self.held = s; return d; }
+    - (void) keepViaClosure:(String)s {
+        Array#Int once = @[1, 2];
+        [once forEach:@(Int)i with:<s, self as me> do:{ me.held = s; }];
+    }
+}
+
+class PMLoudBox : PMBox {
+    - (void) keep:(String)s { self.held = s; self.other = "loud"; }
+}
+
+class ParamMoveTests : YeetTest {
+
+    - (void) testCallerKeepsItsString {
+        String long = ["abcdefgh" repeat:8];
+        PMBox b = [PMBox init];
+        [b keep:long];
+        [self assert:(b.held == long) message:"stored what was passed"];
+        [self assert:([long length] == 64) message:"the caller's string is intact"];
+        [b keep:long];
+        [b keep:long];
+        [self assert:(b.held == ["abcdefgh" repeat:8]) message:"the same variable can be passed again"];
+        [self assert:(long == ["abcdefgh" repeat:8]) message:"and is still intact"];
+    }
+
+    - (void) testInitStoresAndCallerKeeps {
+        String t = ["init-text-" repeat:5];
+        String o = ["other-text-" repeat:5];
+        PMBox a = [PMBox initWithText:t];
+        PMBox c = [PMBox initWithText:t other:o];
+        [self assert:(a.held == t && c.held == t && c.other == o) message:"init stored both"];
+        [self assert:([t length] == 50 && [o length] == 55) message:"the caller's strings are intact"];
+    }
+
+    - (void) testTwoParametersDoNotCross {
+        String a = ["first-" repeat:10];
+        String b = ["second-" repeat:10];
+        PMBox x = [PMBox init];
+        [x keepBoth:a and:b];
+        [self assert:(x.held == a && x.other == b) message:"each parameter went to its own property"];
+        [x keepBoth:a and:a];
+        [self assert:(x.held == a && x.other == a && [a length] == 60) message:"one string passed for both"];
+    }
+
+    - (void) testParameterUsedMoreThanOnce {
+        String s = ["more-than-once-" repeat:4];
+        PMBox x = [PMBox init];
+        [self assert:([x keepAndReturn:s] == s && x.held == s) message:"stored and returned"];
+        [x keepTwice:s];
+        [self assert:(x.held == s && x.other == s) message:"stored twice"];
+        [x keepInLoop:s];
+        [self assert:(x.held == s && x.stores == 3) message:"stored on every pass of a loop"];
+        [self assert:([x describeAndKeep:s] == $"<{s}>" && x.held == s) message:"interpolated and stored"];
+        PMBox y = [PMBox init];
+        [y keepViaClosure:s];
+        [self assert:(y.held == s) message:"stored by a closure, twice"];
+        [self assert:(s == ["more-than-once-" repeat:4]) message:"the caller's string is intact"];
+    }
+
+    - (void) testConditionalAndLateStore {
+        PMBox x = [PMBox init];
+        [x keepIfLong:"tiny"];
+        [self assert:(x.held == "") message:"the short one was not stored"];
+        String s = ["conditional-" repeat:6];
+        [x keepIfLong:s];
+        [x keepLater:s];
+        [self assert:(x.held == s && x.other == "set" && x.stores == 1) message:"stored on the taken branch and as the last statement"];
+    }
+
+    - (void) testOverrideAndShortStrings {
+        PMBox x = [PMLoudBox init];
+        String s = ["override-" repeat:7];
+        [x keep:s];
+        [self assert:(x.held == s && x.other == "loud") message:"the override ran and stored"];
+        [x keep:"short"];
+        [x keep:""];
+        [self assert:(x.held == "" && [s length] == 63) message:"short and empty strings store too"];
+    }
+
+    - (void) testManyStoresReleaseTheOldValue {
+        PMBox x = [PMBox init];
+        Int total = 0;
+        repeat 20000 as i {
+            String s = $"a string long enough to live on the heap, number {i}";
+            [x keep:s];
+            total = total + [x.held length];
+        }
+        [self assert:(total > 20000 * 49) message:"every store was read back"];
+        [self assert:(x.held == "a string long enough to live on the heap, number 19999") message:"the last one is held"];
+    }
+}

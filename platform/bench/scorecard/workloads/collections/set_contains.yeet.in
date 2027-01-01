@@ -1,0 +1,13 @@
+// Scorecard fixture — collections.set_contains. One iteration tests membership of an Int in a 1 024-element Set (half the probes hit).
+// Checksum: "loop <number of hits>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Set s = [Set initWithType:Int];
+        Int j = 0;
+        until (j >= 1024) { [s add:(j * 2)]; j = j + 1; }
+        Int total = 0; Int i = 0; Int k = 0;
+        until (i >= @N@) { if ([s contains:k]) { total = total + 1; } k = k + 1; if (k == 2048) { k = 0; } i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

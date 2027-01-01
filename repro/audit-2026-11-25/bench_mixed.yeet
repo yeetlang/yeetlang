@@ -1,0 +1,47 @@
+// yeet:allow-multiclass
+import Yeet.Foundation.Time: Date;
+class Pt { Float x; Float y; - initWithX:(Float)x y:(Float)y { self.x = x; self.y = y; } - (Float) len2 { return self.x * self.x + self.y * self.y; } }
+class Main {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int t0 = [Date monotonicMicros] / 1000;
+        // 1. naive string concat
+        String s = "";
+        repeat 200000 { s = s ++ "x"; }
+        Int t1 = [Date monotonicMicros] / 1000;
+        [out writeLine:$"concat200k {t1 - t0} ms len={[s length]}"];
+        // 2. StringBuilder
+        StringBuilder sb = [StringBuilder init];
+        repeat 2000000 as i { [sb append:"x"]; }
+        Int t2 = [Date monotonicMicros] / 1000;
+        [out writeLine:$"builder2M {t2 - t1} ms"];
+        // 3. map insert + lookup
+        Map#Int m = [Map initWithKeys:String withValues:Int];
+        repeat 1000000 as i { [m set:$"key{i}" to:i]; }
+        Int hits = 0;
+        repeat 1000000 as i { Int v = [m get:$"key{i}"] ?? -1; if (v == i) { hits = hits + 1; } }
+        Int t3 = [Date monotonicMicros] / 1000;
+        [out writeLine:$"map1M {t3 - t2} ms hits={hits}"];
+        // 4. object alloc + method
+        Float acc = 0.0;
+        repeat 10000000 as i { Pt p = [Pt initWithX:1.5 y:2.5]; acc = acc + [p len2]; }
+        Int t4 = [Date monotonicMicros] / 1000;
+        [out writeLine:$"alloc10M {t4 - t3} ms acc={acc}"];
+        // 5. array of ints: append, forEach sum, sort
+        Array#Int xs = @[];
+        Int seed = 12345;
+        repeat 2000000 as i { seed = (seed * 1103515245 + 12345) % 2147483648; [xs append:seed]; }
+        Int total = 0;
+        repeat [xs count] as i { total = total + [xs at:i] % 7; }
+        Array#Int sorted = [xs sorted];
+        Int t5 = [Date monotonicMicros] / 1000;
+        [out writeLine:$"arr2M {t5 - t4} ms total={total} first={[sorted at:0]}"];
+        // 6. split/join
+        Array#String parts = [s split:"x"];
+        String line = "alpha,beta,gamma,delta,epsilon,zeta,eta,theta";
+        Int cnt = 0;
+        repeat 500000 { Array#String f = [line split:","]; cnt = cnt + [f count]; }
+        Int t6 = [Date monotonicMicros] / 1000;
+        [out writeLine:$"split500k {t6 - t5} ms cnt={cnt}"];
+    }
+}

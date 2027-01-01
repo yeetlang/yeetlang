@@ -1,0 +1,100 @@
+// Yeet v0.6 Error Handling Test
+// FileNotFoundException is Core's: a class of that name declared here would
+// shadow it in the whole test module (imports D6), IoTests' catch included.
+
+class PermissionException {
+    String message;
+
+    - initWithMessage:(String)message {
+        self.message = message;
+    }
+}
+
+class FileReader {
+
+    - init {
+    }
+
+    - (String) read:(String)path {
+        if (path == "/missing") {
+            throw [FileNotFoundException initWithPath:path];
+        }
+        if (path == "/secret") {
+            throw [PermissionException initWithMessage:"access denied"];
+        }
+        return "file contents here";
+    }
+
+}
+
+class ErrorsTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        [__sb append:("=== Error Handling Test ===\n")];
+
+        const reader = [FileReader init];
+
+        // --- Test 1: catch specific exception ---
+        [__sb append:("Test 1 - catch FileNotFoundException:\n")];
+        try {
+            const data = [reader read:"/missing"];
+            [__sb append:($"  Read: {data}\n")];
+        } catch:(FileNotFoundException)e {
+            [__sb append:($"  Caught: {e.message}\n")];
+        }
+
+        // --- Test 2: catch a different exception ---
+        [__sb append:("Test 2 - catch PermissionException:\n")];
+        try {
+            const data = [reader read:"/secret"];
+            [__sb append:($"  Read: {data}\n")];
+        } catch:(PermissionException)e {
+            [__sb append:($"  Caught: {e.message}\n")];
+        }
+
+        // --- Test 3: successful path ---
+        [__sb append:("Test 3 - no exception:\n")];
+        try {
+            const data = [reader read:"/exists"];
+            [__sb append:($"  Read: {data}\n")];
+        } catch:(FileNotFoundException)e {
+            [__sb append:("  Should not reach here\n")];
+        }
+
+        // --- Test 4: throw && catch inside same method ---
+        [__sb append:("Test 4 - throw inside try:\n")];
+        try {
+            [__sb append:("  try block\n")];
+            throw [FileNotFoundException initWithPath:"/oops"];
+        } catch:(FileNotFoundException)e {
+            [__sb append:($"  caught: {e.message}\n")];
+        }
+
+        // --- Test 5: guard with custom exception ---
+        [__sb append:("Test 5 - guard with custom throw:\n")];
+        const path = "";
+        try {
+            guard (path != "") : throw [FileNotFoundException initWithPath:"empty"];
+            [__sb append:("  Should not reach here\n")];
+        } catch:(FileNotFoundException)e {
+            [__sb append:($"  Guard threw: {e.message}\n")];
+        }
+
+        // --- Test 6: multiple catch clauses ---
+        [__sb append:("Test 6 - multiple catch clauses:\n")];
+        try {
+            const data = [reader read:"/secret"];
+        } catch:(FileNotFoundException)e {
+            [__sb append:("  Caught file not found\n")];
+        } catch:(PermissionException)e {
+            [__sb append:($"  Caught permission: {e.message}\n")];
+        }
+
+        [__sb append:("=== All error tests passed ===\n")];
+
+        [self assert:(([__sb toString]) == "=== Error Handling Test ===\nTest 1 - catch FileNotFoundException:\n  Caught: File not found: /missing\nTest 2 - catch PermissionException:\n  Caught: access denied\nTest 3 - no exception:\n  Read: file contents here\nTest 4 - throw inside try:\n  try block\n  caught: File not found: /oops\nTest 5 - guard with custom throw:\n  Guard threw: File not found: empty\nTest 6 - multiple catch clauses:\n  Caught permission: access denied\n=== All error tests passed ===\n") message:"output matches captured baseline"];
+    }
+}
+

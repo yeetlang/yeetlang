@@ -1,0 +1,77 @@
+// Yeet v0.6 Collection Methods Test
+
+class CoAnimal {
+
+    String name;
+    String species;
+    Int age;
+
+    - initWithName:(String)name species:(String)species age:(Int)age {
+        self.name = name;
+        self.species = species;
+        self.age = age;
+    }
+
+    - (String) describe {
+        return $"{self.name}({self.species}, {self.age})";
+    }
+
+}
+
+class CollectionsTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        [__sb append:("=== Collection Methods Test ===\n")];
+
+        // --- forEach with named element binding ---
+        [__sb append:("forEach:\n")];
+        const animals = @[
+        [CoAnimal initWithName:"Rex" species:"Dog" age:3],
+        [CoAnimal initWithName:"Whiskers" species:"Cat" age:5],
+        [CoAnimal initWithName:"Buddy" species:"Dog" age:1]
+        ];
+
+        [animals forEach:@(CoAnimal)animal with:<__sb> do:{
+            [__sb append:($"  {[animal describe]}\n")];
+        }];
+
+        // --- forEach with captures ---
+        [__sb append:("forEach with capture:\n")];
+        dogCount = 0;
+        [animals forEach:@(CoAnimal)animal with:<dogCount> do:{
+            if (animal.species == "Dog") {
+                dogCount = dogCount + 1;
+            }
+        }];
+        [__sb append:($"  Dogs found: {dogCount}\n")];
+
+        // --- map ---
+        [__sb append:("map:\n")];
+        const names = [animals map:@(CoAnimal)animal do:{ return animal.name; }];
+        [names forEach:@(String)name with:<__sb> do:{
+            [__sb append:($"  {name}\n")];
+        }];
+
+        // --- filter ---
+        [__sb append:("filter:\n")];
+        const dogs = [animals filter:@(CoAnimal)animal do:{ return animal.species == "Dog"; }];
+        [dogs forEach:@(CoAnimal)dog with:<__sb> do:{
+            [__sb append:($"  {[dog describe]}\n")];
+        }];
+
+        // --- accumulation via forEach (no reduce needed) ---
+        [__sb append:("accumulation:\n")];
+        totalAge = 0;
+        [animals forEach:@(CoAnimal)animal with:<totalAge> do:{
+            totalAge = totalAge + animal.age;
+        }];
+        [__sb append:($"  Total age: {totalAge}\n")];
+
+        [__sb append:("=== All collection tests passed ===\n")];
+
+        [self assert:(([__sb toString]) == "=== Collection Methods Test ===\nforEach:\n  Rex(Dog, 3)\n  Whiskers(Cat, 5)\n  Buddy(Dog, 1)\nforEach with capture:\n  Dogs found: 2\nmap:\n  Rex\n  Whiskers\n  Buddy\nfilter:\n  Rex(Dog, 3)\n  Buddy(Dog, 1)\naccumulation:\n  Total age: 9\n=== All collection tests passed ===\n") message:"output matches captured baseline"];
+    }
+}
+

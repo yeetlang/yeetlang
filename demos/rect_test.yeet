@@ -1,0 +1,21 @@
+import Yeet.Graphics.UI: Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Rectangles" width:640 height:480];
+        [win setBackground:"#1a1a2e"];
+
+        // Three coloured panels
+        [win fillRect:40  y:40  width:560 height:80  color:"#16213e"];
+        [win fillRect:40  y:140 width:180 height:300 color:"#0f3460"];
+        [win fillRect:240 y:140 width:180 height:300 color:"#533483"];
+        [win fillRect:440 y:140 width:160 height:300 color:"#e94560"];
+
+        // Small accent squares
+        [win fillRect:40  y:460 width:80 height:8 color:"#e94560"];
+        [win fillRect:130 y:460 width:80 height:8 color:"#533483"];
+        [win fillRect:220 y:460 width:80 height:8 color:"#0f3460"];
+
+        [win run];
+    }
+}

@@ -1,0 +1,114 @@
+import Yeet.Foundation.Data: CBOR, CSV, JSON, MessagePack, TOML, XML;
+
+
+// ── DataFormatsTests ──────────────────────────────────────────────────────────
+// FMT-1 (CSV, TOML) and FMT-2 (MessagePack, CBOR). Every format parses into /
+// serialises from the same DataTree the JSON/XML bindings use, so values are
+// reachable through the usual at:/intValue/stringValue accessors.
+
+class DataFormatsTests : YeetTest {
+
+    - (void) testCsvRowsAndFields {
+        const t = [CSV parse:"a,b,c\n1,2,3"];
+        [self assert:(([t count]) == (2)) message:"csv row count"];
+        [self assert:((([?[t at:"0.0"] stringValue]) ?? "") == ("a")) message:"csv first field"];
+        [self assert:((([?[t at:"1.2"] stringValue]) ?? "") == ("3")) message:"csv last field, row 2"];
+    }
+
+    - (void) testCsvWithHeader {
+        const t = [CSV parseWithHeader:"name,age\nalice,30\nbob,25"];
+        [self assert:((([?[t at:"0.name"] stringValue]) ?? "") == ("alice")) message:"csv header: name"];
+        [self assert:((([?[t at:"1.age"] stringValue]) ?? "") == ("25")) message:"csv header: age"];
+    }
+
+    - (void) testTomlScalarsAndTables {
+        const t = [TOML parse:"title = \"hi\"\nport = 8080\nenabled = true\n[db]\nhost = \"localhost\""];
+        [self assert:((([?[t at:"title"] stringValue]) ?? "") == ("hi")) message:"toml string"];
+        [self assert:((([?[t at:"port"] intValue]) ?? 0) == (8080)) message:"toml int"];
+        [self assert:(([?[t at:"enabled"] boolValue]) ?? false) message:"toml bool"];
+        [self assert:((([?[t at:"db.host"] stringValue]) ?? "") == ("localhost")) message:"toml nested table"];
+    }
+
+    - (void) testTomlArray {
+        const t = [TOML parse:"vals = [10, 20, 30]"];
+        [self assert:((([?[t at:"vals.1"] intValue]) ?? 0) == (20)) message:"toml array element"];
+    }
+
+    // a mismatched closer used to loop forever, growing memory
+    // without bound; malformed TOML was silently accepted. Both now throw.
+    - (void) testTomlMalformedThrows {
+        Array#String bad = @["a=[}", "a={]", "a = [1, 2", "a = {b = 1", "this is not toml", "= = =", "[unclosed", "x = \"unterminated"];
+        repeat [bad count] as i {
+            Bool threw = false;
+            try { const t = [TOML parse:[bad at:i]]; }
+            catch:(Exception)ex { threw = true; }
+            [self assert:threw message:$"malformed TOML rejected: {[bad at:i]}"];
+        }
+    }
+
+    // ...while valid TOML with inline tables and nested arrays still parses.
+    - (void) testTomlInlineTableAndNestedArray {
+        const t = [TOML parse:"pt = { x = 1, y = 2 }\ngrid = [[1, 2], [3, 4]]"];
+        [self assert:((([?[t at:"pt.x"] intValue]) ?? 0) == (1)) message:"inline table x"];
+        [self assert:((([?[t at:"pt.y"] intValue]) ?? 0) == (2)) message:"inline table y"];
+        [self assert:((([?[t at:"grid.1.0"] intValue]) ?? 0) == (3)) message:"nested array element"];
+    }
+
+    // an OBJECT whose keys are "0","1" was emitted as a JSON array;
+    // a real array must still emit as an array (every decoder sets the array hint).
+    - (void) testJsonObjectWithIntegerKeysStaysObject {
+        [self assert:(([JSON stringify:[JSON parse:"{\"0\":\"a\",\"1\":\"b\"}"]]) == "{\"0\":\"a\",\"1\":\"b\"}") message:"int-keyed object round-trips as an object"];
+        [self assert:(([JSON stringify:[JSON parse:"[10,20,30]"]]) == "[10,20,30]") message:"a real array still emits as an array"];
+        [self assert:(([JSON stringify:[JSON parse:"[]"]]) == "[]") message:"empty array stays []"];
+        [self assert:(([JSON stringify:[JSON parse:"{}"]]) == "{}") message:"empty object stays {}"];
+    }
+
+    // decoded arrays (MessagePack/CBOR) still re-encode as JSON arrays (an opening '[',
+    // not '{') — the array hint survives the decode. (Element-type fidelity across those
+    // binary formats is a separate matter; here we pin array-vs-object.)
+    - (void) testDecodedArraysStayArrays {
+        const mp = [MessagePack encode:[JSON parse:"[1,2,3]"]];
+        const mpOut = [JSON stringify:[MessagePack decode:mp]];
+        [self assert:([mpOut startsWith:"["]) message:"msgpack array round-trips as an array, not an object"];
+        [self assert:(([[MessagePack decode:mp] count]) == 3) message:"...with three elements"];
+        const cb = [CBOR encode:[JSON parse:"[4,5]"]];
+        const cbOut = [JSON stringify:[CBOR decode:cb]];
+        [self assert:([cbOut startsWith:"["]) message:"cbor array round-trips as an array, not an object"];
+    }
+
+    // a control byte in a JSON string is escaped (was emitted raw,
+    // producing invalid JSON and a terminal-escape when logged).
+    - (void) testJsonEscapesControlBytes {
+        const t = [JSON parse:"{\"k\":\"a\\u0001\\u001b\\u0000b\"}"];
+        [self assert:(([JSON stringify:t]) == "{\"k\":\"a\\u0001\\u001b\\u0000b\"}") message:"control bytes re-escaped as \\u00xx"];
+    }
+
+    // an XML element name that would inject markup is rejected.
+    - (void) testXmlRejectsInjectingElementName {
+        Bool threw = false;
+        try { const bad = [XML stringify:[JSON parse:"{\"x><injected>evil</injected><y\":\"1\"}"]]; }
+        catch:(Exception)e { threw = true; }
+        [self assert:threw message:"an element name containing markup is refused"];
+        // a valid document still serializes
+        const ok = [XML stringify:[JSON parse:"{\"user\":{\"name\":\"bob\"}}"]];
+        [self assert:([ok contains:"<name>bob</name>"]) message:"a valid XML document still serializes"];
+    }
+
+    - (void) testMessagePackRoundTrip {
+        const tree   = [JSON parse:"{\"n\":42,\"s\":\"hi\",\"arr\":[1,2,3]}"];
+        const packed = [MessagePack encode:tree];
+        const back   = [MessagePack decode:packed];
+        [self assert:((([?[back at:"n"] intValue]) ?? 0) == (42)) message:"msgpack int"];
+        [self assert:((([?[back at:"s"] stringValue]) ?? "") == ("hi")) message:"msgpack string"];
+        [self assert:((([?[back at:"arr.2"] intValue]) ?? 0) == (3)) message:"msgpack array"];
+    }
+
+    - (void) testCborRoundTrip {
+        const tree   = [JSON parse:"{\"n\":7,\"flag\":true,\"nested\":{\"x\":99}}"];
+        const packed = [CBOR encode:tree];
+        const back   = [CBOR decode:packed];
+        [self assert:((([?[back at:"n"] intValue]) ?? 0) == (7)) message:"cbor int"];
+        [self assert:(([?[back at:"flag"] boolValue]) ?? false) message:"cbor bool"];
+        [self assert:((([?[back at:"nested.x"] intValue]) ?? 0) == (99)) message:"cbor nested map"];
+    }
+}

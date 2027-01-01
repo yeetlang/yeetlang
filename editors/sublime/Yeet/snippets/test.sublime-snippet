@@ -1,0 +1,13 @@
+<snippet>
+  <content><![CDATA[
+class ${1:MyTests} : YeetTest {
+    - (void) ${2:testSomething} {
+        ${3:String result} = ${4:// expression};
+        [self assert:(${5:result} == ${6:expected}) message:"${7:what should hold}"];
+    }
+}
+]]></content>
+  <tabTrigger>test</tabTrigger>
+  <scope>source.yeet</scope>
+  <description>Yeet test class</description>
+</snippet>

@@ -1,0 +1,28 @@
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        ConsoleInputStream input = [Console stdin];
+        // Run as: printf "alpha\nbeta\ngamma\n" | ./stdin_readline_test
+        const line1 = [input readLine];
+        const line2 = [input readLine];
+        const line3 = [input readLine];
+        const line4 = [input readLine];  // EOF → empty
+
+        if (line1 == "alpha") { [out writeLine:"PASS — line 1"]; }
+        if (line1 != "alpha") { [out writeLine:("FAIL — line 1: " ++ line1)]; }
+
+        if (line2 == "beta") { [out writeLine:"PASS — line 2"]; }
+        if (line2 != "beta") { [out writeLine:("FAIL — line 2: " ++ line2)]; }
+
+        if (line3 == "gamma") { [out writeLine:"PASS — line 3"]; }
+        if (line3 != "gamma") { [out writeLine:("FAIL — line 3: " ++ line3)]; }
+
+        if (line4 == "") { [out writeLine:"PASS — EOF gives empty"]; }
+        if (line4 != "") { [out writeLine:("FAIL — EOF: " ++ line4)]; }
+
+        if ([input isEOF]) { [out writeLine:"PASS — isEOF = true"]; }
+        if (![input isEOF]) { [out writeLine:"FAIL — isEOF = true"]; }
+
+        [out writeLine:"stdin_readline_test: 5/5"];
+    }
+}

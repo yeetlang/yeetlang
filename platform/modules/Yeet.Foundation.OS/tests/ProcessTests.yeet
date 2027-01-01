@@ -1,0 +1,96 @@
+import Yeet.Foundation.OS: Process, ProcessResult, File, Path;
+
+// PROC-1: the subprocess API. Process run:... is a one-shot blocking capture;
+// Process start:... returns a streaming handle. Programs run via argv-array exec
+// with NO shell, so arguments are never reinterpreted as shell syntax.
+
+class ProcessTests : YeetTest {
+
+    - (void) testRunCapturesStdoutAndExit {
+        ProcessResult r = [Process run:@["echo", "hello"]];
+        [self assert:(([r exitCode]) == 0) message:"echo exits 0"];
+        [self assert:([r succeeded]) message:"echo reports success"];
+        [self assert:(([r stdoutText]) == "hello\n") message:"stdout is captured"];
+    }
+
+    - (void) testNonZeroExit {
+        ProcessResult r = [Process run:@["false"]];
+        [self assert:(([r exitCode]) == 1) message:"false exits 1"];
+        [self assert:(([r succeeded]) == false) message:"false does not succeed"];
+    }
+
+    - (void) testArgumentsAreNotShellInterpreted {
+        // If this went through a shell, the $(...) would execute. With argv exec
+        // it is echoed back verbatim as a single literal argument.
+        ProcessResult r = [Process run:@["echo", "$(touch pwned); rm -rf /"]];
+        [self assert:(([r stdoutText]) == "$(touch pwned); rm -rf /\n") message:"args are literal"];
+    }
+
+    - (void) testStdinIsFed {
+        Bytes input = [Bytes fromString:"payload-123"];
+        ProcessResult r = [Process run:@["cat"] input:input];
+        [self assert:(([r stdoutText]) == "payload-123") message:"cat echoes piped stdin"];
+    }
+
+    - (void) testStdoutAndStderrAreSeparate {
+        ProcessResult r = [Process run:@["sh", "-c", "echo out; echo err 1>&2"]];
+        [self assert:(([r stdoutText]) == "out\n") message:"stdout captured"];
+        [self assert:(([r stderrText]) == "err\n") message:"stderr captured separately"];
+    }
+
+    // PROC-6: the runtime ignores SIGPIPE in its prelude, and an ignored disposition
+    // survives exec. Before the fix a child's `... | head` pipeline printed
+    // "Broken pipe" because `yes` inherited the ignore; the fix resets SIGPIPE to the
+    // default in the child before exec, so `yes` is terminated quietly instead.
+    - (void) testPipelineChildDoesNotPrintBrokenPipe {
+        ProcessResult r = [Process run:@["sh", "-c", "yes | head -1"]];
+        [self assert:(([r stdoutText]) == "y\n") message:"head captured the first line"];
+        [self assert:(([[r stderrText] contains:"Broken pipe"]) == false)
+              message:"child's SIGPIPE is the default, so yes stops quietly (no Broken pipe)"];
+    }
+
+    - (void) testHandleDrainAndWait {
+        Process p = [Process start:@["printf", "abc"]];
+        [self assert:(([p pid]) > 0) message:"handle exposes a pid"];
+        String acc = "";
+        Bytes c = [p readStdout];
+        until ([c isEmpty]) {
+            acc = acc ++ [c toString];
+            c = [p readStdout];
+        }
+        [self assert:(acc == "abc") message:"incremental stdout drains to EOF"];
+        [self assert:(([p wait]) == 0) message:"wait returns the exit code"];
+    }
+
+    - (void) testTerminateStopsChild {
+        Process p = [Process start:@["sleep", "30"]];
+        [self assert:([p isRunning]) message:"child is running"];
+        [p terminate];
+        [self assert:(([p wait]) == -1) message:"signal-killed child reports -1"];
+        [self assert:(([p isRunning]) == false) message:"not running after wait"];
+    }
+}
+
+// ── FdHygieneTests ────────────────────────────────────────────────────────────
+// ADV sweep: a file (or socket) the parent holds open must NOT be inherited by a
+// spawned child. Before the fix, [File open:] left the fd without O_CLOEXEC and
+// the Process child did not scrub inherited fds, so a subprocess could read the
+// parent's private files through /proc/self/fd. Fixed by CLOEXEC-by-default fd
+// helpers plus close_range() in the child. This pins it: the parent opens a
+// marked secret file, spawns a child that scans its own /proc/self/fd for that
+// marker, and the child must find nothing.
+class FdHygieneTests : YeetTest {
+    - (void) testOpenFileDoesNotLeakIntoChild {
+        const base   = [File makeTempDir];
+        const secret = [Path join:base with:"fdleak_marker_secret.txt"];
+        const flag   = [Path join:base with:"leak_flag.txt"];
+        [File write:"TOP-SECRET" toFile:secret];
+        // Parent holds the file open across the spawn.
+        const held = [File open:secret];
+        const cmd = $"for fd in /proc/self/fd/*; do t=$(readlink \"$fd\" 2>/dev/null); case \"$t\" in *fdleak_marker_secret*) echo leaked > '{flag}';; esac; done";
+        Process p = [Process command:@["sh", "-c", cmd]];
+        ProcessResult r = [p execute];
+        [self assert:([r exitCode] == 0) message:"child ran"];
+        [self assert:([File exists:flag] == false) message:"child did NOT inherit the parent's open file fd"];
+    }
+}

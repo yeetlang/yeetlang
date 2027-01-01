@@ -1,0 +1,59 @@
+import Yeet.Foundation.Data: DataTree, JSON;
+
+class TraverseTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        // Parse a realistic REST-style response
+        const json = "{\"status\":\"ok\",\"users\":[{\"name\":\"Alice\",\"role\":\"admin\"},{\"name\":\"Bob\",\"role\":\"user\"}],\"meta\":{\"total\":2}}";
+        const root = [JSON parse:json];
+
+        // ── Test 1: count every node visited ────────────────────────────────
+        [__sb append:("Test 1 - visit all nodes:\n")];
+        visitCount = 0;
+        [root traverse:@(DataTree)node ancestors:(Array)ancestors with:<visitCount> do:{
+            visitCount = visitCount + 1;
+            return true;
+        }];
+        [__sb append:($"  visited {[visitCount toString]} nodes\n")];
+
+        // ── Test 2: verify depth increments via ancestors.count ──────────────
+        [__sb append:("Test 2 - depth tracking:\n")];
+        maxDepth = 0;
+        [root traverse:@(DataTree)node ancestors:(Array)ancestors with:<maxDepth> do:{
+            const depth = [ancestors count];
+            if (depth > maxDepth) { maxDepth = depth; }
+            return true;
+        }];
+        [__sb append:($"  max depth: {[maxDepth toString]}\n")];
+
+        // ── Test 3: pruning — return false skips subtree ─────────────────────
+        [__sb append:("Test 3 - pruning (skip meta subtree):\n")];
+        prunedCount = 0;
+        [root traverse:@(DataTree)node ancestors:(Array)ancestors with:<prunedCount> do:{
+            prunedCount = prunedCount + 1;
+            if ([node has:"total"]) { return false; }
+            return true;
+        }];
+        [__sb append:($"  visited {[prunedCount toString]} nodes with meta pruned\n")];
+
+        // ── Test 4: ancestors.count == 0 at root ─────────────────────────────
+        [__sb append:("Test 4 - root has no ancestors:\n")];
+        rootAncCount = 0;
+        firstNode = true;
+        [root traverse:@(DataTree)node ancestors:(Array)ancestors with:<rootAncCount, firstNode> do:{
+            if (firstNode == true) {
+                rootAncCount = [ancestors count];
+                firstNode = false;
+            }
+            return true;
+        }];
+        [__sb append:($"  root ancestor count: {[rootAncCount toString]} (expect 0)\n")];
+
+        [__sb append:("All traverse tests passed.\n")];
+
+        [self assert:(([__sb toString]) == "Test 1 - visit all nodes:\n  visited 11 nodes\nTest 2 - depth tracking:\n  max depth: 3\nTest 3 - pruning (skip meta subtree):\n  visited 10 nodes with meta pruned\nTest 4 - root has no ancestors:\n  root ancestor count: 0 (expect 0)\nAll traverse tests passed.\n") message:"output matches captured baseline"];
+    }
+}
+

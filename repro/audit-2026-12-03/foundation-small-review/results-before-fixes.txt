@@ -1,0 +1,29 @@
+##### f1
+== FileStream
+   openForWriting: "<dir>/app.log\0.txt"                  -> app.log now holds "x"
+   write to a full device (/dev/full)                     -> returned, no error
+== NetworkStream
+   1 MiB to a non-blocking socket whose reader is slow    -> 219264 of 1048576 bytes arrived
+   1 MiB while signals arrive (EINTR), blocking socket    -> 219264 of 1048576 bytes arrived
+== BackgroundTimer (ticks counted over 150 ms)
+   register:withInterval: 10, start:                      -> 15 ticks
+   register:withInterval: 0, start:                       -> 0 ticks
+   register:withInterval: -5, start:                      -> 0 ticks
+   start: with no descriptors left                        -> returned as if started
+== Logger
+   info: a message that contains a line break             -> 2 line(s) written for one call
+   info: a message with a terminal escape sequence        -> the ESC byte is in the log as-is
+== Geometry
+   Vec3(3e200, 4e200, 0) length                           -> inf  (exact: 5e+200)
+   Vec3(3e200, 4e200, 0) normalized                       -> (0, 0, 0)  (exact: 0.6, 0.8, 0)
+   Vec3(3e-200, 4e-200, 0) length                         -> 0  (exact: 5e-200)
+##### u3 (ThreadSanitizer): four threads register and cancel timers
+   data race reported on the timer registry
+##### reflect_subclasses.yeet
+   (recorded from the pass28 tree, where this program does not compile as written:)
+   ✖  cannot convert 'Main::Cat' to 'ReflectablePtr&'
+   ℹ  initializing argument 1 of 'static NonNull<Mirror> Mirror::reflecting(ReflectablePtr&)'  (in the runtime: yeet_foundation_reflect.h:87)
+   (and with the Cat class removed:)
+Animal: typeName=Animal fieldCount=2 fields=name legs 
+Dog (subclass, does not repeat <Reflectable>): typeName=Animal fieldCount=2 fields=name legs 
+private field through the mirror: secret=

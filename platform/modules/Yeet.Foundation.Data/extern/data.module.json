@@ -1,0 +1,109 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.Data. DataTree is a reference handle (ptr); the format",
+  "//2": "facades (JSON/XML/CSV/TOML/MessagePack/CBOR) are static. Value accessors return optional<T>, so",
+  "//3": "they carry YEET_OPTIONAL to declare the unwrapped String/Int/Float/Bool. The set*:to: family is",
+  "//4": "YEET_API_AS (ObjC selectors). Five selectors are SUGAR — they wrap internal _get_child/_set_child/",
+  "//5": "_remove_child (childKey/setChild/removeChild), derive a Bool (hasKey -> _get_child != nullptr, kept",
+  "//6": "parenthesized so `![x hasKey:k]` stays correct), or carry a defaulted closure arg (traverse) — none",
+  "//7": "derivable from a plain mark, so they are hand-written here (guard-free, loud-fail).",
+  "//8": "derive_ptr_nullability (null-safety A): return nullability comes from the C++ type. The parsers/",
+  "//9": "decoders and DataTree init build a tree or throw -> ::Yeet::Core::NonNull<DataTree>; at:/attribute:/",
+  "//10": "tryParse: return nil for missing -> bare -> DataTree?. The childKey: sugar says DataTree? by hand.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": {
+    "header": "yeet_foundation_data.h",
+    "sources": [
+      "yeet_foundation_data.cpp"
+    ],
+    "lib": "yeet_foundation_data"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "forms": {
+    "DataTree": "ptr"
+  },
+  "bare_exports": [
+    "Serializable"
+  ],
+  "sugar": [
+    {
+      "receiver_type": "DataTree",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "childKey:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->_get_child({0})",
+          "returns": "DataTree?"
+        },
+        {
+          "selector": "hasKey:",
+          "param_types": [
+            "String"
+          ],
+          "description": "True when a child with the given key exists.",
+          "call": "({recv}->_get_child({0}) != nullptr)",
+          "returns": "Bool"
+        },
+        {
+          "selector": "setChild:to:",
+          "param_types": [
+            "String",
+            "DataTree"
+          ],
+          "call": "{recv}->_set_child({0}, {1})",
+          "returns": "void"
+        },
+        {
+          "selector": "removeChild:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->_remove_child({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "traverse",
+          "call": "{recv}->traverse({0})",
+          "closure_args": {
+            "0": {
+              "param2_default": {
+                "name": "ancestors",
+                "type": "Array",
+                "elem": "DataTree"
+              },
+              "owner": "DataTree"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "//": "JSON.stringify's 1-arg form: the C++ default (indent = -1) generates only the 2-arg",
+      "//2": "stringify:indent:, so the bare stringify: is hand-written here.",
+      "receiver_type": "JSON",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "stringify:",
+          "param_types": [
+            "DataTree"
+          ],
+          "call": "::Yeet::Foundation::Data::JSON::stringify({0})",
+          "returns": "String"
+        }
+      ]
+    }
+  ],
+  "generated": true,
+  "derive_ptr_nullability": true
+}

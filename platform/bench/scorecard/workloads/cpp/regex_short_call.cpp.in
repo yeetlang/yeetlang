@@ -1,0 +1,19 @@
+// Scorecard fixture — cpp.regex_short_call. The C++ twin of strings.regex_short_call: every
+// match of /[0-9]+/ on a 23-byte line, the std::regex compiled once outside the loop as a C++
+// programmer would have it. @N@ is substituted.
+#include <cstdint>
+#include <cstdio>
+#include <iterator>
+#include <regex>
+#include <string>
+
+int main() {
+    const std::string line = "order 4411 shipped 2026";
+    const std::regex pattern("[0-9]+");
+    int64_t total = 0;
+    for (int64_t i = 0; i < @N@LL; ++i) {
+        total += std::distance(std::sregex_iterator(line.begin(), line.end(), pattern), std::sregex_iterator());
+    }
+    std::printf("loop %lld\n", (long long)total);
+    return 0;
+}

@@ -1,0 +1,448 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: ToastOverlay, Button, Divider, HorizontalList, Label, Menu, MenuBar, MultiLineTextInput, Spacer, StatusBar,
+    UIEvent, VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// stress_menubar.yeet — MenuBar, Toolbar & StatusBar Stress Test
+//
+// Covers:
+//   · MenuBar: 5 full menus (File, Edit, View, Tools, Help)
+//   · Each menu: 6–10 items + multiple separators + keyboard shortcuts
+//   · Toolbar: 12 buttons + 3 Dividers + trailing Spacer + Dropdown
+//   · StatusBar: 4 sections — main text + 3 right-aligned sections
+//   · Toolbar Dropdown in toolbar — theme picker integration
+//   · Status bar sections updated by menu actions
+//   · Toast feedback for actions that need it (save, open, etc.)
+//   · Keyboard shortcut labels shown in menu items
+// ─────────────────────────────────────────────────────────────────────────────
+
+// A handler that runs later holds a read-only copy of an Array it captures, so state a
+// handler changes lives in a small object instead (objects are shared, not copied).
+class IntCell {
+    Int v = 0;
+}
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"MenuBar + Toolbar + StatusBar Stress Test — Yeet" width:980 height:680];
+        ToastOverlay toasts = [ToastOverlay init];
+        [win attach:toasts];
+        [win setMinSize:700 height:480];
+        [ThemeRegistry loadFromFile:"stress_theme.json"];
+
+        // ══════════════════════════════════════════════════════════════════
+        // MenuBar — 5 menus (items stay on ControlBus — MenuItem pattern)
+        // ══════════════════════════════════════════════════════════════════
+        MenuBar bar = [MenuBar init];
+
+        // File menu
+        Menu fileMenu = [Menu initWithTitle:"File"];
+        [fileMenu addItem:"New"              itemKey:"file.new"     shortcut:"Ctrl+N"];
+        [fileMenu addItem:"New Window"       itemKey:"file.newwin"  shortcut:"Ctrl+Shift+N"];
+        [fileMenu addSeparator];
+        [fileMenu addItem:"Open..."          itemKey:"file.open"    shortcut:"Ctrl+O"];
+        [fileMenu addItem:"Open Recent"      itemKey:"file.recent"];
+        [fileMenu addSeparator];
+        [fileMenu addItem:"Save"             itemKey:"file.save"    shortcut:"Ctrl+S"];
+        [fileMenu addItem:"Save As..."       itemKey:"file.saveAs"  shortcut:"Ctrl+Shift+S"];
+        [fileMenu addItem:"Save All"         itemKey:"file.saveAll" shortcut:"Ctrl+Alt+S"];
+        [fileMenu addSeparator];
+        [fileMenu addItem:"Print..."         itemKey:"file.print"   shortcut:"Ctrl+P"];
+        [fileMenu addSeparator];
+        [fileMenu addItem:"Quit"             itemKey:"file.quit"    shortcut:"Ctrl+Q"];
+        [bar addMenu:fileMenu];
+
+        // Edit menu
+        Menu editMenu = [Menu initWithTitle:"Edit"];
+        [editMenu addItem:"Undo"             itemKey:"edit.undo"       shortcut:"Ctrl+Z"];
+        [editMenu addItem:"Redo"             itemKey:"edit.redo"       shortcut:"Ctrl+Shift+Z"];
+        [editMenu addSeparator];
+        [editMenu addItem:"Cut"              itemKey:"edit.cut"        shortcut:"Ctrl+X"];
+        [editMenu addItem:"Copy"             itemKey:"edit.copy"       shortcut:"Ctrl+C"];
+        [editMenu addItem:"Paste"            itemKey:"edit.paste"      shortcut:"Ctrl+V"];
+        [editMenu addItem:"Paste & Match"    itemKey:"edit.pasteMatch" shortcut:"Ctrl+Shift+V"];
+        [editMenu addSeparator];
+        [editMenu addItem:"Select All"       itemKey:"edit.selectAll"  shortcut:"Ctrl+A"];
+        [editMenu addItem:"Find..."          itemKey:"edit.find"       shortcut:"Ctrl+F"];
+        [editMenu addItem:"Find & Replace"   itemKey:"edit.replace"    shortcut:"Ctrl+H"];
+        [bar addMenu:editMenu];
+
+        // View menu
+        Menu viewMenu = [Menu initWithTitle:"View"];
+        [viewMenu addItem:"Zoom In"          itemKey:"view.zoomIn"   shortcut:"Ctrl++"];
+        [viewMenu addItem:"Zoom Out"         itemKey:"view.zoomOut"  shortcut:"Ctrl+-"];
+        [viewMenu addItem:"Reset Zoom"       itemKey:"view.zoomReset" shortcut:"Ctrl+0"];
+        [viewMenu addSeparator];
+        [viewMenu addItem:"Toggle Sidebar"   itemKey:"view.sidebar"  shortcut:"Ctrl+B"];
+        [viewMenu addItem:"Toggle Terminal"  itemKey:"view.terminal" shortcut:"Ctrl+`"];
+        [bar addMenu:viewMenu];
+
+        // Tools menu
+        Menu toolsMenu = [Menu initWithTitle:"Tools"];
+        [toolsMenu addItem:"Run"             itemKey:"tools.run"     shortcut:"F5"];
+        [toolsMenu addItem:"Debug"           itemKey:"tools.debug"   shortcut:"F9"];
+        [toolsMenu addItem:"Build"           itemKey:"tools.build"   shortcut:"F7"];
+        [toolsMenu addSeparator];
+        [toolsMenu addItem:"Lint"            itemKey:"tools.lint"];
+        [toolsMenu addItem:"Format"          itemKey:"tools.format"  shortcut:"Ctrl+Shift+F"];
+        [toolsMenu addSeparator];
+        [toolsMenu addItem:"Preferences..."  itemKey:"tools.prefs"   shortcut:"Ctrl+,"];
+        [bar addMenu:toolsMenu];
+
+        // Help menu
+        Menu helpMenu = [Menu initWithTitle:"Help"];
+        [helpMenu addItem:"Documentation"    itemKey:"help.docs"];
+        [helpMenu addItem:"Keyboard Shortcuts" itemKey:"help.keys" shortcut:"Ctrl+?"];
+        [helpMenu addSeparator];
+        [helpMenu addItem:"Check for Updates" itemKey:"help.update"];
+        [helpMenu addItem:"About"             itemKey:"help.about"];
+        [bar addMenu:helpMenu];
+
+        [win setMenuBar:bar];
+
+        // ── Shared state (hoisted before toolbar so onClick: handlers can capture) ──
+        IntCell undoCount = [IntCell init];
+        IntCell modCount = [IntCell init];
+
+        // StatusBar declared early for capture
+        StatusBar sb = [StatusBar init];
+        [sb applyRole:"statusBar"];
+        [sb setText:"Ready"];
+        [sb addSection:"Ln 1, Col 1"];
+        [sb addSection:"UTF-8"];
+        [sb addSection:"Yeet v0.48"];
+
+        // ActionLog declared early for capture
+        Label actionLog = [Label initWithText:"Last action: —"];
+        [actionLog applyRole:"label"];
+
+        // ══════════════════════════════════════════════════════════════════
+        // Toolbar — 12 buttons with direct onClick: handlers
+        // ══════════════════════════════════════════════════════════════════
+        HorizontalList toolbar = [HorizontalList init];
+        [toolbar applyRole:"toolbar"];
+        [toolbar setGap:0];
+        [toolbar setPadding:4];
+
+        Button tbNew = [Button initWithRole:"toolbarButton"];
+        [tbNew setLabel:"New"];
+        [tbNew setTooltip:"New file (Ctrl+N)"];
+        [tbNew onClick:@(UIEvent)ev with:<sb, actionLog> do:{
+            [sb setText:"New"]; [actionLog setText:"Last: File → New"];
+        }];
+        [toolbar addChild:tbNew];
+
+        Button tbOpen = [Button initWithRole:"toolbarButton"];
+        [tbOpen setLabel:"Open"];
+        [tbOpen setTooltip:"Open file (Ctrl+O)"];
+        [tbOpen onClick:@(UIEvent)ev with:<sb, actionLog> do:{
+            [sb setText:"Opening..."]; [actionLog setText:"Last: File → Open"];
+        }];
+        [toolbar addChild:tbOpen];
+
+        Button tbSave = [Button initWithRole:"toolbarButton"];
+        [tbSave setLabel:"Save"];
+        [tbSave setTooltip:"Save (Ctrl+S)"];
+        [tbSave onClick:@(UIEvent)ev with:<sb, actionLog, win, modCount, toasts> do:{
+            Int n = modCount.v;
+            n = n + 1;
+            modCount.v = n;
+            [sb setText:("Saved (×" ++ [n toString] ++ ")")];
+            [actionLog setText:("Last: Save #" ++ [n toString])];
+            [toasts show:"File Saved" body:"document.yeet" color:"#16a34a"];
+        }];
+        [toolbar addChild:tbSave];
+
+        [toolbar addChild:[Divider initVertical]];
+
+        Button tbUndo = [Button initWithRole:"toolbarButton"];
+        [tbUndo setLabel:"Undo"];
+        [tbUndo setTooltip:"Undo (Ctrl+Z)"];
+        [tbUndo onClick:@(UIEvent)ev with:<sb, actionLog, undoCount> do:{
+            Int u = undoCount.v;
+            u = u + 1;
+            undoCount.v = u;
+            [sb setText:("Undo (×" ++ [u toString] ++ ")")];
+            [actionLog setText:("Last: Undo #" ++ [u toString])];
+        }];
+        [toolbar addChild:tbUndo];
+
+        Button tbRedo = [Button initWithRole:"toolbarButton"];
+        [tbRedo setLabel:"Redo"];
+        [tbRedo setTooltip:"Redo (Ctrl+Shift+Z)"];
+        [tbRedo onClick:@(UIEvent)ev with:<sb, actionLog> do:{
+            [sb setText:"Redo"]; [actionLog setText:"Last: Edit → Redo"];
+        }];
+        [toolbar addChild:tbRedo];
+
+        [toolbar addChild:[Divider initVertical]];
+
+        Button tbCut = [Button initWithRole:"toolbarButton"];
+        [tbCut setLabel:"Cut"];
+        [tbCut setTooltip:"Cut (Ctrl+X)"];
+        [tbCut onClick:@(UIEvent)ev with:<sb, actionLog, win, toasts> do:{
+            [sb setText:"Cut"]; [actionLog setText:"Last: Edit → Cut"];
+            [toasts show:"Cut" color:"#2563eb"];
+        }];
+        [toolbar addChild:tbCut];
+
+        Button tbCopy = [Button initWithRole:"toolbarButton"];
+        [tbCopy setLabel:"Copy"];
+        [tbCopy setTooltip:"Copy (Ctrl+C)"];
+        [tbCopy onClick:@(UIEvent)ev with:<sb, actionLog, win, toasts> do:{
+            [sb setText:"Copied"]; [actionLog setText:"Last: Edit → Copy"];
+            [toasts show:"Copied" color:"#16a34a"];
+        }];
+        [toolbar addChild:tbCopy];
+
+        Button tbPaste = [Button initWithRole:"toolbarButton"];
+        [tbPaste setLabel:"Paste"];
+        [tbPaste setTooltip:"Paste (Ctrl+V)"];
+        [tbPaste onClick:@(UIEvent)ev with:<sb, actionLog> do:{
+            [sb setText:"Paste"]; [actionLog setText:"Last: Edit → Paste"];
+        }];
+        [toolbar addChild:tbPaste];
+
+        [toolbar addChild:[Divider initVertical]];
+
+        Button tbRun = [Button initWithRole:"toolbarButton"];
+        [tbRun setLabel:"Run"];
+        [tbRun setTooltip:"Run (F5)"];
+        [tbRun onClick:@(UIEvent)ev with:<sb, actionLog, win, toasts> do:{
+            [sb setText:"Running..."]; [actionLog setText:"Last: Tools → Run"];
+            [toasts show:"Running" color:"#16a34a"];
+        }];
+        [toolbar addChild:tbRun];
+
+        Button tbDebug = [Button initWithRole:"toolbarButton"];
+        [tbDebug setLabel:"Debug"];
+        [tbDebug setTooltip:"Debug (F9)"];
+        [tbDebug onClick:@(UIEvent)ev with:<sb, actionLog, win, toasts> do:{
+            [sb setText:"Debugging..."]; [actionLog setText:"Last: Tools → Debug"];
+            [toasts show:"Debug session" color:"#d97706"];
+        }];
+        [toolbar addChild:tbDebug];
+
+        Button tbBuild = [Button initWithRole:"toolbarButton"];
+        [tbBuild setLabel:"Build"];
+        [tbBuild setTooltip:"Build (F7)"];
+        [tbBuild onClick:@(UIEvent)ev with:<sb, actionLog, win, toasts> do:{
+            [sb setText:"Building..."]; [actionLog setText:"Last: Tools → Build"];
+            [toasts show:"Build started" color:"#2563eb"];
+        }];
+        [toolbar addChild:tbBuild];
+
+        [toolbar addChild:[Spacer init]];
+
+        // ══════════════════════════════════════════════════════════════════
+        // Content area
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList content = [VerticalList init];
+        [content applyRole:"panel"];
+        [content setPadding:24];
+        [content setGap:12];
+
+        Label ctitle = [Label initWithText:"MenuBar + Toolbar + StatusBar Stress Test"];
+        [ctitle applyRole:"heading"];
+        [content addChild:ctitle];
+
+        Label hint1 = [Label initWithText:"Click any menu title to open it — all 5 menus have real items."];
+        [hint1 applyRole:"label"];
+        [content addChild:hint1];
+
+        Label hint2 = [Label initWithText:"The toolbar duplicates common actions — tooltip on every button."];
+        [hint2 applyRole:"label"];
+        [content addChild:hint2];
+
+        Label hint3 = [Label initWithText:"The status bar has 4 sections — each updates on actions."];
+        [hint3 applyRole:"label"];
+        [content addChild:hint3];
+
+        [content addChild:[Spacer fixed:8]];
+        [content addChild:[Divider init]];
+        [content addChild:[Spacer fixed:8]];
+
+        // Large editor area
+        MultiLineTextInput editor = [MultiLineTextInput initWithRole:"multiLineTextInput"];
+        [editor setPlaceholder:"Editor area — use the menu and toolbar to perform actions.\n\nSave: triggers a toast + updates status bar.\nUndo/Redo: updates status bar action field.\nTheme switcher: toolbar Dropdown (far right)."];
+        [content addChild:editor];
+
+        [content addChild:actionLog];
+
+        // ══════════════════════════════════════════════════════════════════
+        // Layout: ZStack with toolbar, content, statusbar
+        // ══════════════════════════════════════════════════════════════════
+        [win addChild:toolbar  flexX:0.0 flexY:0.0  flexW:1.0 flexH:0.07];
+        [win addChild:content  flexX:0.0 flexY:0.07 flexW:1.0 flexH:0.88];
+        [win addChild:sb       flexX:0.0 flexY:0.95 flexW:1.0 flexH:0.05];
+
+        // ── ControlBus: MenuBar menu item handlers ────────────────────────
+        [ControlBus subscribe:@(ControlBusPacket)msg
+              with:<win, sb, actionLog, undoCount, modCount, toasts> do:{
+            // File
+            if (msg.key == "file.new")     {
+                [sb setText:"New"];
+                [actionLog setText:"Last: File → New"];
+            }
+            if (msg.key == "file.newwin")  {
+                [sb setText:"New Window"];
+                [actionLog setText:"Last: File → New Window"];
+            }
+            if (msg.key == "file.open")    {
+                [sb setText:"Opening..."];
+                [actionLog setText:"Last: File → Open"];
+            }
+            if (msg.key == "file.recent")  {
+                [sb setText:"Recent files"];
+                [actionLog setText:"Last: File → Open Recent"];
+            }
+            if (msg.key == "file.save")    {
+                Int n = modCount.v;
+                n = n + 1;
+                modCount.v = n;
+                [sb setText:("Saved (×" ++ [n toString] ++ ")")];
+                [actionLog setText:("Last: Save #" ++ [n toString])];
+                [toasts show:"File Saved" body:"document.yeet" color:"#16a34a"];
+            }
+            if (msg.key == "file.saveAs")  {
+                [sb setText:"Save As..."];
+                [actionLog setText:"Last: File → Save As"];
+            }
+            if (msg.key == "file.saveAll") {
+                [sb setText:"All saved"];
+                [actionLog setText:"Last: File → Save All"];
+                [toasts show:"All Saved" color:"#16a34a"];
+            }
+            if (msg.key == "file.print")   {
+                [sb setText:"Printing..."];
+                [actionLog setText:"Last: File → Print"];
+            }
+            if (msg.key == "file.quit")    {
+                [win close];
+            }
+
+            // Edit
+            if (msg.key == "edit.undo") {
+                Int u = undoCount.v;
+                u = u + 1;
+                undoCount.v = u;
+                [sb setText:("Undo (×" ++ [u toString] ++ ")")];
+                [actionLog setText:("Last: Undo #" ++ [u toString])];
+            }
+            if (msg.key == "edit.redo")        {
+                [sb setText:"Redo"];
+                [actionLog setText:"Last: Edit → Redo"];
+            }
+            if (msg.key == "edit.cut")         {
+                [sb setText:"Cut"];
+                [actionLog setText:"Last: Edit → Cut"];
+                [toasts show:"Cut" color:"#2563eb"];
+            }
+            if (msg.key == "edit.copy")        {
+                [sb setText:"Copied"];
+                [actionLog setText:"Last: Edit → Copy"];
+                [toasts show:"Copied" color:"#16a34a"];
+            }
+            if (msg.key == "edit.paste")       {
+                [sb setText:"Paste"];
+                [actionLog setText:"Last: Edit → Paste"];
+            }
+            if (msg.key == "edit.pasteMatch")  {
+                [sb setText:"Paste & Match"];
+                [actionLog setText:"Last: Paste & Match Style"];
+            }
+            if (msg.key == "edit.selectAll")   {
+                [sb setText:"Selected all"];
+                [actionLog setText:"Last: Edit → Select All"];
+            }
+            if (msg.key == "edit.find")        {
+                [sb setText:"Find..."];
+                [actionLog setText:"Last: Edit → Find"];
+            }
+            if (msg.key == "edit.replace")     {
+                [sb setText:"Find & Replace"];
+                [actionLog setText:"Last: Edit → Find & Replace"];
+            }
+
+            // View
+            if (msg.key == "view.zoomIn")    {
+                [sb setText:"Zoom In"];
+                [actionLog setText:"Last: View → Zoom In"];
+            }
+            if (msg.key == "view.zoomOut")   {
+                [sb setText:"Zoom Out"];
+                [actionLog setText:"Last: View → Zoom Out"];
+            }
+            if (msg.key == "view.zoomReset") {
+                [sb setText:"100%"];
+                [actionLog setText:"Last: View → Reset Zoom"];
+            }
+            if (msg.key == "view.sidebar")   {
+                [sb setText:"Sidebar toggled"];
+                [actionLog setText:"Last: View → Toggle Sidebar"];
+            }
+            if (msg.key == "view.terminal")  {
+                [sb setText:"Terminal toggled"];
+                [actionLog setText:"Last: View → Toggle Terminal"];
+            }
+
+            // Tools
+            if (msg.key == "tools.run")    {
+                [sb setText:"Running..."];
+                [actionLog setText:"Last: Tools → Run"];
+                [toasts show:"Running" color:"#16a34a"];
+            }
+            if (msg.key == "tools.debug")  {
+                [sb setText:"Debugging..."];
+                [actionLog setText:"Last: Tools → Debug"];
+                [toasts show:"Debug session" color:"#d97706"];
+            }
+            if (msg.key == "tools.build")  {
+                [sb setText:"Building..."];
+                [actionLog setText:"Last: Tools → Build"];
+                [toasts show:"Build started" color:"#2563eb"];
+            }
+            if (msg.key == "tools.lint")   {
+                [sb setText:"Linting..."];
+                [actionLog setText:"Last: Tools → Lint"];
+            }
+            if (msg.key == "tools.format") {
+                [sb setText:"Formatted"];
+                [actionLog setText:"Last: Tools → Format"];
+            }
+            if (msg.key == "tools.prefs")  {
+                [sb setText:"Preferences"];
+                [actionLog setText:"Last: Tools → Preferences"];
+            }
+
+            // Help
+            if (msg.key == "help.docs")   {
+                [sb setText:"Opening docs..."];
+                [actionLog setText:"Last: Help → Documentation"];
+            }
+            if (msg.key == "help.keys")   {
+                [sb setText:"Shortcuts"];
+                [actionLog setText:"Last: Help → Keyboard Shortcuts"];
+            }
+            if (msg.key == "help.update") {
+                [sb setText:"Checking..."];
+                [actionLog setText:"Last: Help → Check for Updates"];
+                [toasts show:"Up to date" body:"Yeet v0.48 is the latest" color:"#16a34a"];
+            }
+            if (msg.key == "help.about")  {
+                [sb setText:"About Yeet"];
+                [actionLog setText:"Last: Help → About"];
+                [toasts show:"Yeet v0.48" body:"Fast compiled UI language" color:"#7c3aed"];
+            }
+        }];
+
+        [win onKey:@(String)key with:<win> do:{
+            if (key == "Escape" || key == "Ctrl+Q" || key == "Ctrl+q") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

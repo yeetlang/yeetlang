@@ -1,0 +1,170 @@
+// Tests for recursive (fetch-time) resolution. Wad directories are pre-staged on
+// disk, at their flat dotted slots (imports v0.14 M10), so the resolver treats
+// them as already-present and never shells out to git: local wads exercise the recurse/cycle paths; pre-vendored remote wads
+// (with seeded lock entries) exercise transitive edge recording and the
+// one-version-per-namespace reconciliation. Also covers WadResolver's own
+// visited/path bookkeeping primitives.
+import Yeet.CLI: CmdWad, Fetcher, LockFile, Package, WadResolver;
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File;
+
+class WadResolverTests : YeetTest {
+
+    // Write a wad's yeet.json + a stub src file under vendor/<lane>/<ns>.
+    // depsCsv is a comma-separated namespace list ("" for none) so no Array
+    // crosses a method boundary (which would erase its element type).
+    - (void) _wad:(String)root ns:(String)ns depsCsv:(String)depsCsv lane:(String)lane {
+        String dir = (root ++ ("/vendor/" ++ (lane ++ ("/" ++ ns))));     // a flat dotted slot (M10)
+        [Fetcher mkdirParents:(dir ++ "/src")];
+        [File write:"class _Stub {}\n" toFile:(dir ++ "/src/stub.yeet")];
+        DataTree t = [DataTree init];
+        [t set:"name"      to:ns];
+        [t set:"namespace" to:ns];
+        [t set:"version"   to:"1.0.0"];
+        if ([depsCsv length] > 0) {
+            DataTree dnode = [DataTree init];
+            Array ds = [depsCsv split:","];
+            repeat [ds count] as i {
+                String d = [ds at:i];
+                DataTree spec = [DataTree init];
+                [spec set:"source" to:("git+" ++ d)];
+                [spec set:"ref"    to:""];
+                [dnode setChild:d to:spec];
+            }
+            DataTree wnode = [DataTree init];
+            [wnode setChild:"dependencies" to:dnode];
+            [t setChild:"wad" to:wnode];
+        }
+        [File write:([JSON stringify:t indent:2] ++ "\n") toFile:(dir ++ "/yeet.json")];
+    }
+
+    - (String) _root:(String)tag {
+        String root = ("/tmp/yeet_wr_" ++ tag);
+        [Fetcher removeTree:root];
+        [Fetcher mkdirParents:root];
+        return root;
+    }
+
+    - (LockFile) _lockAt:(String)root {
+        String p = (root ++ "/yeet.lock");
+        if ([File exists:p]) { [File delete:p]; }
+        return [LockFile loadOrCreate:p];
+    }
+
+    // WadResolver's visited (recurse-once) and path (active DFS stack) sets.
+    - (void) testResolverPrimitives {
+        WadResolver r = [WadResolver init];
+        [self assert:(![r seen:"X"]) message:"unseen initially"];
+        [r markSeen:"X"];
+        [self assert:[r seen:"X"] message:"seen after markSeen"];
+        [r markSeen:"X"];
+        [self assert:[r seen:"X"] message:"markSeen is idempotent"];
+        [self assert:(![r onPath:"X"]) message:"not on path initially"];
+        [r pushPath:"X"];
+        [self assert:[r onPath:"X"] message:"on path after push"];
+        [r popPath];
+        [self assert:(![r onPath:"X"]) message:"off path after pop"];
+    }
+
+    // A → B → C (all local). No git, no cycle: resolves cleanly.
+    - (void) testLocalChainResolves {
+        String root = [self _root:"chain"];
+        [self _wad:root ns:"Test.A" depsCsv:"Test.B" lane:"local"];
+        [self _wad:root ns:"Test.B" depsCsv:"Test.C" lane:"local"];
+        [self _wad:root ns:"Test.C" depsCsv:""       lane:"local"];
+
+        LockFile lf = [self _lockAt:root];
+        WadResolver st = [WadResolver init];
+        Int rc = [CmdWad ensureDep:"Test.A" source:"" ref:"" requiredBy:[LockFile rootRequirer] projRoot:root lock:lf state:st];
+        [self assert:(rc == 0) message:"local chain resolves without error"];
+        [self assert:(![lf hasNamespace:"Test.B"]) message:"local deps are not lock-tracked"];
+        [Fetcher removeTree:root];
+    }
+
+    // A → B → A (local). The cycle must be reported as an error.
+    - (void) testLocalCycleDetected {
+        String root = [self _root:"cycle"];
+        [self _wad:root ns:"Test.A" depsCsv:"Test.B" lane:"local"];
+        [self _wad:root ns:"Test.B" depsCsv:"Test.A" lane:"local"];
+
+        LockFile lf = [self _lockAt:root];
+        WadResolver st = [WadResolver init];
+        Int rc = [CmdWad ensureDep:"Test.A" source:"" ref:"" requiredBy:[LockFile rootRequirer] projRoot:root lock:lf state:st];
+        [self assert:(rc == 1) message:"cycle is reported as an error"];
+        [Fetcher removeTree:root];
+    }
+
+    // Pre-vendored remote A → B with seeded lock entries: recursion records the
+    // transitive edge (B requiredBy A) without fetching.
+    - (void) testTransitiveEdgeRecorded {
+        String root = [self _root:"edge"];
+        [self _wad:root ns:"Test.A" depsCsv:"Test.B" lane:"remote"];
+        [self _wad:root ns:"Test.B" depsCsv:""       lane:"remote"];
+
+        LockFile lf = [self _lockAt:root];
+        [lf addPackage:[Package initWithNs:"Test.A" source:"git+Test.A" ref:""] path:"vendor/remote/Test.A"];
+        [lf addPackage:[Package initWithNs:"Test.B" source:"git+Test.B" ref:""] path:"vendor/remote/Test.B"];
+
+        WadResolver st = [WadResolver init];
+        Int rc = [CmdWad ensureDep:"Test.A" source:"git+Test.A" ref:"" requiredBy:[LockFile rootRequirer] projRoot:root lock:lf state:st];
+        [self assert:(rc == 0) message:"present remote graph resolves"];
+        [self assert:([lf requirerCount:"Test.A"] == 1) message:"A has its <root> edge"];
+        [self assert:([lf requirerCount:"Test.B"] == 1) message:"B gained a transitive edge"];
+        [lf removeRequirer:"Test.B" by:"Test.A"];
+        [self assert:([lf requirerCount:"Test.B"] == 0) message:"B's only requirer was A"];
+        [Fetcher removeTree:root];
+    }
+
+    // A requirer's range that the locked version satisfies needs no re-fetch;
+    // the constraint is recorded against the requirer (M11).
+    - (void) testSatisfiedRangeIsRecorded {
+        String root = [self _root:"range"];
+        [self _wad:root ns:"Test.A" depsCsv:"" lane:"remote"];
+
+        LockFile lf = [self _lockAt:root];
+        Package a = [Package initWithNs:"Test.A" source:"git+Test.A" ref:""];
+        a.version = "1.3.0";
+        [lf addPackage:a path:"vendor/remote/Test.A"];
+
+        WadResolver st = [WadResolver init];
+        Int rc = [CmdWad ensureDep:"Test.A" source:"git+Test.A" version:"^1.2" ref:"" requiredBy:"Test.Z"
+                         projRoot:root lock:lf state:st];
+        [self assert:(rc == 0) message:"1.3.0 satisfies ^1.2: no re-fetch"];
+        [self assert:([lf constraintFor:"Test.A" by:"Test.Z"] == "^1.2") message:"the requirer's constraint is recorded"];
+        [self assert:([lf versionFor:"Test.A"] == "1.3.0") message:"the locked version stands"];
+        [Fetcher removeTree:root];
+    }
+
+    // A requirer's range the locked version doesn't satisfy, with no source to
+    // re-fetch from, is a hard error (M11).
+    - (void) testUnsatisfiedRangeWithoutSourceErrors {
+        String root = [self _root:"unsat"];
+        [self _wad:root ns:"Test.A" depsCsv:"" lane:"remote"];
+
+        LockFile lf = [self _lockAt:root];
+        Package a = [Package initWithNs:"Test.A" source:"" ref:""];
+        a.version = "1.3.0";
+        [lf addPackage:a path:"vendor/remote/Test.A"];
+        [lf addRequirer:"Test.A" by:[LockFile rootRequirer] constraint:"^1.2"];
+
+        WadResolver st = [WadResolver init];
+        Int rc = [CmdWad ensureDep:"Test.A" source:"" version:"^2.0" ref:"" requiredBy:"Test.Z"
+                         projRoot:root lock:lf state:st];
+        [self assert:(rc == 1) message:"^2.0 against locked 1.3.0 can't be reconciled without a source"];
+        [Fetcher removeTree:root];
+    }
+
+    // Two different sources for one namespace is an irreconcilable conflict.
+    - (void) testSourceConflictErrors {
+        String root = [self _root:"conflict"];
+        [self _wad:root ns:"Test.A" depsCsv:"" lane:"remote"];
+
+        LockFile lf = [self _lockAt:root];
+        [lf addPackage:[Package initWithNs:"Test.A" source:"git+ORIGINAL" ref:""] path:"vendor/remote/Test.A"];
+
+        WadResolver st = [WadResolver init];
+        Int rc = [CmdWad ensureDep:"Test.A" source:"git+DIFFERENT" ref:"" requiredBy:[LockFile rootRequirer] projRoot:root lock:lf state:st];
+        [self assert:(rc == 1) message:"differing source is rejected"];
+        [Fetcher removeTree:root];
+    }
+}

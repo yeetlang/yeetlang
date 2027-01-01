@@ -1,0 +1,74 @@
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.EventLoop: EventLoop;
+import Yeet.Foundation.OS: File;
+import Lighthouse: Service, Probe, FileProbe;
+
+// The units against a real (loopback) Service, driven through a Coordinator the test polls.
+// Services are listeners on the loop and nobody else runs it under `yeet test`, so the poll
+// drives the shared EventLoop (the services answer) and drains the main lane (the join lands).
+class ProbeTests : YeetTest {
+    + (InvocationResultSet) runUnits:(Array)units {
+        Coordinator c = [Coordinator on:[Broker init]];
+        [units forEach:@(Invocation)u with:<c> do:{
+            [c register:u];
+        }];
+        [c executeWithTimeout:2000];
+        EventLoop loop = [EventLoop shared];
+        until ([c isDone]) {
+            [loop runOnce:5];
+            [ControlBus drainMainLane];
+        }
+        return [c resultSet];
+    }
+
+    - (void) testHealthyServiceAnswersOk {
+        Service svc = [Service initWithName:"api" port:47910 temper:"healthy"];
+        [svc start];
+        InvocationResultSet r = [ProbeTests runUnits:@[[Probe initWithService:"api" port:47910]]];
+        [svc stop];
+        [self assert:([r succeeded] == 1) message:"a healthy service probes ok"];
+        [self assert:([[r valueNamed:"api"] startsWith:"ok:"]) message:"the value is ok:<load>:<µs>"];
+    }
+
+    - (void) testSlowServiceTimesOutTheRead {
+        Service svc = [Service initWithName:"search" port:47911 temper:"slow"];
+        [svc start];
+        InvocationResultSet r = [ProbeTests runUnits:@[[Probe initWithService:"search" port:47911]]];
+        [svc stop];
+        InvocationResult res = [r resultNamed:"search"];
+        [self assert:(res.ok == false) message:"a silent service is a failed probe, not an empty reply"];
+        [self assert:([res.error contains:"timed out"]) message:"the error names the read timeout"];
+    }
+
+    - (void) testFlakyServiceOnOddRoundsIsGarbage {
+        Service svc = [Service initWithName:"cache" port:47912 temper:"flaky"];
+        [svc start];
+        [svc tick:3];
+        InvocationResultSet r = [ProbeTests runUnits:@[[Probe initWithService:"cache" port:47912]]];
+        [svc stop];
+        InvocationResult res = [r resultNamed:"cache"];
+        [self assert:(res.ok == false) message:"garbage fails the JSON parse"];
+        [self assert:([res.error contains:"garbage"]) message:"and says so"];
+    }
+
+    - (void) testStoppedServiceRefusesTheConnection {
+        Service svc = [Service initWithName:"legacy" port:47913 temper:"dying"];
+        [svc start];
+        [svc stop];
+        InvocationResultSet r = [ProbeTests runUnits:@[[Probe initWithService:"legacy" port:47913]]];
+        InvocationResult res = [r resultNamed:"legacy"];
+        [self assert:(res.ok == false) message:"no listener: the connect fails"];
+        [self assert:([res.error contains:"refused"]) message:"connection refused"];
+    }
+
+    - (void) testFileProbeNeedsANonEmptyFile {
+        String dir = [File makeTempDir];
+        String path = dir ++ "/status.json";
+        InvocationResultSet r1 = [ProbeTests runUnits:@[[FileProbe initWithPath:path]]];
+        [self assert:([r1 failed] == 1) message:"no file: the probe fails"];
+        [File write:"{}" toFile:path];
+        InvocationResultSet r2 = [ProbeTests runUnits:@[[FileProbe initWithPath:path]]];
+        [self assert:([r2 succeeded] == 1) message:"a non-empty file: ok"];
+    }
+}

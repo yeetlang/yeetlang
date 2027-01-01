@@ -1,0 +1,9 @@
+class Vec3 {
+    Float x;
+    Float y;
+    Float z;
+
+    - (void) reset {
+        self.x = 0.0; self.y = 0.0; self.z = 0.0;
+    }
+}

@@ -1,0 +1,52 @@
+import Yeet.Net.Sockets: Socket;
+
+
+// ── SocketOptionsTests ────────────────────────────────────────────────────────
+// NET-4 socket-option setters apply cleanly on a loopback connection (a throw
+// would surface as a failed test; reaching the assert means they applied).
+
+class SocketOptionsTests : YeetTest {
+
+    - (void) testSetOptions {
+        // listen/connect/accept throw SocketException if the loopback setup fails
+        // (null-safety follow-up 5), so each binding is a plain Socket.
+        const server = [Socket listenOnHost:"127.0.0.1" port:19931];
+        const client = [Socket connect:"127.0.0.1" port:19931];
+        const conn = [server accept];
+
+        [conn setNoDelay:true];
+        [conn setKeepAlive:true];
+        [conn setReceiveBufferSize:65536];
+        [conn setReadTimeoutMs:500];
+        [self assert:([conn isConnected]) message:"options applied; socket still usable"];
+
+        [conn close];
+        [client close];
+        [server close];
+    }
+
+    // A stalled readLine under a read timeout THROWS (SocketException "read timed out") — it
+    // used to return "" as if the peer had sent an empty line, so a monitor could not tell a
+    // silent service from an empty reply. EOF keeps
+    // the Socket-handle convention: the line read so far, "" when nothing came.
+    - (void) testReadLineTimeoutThrows {
+        const server = [Socket listenOnHost:"127.0.0.1" port:19932];
+        const client = [Socket connect:"127.0.0.1" port:19932];
+        const conn = [server accept];
+        [conn setReadTimeoutMs:100];           // the client never writes
+        Bool threw = [self didThrow:@with:<conn> do:{
+            [conn readLine];
+        }];
+        [self assert:threw message:"a stalled readLine throws under setReadTimeoutMs:"];
+        [self assert:([conn isConnected]) message:"a timeout is not a closed connection"];
+
+        [client writeString:"partial"];        // no terminator, then EOF
+        [client close];
+        String tail = [conn readLine];
+        [self assert:(tail == "partial") message:"EOF returns the line read so far"];
+        [self assert:([conn readLine] == "") message:"and \"\" once nothing is left"];
+
+        [conn close];
+        [server close];
+    }
+}

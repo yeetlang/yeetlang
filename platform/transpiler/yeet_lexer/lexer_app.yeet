@@ -1,0 +1,23 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Yeet-native lexer — project entry file.
+//
+// Mirrors platform/transpiler/lexer.py: same scan loop, number/string scanning
+// (including interpolated $"...{expr}..." strings), identifier classification
+// and position tracking. It emits a neutral, line-based
+// protocol that lexer.py reconstructs into Token / LexerError objects, so the
+// frozen golden output stays byte-for-byte identical.
+//
+// Token *definitions* (keywords, single/multi-char operators, string escapes,
+// whitespace, comment markers) are NOT hardcoded — they are read at runtime from
+// lexer_tokens.json, the same file the Python lexer loads, passed as the second
+// command-line argument.
+//
+// This file is just the composition root. The implementation is split across:
+//   Cursor.yeet          — input + position, low-level read primitives
+//   YeetLex.yeet         — token tables, output buffer, scan logic
+//   App.yeet             — entry point (+ main)
+//   StringClassify.yeet  — `extend String`, char-classification predicates
+//   StringRadix.yeet     — `extend String`, hex/octal digit value + parsing
+//
+// Invocation:  lexer_app <source-file> <lexer_tokens.json>
+// ─────────────────────────────────────────────────────────────────────────────

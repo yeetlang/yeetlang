@@ -1,0 +1,125 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Divider, HorizontalList, Label, Slider, Spacer, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Vertical Slider Demo — Yeet v0.44" width:480 height:420];
+        [win setMinSize:360 height:320];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:24];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Vertical Sliders"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        [root addChild:[Spacer fixed:16]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        // Three vertical sliders side by side
+        HorizontalList sliders = [HorizontalList init];
+        [sliders setGap:24];
+
+        // Red channel
+        VerticalList col1 = [VerticalList init];
+        [col1 setGap:8];
+        Slider rSlider = [Slider initWithRole:"vslider"];
+        [rSlider setOrientation:"vertical"];
+        [rSlider setMin:0.0 max:255.0];
+        [rSlider setValue:200.0];
+        [rSlider onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"r.changed" payload:[ev.floatValue toString]];
+        }];
+        [col1 addChild:rSlider];
+        Label rLabel = [Label initWithText:"R: 200"];
+        [rLabel applyRole:"label"];
+        [col1 addChild:rLabel];
+        [sliders addChild:col1];
+
+        // Green channel
+        VerticalList col2 = [VerticalList init];
+        [col2 setGap:8];
+        Slider gSlider = [Slider initWithRole:"vslider"];
+        [gSlider setOrientation:"vertical"];
+        [gSlider setMin:0.0 max:255.0];
+        [gSlider setValue:128.0];
+        [gSlider onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"g.changed" payload:[ev.floatValue toString]];
+        }];
+        [col2 addChild:gSlider];
+        Label gLabel = [Label initWithText:"G: 128"];
+        [gLabel applyRole:"label"];
+        [col2 addChild:gLabel];
+        [sliders addChild:col2];
+
+        // Blue channel
+        VerticalList col3 = [VerticalList init];
+        [col3 setGap:8];
+        Slider bSlider = [Slider initWithRole:"vslider"];
+        [bSlider setOrientation:"vertical"];
+        [bSlider setMin:0.0 max:255.0];
+        [bSlider setValue:80.0];
+        [bSlider onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"b.changed" payload:[ev.floatValue toString]];
+        }];
+        [col3 addChild:bSlider];
+        Label bLabel = [Label initWithText:"B: 80"];
+        [bLabel applyRole:"label"];
+        [col3 addChild:bLabel];
+        [sliders addChild:col3];
+
+        [root addChild:sliders];
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:12]];
+
+        Label status = [Label initWithText:"R: 200  G: 128  B: 80"];
+        [status applyRole:"label"];
+        [root addChild:status];
+
+        [root addChild:[Spacer init]];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Array rArr = [Array initWithType:Float];
+        [rArr append:200.0];
+        Array gArr = [Array initWithType:Float];
+        [gArr append:128.0];
+        Array bArr = [Array initWithType:Float];
+        [bArr append:80.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<rLabel, gLabel, bLabel, status, rArr, gArr, bArr> do:{
+            if (msg.key == "r.changed") {
+                Float v = [msg.payload toFloat] ?? 0.0;
+                [rArr set:v at:0];
+                Int d = [v toInt];
+                [rLabel setText:["R: " cat:[d toString]]];
+            }
+            if (msg.key == "g.changed") {
+                Float v = [msg.payload toFloat] ?? 0.0;
+                [gArr set:v at:0];
+                Int d = [v toInt];
+                [gLabel setText:["G: " cat:[d toString]]];
+            }
+            if (msg.key == "b.changed") {
+                Float v = [msg.payload toFloat] ?? 0.0;
+                [bArr set:v at:0];
+                Int d = [v toInt];
+                [bLabel setText:["B: " cat:[d toString]]];
+            }
+            Float r = [rArr get:0];
+            Float g = [gArr get:0];
+            Float b = [bArr get:0];
+            Int ri = [r toInt];
+            Int gi = [g toInt];
+            Int bi = [b toInt];
+            String txt = "R: " ++ [ri toString] ++ "  G: " ++ [gi toString] ++ "  B: " ++ [bi toString];
+            [status setText:txt];
+        }];
+
+        [win run];
+    }
+}

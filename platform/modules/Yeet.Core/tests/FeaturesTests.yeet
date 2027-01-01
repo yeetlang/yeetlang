@@ -1,0 +1,139 @@
+// Yeet v0.6 Feature Test
+
+enum FeColor {
+    red
+    green
+    blue
+}
+
+enum NetworkResult {
+    success: {
+        String body;
+        Int code;
+    }
+    timeout
+    error: {
+        String message;
+    }
+}
+
+protocol Describable {
+    - (String) describe
+}
+
+class FeAnimal <Describable> {
+
+    readonly String species;
+    String name;
+    Int age;
+
+    - initWithSpecies:(String)species name:(String)name age:(Int)age {
+        self.species = species;
+        self.name = name;
+        self.age = age;
+        self.health = 100;
+    }
+
+    - init {
+        self.species = "Unknown";
+        self.name = "Unknown";
+        self.age = 0;
+        self.health = 100;
+    }
+
+    - (void) celebrateBirthday {
+        self.age = self.age + 1;
+    }
+
+    - (String) describe {
+        return $"{self.name} is a {self.species} aged {self.age}";
+    }
+
+    + (FeAnimal) createDog:(String)name {
+        return [FeAnimal initWithSpecies:"Dog" name:name age:0];
+    }
+
+    private {
+        Int health;
+
+        - (void) decreaseHealth:(Int)amount {
+            self.health = self.health - amount;
+        }
+    }
+
+}
+
+class FeaturesTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        [__sb append:("=== Yeet v0.6 Feature Test ===\n")];
+
+        // --- Variables && arithmetic ---
+        const x = 10;
+        const y = 3;
+        [__sb append:($"{x} + {y} = {x + y}\n")];
+        [__sb append:($"{x} * {y} = {x * y}\n")];
+
+        // --- Object creation ---
+        const dog = [FeAnimal initWithSpecies:"Dog" name:"Rex" age:3];
+        [__sb append:($"Created: {[dog describe]}\n")];
+
+        const unknown = [FeAnimal init];
+        [__sb append:($"Default: {[unknown describe]}\n")];
+
+        const puppy = [FeAnimal createDog:"Buddy"];
+        [__sb append:($"Factory: {[puppy describe]}\n")];
+
+        // --- Birthday ---
+        [dog celebrateBirthday];
+        [__sb append:($"After birthday: {[dog describe]}\n")];
+
+        // --- Control flow ---
+        if (x > y) {
+            [__sb append:("x is greater\n")];
+        } else {
+            [__sb append:("y is greater || equal\n")];
+        }
+
+        // --- Match on value ---
+        const code = 200;
+        match code {
+            200 : [__sb append:("status: ok\n")];
+            404 : [__sb append:("status: not found\n")];
+            _ : [__sb append:("status: other\n")];
+        }
+
+        // --- Simple enum ---
+        const paint = FeColor.red;
+        match paint {
+            FeColor.red : [__sb append:("red paint\n")];
+            FeColor.green : [__sb append:("green paint\n")];
+            FeColor.blue : [__sb append:("blue paint\n")];
+        }
+
+        // --- Enum with associated values ---
+        const result = NetworkResult { success: { body: "response body", code: 200 } };
+        match result {
+            NetworkResult.success res : [__sb append:($"Success: {res.body}\n")];
+            NetworkResult.timeout : [__sb append:("timed out\n")];
+            NetworkResult.error err : [__sb append:($"Error: {err.message}\n")];
+        }
+
+        // --- repeat loop ---
+        repeat 3 as i {
+            [__sb append:($"repeat {i}\n")];
+        }
+
+        // --- guard ---
+        const name = "Rex";
+        guard (name != "");
+        [__sb append:($"Guard passed: {name}\n")];
+
+        [__sb append:("=== All tests passed ===\n")];
+
+        [self assert:(([__sb toString]) == "=== Yeet v0.6 Feature Test ===\n10 + 3 = 13\n10 * 3 = 30\nCreated: Rex is a Dog aged 3\nDefault: Unknown is a Unknown aged 0\nFactory: Buddy is a Dog aged 0\nAfter birthday: Rex is a Dog aged 4\nx is greater\nstatus: ok\nred paint\nSuccess: response body\nrepeat 0\nrepeat 1\nrepeat 2\nGuard passed: Rex\n=== All tests passed ===\n") message:"output matches captured baseline"];
+    }
+}
+

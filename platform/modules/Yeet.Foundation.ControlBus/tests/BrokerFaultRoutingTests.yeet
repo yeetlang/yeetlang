@@ -1,0 +1,189 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription, Broker, BrokerFault, BrokerOverflow;
+
+// ── BrokerFaultRoutingTests ───────────────────────────────────────
+// The per-subscription fault override, `[b onError:s handler:@(BrokerFault)f do:{…}]`
+// (BROKER-design §5a / the §9.5 refinement). It is a BROKER verb that names the subscription
+// — its own statement, so one-closure-per-statement holds — and it routes that ONE
+// subscription's faults (a throwing handler; a mailbox Disconnect; Block's same-lane drop) to
+// the handler instead of the Broker's construction-time one. This suite proves, through the
+// Yeet API:
+//   • OVERRIDE WINS : a throwing handler's fault reaches the override, not the Broker's handler;
+//   • PER-SUB       : a sibling subscription on the same topic still routes to the Broker's;
+//   • NO BROKER HDL : a `[Broker init]` (log-and-continue) Broker still honours an override;
+//   • MAILBOX FAULT : a Disconnect shed routes to the override;
+//   • REPLACE       : a second onError: replaces the first;
+//   • REFUSED       : a raw-bus subscription, and another Broker's, throw an Exception — fault
+//                    routing is a Broker feature and the raw bus stays bare (§1g#1);
+//   • SURVIVES      : an override that itself throws is log-and-continue — delivery goes on.
+//
+// Determinism: at the dark default the Broker's lane is the main lane and publish only enqueues,
+// so [ControlBus drainMainLane] runs every drain here, and each throwing handler faults exactly
+// once, in order. Counts accumulate through SERIALIZED helpers (the one kind of reference safely
+// captured into a handler closure under strict lanes), read after the pump.
+
+// Records faults: how many, the last topic and message.
+class RoutingFaultLog {
+    Int n = 0;
+    String topic = "";
+    String msg = "";
+    - (void) record:(String)t message:(String)m { self.n = self.n + 1; self.topic = t; self.msg = m; }
+    - (Int) count { return self.n; }
+    - (String) lastTopic { return self.topic; }
+    - (String) lastMessage { return self.msg; }
+}
+
+// Counts deliveries.
+class RoutingSeen {
+    Int n = 0;
+    - (void) bump { self.n = self.n + 1; }
+    - (Int) count { return self.n; }
+}
+
+class BrokerFaultRoutingTests : YeetTest {
+
+    // OVERRIDE WINS — the throwing handler's fault reaches the subscription's override only.
+    - (void) testOverrideWinsOverTheBrokersHandler {
+        RoutingFaultLog brokerLog = [RoutingFaultLog init];
+        RoutingFaultLog subLog = [RoutingFaultLog init];
+        Broker b = [Broker initWithErrorHandler:@(BrokerFault)f with:<brokerLog> do:{ [brokerLog record:f.topic message:f.message]; }];
+        RoutingSeen seen = [RoutingSeen init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<seen> do:{
+            [seen bump];
+            throw [Exception initWithMessage:"boom"];
+        }];
+        [b onError:s handler:@(BrokerFault)f with:<subLog> do:{ [subLog record:f.topic message:f.message]; }];
+        [b publish:"t" payload:"x"];
+        [b publish:"t" payload:"y"];
+        [ControlBus drainMainLane];
+        [self assert:([seen count] == 2) message:"a fault never stops delivery: both messages were handled"];
+        [self assert:([subLog count] == 2) message:"both faults reached the subscription's override"];
+        [self assert:(([subLog lastTopic]) == "t") message:"the fault names the topic"];
+        [self assert:(([subLog lastMessage]) == "boom") message:"the fault carries the exception's message"];
+        [self assert:([brokerLog count] == 0) message:"...and none reached the Broker's handler"];
+    }
+
+    // PER-SUB — only the named subscription is overridden; its sibling keeps the Broker's handler.
+    - (void) testOverrideIsPerSubscription {
+        RoutingFaultLog brokerLog = [RoutingFaultLog init];
+        RoutingFaultLog subLog = [RoutingFaultLog init];
+        Broker b = [Broker initWithErrorHandler:@(BrokerFault)f with:<brokerLog> do:{ [brokerLog record:f.topic message:f.message]; }];
+        Subscription a = [b subscribe:"t" closureHandler:@(ControlBusPacket)m do:{ throw [Exception initWithMessage:"from a"]; }];
+        Subscription z = [b subscribe:"t" closureHandler:@(ControlBusPacket)m do:{ throw [Exception initWithMessage:"from z"]; }];
+        [b onError:a handler:@(BrokerFault)f with:<subLog> do:{ [subLog record:f.topic message:f.message]; }];
+        [b publish:"t" payload:"x"];
+        [ControlBus drainMainLane];
+        [self assert:([subLog count] == 1) message:"a's fault went to a's override"];
+        [self assert:(([subLog lastMessage]) == "from a") message:"...and it was a's fault"];
+        [self assert:([brokerLog count] == 1) message:"z's fault went to the Broker's handler"];
+        [self assert:(([brokerLog lastMessage]) == "from z") message:"...and it was z's fault"];
+        [self assert:([z active] == true) message:"(z is still a live subscription)"];
+    }
+
+    // NO BROKER HDL — a default-policy Broker still honours a per-subscription override.
+    - (void) testOverrideWorksWithoutABrokerLevelHandler {
+        Broker b = [Broker init];
+        RoutingFaultLog subLog = [RoutingFaultLog init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m do:{ throw [Exception initWithMessage:"boom"]; }];
+        [b onError:s handler:@(BrokerFault)f with:<subLog> do:{ [subLog record:f.topic message:f.message]; }];
+        [b publish:"t" payload:"x"];
+        [ControlBus drainMainLane];
+        [self assert:([subLog count] == 1) message:"the override received the fault"];
+        [self assert:(([subLog lastMessage]) == "boom") message:"...with its message"];
+    }
+
+    // MAILBOX FAULT — a Disconnect shed is that subscription's fault, so it routes to its override.
+    - (void) testDisconnectRoutesToTheOverride {
+        RoutingFaultLog brokerLog = [RoutingFaultLog init];
+        RoutingFaultLog subLog = [RoutingFaultLog init];
+        Broker b = [Broker initWithErrorHandler:@(BrokerFault)f with:<brokerLog> do:{ [brokerLog record:f.topic message:f.message]; }];
+        [b setMailboxCapacity:2];
+        [b setOverflow:BrokerOverflow.Disconnect];
+        RoutingSeen seen = [RoutingSeen init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<seen> do:{ [seen bump]; }];
+        [b onError:s handler:@(BrokerFault)f with:<subLog> do:{ [subLog record:f.topic message:f.message]; }];
+        repeat 5 as i { [b publish:"t" payload:"x"]; }
+        [self assert:([s active] == false) message:"the third arrival found the mailbox full and shed the subscription"];
+        [self assert:([subLog count] == 1) message:"the shed's fault reached the override"];
+        [self assert:([[subLog lastMessage] contains:"disconnected"]) message:"...and explains the shed"];
+        [self assert:([brokerLog count] == 0) message:"the Broker's handler was not involved"];
+        [ControlBus drainMainLane];
+        [self assert:([seen count] == 0) message:"nothing delivers after the shed"];
+    }
+
+    // REPLACE — a second onError: for the same subscription replaces the first.
+    - (void) testSecondOnErrorReplacesTheFirst {
+        Broker b = [Broker init];
+        RoutingFaultLog first = [RoutingFaultLog init];
+        RoutingFaultLog second = [RoutingFaultLog init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m do:{ throw [Exception initWithMessage:m.payload]; }];
+        [b onError:s handler:@(BrokerFault)f with:<first> do:{ [first record:f.topic message:f.message]; }];
+        [b publish:"t" payload:"one"];
+        [ControlBus drainMainLane];
+        [b onError:s handler:@(BrokerFault)f with:<second> do:{ [second record:f.topic message:f.message]; }];
+        [b publish:"t" payload:"two"];
+        [ControlBus drainMainLane];
+        [self assert:([first count] == 1) message:"the first override saw exactly the first fault"];
+        [self assert:(([first lastMessage]) == "one") message:"...which was 'one'"];
+        [self assert:([second count] == 1) message:"the replacement saw exactly the second fault"];
+        [self assert:(([second lastMessage]) == "two") message:"...which was 'two'"];
+    }
+
+    // REFUSED — a raw-bus subscription is not the Broker's: onError: throws, never a silent no-op.
+    - (void) testRawBusSubscriptionIsRefused {
+        Broker b = [Broker init];
+        RoutingFaultLog subLog = [RoutingFaultLog init];
+        Subscription raw = [ControlBus subscribe:"raw.topic" closureHandler:@(ControlBusPacket)m do:{ const _ = m.payload; }];
+        Bool threw = false;
+        String why = "";
+        try {
+            [b onError:raw handler:@(BrokerFault)f with:<subLog> do:{ [subLog record:f.topic message:f.message]; }];
+        } catch:(Exception)e {
+            threw = true;
+            why = e.message;
+        }
+        [self assert:(threw) message:"onError: on a raw-bus subscription throws (fault routing is a Broker feature)"];
+        [self assert:([why contains:"Broker"]) message:"...and the exception says why"];
+        [raw deactivate];
+    }
+
+    // REFUSED — another Broker's subscription is not this Broker's either.
+    - (void) testAnotherBrokersSubscriptionIsRefused {
+        Broker b1 = [Broker init];
+        Broker b2 = [Broker init];
+        RoutingFaultLog subLog = [RoutingFaultLog init];
+        Subscription s2 = [b2 subscribe:"t" closureHandler:@(ControlBusPacket)m do:{ const _ = m.payload; }];
+        Bool threw = false;
+        try {
+            [b1 onError:s2 handler:@(BrokerFault)f with:<subLog> do:{ [subLog record:f.topic message:f.message]; }];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:(threw) message:"a Broker refuses another Broker's subscription"];
+        Bool ownThrew = false;
+        try {
+            [b2 onError:s2 handler:@(BrokerFault)f with:<subLog> do:{ [subLog record:f.topic message:f.message]; }];
+        } catch:(Exception)e {
+            ownThrew = true;
+        }
+        [self assert:(ownThrew == false) message:"...but accepts its own"];
+    }
+
+    // SURVIVES — an override that throws is log-and-continue: the drain keeps delivering.
+    - (void) testThrowingOverrideIsLogAndContinue {
+        Broker b = [Broker init];
+        RoutingSeen seen = [RoutingSeen init];
+        RoutingSeen overrideCalls = [RoutingSeen init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<seen> do:{
+            [seen bump];
+            throw [Exception initWithMessage:"boom"];
+        }];
+        [b onError:s handler:@(BrokerFault)f with:<overrideCalls> do:{
+            [overrideCalls bump];
+            throw [Exception initWithMessage:"the handler's handler threw"];
+        }];
+        repeat 3 as i { [b publish:"t" payload:"x"]; }
+        [ControlBus drainMainLane];
+        [self assert:([seen count] == 3) message:"all three messages were delivered despite the override throwing"];
+        [self assert:([overrideCalls count] == 3) message:"the override was called for each fault"];
+    }
+}

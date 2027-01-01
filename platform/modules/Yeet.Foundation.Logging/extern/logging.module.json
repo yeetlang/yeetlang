@@ -1,0 +1,14 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.Logging. exports/types/routing/properties are generated.",
+  "//2": "derive_ptr_nullability (null-safety A): initWithName:outputStream: is ::Yeet::Core::NonNull<Logger>.",
+  "//3": "Depends on Foundation.Observe for LogEvent (emit:level:, observability phase 1): a structured record goes through the same threshold and write path as a text line.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_foundation_logging.h", "sources": ["yeet_foundation_logging.cpp"], "lib": "yeet_foundation_logging" },
+  "build": { "dependencies": ["yeet_core", "yeet_foundation_observe"], "system_libraries": [], "system_headers": [] },
+  "forms": { "Logger": "ptr" },
+  "enums": ["LogLevel"],
+  "generated": true,
+  "derive_ptr_nullability": true
+}

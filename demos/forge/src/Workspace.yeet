@@ -1,0 +1,170 @@
+import Yeet.Foundation.Crypto: Hash;
+import Yeet.Foundation.OS: File;
+
+// Workspace — the fake project and the pure rules of the build, so every unit and the Pipeline
+// agree on names, paths, hashes and wire values. A workspace is `modules` modules of `files`
+// source files each (m0/f0.ysrc …), grouped round-robin into `targets` link targets (t0 …).
+// Sources are deterministic text: a "module" is a bag of declarations, so the stages have real
+// (if tiny) work — lexing counts tokens, compiling collects the symbols, linking concatenates.
+//
+// A unit's value is a wire string the next stage can register from:
+//   tok:<mod>/<file>:<hash>:<tokens>      (Lex)       obj:<mod>:<hash>:<symbols>   (Compile)
+//   bin:<target>:<hash>:<bytes>           (Link)      pass:<target>:<checks>       (Test)
+//   manifest:<path>:<artifacts>           (Package)
+// A stage that is up to date returns the same value with a `cached:` prefix.
+class Workspace {
+    + (String) moduleName:(Int)i {
+        return $"m{i}";
+    }
+    + (String) fileName:(Int)i {
+        return $"f{i}";
+    }
+    + (String) targetName:(Int)i {
+        return $"t{i}";
+    }
+
+    + (String) sourcePath:(String)root module:(String)mod file:(String)f {
+        return $"{root}/src/{mod}/{f}.ysrc";
+    }
+    + (String) tokPath:(String)root module:(String)mod file:(String)f {
+        return $"{root}/out/lex/{mod}/{f}.tok";
+    }
+    + (String) objPath:(String)root module:(String)mod {
+        return $"{root}/out/obj/{mod}.obj";
+    }
+    + (String) binPath:(String)root target:(String)t {
+        return $"{root}/out/bin/{t}.bin";
+    }
+    + (String) manifestPath:(String)root {
+        return $"{root}/out/build-manifest.json";
+    }
+
+    // Which target a module links into: round-robin.
+    + (Int) targetOfModule:(Int)m targets:(Int)targets {
+        return m % targets;
+    }
+
+    + (String) hashOf:(String)text {
+        return [Hash sha256:text];
+    }
+    + (String) shortHash:(String)h {
+        return [h substring:0 length:10];
+    }
+
+    // One source file's text: `lines` declarations plus a comment and a blank line, deterministic in
+    // (module, file). Identifiers repeat across files of a module so Compile has duplicates to fold.
+    + (String) sourceText:(Int)m file:(Int)f lines:(Int)lines {
+        StringBuilder sb = [StringBuilder init];
+        [sb appendLine:$"// module m{m} file f{f}"];
+        [sb appendLine:""];
+        Int i = 0;
+        until (i >= lines) {
+            Int sym = (f * 7 + i * 3) % (lines + 4);
+            [sb appendLine:$"let sym_{m}_{sym} = call(arg_{i}, {i * 31 % 97});   // decl {i}"];
+            i = i + 1;
+        }
+        return [sb toString];
+    }
+
+    // Lay the source tree down on disk.
+    + (void) generate:(String)root modules:(Int)modules files:(Int)files lines:(Int)lines {
+        Int m = 0;
+        until (m >= modules) {
+            String mod = [Workspace moduleName:m];
+            [File createDirectory:$"{root}/src/{mod}"];
+            Int f = 0;
+            until (f >= files) {
+                [File write:[Workspace sourceText:m file:f lines:lines] toFileAtomically:[Workspace sourcePath:root module:mod file:[Workspace fileName:f]]];
+                f = f + 1;
+            }
+            m = m + 1;
+        }
+    }
+
+    // --touch: edit one module's first file so an incremental build has something to redo.
+    + (void) touch:(String)root module:(String)mod {
+        String p = [Workspace sourcePath:root module:mod file:"f0"];
+        String text = [File readAll:p];
+        [File write:$"{text}let touched_{mod} = call(edit, 1);\n" toFileAtomically:p];
+    }
+
+    // ── the lexer (pure) ──
+    // Tokens are the whitespace-separated words of the non-comment part of each line.
+    + (Int) tokenCount:(String)source {
+        Int n = 0;
+        Array#String lines = [source lines];
+        Int i = 0;
+        until (i >= [lines count]) {
+            String code = [lines at:i];
+            Int c = [code indexOf:"//"];
+            if (c >= 0) {
+                code = [code substring:0 length:c];
+            }
+            Array#String words = [[code trimmed] split:" "];
+            Int j = 0;
+            until (j >= [words count]) {
+                if (![[words at:j] isEmpty]) {
+                    n = n + 1;
+                }
+                j = j + 1;
+            }
+            i = i + 1;
+        }
+        return n;
+    }
+
+    // ── the compiler (pure) ──
+    // The symbols a module declares: the word after each `let`, folded across its files, sorted.
+    + (Array#String) symbolsOf:(String)tokText {
+        Set seen = [Set initWithType:String];
+        Array#String lines = [tokText lines];
+        Int i = 0;
+        until (i >= [lines count]) {
+            String line = [lines at:i];
+            i = i + 1;
+            if (![line startsWith:"let "]) {
+                continue;
+            }
+            Array#String words = [line split:" "];
+            if ([words count] >= 2) {
+                [seen add:[words at:1]];
+            }
+        }
+        Array#String out = [Array initWithType:String];
+        Array all = [seen toArray];
+        Int k = 0;
+        until (k >= [all count]) {
+            String s = [all at:k];
+            [out append:s];
+            k = k + 1;
+        }
+        return [out sorted];
+    }
+
+    // ── wire values ──
+    + (String) field:(String)value at:(Int)i {
+        return [[value split:":"] at:i];
+    }
+    // A numeric field of a value this program wrote; a non-number there is a broken invariant, not a 0.
+    + (Int) intField:(String)value at:(Int)i {
+        const n = [[Workspace field:value at:i] toInt];
+        guard (n != null) else {
+            throw [Exception initWithMessage:$"field {i} of '{value}' is not a number"];
+        }
+        return n;
+    }
+    + (Bool) isCached:(String)value {
+        return [value startsWith:"cached:"];
+    }
+    + (String) uncached:(String)value {
+        return [Workspace isCached:value] ? [value substringFrom:7 length:([value length] - 7)] : value;
+    }
+    // the stable key of a value: "tok:m1/f2", "obj:m1", "bin:t0"
+    + (String) keyOf:(String)value {
+        String v = [Workspace uncached:value];
+        return $"{[Workspace field:v at:0]}:{[Workspace field:v at:1]}";
+    }
+    + (String) hashIn:(String)value {
+        return [Workspace field:[Workspace uncached:value] at:2];
+    }
+}

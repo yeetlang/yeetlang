@@ -1,0 +1,17 @@
+// Bandolier slice #4 — Text property-access (regex consumption)
+// Exercises BOTH halves of the Text story now routed through the manifest:
+//   [s matches:...]  -> routed CALL          (slice #2)
+//   r.isMatch, r.count -> routed PROPERTY access (slice #4, this slice)
+// Expected output:  count=3
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        const s = "a1 b2 c3";
+        MatchResult r = [s matches:"[0-9]"];   // routed call -> MatchResult
+        if (r.isMatch) {                        // property via manifest
+            Int c = r.count;                     // property via manifest
+            [out writeLine:"count=" ++ [c toString]];
+        }
+    }
+}

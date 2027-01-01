@@ -1,0 +1,57 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Animal' protocols=['Printable', 'Serializable'] superclass='LivingThing' @L1:1
+      members:
+        PropertyDecl name='_age' is_const=False is_readonly=False default_value=None is_class_const=False @L2:5
+          type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:5
+        PropertyDecl name='MAX_AGE' is_const=True is_readonly=False is_class_const=True @L3:11
+          type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L3:11
+          default_value: IntLiteral value=120 @L3:25
+        PropertyDecl name='nickname' is_const=False is_readonly=False default_value=None is_class_const=False @L4:5
+          type_annotation: TypeAnnotation name='String' nullable=True is_do=False element_type='' @L4:5
+        InitDecl selector_parts=['initWithAge'] visibility='public' @L6:5
+          params:
+            MethodParam keyword='initWithAge' name='age'
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L6:20
+          body:
+            ExprStatement @L7:9
+              expression: MessageSend optional=False @L7:9
+                receiver: SuperExpr @L7:10
+                parts:
+                  MessagePart selector='init' argument=None
+            VarDecl name='_age' type_annotation=None is_const=False @L8:9
+              value: NameExpr name='age' @L8:16
+        MethodDecl is_class_method=False selector_parts=['age'] params=[] visibility='public' @L11:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L11:8
+          body:
+            ReturnStatement @L12:9
+              value: NameExpr name='_age' @L12:16
+        MethodDecl is_class_method=False selector_parts=['describe'] visibility='public' @L15:5
+          return_type: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L15:8
+          params:
+            MethodParam keyword='describe' name='prefix'
+              type_annotation: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L15:26
+          body:
+            ReturnStatement @L16:9
+              value: NameExpr name='prefix' @L16:16
+        MethodDecl is_class_method=True selector_parts=['makeDefault'] params=[] visibility='public' @L19:5
+          return_type: TypeAnnotation name='Animal' nullable=False is_do=False element_type='' @L19:8
+          body:
+            ReturnStatement @L20:9
+              value: MessageSend optional=False @L20:16
+                receiver: NameExpr name='Animal' @L20:17
+                parts:
+                  MessagePart selector='initWithAge'
+                    argument: IntLiteral value=0 @L20:36
+        MethodDecl is_class_method=False selector_parts=['render'] visibility='public' @L23:5
+          return_type: TypeAnnotation name='void' nullable=False is_do=False element_type='' @L23:8
+          params:
+            MethodParam keyword='render' name='ctx'
+              type_annotation: TypeAnnotation name='RenderContext' nullable=False is_do=False element_type='' @L23:22
+          body:
+            ExprStatement @L24:9
+              expression: MessageSend optional=False @L24:9
+                receiver: NameExpr name='ctx' @L24:10
+                parts:
+                  MessagePart selector='draw'
+                    argument: SelfExpr @L24:19

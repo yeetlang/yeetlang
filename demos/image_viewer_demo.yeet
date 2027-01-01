@@ -1,0 +1,279 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Foundation.OS: Args, File, OS;
+import Yeet.Graphics.UI: HorizontalList, RenderContext, UIClickable, UIControl, UIElement, UIEvent, UIEventType, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Image Viewer Demo — Yeet v0.43
+//
+// Usage:  ./image_viewer_demo [directory]
+//
+// Scans the given directory for .png/.jpg/.jpeg files and shows them as slides.
+// Defaults to /usr/share/texlive/.../alertmessage/img (has clean PNGs on most
+// Linux systems).  Falls back to coloured placeholders if the dir is empty.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── ImagePanel ────────────────────────────────────────────────────────────────
+class ImagePanel <UIElement> {
+    String imagePath;
+    String caption;
+    String placeholder;
+
+    - initWithPath:(String)path caption:(String)cap placeholder:(String)col {
+        self.imagePath   = path;
+        self.caption     = cap;
+        self.placeholder = col;
+    }
+
+    - (void) setPath:(String)path caption:(String)cap {
+        self.imagePath = path;
+        self.caption   = cap;
+        [self markDirty];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        Int imgH = h - 36;
+
+        [ctx fillRect:0 y:0 width:w height:h color:"#0d0d1a"];
+
+        if (self.imagePath != "" && [File exists:self.imagePath]) {
+            [ctx drawImage:self.imagePath x:0 y:0 width:w height:imgH];
+        } else {
+            [ctx fillRect:0 y:0 width:w height:imgH color:self.placeholder];
+            Int cx = w / 2;
+            Int cy = imgH / 2;
+            [ctx drawLine:cx-40 y:cy-40 toX:cx+40 toY:cy+40 color:"#ffffff"];
+            [ctx drawLine:cx+40 y:cy-40 toX:cx-40 toY:cy+40 color:"#ffffff"];
+            [ctx drawText:"no image" x:cx y:cy+60 size:13 color:"#667788" align:1];
+        }
+
+        [ctx fillRect:0 y:imgH width:w height:36 color:"#16213e"];
+        [ctx drawText:self.caption x:w/2 y:imgH+18 size:13 color:"#c0d8f0" align:1];
+    }
+}
+
+// ── NavButton base ────────────────────────────────────────────────────────────
+class NavButton : UIControl <UIClickable> {
+    String label;
+    String bgColor;
+    String hoverColor;
+    Bool hovered;
+
+    - initWithLabel:(String)label bg:(String)bg hover:(String)hover {
+        self.label      = label;
+        self.bgColor    = bg;
+        self.hoverColor = hover;
+        self.hovered    = false;
+    }
+
+    - (Int) minWidth  {
+        return 80;
+    }
+    - (Int) minHeight {
+        return 40;
+    }
+
+    - (void) onClick:(UIEvent)event {
+        [ControlBus publish:"nav" payload:self.label];
+    }
+
+    - (void) onHover:(UIEvent)event {
+        if (event.type == UIEventType.HoverStart)    {
+            self.hovered = true;
+            [self markDirty];
+        }
+        if (event.type == UIEventType.HoverEnd) {
+            self.hovered = false;
+            [self markDirty];
+        }
+    }
+
+    - (void) render:(RenderContext)ctx {
+        String fill = self.bgColor;
+        if (self.hovered) {
+            fill = self.hoverColor;
+        }
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:fill];
+        Int cx = self.frameWidth  / 2;
+        Int cy = (self.frameHeight * 11) / 20;
+        [ctx drawText:self.label x:cx y:cy size:15 color:"#e8e8f0" align:1];
+    }
+}
+
+class PrevButton : NavButton {
+    - init {
+        [super initWithLabel:"‹ Prev" bg:"#1a2a40" hover:"#2a3a60"];
+    }
+}
+class NextButton : NavButton {
+    - init {
+        [super initWithLabel:"Next ›" bg:"#1a2a40" hover:"#2a3a60"];
+    }
+}
+class QuitButton : NavButton {
+    - init {
+        [super initWithLabel:"Quit"   bg:"#3d1020" hover:"#6d2040"];
+    }
+}
+
+// ── NavBar ────────────────────────────────────────────────────────────────────
+class NavBar : HorizontalList {
+    - init {}
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#0a1020"];
+        [super render:ctx];
+    }
+}
+
+// ── SlideCounter ──────────────────────────────────────────────────────────────
+class SlideCounter <UIElement> {
+    Int current;
+    Int total;
+
+    - initWithCurrent:(Int)cur total:(Int)total {
+        self.current = cur;
+        self.total   = total;
+    }
+
+    - (void) setCurrent:(Int)n {
+        self.current = n;
+        [self markDirty];
+    }
+
+    - (Int) minWidth  {
+        return 80;
+    }
+    - (Int) minHeight {
+        return 40;
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#0a1020"];
+        String s = [[[self.current toString] cat:" / "] cat:[self.total toString]];
+        Int cx = self.frameWidth  / 2;
+        Int cy = (self.frameHeight * 11) / 20;
+        [ctx drawText:s x:cx y:cy size:14 color:"#445566" align:1];
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        // ── Determine scan directory ──────────────────────────────────────
+        Args args = [OS args];
+        String dir = ".";
+        if ([args count] > 1) {
+            dir = [args at:1];
+        }
+
+        // ── Scan directory for images — build paths as Array of String ────
+        // We use OS.listDir which returns filenames (not full paths), then
+        // filter and prepend the directory ourselves using an until loop.
+        Array paths = [Array initWithType:String];
+
+        if ([OS isDirectory:dir]) {
+            Array files = [OS listDir:dir];
+            Int fi = 0;
+            until (fi >= [files count]) {
+                String name  = [files at:fi];
+                String lower = [name lowercased];
+                if ([lower endsWith:".png"] || [lower endsWith:".jpg"] || [lower endsWith:".jpeg"]) {
+                    [paths append:[(dir ++ "/") cat:name]];
+                }
+                fi = fi + 1;
+            }
+        } else {
+            [out writeLine:("Not a directory: " ++ dir)];
+        }
+
+        // Fallback placeholders if no images found
+        Array placeholders = [Array initWithType:String];
+        [placeholders append:"#1a3a2a"];
+        [placeholders append:"#1a2a3a"];
+        [placeholders append:"#2a1a3a"];
+        [placeholders append:"#3a2a1a"];
+        [placeholders append:"#3a1a2a"];
+
+        if ([paths count] == 0) {
+            [out writeLine:"No images found — showing placeholders."];
+            [paths append:""];
+            [paths append:""];
+            [paths append:""];
+        }
+
+        Int total = [paths count];
+        [out writeLine:[["Viewing " cat:[total toString]] cat:(" file(s) from " ++ dir)]];
+
+        // ── Window ────────────────────────────────────────────────────────
+        Window win = [Window initWithTitle:"Image Viewer — Yeet v0.43" width:640 height:520];
+        [win setBackground:"#0d0d1a"];
+
+        // ── Initial slide ─────────────────────────────────────────────────
+        String firstPath = [paths at:0];
+        String firstCol  = [placeholders at:0];
+        String firstCap  = [["1 / " cat:[total toString]] cat:(" — " ++ firstPath)];
+
+        ImagePanel panel = [ImagePanel initWithPath:firstPath caption:firstCap placeholder:firstCol];
+        [win addChild:panel atX:0 y:0 width:640 height:480];
+
+        // ── Nav bar ───────────────────────────────────────────────────────
+        NavBar nav  = [NavBar init];
+        PrevButton prev = [PrevButton init];
+        SlideCounter ctr  = [SlideCounter initWithCurrent:1 total:total];
+        NextButton next = [NextButton init];
+        QuitButton quit = [QuitButton init];
+
+        [nav setGap:0];
+        [nav addChild:prev];
+        [nav addChild:ctr];
+        [nav addChild:next];
+        [nav addChild:quit];
+        [win addChild:nav atX:0 y:480 width:640 height:40];
+
+        // ── State: mutable index stored in a single-element array ─────────
+        Array idx = [Array initWithType:Int];
+        [idx append:0];
+
+        // ── Events ────────────────────────────────────────────────────────
+        [ControlBus subscribe:@(ControlBusPacket)msg
+            with:<panel, ctr, idx, paths, placeholders, win, total, dir> do:{
+            if (msg.key == "nav") {
+                Int cur = [idx at:0];
+
+                if (msg.payload == "‹ Prev") {
+                    if (cur > 0)          {
+                        cur = cur - 1;
+                    }
+                }
+                if (msg.payload == "Next ›") {
+                    if (cur < total - 1)  {
+                        cur = cur + 1;
+                    }
+                }
+                if (msg.payload == "Quit")   {
+                    [win close];
+                }
+
+                [idx set:cur at:0];
+                [ctr setCurrent:cur + 1];
+
+                String p   = [paths at:cur];
+                Int pi  = [cur mod:[placeholders count]];
+                String col = [placeholders at:pi];
+                Int slideNum = cur + 1;
+                String cap = [[[slideNum toString] cat:" / "] cat:[total toString]];
+                if (p != "") {
+                    cap = [cap cat:(" — " ++ p)];
+                }
+
+                [panel setPath:p caption:cap];
+                [panel markDirty];
+            }
+        }];
+
+        [win run];
+        [out writeLine:"Viewer closed."];
+    }
+}

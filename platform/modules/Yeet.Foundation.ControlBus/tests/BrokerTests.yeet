@@ -1,0 +1,105 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription, Broker, BrokerFault;
+
+// ── BrokerTests ───────────────────────────────────────────────────
+// The Broker is the instantiable, guard-railed counterpart to the global ControlBus
+// (BROKER-design.md). Phase 1 proves its three acceptance points (§10):
+//   • DELIVERY : a Broker-homed subscription delivers on the Broker's lane.
+//   • FAULTS   : a throwing handler routes to the Broker's construction-time fault
+//                handler (§9.5), never the global log-and-continue.
+//   • ISOLATION: a Broker is its OWN pub/sub domain (§9.9) — two Brokers on the same
+//                topic do not cross-deliver, and neither shares the global bus's topic
+//                space.
+//
+// At the dark default (lane count 1) a Broker's lane IS the main lane (§9.1), so a
+// publish from the main thread (where tests run) delivers inline. Counts accumulate
+// through SERIALIZED helper classes whose void methods are reached from the handler
+// bodies; the main lane is drained before each home-lane `count` read (the same
+// cross-lane-safe pattern the ControlBus concurrency suite uses).
+
+// Counts deliveries. A serialized object is the one kind of reference safely captured
+// into a (deferred) handler closure under strict lanes.
+class BrokerTally {
+    Int n = 0;
+    - (void) bump { self.n = self.n + 1; }
+    - (Int) count { return self.n; }
+}
+
+// Records faults routed to a Broker's fault handler: how many, and the last topic.
+class FaultLog {
+    Int n = 0;
+    String topic = "";
+    - (void) record:(String)t { self.n = self.n + 1; self.topic = t; }
+    - (Int) count { return self.n; }
+    - (String) lastTopic { return self.topic; }
+}
+
+class BrokerTests : YeetTest {
+
+    // DELIVERY — a Broker-homed subscription receives its Broker's publishes.
+    - (void) testBrokerDeliversToItsSubscriber {
+        Broker b = [Broker init];
+        BrokerTally tally = [BrokerTally init];
+        Subscription s = [b subscribe:"orders" closureHandler:@(ControlBusPacket)m with:<tally> do:{
+            if (m.key == "orders") { [tally bump]; }
+        }];
+        [b publish:"orders" payload:"first"];
+        [b publish:"orders" payload:"second"];
+        [ControlBus drainMainLane];
+        [self assert:([tally count] == 2) message:"the Broker delivered both publishes to its subscriber"];
+    }
+
+    // DELIVERY — a Broker publish reaches only the matching topic within that Broker.
+    - (void) testBrokerDeliversOnlyTheMatchingTopic {
+        Broker b = [Broker init];
+        BrokerTally hits = [BrokerTally init];
+        Subscription s = [b subscribe:"orders" closureHandler:@(ControlBusPacket)m with:<hits> do:{
+            [hits bump];
+        }];
+        [b publish:"orders" payload:"x"];      // matches the subscription
+        [b publish:"shipments" payload:"y"];   // a different topic in the same Broker
+        [ControlBus drainMainLane];
+        [self assert:([hits count] == 1) message:"only the matching-topic publish was delivered"];
+    }
+
+    // FAULTS — a throwing handler routes to the Broker's construction-time fault handler.
+    - (void) testFaultHandlerCatchesAThrowingHandler {
+        FaultLog log = [FaultLog init];
+        Broker b = [Broker initWithErrorHandler:@(BrokerFault)f with:<log> do:{
+            [log record:f.topic];
+        }];
+        Subscription s = [b subscribe:"boom" closureHandler:@(ControlBusPacket)m do:{
+            throw [Exception initWithMessage:"handler blew up"];
+        }];
+        [b publish:"boom" payload:"x"];
+        [ControlBus drainMainLane];
+        [self assert:([log count] == 1) message:"the throwing handler routed exactly one fault to the Broker's fault handler"];
+        [self assert:(([log lastTopic]) == "boom") message:"the BrokerFault carried the faulting topic"];
+    }
+
+    // ISOLATION — two Brokers on the same topic do not cross-deliver, and neither
+    // shares the global ControlBus topic space (§9.9 encapsulation).
+    - (void) testBrokersAreIsolatedFromEachOtherAndTheBus {
+        Broker b1 = [Broker init];
+        Broker b2 = [Broker init];
+        BrokerTally t1 = [BrokerTally init];
+        BrokerTally t2 = [BrokerTally init];
+        BrokerTally g  = [BrokerTally init];
+        Subscription s1 = [b1 subscribe:"shared" closureHandler:@(ControlBusPacket)m with:<t1> do:{ [t1 bump]; }];
+        Subscription s2 = [b2 subscribe:"shared" closureHandler:@(ControlBusPacket)m with:<t2> do:{ [t2 bump]; }];
+        Subscription sg = [ControlBus subscribe:"shared" closureHandler:@(ControlBusPacket)m with:<g> do:{ [g bump]; }];
+
+        // Publish on b1 only: its own subscriber fires; b2 and the global bus do not.
+        [b1 publish:"shared" payload:"x"];
+        [ControlBus drainMainLane];
+        [self assert:([t1 count] == 1) message:"b1's subscriber received b1's publish"];
+        [self assert:([t2 count] == 0) message:"b2 did NOT receive b1's publish (two Brokers are isolated)"];
+        [self assert:([g count] == 0) message:"the global bus did NOT receive a Broker publish"];
+
+        // Publish on the global bus: its subscriber fires; neither Broker does.
+        [ControlBus publish:"shared" payload:"y"];
+        [ControlBus drainMainLane];
+        [self assert:([g count] == 1) message:"the global subscriber received the global publish"];
+        [self assert:([t1 count] == 1) message:"b1 did NOT receive a global publish (a Broker's topics are its own)"];
+        [self assert:([t2 count] == 0) message:"b2 did NOT receive a global publish"];
+    }
+}

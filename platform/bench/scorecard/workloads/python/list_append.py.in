@@ -1,0 +1,10 @@
+# Scorecard fixture — python.list_append. The Python twin of collections.array_append: append
+# an int to a list, growth included. @N@ is substituted.
+def main():
+    xs = []
+    for i in range(@N@):
+        xs.append(i)
+    print(f"loop {len(xs)}")
+
+
+main()

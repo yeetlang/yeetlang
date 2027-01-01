@@ -1,0 +1,8 @@
+class M {
+    + (void) main {
+        Flag f = [Flag init];
+        [ControlBus subscribe:@(ControlBusPacket)m with:<f> do:{ [f set]; }];
+        [ControlBus subscribe:@(ControlBusPacket)m with:<f> async:{ [f set]; }];
+        [ControlBus subscribe:@(ControlBusPacket)m with:<copy f> async:{ [f set]; }];
+    }
+}

@@ -1,0 +1,20 @@
+# Scorecard fixture — python.scaling_processes. The same eight units as python.scaling_threads,
+# one PROCESS each: the standard way to use several cores from Python. @N@ is substituted.
+import multiprocessing
+
+
+def spin(n):
+    total = 0
+    for i in range(n):
+        total = (total + i * 7) % 1000003
+    return total
+
+
+def main():
+    with multiprocessing.Pool(8) as pool:
+        out = pool.map(spin, [@N@] * 8, chunksize=1)
+    print(f"loop {sum(out)}")
+
+
+if __name__ == "__main__":
+    main()

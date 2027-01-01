@@ -1,0 +1,9 @@
+class EmptyDo {
+    - (void) f {
+        [bus offload:@with:<> do:{ }];
+        [bus offload:@with:<a, b> do:{ }];
+        [r each:@(Int)i do:{ }];
+        [OS after:1 do:@with:<flag> do:{ [flag setTo:"fired"]; }];
+        [OS after:1 do:@with:<flag> do:{ }];
+    }
+}

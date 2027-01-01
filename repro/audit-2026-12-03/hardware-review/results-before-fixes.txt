@@ -1,0 +1,26 @@
+##### hw1
+== I2C: what goes on the wire
+   writeByte:42 toRegister:0x10 onDevice:0x50         -> to device 0x50, 2 byte(s): register 0x10, value 42
+   writeByte:300 toRegister:0x10 onDevice:0x50        -> to device 0x50, 2 byte(s): register 0x10, value 44
+   writeByte:1 toRegister:0x1F0 onDevice:0x50         -> to device 0x50, 2 byte(s): register 0xF0, value 1
+   writeByte:1 toRegister:0 onDevice:0x10050          -> to device 0x50, 2 byte(s): register 0x00, value 1
+   write: 65537 bytes toDevice:0x50                   -> to device 0x50, 1 byte(s); answered true
+   read: 65537 fromDevice:0x50                        -> to device 0x50, 1 byte(s) to read; returned 65537 bytes
+== SPI: what is set
+   setMode:260                                        -> mode 4
+   setSpeedHz:4294968296 (2^32 + 1000)                -> 1000 Hz
+   setSpeedHz:-1                                      -> 4294967295 Hz
+   setBitsPerWord:264                                 -> 8 bits
+== USB: what is sent
+   controlOut request:0x1FF, 10 bytes, timeout 1000   -> request 0xFF, wLength 10, timeout 1000 ms
+   controlOut 70000 bytes                             -> request 0x01, wLength 4464, timeout 1000 ms; reported 4464 bytes transferred
+   controlIn length:8 timeoutMs:4294967296 (2^32)     -> request 0x01, wLength 8, timeout 0 ms (0 = wait for ever)
+   bulkRead length: 2^40                              -> NATIVE C++ exception: std::bad_alloc
+   bulkWrite timeoutMs:-1                             -> endpoint 0x01, 2 bytes, timeout 4294967295 ms
+== Serial (a pseudo-terminal stands in for the line)
+   the device sends 0D 0A 11 13 FF 00; readBytes: gives -> 0A 0A 11 13 FF 00 
+   the adapter is unplugged; readBytes: gives         -> an empty result, as for a quiet line (0 bytes)
+   readBytes: 2^40 on an idle port                    -> NATIVE C++ exception: std::bad_alloc
+   open: "<pty>\0junk" baud:9600                      -> opened the pty (the part before the NUL)
+##### usbfuzz
+   400000 blobs: 217654 parsed as a configuration (94791 interfaces, 92142 endpoints), 182346 refused; no sanitizer report

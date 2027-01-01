@@ -1,0 +1,7 @@
+class R {
+    - (void) go {
+        [obj foo:a
+             bar:b
+             baz:c];
+    }
+}

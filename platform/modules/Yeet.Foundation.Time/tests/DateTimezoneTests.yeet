@@ -1,0 +1,28 @@
+import Yeet.Foundation.Time: Date;
+
+
+// ── DateTimezoneTests ─────────────────────────────────────────────────────────
+// TIME-2 timezone/DST bindings. Source instants are built with zone:"UTC" so the
+// expectations don't depend on the machine's local zone. Vector-level rigor
+// (offsets, %z, round-trips) lives in the C++ test.
+
+class DateTimezoneTests : YeetTest {
+
+    - (void) testRenderInZones {
+        const d = [Date year:2021 month:6 day:15 hour:12 minute:0 second:0 zone:"UTC"];
+        [self assert:(([d formatSpec:"%H:%M" zone:"America/New_York"]) == ("08:00")) message:"New York is EDT (UTC-4) in summer"];
+        [self assert:(([d formatSpec:"%H:%M" zone:"Asia/Tokyo"]) == ("21:00")) message:"Tokyo is UTC+9"];
+    }
+
+    - (void) testDstSpringForward {
+        const before = [Date year:2021 month:3 day:14 hour:6 minute:59 second:0 zone:"UTC"];
+        const after  = [Date year:2021 month:3 day:14 hour:7 minute:0 second:0 zone:"UTC"];
+        [self assert:(([before formatSpec:"%H:%M" zone:"America/New_York"]) == ("01:59")) message:"before the jump: EST"];
+        [self assert:(([after formatSpec:"%H:%M" zone:"America/New_York"]) == ("03:00")) message:"after the jump: EDT (02:00 is skipped)"];
+    }
+
+    - (void) testConstructInZone {
+        const d = [Date year:2021 month:6 day:15 hour:8 minute:0 second:0 zone:"America/New_York"];
+        [self assert:(([d formatSpec:"%H:%M" zone:"UTC"]) == ("12:00")) message:"08:00 EDT equals 12:00 UTC"];
+    }
+}

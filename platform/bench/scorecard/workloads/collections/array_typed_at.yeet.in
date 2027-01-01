@@ -1,0 +1,13 @@
+// Scorecard fixture — collections.array_typed_at. One iteration reads one element of a 1 024-element Array#Int (vector<int64_t>).
+// Checksum: "loop <sum of the elements read>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Array#Int xs = [Array initWithType:Int];
+        Int j = 0;
+        until (j >= 1024) { [xs append:j]; j = j + 1; }
+        Int total = 0; Int i = 0; Int k = 0;
+        until (i >= @N@) { total = total + [xs at:k]; k = k + 1; if (k == 1024) { k = 0; } i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

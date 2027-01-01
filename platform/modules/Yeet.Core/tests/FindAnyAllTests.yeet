@@ -1,0 +1,22 @@
+class FindAnyAllTests : YeetTest {
+    - (void) testFindReturnsFirstMatch {
+        const nums = @[10, 21, 30, 41];
+        const firstOdd = [nums find:@(Int)n do:{ return (n % 2) == 1; }];
+        [self assert:(firstOdd == 21) message:"find first odd = 21"];
+    }
+    - (void) testAnyTrueAndFalse {
+        const nums = @[1, 2, 3, 4, 5];
+        [self assert:([nums any:@(Int)n do:{ return n == 3; }]) message:"any == 3 is true"];
+        [self assert:(([nums any:@(Int)n do:{ return n == 9; }]) == false) message:"any == 9 is false"];
+    }
+    - (void) testAllTrueAndFalse {
+        const nums = @[1, 2, 3, 4, 5];
+        [self assert:([nums all:@(Int)n do:{ return n > 0; }]) message:"all > 0 is true"];
+        [self assert:(([nums all:@(Int)n do:{ return n > 2; }]) == false) message:"all > 2 is false"];
+    }
+    - (void) testFindOnStrings {
+        const names = @["Rex", "Whiskers", "Buddy"];
+        String w = [names find:@(String)s do:{ return s == "Whiskers"; }] ?? "none";
+        [self assert:(w == "Whiskers") message:"find returns matching string"];
+    }
+}

@@ -1,0 +1,27 @@
+class M {
+    Window Window;
+    thing t;
+    ID? id;
+    - (void) f {
+        Window window = [Window init];
+        Window Window = [Window init];
+        thing t;
+        thing? u = null;
+        thing? v;
+        Array#thing ts = [Array initWithType:thing];
+        Int int = 3;
+        x = y;
+        X = Y;
+        x = a ? b : c;
+        X = A ? B : C;
+        a.b = c;
+        A.B = C;
+        [A b];
+        [a B];
+        [a b:C d:e];
+        A;
+        const Animal = [Animal init];
+        const Animal animal = [Animal init];
+        const animal? Maybe = null;
+    }
+}

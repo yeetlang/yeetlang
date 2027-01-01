@@ -1,0 +1,91 @@
+import Yeet.Foundation.ControlBus: ControlBus, Broker, BrokerCounter, BrokerFlag;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.EventLoop: EventLoop;
+import YeetCoin: Miner, Verifier, Difficulty;
+
+// Miners and Verifiers as real Coordinator units, driven to the join by polling (the loop and the
+// main lane pumped by hand, as under `yeet test` nothing else does).
+class MinerTests : YeetTest {
+    + (InvocationResultSet) run:(Coordinator)c {
+        EventLoop loop = [EventLoop shared];
+        until ([c isDone]) {
+            [loop runOnce:5];
+            [ControlBus drainMainLane];
+        }
+        return [c resultSet];
+    }
+
+    + (Coordinator) minersOn:(Broker)bus count:(Int)n zeros:(Int)z nibble:(Int)nb {
+        BrokerFlag found = [bus flag:"found" initial:false];
+        BrokerCounter hashes = [bus counter:"hashes" initial:0];
+        Coordinator c = [Coordinator on:bus];
+        Int i = 0;
+        until (i >= n) {
+            [c register:[Miner initWithId:i of:n index:0 prev:"genesis" payload:"p" zeros:z nibble:nb found:found hashes:hashes]];
+            i = i + 1;
+        }
+        return c;
+    }
+
+    - (void) testExactlyOneMinerClaimsTheBlock {
+        Broker bus = [Broker init];
+        Coordinator c = [MinerTests minersOn:bus count:4 zeros:2 nibble:16];
+        [c execute];
+        InvocationResultSet r = [MinerTests run:c];
+        [self assert:([r succeeded] == 4) message:"every miner returns (a value, never a throw)"];
+        Int blocks = 0;
+        Int i = 0;
+        until (i >= [r count]) {
+            InvocationResult res = [r resultAt:i];
+            if ([res.value startsWith:"block:"]) {
+                blocks = blocks + 1;
+                Array parts = [res.value split:":"];
+                String hash = [parts at:2];
+                String nonceText = [parts at:1];
+                Int nonce = [nonceText toInt] ?? -1;
+                [self assert:([Difficulty hash:hash meetsZeros:2 nibble:16]) message:"the claimed hash meets the difficulty"];
+                [self assert:(hash == [Difficulty hashOf:[Difficulty header:0 prev:"genesis" payload:"p" nonce:nonce]]) message:"and is the header's hash"];
+            }
+            i = i + 1;
+        }
+        [self assert:(blocks == 1) message:"exactly one claim (the compareAndSet: race has one winner)"];
+        BrokerCounter hashes = [bus counter:"hashes" initial:0];
+        [self assert:([hashes get] > 0) message:"hashes were counted"];
+    }
+
+    - (void) testADeadlineCancelsRunningMinersAndTheyNoticeTheToken {
+        Broker bus = [Broker init];
+        // 7 zeros: ~268M hashes expected — nobody finds it inside 60 ms
+        Coordinator c = [MinerTests minersOn:bus count:2 zeros:7 nibble:16];
+        [c executeWithTimeout:60];
+        InvocationResultSet r = [MinerTests run:c];
+        [self assert:([r timedOut]) message:"the round timed out"];
+        [self assert:([r succeeded] == 2) message:"both miners were running: each returned on the token"];
+        [self assert:([[r valueAt:0] startsWith:"cancelled:"]) message:"miner 0 saw isCancelled"];
+        [self assert:([[r valueAt:1] startsWith:"cancelled:"]) message:"miner 1 saw isCancelled"];
+    }
+
+    - (void) testVerifierAcceptsAMintedBlockAndRejectsATamperedOne {
+        String prev = "genesis";
+        Int nonce = 0;
+        String hash = "";
+        until ([Difficulty hash:hash meetsZeros:1 nibble:16] && ![hash isEmpty]) {
+            nonce = nonce + 1;
+            hash = [Difficulty hashOf:[Difficulty header:0 prev:prev payload:"p" nonce:nonce]];
+        }
+        Broker bus = [Broker init];
+        Coordinator c = [Coordinator on:bus];
+        [c setFailFast:true];
+        [c register:[Verifier initWithIndex:0 prev:prev payload:"p" nonce:nonce hash:hash zeros:1 nibble:16]];
+        Verifier tampered = [Verifier initWithIndex:0 prev:prev payload:"stolen" nonce:nonce hash:hash zeros:1 nibble:16];
+        [tampered setLabel:"block-0-tampered"];      // a group's labels must be distinct (register: refuses a duplicate)
+        [c register:tampered];
+        [c execute];
+        InvocationResultSet r = [MinerTests run:c];
+        InvocationResult good = [r resultAt:0];
+        InvocationResult bad = [r resultAt:1];
+        [self assert:(good.ok) message:"the minted block verifies"];
+        [self assert:(!bad.ok) message:"the tampered block does not"];
+        [self assert:([bad.error contains:"does not match"]) message:"and says why"];
+    }
+}

@@ -1,0 +1,8524 @@
+{
+  "module": "Yeet.Graphics.UI",
+  "path": "Yeet.Graphics.UI",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "UIEventType",
+    "UIEvent",
+    "Style",
+    "UIStyleable",
+    "UIElement",
+    "UIControl",
+    "RenderContext",
+    "GridContainer",
+    "Expander",
+    "TabView",
+    "Dropdown",
+    "Splitter",
+    "ZStack",
+    "ScrollView",
+    "Image",
+    "RadioGroup",
+    "Badge",
+    "Divider",
+    "Label",
+    "Button",
+    "ProgressBar",
+    "Slider",
+    "Checkbox",
+    "Toggle",
+    "NumberInput",
+    "SelectList",
+    "TextInput",
+    "MultiLineTextInput",
+    "StatusBar",
+    "MenuItem",
+    "Menu",
+    "MenuBar",
+    "ContextMenu",
+    "Window",
+    "HorizontalList",
+    "VerticalList",
+    "Spacer",
+    "UIContainer",
+    "EventHandler",
+    "ToastOverlay",
+    "ModalOverlay",
+    "FileDialogOverlay",
+    "Overlay",
+    "UIClickable",
+    "UIContainerBase",
+    "UIDraggable",
+    "UIEditable"
+  ],
+  "cpp": {
+    "header": "yeet_graphics_ui.h",
+    "headers": [
+      "yeet_graphics_ui_event.h",
+      "yeet_graphics_ui_overlay.h",
+      "yeet_graphics_ui_widgets.h",
+      "yeet_graphics_ui_frame.h",
+      "yeet_graphics_ui_backend.h",
+      "yeet_graphics_ui_driver.h",
+      "yeet_graphics_ui_present.h",
+      "yeet_graphics_ui_keymap.h",
+      "yeet_graphics_ui_defaults.h"
+    ],
+    "sources": [
+      "yeet_graphics_ui.cpp"
+    ],
+    "lib": "yeet_graphics_ui",
+    "inline": true,
+    "//inline": "The headers define the whole module, so a monolithic build compiles none of its sources: the program includes the header (imports step 3-2). The headless variant needs no preamble since step 3-8b: its PNGs are encoded by Bitmap, not by a copy of stb_image_write of its own.",
+    "variants": {
+      "headless": {
+        "//": "Offscreen Blend2D rendering to PNG, no XCB: `yeet test` and `--headless` builds.",
+        "header": "yeet_graphics_ui_headless.h",
+        "sources": [
+          "yeet_graphics_ui_headless.cpp"
+        ],
+        "lib": "yeet_graphics_ui_headless",
+        "system_libraries": [
+          "blend2d",
+          "pthread"
+        ]
+      }
+    }
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_controlbus",
+      "yeet_graphics_theme",
+      "yeet_foundation_timer",
+      "yeet_graphics_bitmap"
+    ],
+    "system_libraries": [
+      "xcb",
+      "blend2d",
+      "pthread",
+      "dl"
+    ],
+    "system_headers": [
+      "xcb/xcb.h",
+      "dlfcn.h",
+      "blend2d/blend2d.h",
+      "sys/eventfd.h",
+      "time.h",
+      "sys/select.h"
+    ]
+  },
+  "serialized": [
+    "Badge",
+    "Button",
+    "Checkbox",
+    "Divider",
+    "Dropdown",
+    "Expander",
+    "GridContainer",
+    "Image",
+    "Label",
+    "MenuItem",
+    "MultiLineTextInput",
+    "NumberInput",
+    "ProgressBar",
+    "RadioGroup",
+    "ScrollView",
+    "SelectList",
+    "Slider",
+    "Splitter",
+    "StatusBar",
+    "TabView",
+    "TextInput",
+    "Toggle",
+    "UIContainer",
+    "UIContainerBase",
+    "UIElement",
+    "UIStyleable",
+    "Window",
+    "ZStack"
+  ],
+  "derive_ptr_nullability": true,
+  "routing": [
+    {
+      "receiver_type": "Style",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "setBackgroundColor:",
+          "call": "({recv}.backgroundColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the background fill colour."
+        },
+        {
+          "selector": "setHoverColor:",
+          "call": "({recv}.hoverColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the background colour shown on hover."
+        },
+        {
+          "selector": "setActiveColor:",
+          "call": "({recv}.activeColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the background colour shown while pressed or active."
+        },
+        {
+          "selector": "setDisabledColor:",
+          "call": "({recv}.disabledColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the background colour shown when disabled."
+        },
+        {
+          "selector": "setTextColor:",
+          "call": "({recv}.textColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the text colour."
+        },
+        {
+          "selector": "setHoverTextColor:",
+          "call": "({recv}.hoverTextColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the text colour shown on hover."
+        },
+        {
+          "selector": "setDisabledTextColor:",
+          "call": "({recv}.disabledTextColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the text colour shown when disabled."
+        },
+        {
+          "selector": "setBorderColor:",
+          "call": "({recv}.borderColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the border colour."
+        },
+        {
+          "selector": "setBorderWidth:",
+          "call": "({recv}.borderWidth = {0}, {recv})",
+          "param_types": [
+            "Int"
+          ],
+          "description": "Set the border width in pixels."
+        },
+        {
+          "selector": "setBorderRadius:",
+          "call": "({recv}.borderRadius = {0}, {recv})",
+          "param_types": [
+            "Int"
+          ],
+          "description": "Set the corner radius in pixels."
+        },
+        {
+          "selector": "setAccentColor:",
+          "call": "({recv}.accentColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the accent colour used for highlights and selection."
+        },
+        {
+          "selector": "setTopColor:",
+          "call": "({recv}.topColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the top colour of a vertical background gradient."
+        },
+        {
+          "selector": "setBottomColor:",
+          "call": "({recv}.bottomColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the bottom colour of a vertical background gradient."
+        },
+        {
+          "selector": "setHighlightColor:",
+          "call": "({recv}.highlightColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the inner top highlight line colour."
+        },
+        {
+          "selector": "setShadowLineColor:",
+          "call": "({recv}.shadowLineColor = {0}, {recv})",
+          "param_types": [
+            "String"
+          ],
+          "description": "Set the inner bottom shadow line colour."
+        },
+        {
+          "selector": "setFontSize:",
+          "call": "({recv}.fontSize = {0}, {recv})",
+          "param_types": [
+            "Int"
+          ],
+          "description": "Set the font size in points."
+        },
+        {
+          "selector": "setFontWeight:",
+          "call": "({recv}.fontWeight = {0}, {recv})",
+          "param_types": [
+            "Int"
+          ],
+          "description": "Set the font weight (CSS-like; 600 and up renders bold)."
+        },
+        {
+          "selector": "setPadding:",
+          "call": "({recv}.padding = {0}, {recv})",
+          "param_types": [
+            "Int"
+          ],
+          "description": "Set the inner padding in pixels."
+        }
+      ]
+    },
+    {
+      "receiver_type": "UIStyleable",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setBackgroundColor:",
+          "call": "{recv}->setBackgroundColor({0})",
+          "returns": "void",
+          "description": "Set the element's background colour, overriding the theme.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setHoverColor:",
+          "call": "{recv}->setHoverColor({0})",
+          "returns": "void",
+          "description": "Set the element's hover background colour, overriding the theme.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setActiveColor:",
+          "call": "{recv}->setActiveColor({0})",
+          "returns": "void",
+          "description": "Set the element's pressed/active background colour, overriding the theme.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setTextColor:",
+          "call": "{recv}->setTextColor({0})",
+          "returns": "void",
+          "description": "Set the element's text colour, overriding the theme.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBorderColor:",
+          "call": "{recv}->setBorderColor({0})",
+          "returns": "void",
+          "description": "Set the element's border colour, overriding the theme.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setAccentColor:",
+          "call": "{recv}->setAccentColor({0})",
+          "returns": "void",
+          "description": "Set the element's accent colour, overriding the theme.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "UIElement",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setTooltip:",
+          "call": "{recv}->setTooltip({0})",
+          "returns": "void",
+          "description": "Set the tooltip text shown on hover.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setVisible:",
+          "call": "{recv}->setVisible({0})",
+          "returns": "void",
+          "description": "Show or hide the element.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setEnabled:",
+          "call": "{recv}->setEnabled({0})",
+          "returns": "void",
+          "description": "Enable or disable the element.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setStyle:",
+          "call": "{recv}->setStyle({0})",
+          "returns": "void",
+          "description": "Apply a Style to the element, overriding the theme's defaults.",
+          "param_types": [
+            "Style"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "RenderContext",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "fillRect:y:width:height:color:",
+          "call": "{recv}->fillRect({0}, {1}, {2}, {3}, {4})",
+          "returns": "void",
+          "description": "Fill an axis-aligned rectangle with a solid colour.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String"
+          ]
+        },
+        {
+          "selector": "fillRoundedRect:y:width:height:radius:color:",
+          "call": "{recv}->fillRoundedRect({0}, {1}, {2}, {3}, {4}, {5})",
+          "returns": "void",
+          "description": "Fill a rectangle with rounded corners of the given radius.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String"
+          ]
+        },
+        {
+          "selector": "drawRoundedRect:y:width:height:radius:strokeWidth:color:",
+          "call": "{recv}->drawRoundedRect({0}, {1}, {2}, {3}, {4}, {5}, {6})",
+          "returns": "void",
+          "description": "Stroke the outline of a rounded rectangle with the given corner radius and line width.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Float",
+            "String"
+          ],
+          "as_double": [
+            5
+          ]
+        },
+        {
+          "selector": "drawRect:y:width:height:color:",
+          "call": "{recv}->drawRect({0}, {1}, {2}, {3}, {4})",
+          "returns": "void",
+          "description": "Stroke the outline of an axis-aligned rectangle.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String"
+          ]
+        },
+        {
+          "selector": "fillArc:y:width:height:startAngle:sweep:color:",
+          "call": "{recv}->fillArc({0}, {1}, {2}, {3}, {4}, {5}, {6})",
+          "returns": "void",
+          "description": "Fill a pie/arc wedge within the given box, from a start angle through a sweep (degrees).",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String"
+          ]
+        },
+        {
+          "selector": "drawArc:y:width:height:startAngle:sweep:color:",
+          "call": "{recv}->drawArc({0}, {1}, {2}, {3}, {4}, {5}, {6})",
+          "returns": "void",
+          "description": "Stroke an arc within the given box, from a start angle through a sweep (degrees).",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String"
+          ]
+        },
+        {
+          "selector": "fillPoly:color:",
+          "call": "{recv}->fillPoly({0}, {1})",
+          "returns": "void",
+          "description": "Fill a polygon from a flat list of x,y vertices.",
+          "param_types": [
+            "Array",
+            "String"
+          ]
+        },
+        {
+          "selector": "drawPoly:color:",
+          "call": "{recv}->drawPoly({0}, {1})",
+          "returns": "void",
+          "description": "Stroke the outline of a polygon from a flat list of x,y vertices.",
+          "param_types": [
+            "Array",
+            "String"
+          ]
+        },
+        {
+          "selector": "drawLine:y:toX:toY:color:",
+          "call": "{recv}->drawLine({0}, {1}, {2}, {3}, {4})",
+          "returns": "void",
+          "description": "Stroke a straight line between two points.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String"
+          ]
+        },
+        {
+          "selector": "drawImage:x:y:width:height:",
+          "call": "{recv}->drawImage({0}, {1}, {2}, {3}, {4})",
+          "returns": "void",
+          "description": "Draw a named image scaled into the given box.",
+          "param_types": [
+            "String",
+            "Int",
+            "Int",
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "drawStyle:x:y:width:height:hovered:pressed:disabled:",
+          "call": "{recv}->drawStyle({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7})",
+          "returns": "void",
+          "description": "Draw a themed widget background for a box in the given interaction state. Draw a themed widget background for the given box, honouring the hovered, pressed, and disabled states.",
+          "param_types": [
+            "Style",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Bool",
+            "Bool",
+            "Bool"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "GridContainer",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setColumns:",
+          "call": "{recv}->setColumns({0})",
+          "returns": "void",
+          "description": "Set the number of columns in the grid.",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Expander",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setTitle:",
+          "call": "{recv}->setTitle({0})",
+          "returns": "void",
+          "description": "Set the expander's header title.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "isExpanded",
+          "call": "{recv}->isExpanded()",
+          "returns": "Bool",
+          "description": "Whether the expander is currently open."
+        },
+        {
+          "selector": "setExpanded:",
+          "call": "{recv}->setExpanded({0})",
+          "returns": "void",
+          "description": "Open or collapse the expander.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "toggle",
+          "call": "{recv}->toggle()",
+          "returns": "void",
+          "description": "Toggle the expander between open and collapsed."
+        },
+        {
+          "selector": "clearChildren",
+          "call": "{recv}->clearContent()",
+          "returns": "void",
+          "description": "Remove all content from the expander."
+        }
+      ]
+    },
+    {
+      "receiver_type": "TabView",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setTabHeight:",
+          "call": "{recv}->setTabHeight({0})",
+          "returns": "void",
+          "description": "Set the height of the tab strip in pixels.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "activeIndex",
+          "call": "{recv}->activeIndex()",
+          "returns": "Int",
+          "description": "The index of the currently active tab."
+        },
+        {
+          "selector": "setActive:",
+          "call": "{recv}->setActive({0})",
+          "returns": "void",
+          "description": "Activate the tab at the given index.",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Dropdown",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "addItem:",
+          "call": "{recv}->addItem({0})",
+          "returns": "void",
+          "description": "Append an item to the dropdown's list.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "clearItems",
+          "call": "{recv}->clearItems()",
+          "returns": "void",
+          "description": "Remove all items from the dropdown."
+        },
+        {
+          "selector": "setSelected:",
+          "call": "{recv}->setSelected({0})",
+          "returns": "void",
+          "description": "Select the item at the given index.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setPlaceholder:",
+          "call": "{recv}->setPlaceholder({0})",
+          "returns": "void",
+          "description": "Set the text shown when no item is selected.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setMaxRows:",
+          "call": "{recv}->setMaxRows({0})",
+          "returns": "void",
+          "description": "Cap how many rows the open popup shows before it scrolls.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "selectedItem",
+          "call": "{recv}->selectedItem()",
+          "returns": "String",
+          "description": "The text of the currently selected item."
+        },
+        {
+          "selector": "selectedIndex",
+          "call": "{recv}->selectedIndex()",
+          "returns": "Int",
+          "description": "The index of the currently selected item, or -1 if none."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Splitter",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setSplitRatio:",
+          "call": "{recv}->setSplitRatio({0})",
+          "returns": "void",
+          "description": "Set the fraction of space given to the first pane (0.0\u20131.0).",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "setDividerWidth:",
+          "call": "{recv}->setDividerWidth({0})",
+          "returns": "void",
+          "description": "Set the width of the draggable divider in pixels.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setMinFirst:",
+          "call": "{recv}->setMinFirst({0})",
+          "returns": "void",
+          "description": "Set the minimum size of the first pane.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setMinSecond:",
+          "call": "{recv}->setMinSecond({0})",
+          "returns": "void",
+          "description": "Set the minimum size of the second pane.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "getSplitRatio",
+          "call": "{recv}->getSplitRatio()",
+          "returns": "Float",
+          "description": "The current split ratio (fraction given to the first pane)."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ZStack",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "clearChildren",
+          "call": "{recv}->clearKids()",
+          "returns": "void",
+          "description": "Remove all children from the stack."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ScrollView",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setScrollbarWidth:",
+          "call": "{recv}->setScrollbarWidth({0})",
+          "returns": "void",
+          "description": "Set the width of the scrollbar in pixels.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setContentHeight:",
+          "call": "{recv}->setContentHeight({0})",
+          "returns": "void",
+          "description": "Set the scrollable content's height.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setContentWidth:",
+          "call": "{recv}->setContentWidth({0})",
+          "returns": "void",
+          "description": "Set the scrollable content's width.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setOrientation:",
+          "call": "{recv}->setOrientation({0})",
+          "returns": "void",
+          "description": "Set which axis scrolls (vertical, horizontal, or both).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setStep:",
+          "call": "{recv}->setStep({0})",
+          "returns": "void",
+          "description": "Set the distance scrolled per wheel notch or arrow press.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "scrollY",
+          "call": "{recv}->scrollY()",
+          "returns": "Int",
+          "description": "The current vertical scroll offset."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Image",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setFile:",
+          "call": "{recv}->setFile({0})",
+          "returns": "void",
+          "description": "Set the image file to display (a path resolved against the project's assets).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setScaleMode:",
+          "call": "{recv}->setScaleMode({0})",
+          "returns": "void",
+          "description": "Set how the image scales within its frame (e.g. fit, fill, stretch).",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "RadioGroup",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "addOption:",
+          "call": "{recv}->addOption({0})",
+          "returns": "void",
+          "description": "Append an option with the given label.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setSelected:",
+          "call": "{recv}->setSelected({0})",
+          "returns": "void",
+          "description": "Select the option at the given index.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "selectedIndex",
+          "call": "{recv}->selectedIndex()",
+          "returns": "Int",
+          "description": "The index of the selected option, or -1 if none."
+        },
+        {
+          "selector": "selectedItem",
+          "call": "{recv}->selectedItem()",
+          "returns": "String",
+          "description": "The label of the selected option."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Badge",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setText:",
+          "call": "{recv}->setText({0})",
+          "returns": "void",
+          "description": "Set the badge's text.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setColor:",
+          "call": "{recv}->setColor({0})",
+          "returns": "void",
+          "description": "Set the badge's background colour (a CSS colour string).",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Divider",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setOrientation:",
+          "call": "{recv}->setOrientation({0})",
+          "returns": "void",
+          "description": "Set the divider's orientation (horizontal or vertical).",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Label",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setText:",
+          "call": "{recv}->setText({0})",
+          "returns": "void",
+          "description": "Set the label's text.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "getText",
+          "call": "{recv}->getText()",
+          "returns": "String",
+          "description": "The label's current text."
+        },
+        {
+          "selector": "setAlign:",
+          "call": "{recv}->setAlign({0})",
+          "returns": "void",
+          "description": "Set the text alignment (left, center, or right).",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Button",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setLabel:",
+          "call": "{recv}->setLabel({0})",
+          "returns": "void",
+          "description": "Set the button's text label.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setActive:",
+          "call": "{recv}->setActive({0})",
+          "returns": "void",
+          "description": "Set whether the button is held in its active (pressed-toggle) state.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "isActive",
+          "call": "{recv}->isActive()",
+          "returns": "Bool",
+          "description": "Whether the button is currently in its active state."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ProgressBar",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setValue:",
+          "call": "{recv}->setValue({0})",
+          "returns": "void",
+          "description": "Set the progress fraction, from 0.0 (empty) to 1.0 (full).",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "setShowLabel:",
+          "call": "{recv}->setShowLabel({0})",
+          "returns": "void",
+          "description": "Set whether the percentage label is drawn over the bar.",
+          "param_types": [
+            "Bool"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Slider",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setMin:",
+          "call": "{recv}->setMin({0})",
+          "returns": "void",
+          "description": "Set the slider's minimum value.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "setMax:",
+          "call": "{recv}->setMax({0})",
+          "returns": "void",
+          "description": "Set the slider's maximum value.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "setMinMax:max:",
+          "call": "{recv}->setMinMax({0}, {1})",
+          "returns": "void",
+          "description": "Set the slider's minimum and maximum together.",
+          "param_types": [
+            "Float",
+            "Float"
+          ],
+          "as_double": [
+            0,
+            1
+          ]
+        },
+        {
+          "selector": "setValue:",
+          "call": "{recv}->setValue({0})",
+          "returns": "void",
+          "description": "Set the slider's current value (clamped to its range).",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "getValue",
+          "call": "{recv}->getValue()",
+          "returns": "Float",
+          "description": "The slider's current value."
+        },
+        {
+          "selector": "setOrientation:",
+          "call": "{recv}->setOrientation({0})",
+          "returns": "void",
+          "description": "Set the slider's orientation (horizontal or vertical).",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Checkbox",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setLabel:",
+          "call": "{recv}->setLabel({0})",
+          "returns": "void",
+          "description": "Set the checkbox's label text.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setChecked:",
+          "call": "{recv}->setChecked({0})",
+          "returns": "void",
+          "description": "Set whether the checkbox is checked.",
+          "param_types": [
+            "Bool"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Toggle",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setLabel:",
+          "call": "{recv}->setLabel({0})",
+          "returns": "void",
+          "description": "Set the toggle's label text.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setOn:",
+          "call": "{recv}->setOn({0})",
+          "returns": "void",
+          "description": "Set whether the toggle is on.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "isOn",
+          "call": "{recv}->isOn()",
+          "returns": "Bool",
+          "description": "Whether the toggle is currently on."
+        }
+      ]
+    },
+    {
+      "receiver_type": "NumberInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setMin:",
+          "call": "{recv}->setMin({0})",
+          "returns": "void",
+          "description": "Set the smallest value the field accepts.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "setMax:",
+          "call": "{recv}->setMax({0})",
+          "returns": "void",
+          "description": "Set the largest value the field accepts.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "setStep:",
+          "call": "{recv}->setStep({0})",
+          "returns": "void",
+          "description": "Set the increment used by the up/down controls.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "setDecimals:",
+          "call": "{recv}->setDecimals({0})",
+          "returns": "void",
+          "description": "Set how many decimal places are shown and kept.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "getValue",
+          "call": "{recv}->getValue()",
+          "returns": "Float",
+          "description": "The field's current numeric value."
+        },
+        {
+          "selector": "setValue:",
+          "call": "{recv}->setValue({0})",
+          "returns": "void",
+          "description": "Set the field's numeric value (clamped to the min/max range).",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "handleKey:",
+          "call": "{recv}->handleKey({0})",
+          "returns": "Bool",
+          "description": "Feed a key event to the field, for programmatic or test-driven input.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "SelectList",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "addItem:",
+          "call": "{recv}->addItem({0})",
+          "returns": "void",
+          "description": "Append an item to the list.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "clearItems",
+          "call": "{recv}->clearItems()",
+          "returns": "void"
+        },
+        {
+          "selector": "setSelected:",
+          "call": "{recv}->setSelected({0})",
+          "returns": "void",
+          "description": "Select the item at the given index.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "selectedIndex",
+          "call": "{recv}->selectedIndex()",
+          "returns": "Int",
+          "description": "The index of the selected item, or -1 if none."
+        },
+        {
+          "selector": "selectedItem",
+          "call": "{recv}->selectedItem()",
+          "returns": "String",
+          "description": "The text of the selected item."
+        },
+        {
+          "selector": "scrollWheel:",
+          "call": "{recv}->scrollWheel({0})",
+          "returns": "void",
+          "description": "Scroll the list by a wheel delta.",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "TextInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setPlaceholder:",
+          "call": "{recv}->setPlaceholder({0})",
+          "returns": "void",
+          "description": "Set the text shown when the field is empty.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setMaxLen:",
+          "call": "{recv}->setMaxLen({0})",
+          "returns": "void",
+          "description": "Cap the number of characters the field accepts.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setText:",
+          "call": "{recv}->setText({0})",
+          "returns": "void",
+          "description": "Replace the field's text.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "getText",
+          "call": "{recv}->getText()",
+          "returns": "String",
+          "description": "The field's current text."
+        },
+        {
+          "selector": "isFocused",
+          "call": "{recv}->isFocused()",
+          "returns": "Bool",
+          "description": "Whether the field currently holds keyboard focus."
+        },
+        {
+          "selector": "setFocus",
+          "call": "{recv}->setFocus()",
+          "returns": "void",
+          "description": "Give the field keyboard focus."
+        },
+        {
+          "selector": "handleKey:",
+          "call": "{recv}->handleKey({0})",
+          "returns": "Bool",
+          "description": "Feed a key event to the field, for programmatic or test-driven input.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "MultiLineTextInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setPlaceholder:",
+          "call": "{recv}->setPlaceholder({0})",
+          "returns": "void",
+          "description": "Set the text shown when the field is empty.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setWrap:",
+          "call": "{recv}->setWrap({0})",
+          "returns": "void",
+          "description": "Wrap long lines at the field's width (true), or keep each line on one row and scroll sideways to follow the caret (false, the default).",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "wraps",
+          "call": "{recv}->wraps()",
+          "returns": "Bool",
+          "description": "True if long lines wrap at the field's width."
+        },
+        {
+          "selector": "getText",
+          "call": "{recv}->getText()",
+          "returns": "String",
+          "description": "The field's current text."
+        },
+        {
+          "selector": "setText:",
+          "call": "{recv}->setText({0})",
+          "returns": "void",
+          "description": "Replace the field's text.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "handleKey:",
+          "call": "{recv}->handleKey({0})",
+          "returns": "Bool",
+          "description": "Feed a key event to the field, for programmatic or test-driven input.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "StatusBar",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setText:",
+          "call": "{recv}->setText({0})",
+          "returns": "void",
+          "description": "Set the status bar's main text.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "addSection:",
+          "call": "{recv}->addSection({0})",
+          "returns": "void",
+          "description": "Add a section with the given label.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setSectionAt:text:",
+          "call": "{recv}->setSectionAt({0}, {1})",
+          "returns": "void",
+          "description": "Set the text of the section at the given index.",
+          "param_types": [
+            "Int",
+            "String"
+          ]
+        },
+        {
+          "selector": "setMsgKey:",
+          "call": "{recv}->setMsgKey({0})",
+          "returns": "void",
+          "description": "Set the main text from a message-catalogue key.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setSectionAt:msgKey:",
+          "call": "{recv}->setSectionAt_msgKey({0}, {1})",
+          "returns": "void",
+          "description": "Set a section's text from a message-catalogue key.",
+          "param_types": [
+            "Int",
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "MenuItem",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setEnabled:",
+          "call": "{recv}->setEnabled({0})",
+          "returns": "void",
+          "description": "Enable or disable the item.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setChecked:",
+          "call": "{recv}->setChecked({0})",
+          "returns": "void",
+          "description": "Set the item's checked state.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "toggleChecked",
+          "call": "{recv}->toggleChecked()",
+          "returns": "void",
+          "description": "Toggle the item's checked state."
+        },
+        {
+          "selector": "isEnabled",
+          "call": "{recv}->isEnabled()",
+          "returns": "Bool",
+          "description": "Whether the item is enabled."
+        },
+        {
+          "selector": "isChecked",
+          "call": "{recv}->isChecked()",
+          "returns": "Bool",
+          "description": "Whether the item is checked."
+        },
+        {
+          "selector": "label",
+          "call": "{recv}->getLabel()",
+          "returns": "String",
+          "description": "The item's display label."
+        },
+        {
+          "selector": "itemKey",
+          "call": "{recv}->getItemKey()",
+          "returns": "String",
+          "description": "The item's identifying key."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Menu",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "addItem:itemKey:shortcut:",
+          "call": "{recv}.addItem({0}, {1}, {2}).shared()",
+          "returns": "MenuItem",
+          "description": "Append an item with a label, an identifying key, and a keyboard-shortcut hint.",
+          "param_types": [
+            "String",
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "addSeparator",
+          "call": "{recv}.addSeparator()",
+          "returns": "void",
+          "description": "Append a separator line between items."
+        },
+        {
+          "selector": "itemWithKey:",
+          "call": "{recv}.itemWithKey({0})",
+          "returns": "MenuItem?",
+          "description": "The menu item registered under the given key, or null.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setItemEnabled:enabled:",
+          "call": "{recv}.setItemEnabled({0}, {1})",
+          "returns": "void",
+          "description": "Enable or disable the item with the given key.",
+          "param_types": [
+            "String",
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setItemChecked:checked:",
+          "call": "{recv}.setItemChecked({0}, {1})",
+          "returns": "void",
+          "description": "Set the checked state of the item with the given key.",
+          "param_types": [
+            "String",
+            "Bool"
+          ]
+        },
+        {
+          "selector": "toggleItemChecked:",
+          "call": "{recv}.toggleItemChecked({0})",
+          "returns": "void",
+          "description": "Toggle the checked state of the item with the given key.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setVisible:",
+          "call": "{recv}.setVisible({0})",
+          "returns": "void",
+          "description": "Show or hide the menu.",
+          "param_types": [
+            "Bool"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "MenuBar",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "addMenu:",
+          "call": "{recv}.addMenu({0})",
+          "returns": "void",
+          "description": "Add a top-level menu to the bar.",
+          "param_types": [
+            "Menu"
+          ]
+        },
+        {
+          "selector": "itemWithKey:",
+          "call": "{recv}.itemWithKey({0})",
+          "returns": "MenuItem?",
+          "description": "The menu item registered under the given key across the bar's menus, or null.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setItemEnabled:enabled:",
+          "call": "{recv}.setItemEnabled({0}, {1})",
+          "returns": "void",
+          "description": "Enable or disable the item with the given key.",
+          "param_types": [
+            "String",
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setItemChecked:checked:",
+          "call": "{recv}.setItemChecked({0}, {1})",
+          "returns": "void",
+          "description": "Set the checked state of the item with the given key.",
+          "param_types": [
+            "String",
+            "Bool"
+          ]
+        },
+        {
+          "selector": "toggleItemChecked:",
+          "call": "{recv}.toggleItemChecked({0})",
+          "returns": "void",
+          "description": "Toggle the checked state of the item with the given key.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setMenuVisible:visible:",
+          "call": "{recv}.setMenuVisible({0}, {1})",
+          "returns": "void",
+          "description": "Show or hide the named top-level menu.",
+          "param_types": [
+            "String",
+            "Bool"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "ContextMenu",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "addItem:itemKey:",
+          "call": "{recv}.addItem({0}, {1})",
+          "returns": "void",
+          "description": "Append an item with a display label and a key used to identify it when selected.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "addSeparator",
+          "call": "{recv}.addSeparator()",
+          "returns": "void",
+          "description": "Append a separator line between items."
+        },
+        {
+          "selector": "clear",
+          "call": "{recv}.clear()",
+          "returns": "void",
+          "description": "Remove all items from the menu."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Window",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithTitle:width:height:",
+          "param_types": [
+            "String",
+            "Int",
+            "Int"
+          ],
+          "call": "::Yeet::Graphics::UI::Window::create({0}, {1}, {2})",
+          "description": "The top-level application window that hosts and renders the UI."
+        },
+        {
+          "selector": "headlessWidth:height:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "::Yeet::Graphics::UI::Window::create(\"\", {0}, {1})",
+          "description": "The top-level application window that hosts and renders the UI."
+        }
+      ]
+    },
+    {
+      "receiver_type": "TabView",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::TabView>()",
+          "description": "A set of tabbed panels, showing one at a time."
+        },
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::TabView>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A set of tabbed panels, showing one at a time."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ScrollView",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ScrollView>()",
+          "description": "A viewport that scrolls content larger than its frame."
+        },
+        {
+          "selector": "initWithContentHeight:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "[&](){{ auto _sv = ::std::make_shared<::Yeet::Graphics::UI::ScrollView>(); _sv->setContentHeight({0}); return _sv; }}()",
+          "description": "A viewport that scrolls content larger than its frame."
+        },
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::ScrollView>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A viewport that scrolls content larger than its frame."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ZStack",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ZStack>()",
+          "description": "A container that overlays its children, placed by coordinate or flex."
+        },
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::ZStack>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A container that overlays its children, placed by coordinate or flex."
+        }
+      ]
+    },
+    {
+      "receiver_type": "GridContainer",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::GridContainer>()",
+          "description": "A container that arranges its children in a fixed number of columns."
+        },
+        {
+          "selector": "initWithColumns:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "[&](){{ auto _g = ::std::make_shared<::Yeet::Graphics::UI::GridContainer>(); _g->setColumns({0}); return _g; }}()",
+          "description": "A container that arranges its children in a fixed number of columns."
+        },
+        {
+          "selector": "initWithColumns:gap:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "[&](){{ auto _g = ::std::make_shared<::Yeet::Graphics::UI::GridContainer>(); _g->setColumns({0}); _g->setGap({1}); return _g; }}()",
+          "description": "A container that arranges its children in a fixed number of columns."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Expander",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Expander>()",
+          "description": "A titled section that expands and collapses its content."
+        },
+        {
+          "selector": "initWithTitle:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Expander>(); _w->setTitle({0}); return _w; }}()",
+          "description": "A titled section that expands and collapses its content."
+        },
+        {
+          "selector": "initWithTitle:expanded:",
+          "param_types": [
+            "String",
+            "Bool"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Expander>(); _w->setTitle({0}); _w->setExpanded({1}); return _w; }}()",
+          "description": "A titled section that expands and collapses its content."
+        }
+      ]
+    },
+    {
+      "receiver_type": "HorizontalList",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::HorizontalList>()",
+          "description": "A container that lays its children out left to right."
+        }
+      ]
+    },
+    {
+      "receiver_type": "VerticalList",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::VerticalList>()",
+          "description": "A container that lays its children out top to bottom."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Badge",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Badge>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A small coloured label for a count or status tag."
+        },
+        {
+          "selector": "initWithText:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Badge>(); _w->setText({0}); return _w; }}()",
+          "description": "A small coloured label for a count or status tag."
+        },
+        {
+          "selector": "initWithText:color:",
+          "param_types": [
+            "String",
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Badge>(); _w->setText({0}); _w->setColor({1}); return _w; }}()",
+          "description": "A small coloured label for a count or status tag."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Badge>()",
+          "description": "A small coloured label for a count or status tag."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Button",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Button>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A clickable push button."
+        },
+        {
+          "selector": "initWithLabel:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Button>(); _w->setLabel({0}); return _w; }}()",
+          "description": "A clickable push button."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Button>()",
+          "description": "A clickable push button."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Checkbox",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Checkbox>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A labelled box that toggles between checked and unchecked."
+        },
+        {
+          "selector": "initWithLabel:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Checkbox>(); _w->setLabel({0}); return _w; }}()",
+          "description": "A labelled box that toggles between checked and unchecked."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Checkbox>()",
+          "description": "A labelled box that toggles between checked and unchecked."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ContextMenu",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::Yeet::Graphics::UI::ContextMenu()",
+          "description": "A pop-up menu shown at the pointer, e.g. on right-click."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Divider",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Divider>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A thin horizontal or vertical separator line."
+        },
+        {
+          "selector": "initVertical",
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Divider>(); _w->setOrientation(\"vertical\"); return _w; }}()",
+          "description": "A thin horizontal or vertical separator line."
+        },
+        {
+          "selector": "color:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Divider>(); _w->_color = {0}; return _w; }}()",
+          "description": "A thin horizontal or vertical separator line."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Divider>()",
+          "description": "A thin horizontal or vertical separator line."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Dropdown",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Dropdown>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A control that opens a pop-up list to pick one item."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Dropdown>()",
+          "description": "A control that opens a pop-up list to pick one item."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Image",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Image>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A widget that draws an image loaded from a file."
+        },
+        {
+          "selector": "initWithFile:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Image>(); _w->setFile({0}); return _w; }}()",
+          "description": "A widget that draws an image loaded from a file."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Image>()",
+          "description": "A widget that draws an image loaded from a file."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Label",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Label>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A piece of static, non-editable text."
+        },
+        {
+          "selector": "initWithText:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Label>(); _w->setText({0}); return _w; }}()",
+          "description": "A piece of static, non-editable text."
+        },
+        {
+          "selector": "initWithText:align:",
+          "param_types": [
+            "String",
+            "Int"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Label>(); _w->setText({0}); _w->setAlign({1}); return _w; }}()",
+          "description": "A piece of static, non-editable text."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Label>()",
+          "description": "A piece of static, non-editable text."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Menu",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithTitle:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Graphics::UI::Menu({0})",
+          "description": "A drop-down menu of items, used on its own or within a menu bar."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Menu>()",
+          "description": "A drop-down menu of items, used on its own or within a menu bar."
+        }
+      ]
+    },
+    {
+      "receiver_type": "MenuBar",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::Yeet::Graphics::UI::MenuBar()",
+          "description": "A horizontal bar of top-level drop-down menus."
+        }
+      ]
+    },
+    {
+      "receiver_type": "MultiLineTextInput",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::MultiLineTextInput>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A multi-line, editable text field."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::MultiLineTextInput>()",
+          "description": "A multi-line, editable text field."
+        }
+      ]
+    },
+    {
+      "receiver_type": "NumberInput",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::NumberInput>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A numeric entry field with steppers, a range, and fixed decimals."
+        },
+        {
+          "selector": "initWithValue:",
+          "param_types": [
+            "Float"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::NumberInput>(); _w->setValue({0}); return _w; }}()",
+          "description": "A numeric entry field with steppers, a range, and fixed decimals."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::NumberInput>()",
+          "description": "A numeric entry field with steppers, a range, and fixed decimals."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ProgressBar",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::ProgressBar>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A horizontal bar showing a 0.0\u20131.0 progress fraction."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ProgressBar>()",
+          "description": "A horizontal bar showing a 0.0\u20131.0 progress fraction."
+        }
+      ]
+    },
+    {
+      "receiver_type": "RadioGroup",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::RadioGroup>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A set of mutually-exclusive options with one selected at a time."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::RadioGroup>()",
+          "description": "A set of mutually-exclusive options with one selected at a time."
+        }
+      ]
+    },
+    {
+      "receiver_type": "SelectList",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::SelectList>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A scrollable list of selectable items."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::SelectList>()",
+          "description": "A scrollable list of selectable items."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Slider",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Slider>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A draggable handle that picks a value within a range."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Slider>()",
+          "description": "A draggable handle that picks a value within a range."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Spacer",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Spacer>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A flexible empty gap that pushes neighbouring widgets apart."
+        },
+        {
+          "selector": "fixed:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Spacer>(); _w->setFixed({0}); return _w; }}()",
+          "description": "A flexible empty gap that pushes neighbouring widgets apart."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Spacer>()",
+          "description": "A flexible empty gap that pushes neighbouring widgets apart."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Splitter",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Splitter>(); _w->applyRole({0}); return _w; }}()",
+          "description": "Two panes separated by a draggable divider."
+        },
+        {
+          "selector": "initHorizontal",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Splitter>()",
+          "description": "Two panes separated by a draggable divider."
+        },
+        {
+          "selector": "initVertical",
+          "call": "[&](){{ auto _s = ::std::make_shared<::Yeet::Graphics::UI::Splitter>(); _s->_horizontal = false; return _s; }}()",
+          "description": "Two panes separated by a draggable divider."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Splitter>()",
+          "description": "Two panes separated by a draggable divider."
+        }
+      ]
+    },
+    {
+      "receiver_type": "StatusBar",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::StatusBar>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A bar, usually along the bottom, for status text and sections."
+        },
+        {
+          "selector": "initWithText:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::StatusBar>(); _w->setText({0}); return _w; }}()",
+          "description": "A bar, usually along the bottom, for status text and sections."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::StatusBar>()",
+          "description": "A bar, usually along the bottom, for status text and sections."
+        }
+      ]
+    },
+    {
+      "receiver_type": "TextInput",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::TextInput>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A single-line, editable text field."
+        },
+        {
+          "selector": "initWithPlaceholder:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::TextInput>(); _w->setPlaceholder({0}); return _w; }}()",
+          "description": "A single-line, editable text field."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::TextInput>()",
+          "description": "A single-line, editable text field."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Toggle",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Toggle>(); _w->applyRole({0}); return _w; }}()",
+          "description": "A labelled on/off switch."
+        },
+        {
+          "selector": "initWithLabel:",
+          "param_types": [
+            "String"
+          ],
+          "call": "[&](){{ auto _w = ::std::make_shared<::Yeet::Graphics::UI::Toggle>(); _w->setLabel({0}); return _w; }}()",
+          "description": "A labelled on/off switch."
+        },
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::Toggle>()",
+          "description": "A labelled on/off switch."
+        }
+      ]
+    },
+    {
+      "receiver_type": "UIContainer",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "addChild:",
+          "param_types": [
+            "UIElement"
+          ],
+          "description": "Adds a child element to the container.",
+          "call": "{recv}->addKid(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}))"
+        },
+        {
+          "selector": "setGap:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "{recv}->setGap({0})",
+          "description": "Set the spacing between children, in pixels."
+        },
+        {
+          "selector": "setPadding:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "{recv}->setPadding({0})",
+          "description": "Set the inner padding around the children, in pixels."
+        },
+        {
+          "selector": "clearChildren",
+          "call": "{recv}->clearKids()",
+          "description": "Remove all children from the stack."
+        },
+        {
+          "selector": "setClipsChildren:",
+          "param_types": [
+            "Bool"
+          ],
+          "call": "{recv}->setClipsChildren({0})",
+          "description": "Set whether children are clipped to the container's bounds."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Expander",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "addChild:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "{recv}->addContent(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}))",
+          "description": "Set the element shown as the expander's content."
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "TabView",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "addTab:panel:",
+          "param_types": [
+            "String",
+            "UIElement"
+          ],
+          "call": "{recv}->addTab({0}, ::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({1}))",
+          "description": "Add a tab with a title and its content panel."
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Menu",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "addItem:itemKey:",
+          "param_types": [
+            "String",
+            "String"
+          ],
+          "call": "{recv}.addItem({0}, {1})",
+          "description": "Append an item with a label, an identifying key, and a keyboard-shortcut hint."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Splitter",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setFirst:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "{recv}->setFirst(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}))",
+          "description": "Set the element shown in the first pane."
+        },
+        {
+          "selector": "setSecond:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "{recv}->setSecond(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}))",
+          "description": "Set the element shown in the second pane."
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "MultiLineTextInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "NumberInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setMin:max:",
+          "param_types": [
+            "Float",
+            "Float"
+          ],
+          "call": "{recv}->setMin({0}); {recv}->setMax({1})",
+          "description": "Set the largest value the field accepts."
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "RadioGroup",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Badge",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ZStack",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "addChild:atX:y:width:height:",
+          "param_types": [
+            "UIElement",
+            "Int",
+            "Int",
+            "Int",
+            "Int"
+          ],
+          "call": "{recv}->addKid(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}), {1}, {2}, {3}, {4})",
+          "description": "Place a child at an absolute position and size within the stack."
+        },
+        {
+          "selector": "addChild:flexX:flexY:flexW:flexH:",
+          "param_types": [
+            "UIElement",
+            "Float",
+            "Float",
+            "Float",
+            "Float"
+          ],
+          "call": "{recv}->addKidFlex(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}), {1}, {2}, {3}, {4})",
+          "description": "Place a child at a fractional (flex) position and size within the stack."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ScrollView",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setChild:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "{recv}->setChild(::std::static_pointer_cast<::Yeet::Graphics::UI::UIElement>({0}))",
+          "description": "Set the single scrollable content element."
+        }
+      ]
+    },
+    {
+      "receiver_type": "RenderContext",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "width",
+          "call": "{recv}->width()",
+          "returns": "Int",
+          "description": "The width of this context's drawing area, in pixels."
+        },
+        {
+          "selector": "height",
+          "call": "{recv}->height()",
+          "returns": "Int",
+          "description": "The height of this context's drawing area, in pixels."
+        },
+        {
+          "selector": "drawStyle:x:y:width:height:hovered:pressed:",
+          "param_types": [
+            "Style",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Bool",
+            "Bool"
+          ],
+          "call": "{recv}->drawStyle({0}, {1}, {2}, {3}, {4}, {5}, {6}, false)",
+          "description": "Draw a themed widget background for a box in the given interaction state. Draw a themed widget background for the given box, honouring the hovered, pressed, and disabled states."
+        },
+        {
+          "selector": "fillArc:y:width:height:color:",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String"
+          ],
+          "call": "{recv}->fillArc({0}, {1}, {2}, {3}, 0, 360, {4})",
+          "description": "Fill a pie/arc wedge within the given box, from a start angle through a sweep (degrees)."
+        },
+        {
+          "selector": "drawArc:y:width:height:color:",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String"
+          ],
+          "call": "{recv}->drawArc({0}, {1}, {2}, {3}, 0, 360, {4})",
+          "description": "Stroke an arc within the given box, from a start angle through a sweep (degrees)."
+        },
+        {
+          "selector": "drawText:y:size:color:",
+          "param_types": [
+            "String",
+            "Int",
+            "Float",
+            "String"
+          ],
+          "call": "{recv}->drawText({0}, 0, {1}, {2}, {3})",
+          "as_double": [
+            2
+          ],
+          "description": "Draw a line of text at a position, in a size and colour."
+        },
+        {
+          "selector": "drawText:x:y:size:color:",
+          "param_types": [
+            "String",
+            "Int",
+            "Int",
+            "Float",
+            "String"
+          ],
+          "call": "{recv}->drawText({0}, {1}, {2}, {3}, {4})",
+          "as_double": [
+            3
+          ],
+          "description": "Draw a line of text at a position, in a size and colour."
+        },
+        {
+          "selector": "drawText:x:y:size:color:align:",
+          "param_types": [
+            "String",
+            "Int",
+            "Int",
+            "Float",
+            "String",
+            "Int"
+          ],
+          "call": "{recv}->drawText({0}, {1}, {2}, {3}, {4}, \"\", {5})",
+          "as_double": [
+            3
+          ],
+          "description": "Draw a line of text at a position, in a size and colour."
+        },
+        {
+          "selector": "drawTextWrapped:x:y:maxWidth:lineHeight:size:color:",
+          "param_types": [
+            "String",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Float",
+            "String"
+          ],
+          "call": "{recv}->drawTextWrapped({0}, {1}, {2}, {3}, {4}, {5}, {6})",
+          "as_double": [
+            5
+          ],
+          "description": "Draw text wrapped to a maximum width, with the given line height."
+        },
+        {
+          "selector": "textWidth:size:",
+          "param_types": [
+            "String",
+            "Float"
+          ],
+          "call": "{recv}->textWidth({0}, {1})",
+          "as_double": [
+            1
+          ],
+          "description": "The pixel width that a string would occupy at a given font size."
+        },
+        {
+          "selector": "drawImage:x:y:",
+          "param_types": [
+            "String",
+            "Int",
+            "Int"
+          ],
+          "call": "{recv}->drawImage({0}, {1}, {2})",
+          "description": "Draw a named image scaled into the given box."
+        },
+        {
+          "selector": "fillGradientV:bottom:x:y:width:height:",
+          "param_types": [
+            "String",
+            "String",
+            "Int",
+            "Int",
+            "Int",
+            "Int"
+          ],
+          "call": "{recv}->fillGradientV({2}, {3}, {4}, {5}, {0}, {1})",
+          "description": "Fill a box with a vertical gradient between a top and bottom colour."
+        },
+        {
+          "selector": "drawStyle:width:height:hovered:pressed:",
+          "param_types": [
+            "Style",
+            "Int",
+            "Int",
+            "Bool",
+            "Bool"
+          ],
+          "description": "Draws a themed component style into a rectangle of the given size, in the given hovered and pressed states.",
+          "call": "[&](){{auto& _s = {0};int64_t _w={1}, _h={2};bool _hov={3}, _prs={4};::std::string _bg = _prs ? _s.activeColor : (_hov ? _s.hoverColor : _s.backgroundColor);if (!_s.topColor.empty() && !_prs) {{  ::std::string _tc = _hov ? _s.hoverColor : _s.topColor;  ::std::string _bc = _hov ? _s.hoverColor : _s.bottomColor;  {recv}->fillGradientVRounded(0,0,_w,_h,_s.borderRadius,_tc,_bc);}} else {{  {recv}->fillRoundedRect(0,0,_w,_h,_s.borderRadius,_bg);}}if (!_s.highlightColor.empty() && !_prs) {{  {recv}->fillRect(0,1,_w,1,_s.highlightColor);}}if (!_s.shadowLineColor.empty() && !_prs) {{  {recv}->fillRect(0,_h-2,_w,1,_s.shadowLineColor);}}if (!_s.borderColor.empty() && _s.borderWidth > 0) {{  {recv}->drawRoundedRect(0,0,_w,_h,_s.borderRadius,(double)_s.borderWidth,_s.borderColor);}}}}()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Label",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Image",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Dropdown",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Button",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ProgressBar",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Slider",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setMin:max:",
+          "param_types": [
+            "Float",
+            "Float"
+          ],
+          "call": "{recv}->setMinMax({0}, {1})",
+          "description": "Set the slider's minimum and maximum together."
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Checkbox",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Toggle",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "SelectList",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "TextInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "StatusBar",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setSectionAt:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "{recv}->setSectionAt({0}, \"\")",
+          "description": "Set the text of the section at the given index."
+        },
+        {
+          "selector": "applyRole:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->applyRole({0})",
+          "description": "Apply a named visual role from the active theme (e.g. \"primary\", \"danger\"), setting the element's colours and metrics."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Style",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::Yeet::Graphics::UI::Style{{}}",
+          "description": "A bundle of colours and metrics that overrides the theme for a widget."
+        },
+        {
+          "selector": "defaultStyle",
+          "call": "::Yeet::Graphics::UI::Style::defaultStyle()",
+          "description": "A copy of the baseline widget style."
+        },
+        {
+          "selector": "default",
+          "call": "::Yeet::Graphics::UI::Style::defaultStyle()",
+          "description": "A copy of the baseline widget style."
+        },
+        {
+          "selector": "dark",
+          "call": "::Yeet::Graphics::UI::Style::dark()",
+          "description": "A dark-themed preset style."
+        },
+        {
+          "selector": "raised",
+          "call": "::Yeet::Graphics::UI::Style::raised()",
+          "description": "A preset style with a raised, bevelled look."
+        },
+        {
+          "selector": "flat",
+          "call": "::Yeet::Graphics::UI::Style::flat()",
+          "description": "A preset style with a flat, borderless look."
+        }
+      ]
+    },
+    {
+      "receiver_type": "EventHandler",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithClosure:",
+          "description": "A reusable handler object around a closure, to share one handler across widgets; `self` in the body is the handler.",
+          "call": "::std::static_pointer_cast<::Yeet::Graphics::UI::EventHandler>({0})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "callback_class": {
+                "base": "::Yeet::Graphics::UI::EventHandler",
+                "method": "fire",
+                "self_type": "EventHandler",
+                "self_expr": "::std::static_pointer_cast<::Yeet::Graphics::UI::EventHandler>(this->shared_from_this())"
+              }
+            }
+          },
+          "returns": "EventHandler"
+        }
+      ],
+      "//": "a shared handler is the closure's object itself \u2014 a local EventHandler subclass whose fire is the body, and `self` in the body is that handler."
+    },
+    {
+      "//": "Closures as objects, : the widget event handlers, declared. Each slot STORES its",
+      "//2": "closure on the widget (`stored`), so its owner object holds a WEAK back-reference to the receiver and",
+      "//3": "`self` in the body is the widget \u2014 [self setLabel:] inside onClick: needs no capture. The `:null` clear,",
+      "//4": "the bare-unary refusal and an EventHandler value passed in stay in codegen_messages (not closure forms);",
+      "//5": "the closure form renders through these templates (the gate's T5 smoke exercises each).",
+      "receiver_type": "Button",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onClick:",
+          "description": "Register the handler run when the button is clicked (a UIEvent).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Button"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "TextInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onChange:",
+          "description": "Register the handler run when the value changes (a UIEvent carrying the new value).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "TextInput"
+            }
+          }
+        },
+        {
+          "selector": "onFocus:",
+          "description": "Register the handler run when the control gains focus.",
+          "call": "{recv}->setOnFocus(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "TextInput"
+            }
+          }
+        },
+        {
+          "selector": "onBlur:",
+          "description": "Register the handler run when the control loses focus.",
+          "call": "{recv}->setOnBlur(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "TextInput"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "MultiLineTextInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onChange:",
+          "description": "Register the handler run when the value changes (a UIEvent carrying the new value).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "MultiLineTextInput"
+            }
+          }
+        },
+        {
+          "selector": "onFocus:",
+          "description": "Register the handler run when the control gains focus.",
+          "call": "{recv}->setOnFocus(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "MultiLineTextInput"
+            }
+          }
+        },
+        {
+          "selector": "onBlur:",
+          "description": "Register the handler run when the control loses focus.",
+          "call": "{recv}->setOnBlur(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "MultiLineTextInput"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "NumberInput",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onChange:",
+          "description": "Register the handler run when the value changes (a UIEvent carrying the new value).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "NumberInput"
+            }
+          }
+        },
+        {
+          "selector": "onFocus:",
+          "description": "Register the handler run when the control gains focus.",
+          "call": "{recv}->setOnFocus(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "NumberInput"
+            }
+          }
+        },
+        {
+          "selector": "onBlur:",
+          "description": "Register the handler run when the control loses focus.",
+          "call": "{recv}->setOnBlur(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "NumberInput"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "Slider",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onChange:",
+          "description": "Register the handler run when the value changes (a UIEvent carrying the new value).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Slider"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "Checkbox",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onToggle:",
+          "description": "Register the handler run when the control is toggled (a UIEvent carrying the new state).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Checkbox"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "Toggle",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onToggle:",
+          "description": "Register the handler run when the control is toggled (a UIEvent carrying the new state).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Toggle"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "RadioGroup",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onSelect:",
+          "description": "Register the handler run when a selection is made (a UIEvent carrying the selected key).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "RadioGroup"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "Dropdown",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onSelect:",
+          "description": "Register the handler run when a selection is made (a UIEvent carrying the selected key).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Dropdown"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "SelectList",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onSelect:",
+          "description": "Register the handler run when a selection is made (a UIEvent carrying the selected key).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "SelectList"
+            }
+          }
+        },
+        {
+          "selector": "onFocus:",
+          "description": "Register the handler run when the control gains focus.",
+          "call": "{recv}->setOnFocus(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "SelectList"
+            }
+          }
+        },
+        {
+          "selector": "onBlur:",
+          "description": "Register the handler run when the control loses focus.",
+          "call": "{recv}->setOnBlur(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "SelectList"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "TabView",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onTabChange:",
+          "description": "Register the handler run when the active tab changes.",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "TabView"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "Expander",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onToggle:",
+          "description": "Register the handler run when the control is toggled (a UIEvent carrying the new state).",
+          "call": "{recv}->setEventHandler(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Expander"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "ScrollView",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onScroll:",
+          "description": "Register the handler run when the content scrolls.",
+          "call": "{recv}->setOnScroll(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "ScrollView"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "//": "the Window's stored handlers and dialog completions \u2014 `self` in each body is the Window.",
+      "//2": "onKey: takes a @(UIEvent) or a @(String) handler (codegen adapts the String form to the key name);",
+      "//3": "a dialog completion receives a UIEvent whose stringValue is the chosen path (empty on cancel).",
+      "receiver_type": "Window",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "onRightClick:",
+          "description": "Register the handler run on a right click anywhere in the window (no payload).",
+          "call": "{recv}->onRightClick({0})",
+          "closure_args": {
+            "0": {
+              "stored": true,
+              "owner": "Window"
+            }
+          }
+        },
+        {
+          "selector": "onMenuSelect:",
+          "description": "Register the handler run when a menubar or context-menu item is activated (a UIEvent whose stringValue is the item's key).",
+          "call": "{recv}->setOnMenuSelect(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Window"
+            }
+          }
+        },
+        {
+          "selector": "onKey:",
+          "description": "Add a window-level key handler: @(UIEvent)ev, or @(String)key for just the key name. [win onKey:null] drops every key handler.",
+          "call": "{recv}->addKeyHandlerRaw({0})",
+          "closure_args": {
+            "0": {
+              "stored": true,
+              "owner": "Window"
+            }
+          }
+        },
+        {
+          "selector": "fillRect:y:width:height:color:onClick:",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String",
+            null
+          ],
+          "description": "Fill a rectangle on the window's canvas and register a click handler for it (no payload).",
+          "call": "{recv}->fillRectClick({0}, {1}, {2}, {3}, {4}, {5})",
+          "closure_args": {
+            "5": {
+              "no_payload": true,
+              "stored": true,
+              "owner": "Window"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "receiver_type": "ToastOverlay",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ToastOverlay>()"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ToastOverlay",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "show:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->show({0}, ::std::string(), ::std::string(), 3000, ::std::string(\"bottomRight\"))"
+        },
+        {
+          "selector": "show:duration:",
+          "param_types": [
+            "String",
+            "Int"
+          ],
+          "call": "{recv}->show({0}, ::std::string(), ::std::string(), {1}, ::std::string(\"bottomRight\"))"
+        },
+        {
+          "selector": "show:color:",
+          "param_types": [
+            "String",
+            "String"
+          ],
+          "call": "{recv}->show({0}, ::std::string(), {1}, 3000, ::std::string(\"bottomRight\"))"
+        },
+        {
+          "selector": "show:color:corner:",
+          "param_types": [
+            "String",
+            "String",
+            "String"
+          ],
+          "call": "{recv}->show({0}, ::std::string(), {1}, 3000, {2})"
+        },
+        {
+          "selector": "show:body:color:",
+          "param_types": [
+            "String",
+            "String",
+            "String"
+          ],
+          "call": "{recv}->show({0}, {1}, {2}, 3000, ::std::string(\"bottomRight\"))"
+        },
+        {
+          "selector": "show:body:color:duration:",
+          "param_types": [
+            "String",
+            "String",
+            "String",
+            "Int"
+          ],
+          "call": "{recv}->show({0}, {1}, {2}, {3}, ::std::string(\"bottomRight\"))"
+        },
+        {
+          "selector": "show:body:color:corner:",
+          "param_types": [
+            "String",
+            "String",
+            "String",
+            "String"
+          ],
+          "call": "{recv}->show({0}, {1}, {2}, 3000, {3})"
+        },
+        {
+          "selector": "show:body:color:corner:duration:",
+          "param_types": [
+            "String",
+            "String",
+            "String",
+            "String",
+            "Int"
+          ],
+          "call": "{recv}->show({0}, {1}, {2}, {4}, {3})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ModalOverlay",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ModalOverlay>()"
+        },
+        {
+          "selector": "initWithPanel:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "::std::make_shared<::Yeet::Graphics::UI::ModalOverlay>({0})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "ModalOverlay",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setPanel:",
+          "param_types": [
+            "UIElement"
+          ],
+          "call": "{recv}->setPanel({0})"
+        },
+        {
+          "selector": "setScrimColor:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->setScrimColor({0})"
+        }
+      ]
+    },
+    {
+      "//": "FileDialogOverlay constructors (WINDOW-OVERLAYS). static form: the receiver is the type. Each makes the overlay, installs the per-open result continuation (the {0} closure, wrapped in an EventHandler) and opens the dialog in its mode; present it with [win attach:dlg]. The closure is `stored` (fires on a later loop turn, so by-value captures) with owner `Invocation` \u2014 the Broker initWithErrorHandler shape: a plain escaping closure, NOT bound to a receiver instance (a static ctor has none); a self-naming body becomes an escaping Invocation unit. Replaces Window's removed show* launch verbs.",
+      "receiver_type": "FileDialogOverlay",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "open:",
+          "description": "An open file-chooser; the completion receives a UIEvent whose stringValue is the chosen path, empty on cancel.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpen(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "open:filter:",
+          "param_types": [
+            null,
+            "String"
+          ],
+          "description": "An open file-chooser filtered to one pattern (no filter UI).",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpen(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "open:startIn:",
+          "param_types": [
+            null,
+            "String"
+          ],
+          "description": "An open file-chooser starting in a directory.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpen(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), ::std::string(), {1})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "open:filter:startIn:",
+          "param_types": [
+            null,
+            "String",
+            "String"
+          ],
+          "description": "An open file-chooser filtered to one pattern, starting in a directory.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpen(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1}, {2})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "open:filters:",
+          "param_types": [
+            null,
+            "Array"
+          ],
+          "description": "An open file-chooser with a selectable set of filters (an indicator or dropdown).",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpenFiltered(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "open:filters:startIn:",
+          "param_types": [
+            null,
+            "Array",
+            "String"
+          ],
+          "description": "An open file-chooser with selectable filters, starting in a directory.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeOpenFiltered(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1}, {2})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "save:",
+          "description": "A save file-chooser; the completion receives the chosen path (directory joined with the typed filename), empty on cancel.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeSave(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "save:filename:",
+          "param_types": [
+            null,
+            "String"
+          ],
+          "description": "A save file-chooser pre-filled with a default filename.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeSave(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "save:filename:startIn:",
+          "param_types": [
+            null,
+            "String",
+            "String"
+          ],
+          "description": "A save file-chooser with a default filename, starting in a directory.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeSave(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1}, {2})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "directory:",
+          "description": "A directory-chooser; the completion receives the chosen directory, empty on cancel.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeDirectory(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}))",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        },
+        {
+          "selector": "directory:startIn:",
+          "param_types": [
+            null,
+            "String"
+          ],
+          "description": "A directory-chooser starting in a directory.",
+          "call": "::Yeet::Graphics::UI::FileDialogOverlay::makeDirectory(::std::make_shared<::Yeet::Graphics::UI::EventHandler>({0}), {1})",
+          "closure_args": {
+            "0": {
+              "param_type": "UIEvent",
+              "stored": true,
+              "owner": "Invocation"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "properties": {
+    "UIEvent": {
+      "type": {
+        "call": "{recv}.type",
+        "returns": "UIEventType",
+        "description": "The kind of event (click, key press, drag, \u2026)."
+      },
+      "stringValue": {
+        "call": "{recv}.stringValue",
+        "returns": "String",
+        "description": "The event's text payload \u2014 typed text, key name, or selected item."
+      },
+      "floatValue": {
+        "call": "{recv}.floatValue",
+        "returns": "Float",
+        "description": "The event's floating-point payload \u2014 e.g. a slider or number-input value."
+      },
+      "boolValue": {
+        "call": "{recv}.boolValue",
+        "returns": "Bool",
+        "description": "The event's boolean payload \u2014 e.g. a checkbox or toggle state."
+      },
+      "intValue": {
+        "call": "{recv}.intValue",
+        "returns": "Int",
+        "description": "The event's integer payload \u2014 e.g. a selected or tab index."
+      },
+      "x": {
+        "call": "{recv}.x",
+        "returns": "Int",
+        "description": "The event's x position, relative to the widget."
+      },
+      "y": {
+        "call": "{recv}.y",
+        "returns": "Int",
+        "description": "The event's y position, relative to the widget."
+      },
+      "wx": {
+        "call": "{recv}.wx",
+        "returns": "Int",
+        "description": "The event's x position in window-absolute coordinates (drag events)."
+      },
+      "wy": {
+        "call": "{recv}.wy",
+        "returns": "Int",
+        "description": "The event's y position in window-absolute coordinates (drag events)."
+      },
+      "topic": {
+        "call": "{recv}.topic",
+        "returns": "String",
+        "description": "The ControlBus topic the event was published on."
+      }
+    },
+    "Style": {
+      "backgroundColor": {
+        "call": "{recv}.backgroundColor",
+        "returns": "String",
+        "description": "Set the background fill colour."
+      },
+      "hoverColor": {
+        "call": "{recv}.hoverColor",
+        "returns": "String",
+        "description": "Set the background colour shown on hover."
+      },
+      "activeColor": {
+        "call": "{recv}.activeColor",
+        "returns": "String",
+        "description": "Set the background colour shown while pressed or active."
+      },
+      "disabledColor": {
+        "call": "{recv}.disabledColor",
+        "returns": "String",
+        "description": "Set the background colour shown when disabled."
+      },
+      "textColor": {
+        "call": "{recv}.textColor",
+        "returns": "String",
+        "description": "Set the text colour."
+      },
+      "hoverTextColor": {
+        "call": "{recv}.hoverTextColor",
+        "returns": "String",
+        "description": "Set the text colour shown on hover."
+      },
+      "disabledTextColor": {
+        "call": "{recv}.disabledTextColor",
+        "returns": "String",
+        "description": "Set the text colour shown when disabled."
+      },
+      "borderColor": {
+        "call": "{recv}.borderColor",
+        "returns": "String",
+        "description": "Set the border colour."
+      },
+      "borderWidth": {
+        "call": "{recv}.borderWidth",
+        "returns": "Int",
+        "description": "Set the border width in pixels."
+      },
+      "borderRadius": {
+        "call": "{recv}.borderRadius",
+        "returns": "Int",
+        "description": "Set the corner radius in pixels."
+      },
+      "accentColor": {
+        "call": "{recv}.accentColor",
+        "returns": "String",
+        "description": "Set the accent colour used for highlights and selection."
+      },
+      "wellColor": {
+        "call": "{recv}.wellColor",
+        "returns": "String"
+      },
+      "wellColorTop": {
+        "call": "{recv}.wellColorTop",
+        "returns": "String"
+      },
+      "wellColorBottom": {
+        "call": "{recv}.wellColorBottom",
+        "returns": "String"
+      },
+      "topColor": {
+        "call": "{recv}.topColor",
+        "returns": "String",
+        "description": "Set the top colour of a vertical background gradient."
+      },
+      "bottomColor": {
+        "call": "{recv}.bottomColor",
+        "returns": "String",
+        "description": "Set the bottom colour of a vertical background gradient."
+      },
+      "highlightColor": {
+        "call": "{recv}.highlightColor",
+        "returns": "String",
+        "description": "Set the inner top highlight line colour."
+      },
+      "shadowLineColor": {
+        "call": "{recv}.shadowLineColor",
+        "returns": "String",
+        "description": "Set the inner bottom shadow line colour."
+      },
+      "shadowColor": {
+        "call": "{recv}.shadowColor",
+        "returns": "String",
+        "description": "Set the inner bottom shadow line colour."
+      },
+      "shadowBlur": {
+        "call": "{recv}.shadowBlur",
+        "returns": "Int",
+        "description": "Set the inner bottom shadow line colour."
+      },
+      "shadowOffsetX": {
+        "call": "{recv}.shadowOffsetX",
+        "returns": "Int",
+        "description": "Set the inner bottom shadow line colour."
+      },
+      "shadowOffsetY": {
+        "call": "{recv}.shadowOffsetY",
+        "returns": "Int",
+        "description": "Set the inner bottom shadow line colour."
+      },
+      "fontSize": {
+        "call": "{recv}.fontSize",
+        "returns": "Int",
+        "description": "Set the font size in points."
+      },
+      "fontWeight": {
+        "call": "{recv}.fontWeight",
+        "returns": "Int",
+        "description": "Set the font weight (CSS-like; 600 and up renders bold)."
+      },
+      "fontPath": {
+        "call": "{recv}.fontPath",
+        "returns": "String"
+      },
+      "padding": {
+        "call": "{recv}.padding",
+        "returns": "Int",
+        "description": "Set the inner padding in pixels."
+      },
+      "headerGap": {
+        "call": "{recv}.headerGap",
+        "returns": "Int"
+      },
+      "thumbRadius": {
+        "call": "{recv}.thumbRadius",
+        "returns": "Int"
+      },
+      "trackThickness": {
+        "call": "{recv}.trackThickness",
+        "returns": "Int"
+      },
+      "borderColorTop": {
+        "call": "{recv}.borderColorTop",
+        "returns": "String"
+      },
+      "borderColorRight": {
+        "call": "{recv}.borderColorRight",
+        "returns": "String"
+      },
+      "borderColorBottom": {
+        "call": "{recv}.borderColorBottom",
+        "returns": "String"
+      },
+      "borderColorLeft": {
+        "call": "{recv}.borderColorLeft",
+        "returns": "String"
+      },
+      "borderColorInnerTop": {
+        "call": "{recv}.borderColorInnerTop",
+        "returns": "String"
+      },
+      "borderColorInnerRight": {
+        "call": "{recv}.borderColorInnerRight",
+        "returns": "String"
+      },
+      "borderColorInnerBottom": {
+        "call": "{recv}.borderColorInnerBottom",
+        "returns": "String"
+      },
+      "borderColorInnerLeft": {
+        "call": "{recv}.borderColorInnerLeft",
+        "returns": "String"
+      }
+    },
+    "UIElement": {
+      "frameWidth": {
+        "call": "{recv}->_frame_w",
+        "returns": "Int",
+        "description": "The element's laid-out width, in pixels."
+      },
+      "frameHeight": {
+        "call": "{recv}->_frame_h",
+        "returns": "Int",
+        "description": "The element's laid-out height, in pixels."
+      },
+      "frameX": {
+        "call": "{recv}->_frame_x",
+        "returns": "Int",
+        "description": "The element's x position within its parent, in pixels."
+      },
+      "frameY": {
+        "call": "{recv}->_frame_y",
+        "returns": "Int",
+        "description": "The element's y position within its parent, in pixels."
+      },
+      "style": {
+        "call": "{recv}->style",
+        "returns": "Style",
+        "description": "The element's visual properties (colors, padding, font, border); read and set as `self.style`."
+      }
+    },
+    "UIControl": {
+      "controlPressed": {
+        "call": "{recv}->controlPressed",
+        "returns": "Bool",
+        "description": "Whether the control is currently pressed."
+      },
+      "controlHovered": {
+        "call": "{recv}->controlHovered",
+        "returns": "Bool",
+        "description": "Whether the pointer is currently hovering the control."
+      }
+    }
+  },
+  "members": {
+    "Badge": {
+      "methods": {
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setText": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "Button": {
+      "methods": {
+        "isActive": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setActive": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setLabel": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPressed": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl",
+        "UIClickable"
+      ]
+    },
+    "Checkbox": {
+      "methods": {
+        "checked": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setChecked": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setLabel": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl",
+        "UIClickable"
+      ]
+    },
+    "ContextMenu": {
+      "methods": {
+        "_hitItem": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_totalH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "addItem": [
+          [
+            2,
+            2
+          ]
+        ],
+        "addSeparator": [
+          [
+            0,
+            0
+          ]
+        ],
+        "clear": [
+          [
+            0,
+            0
+          ]
+        ],
+        "contains": [
+          [
+            2,
+            2
+          ]
+        ],
+        "defaultStyle": [
+          [
+            0,
+            0
+          ]
+        ],
+        "hide": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            2,
+            2
+          ]
+        ],
+        "onHover": [
+          [
+            2,
+            2
+          ]
+        ],
+        "render": [
+          [
+            4,
+            4
+          ]
+        ],
+        "show": [
+          [
+            4,
+            4
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Decision": {
+      "methods": {},
+      "bases": []
+    },
+    "Divider": {
+      "methods": {
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setOrientation": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "Dropdown": {
+      "methods": {
+        "_popupH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_rowH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "addItem": [
+          [
+            1,
+            1
+          ]
+        ],
+        "clearItems": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "overflowH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "renderPopup": [
+          [
+            1,
+            1
+          ]
+        ],
+        "selectedIndex": [
+          [
+            0,
+            0
+          ]
+        ],
+        "selectedItem": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setMaxRows": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPlaceholder": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setSelected": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl",
+        "UIClickable"
+      ]
+    },
+    "ElementEntry": {
+      "methods": {},
+      "bases": []
+    },
+    "EventHandler": {
+      "methods": {
+        "fire": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "enable_shared_from_this"
+      ]
+    },
+    "Expander": {
+      "methods": {
+        "_clearContentDirect": [
+          [
+            0,
+            0
+          ]
+        ],
+        "addContent": [
+          [
+            1,
+            1
+          ]
+        ],
+        "clearContent": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isExpanded": [
+          [
+            0,
+            0
+          ]
+        ],
+        "layout": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setEventHandler": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setExpanded": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTitle": [
+          [
+            1,
+            1
+          ]
+        ],
+        "title": [
+          [
+            0,
+            0
+          ]
+        ],
+        "toggle": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "UIContainerBase"
+      ]
+    },
+    "ExpanderHeader": {
+      "methods": {
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTitle": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl",
+        "UIClickable"
+      ]
+    },
+    "FileDialog": {
+      "methods": {
+        "_activeFilter": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_back_x": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_back_y": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_body_y": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_cancel": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_close_x": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_close_y": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_confirm": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_dlg_x": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_dlg_y": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_drawIcon": [
+          [
+            7,
+            7
+          ]
+        ],
+        "_fillStrip": [
+          [
+            4,
+            4
+          ]
+        ],
+        "_filterLabel": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_filter_ctl_w": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_filter_ctl_x": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_filter_y": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_hasFilterRow": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_inBack": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_inClose": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_inFilterCtl": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_list_h": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_list_w": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_list_x": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_list_y": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_load_entries": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_navigate": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_popupRowAt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_popup_h": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_popup_row_h": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_popup_y": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_scrollToSelected": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_styleFrom": [
+          [
+            1,
+            1
+          ]
+        ],
+        "awaitingReplace": [
+          [
+            0,
+            0
+          ]
+        ],
+        "contains": [
+          [
+            4,
+            4
+          ]
+        ],
+        "handleKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "hide": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            4,
+            4
+          ]
+        ],
+        "onScroll": [
+          [
+            3,
+            3
+          ]
+        ],
+        "render": [
+          [
+            4,
+            4
+          ]
+        ],
+        "setOnResult": [
+          [
+            1,
+            1
+          ]
+        ],
+        "show": [
+          [
+            3,
+            5
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "FileDialogOverlay": {
+      "methods": {
+        "capturesInput": [
+          [
+            0,
+            0
+          ]
+        ],
+        "makeDirectory": [
+          [
+            1,
+            2
+          ]
+        ],
+        "makeOpen": [
+          [
+            1,
+            3
+          ]
+        ],
+        "makeOpenFiltered": [
+          [
+            2,
+            3
+          ]
+        ],
+        "makeSave": [
+          [
+            1,
+            3
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onScroll": [
+          [
+            3,
+            3
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setOnResult": [
+          [
+            1,
+            1
+          ]
+        ],
+        "show": [
+          [
+            3,
+            5
+          ]
+        ],
+        "wantsDismiss": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "Overlay"
+      ]
+    },
+    "FrameBuffer": {
+      "methods": {},
+      "bases": []
+    },
+    "FrameDriver": {
+      "methods": {
+        "clearDirty": [
+          [
+            0,
+            0
+          ]
+        ],
+        "dirty": [
+          [
+            0,
+            0
+          ]
+        ],
+        "pumpOnce": [
+          [
+            1,
+            1
+          ]
+        ],
+        "registerFds": [
+          [
+            0,
+            0
+          ]
+        ],
+        "unregisterFds": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "GridContainer": {
+      "methods": {
+        "layout": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setColumns": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIContainerBase"
+      ]
+    },
+    "HorizontalList": {
+      "methods": {
+        "layout": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "UIContainerBase"
+      ]
+    },
+    "IFocusManager": {
+      "methods": {
+        "requestBlur": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFocus": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Image": {
+      "methods": {
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFile": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setScaleMode": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "Label": {
+      "methods": {
+        "getText": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setAlign": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setText": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "Menu": {
+      "methods": {
+        "_hitItem": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_totalDropH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "addItem": [
+          [
+            2,
+            3
+          ]
+        ],
+        "addSeparator": [
+          [
+            0,
+            0
+          ]
+        ],
+        "dropContains": [
+          [
+            2,
+            2
+          ]
+        ],
+        "itemWithKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "renderDrop": [
+          [
+            8,
+            8
+          ]
+        ],
+        "setItemChecked": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setItemEnabled": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setVisible": [
+          [
+            1,
+            1
+          ]
+        ],
+        "toggleItemChecked": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "MenuBar": {
+      "methods": {
+        "_hitTitle": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_layout": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_openMenu": [
+          [
+            3,
+            3
+          ]
+        ],
+        "addMenu": [
+          [
+            1,
+            1
+          ]
+        ],
+        "closeAll": [
+          [
+            0,
+            0
+          ]
+        ],
+        "containsPoint": [
+          [
+            2,
+            2
+          ]
+        ],
+        "handleKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isOpen": [
+          [
+            0,
+            0
+          ]
+        ],
+        "itemWithKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onClick": [
+          [
+            4,
+            4
+          ]
+        ],
+        "onHover": [
+          [
+            4,
+            4
+          ]
+        ],
+        "render": [
+          [
+            3,
+            3
+          ]
+        ],
+        "setItemChecked": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setItemEnabled": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setMenuVisible": [
+          [
+            2,
+            2
+          ]
+        ],
+        "takePendingSelect": [
+          [
+            0,
+            0
+          ]
+        ],
+        "toggleItemChecked": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "MenuItem": {
+      "methods": {
+        "getItemKey": [
+          [
+            0,
+            0
+          ]
+        ],
+        "getLabel": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isChecked": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isEnabled": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setChecked": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setEnabled": [
+          [
+            1,
+            1
+          ]
+        ],
+        "toggleChecked": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "ModalOverlay": {
+      "methods": {
+        "_ptInPanel": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_resolvedScrim": [
+          [
+            0,
+            0
+          ]
+        ],
+        "capturesInput": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "passesPointToTree": [
+          [
+            2,
+            2
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPanel": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setScrimColor": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Overlay"
+      ]
+    },
+    "MultiLineTextInput": {
+      "methods": {
+        "_barAt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_barPress": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_barTo": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_caretRow": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_clampScroll": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_clearSelection": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_colAtX": [
+          [
+            3,
+            3
+          ]
+        ],
+        "_contentH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_cursorAtPos": [
+          [
+            4,
+            4
+          ]
+        ],
+        "_deleteSelection": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_emitChange": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_fillFocusEvent": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_fontPx": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_hBar": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_hasSelection": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_layout": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_lineAtRow": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_lineH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_lineTableFresh": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_moveHomeEnd": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_movePage": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_moveRows": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_moveVertical": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_now_ms": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_onGainFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_onResignFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_push_undo": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_redo": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_restore_undo": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_rowOfCol": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_rowTop": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_rowsOf": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_scrollPixels": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_scrollToCursor": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_selHiCol": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_selHiLine": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_selLoCol": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_selLoLine": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_selReversed": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_setTrail": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_syncCaches": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_table": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_totalRows": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_trailing": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_undo": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_undo_trim": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_vBar": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_viewW": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_wrapReady": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_wrapping": [
+          [
+            0,
+            0
+          ]
+        ],
+        "blur": [
+          [
+            0,
+            0
+          ]
+        ],
+        "getText": [
+          [
+            0,
+            0
+          ]
+        ],
+        "handleKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDragEnd": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDragMove": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDragStart": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "scrollWheel": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setPlaceholder": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setText": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setWrap": [
+          [
+            1,
+            1
+          ]
+        ],
+        "wraps": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl",
+        "UIClickable",
+        "UIDraggable"
+      ]
+    },
+    "NumberInput": {
+      "methods": {
+        "_clamp": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_emitLiveEdit": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_fillFocusEvent": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_formatted": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_increment": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_onGainFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_onResignFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_publish": [
+          [
+            0,
+            0
+          ]
+        ],
+        "blur": [
+          [
+            0,
+            0
+          ]
+        ],
+        "getValue": [
+          [
+            0,
+            0
+          ]
+        ],
+        "handleKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "scrollWheel": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setDecimals": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setMax": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMin": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setStep": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setValue": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl",
+        "UIClickable"
+      ]
+    },
+    "Overlay": {
+      "methods": {
+        "capturesInput": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onAttach": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDetach": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onScroll": [
+          [
+            3,
+            3
+          ]
+        ],
+        "passesPointToTree": [
+          [
+            2,
+            2
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "stacksOverActiveModal": [
+          [
+            0,
+            0
+          ]
+        ],
+        "wantsDismiss": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "OverlayStack": {
+      "methods": {
+        "activeModal": [
+          [
+            0,
+            0
+          ]
+        ],
+        "attach": [
+          [
+            1,
+            1
+          ]
+        ],
+        "capturesInput": [
+          [
+            0,
+            0
+          ]
+        ],
+        "deliverClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "deliverKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "deliverScroll": [
+          [
+            3,
+            3
+          ]
+        ],
+        "detach": [
+          [
+            1,
+            1
+          ]
+        ],
+        "empty": [
+          [
+            0,
+            0
+          ]
+        ],
+        "hasActiveModal": [
+          [
+            0,
+            0
+          ]
+        ],
+        "passesPointToTree": [
+          [
+            2,
+            2
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "ProgressBar": {
+      "methods": {
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setShowLabel": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setValue": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "RadioGroup": {
+      "methods": {
+        "_hitRow": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_rowH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "addOption": [
+          [
+            1,
+            1
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "selectedIndex": [
+          [
+            0,
+            0
+          ]
+        ],
+        "selectedItem": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setSelected": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl",
+        "UIClickable"
+      ]
+    },
+    "RenderContext": {
+      "methods": {
+        "_cell_width_at": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_cells": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_face_entry_locked": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_face_for": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_face_for_path": [
+          [
+            1,
+            2
+          ]
+        ],
+        "_face_mutex": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_fontKey": [
+          [
+            0,
+            1
+          ]
+        ],
+        "_measure": [
+          [
+            5,
+            6
+          ]
+        ],
+        "_parse": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_width": [
+          [
+            4,
+            4
+          ]
+        ],
+        "_wrap": [
+          [
+            5,
+            6
+          ]
+        ],
+        "_wrapBreaks": [
+          [
+            4,
+            4
+          ]
+        ],
+        "_wrappedLineCountW": [
+          [
+            4,
+            5
+          ]
+        ],
+        "drawArc": [
+          [
+            7,
+            7
+          ]
+        ],
+        "drawBevelCircle": [
+          [
+            6,
+            8
+          ]
+        ],
+        "drawCircle": [
+          [
+            5,
+            5
+          ]
+        ],
+        "drawEdges": [
+          [
+            9,
+            13
+          ]
+        ],
+        "drawImage": [
+          [
+            3,
+            5
+          ]
+        ],
+        "drawImageMode": [
+          [
+            6,
+            6
+          ]
+        ],
+        "drawLine": [
+          [
+            5,
+            5
+          ]
+        ],
+        "drawPoly": [
+          [
+            2,
+            2
+          ]
+        ],
+        "drawRect": [
+          [
+            5,
+            5
+          ]
+        ],
+        "drawRoundedRect": [
+          [
+            7,
+            7
+          ]
+        ],
+        "drawShadow": [
+          [
+            6,
+            6
+          ]
+        ],
+        "drawStyle": [
+          [
+            5,
+            8
+          ]
+        ],
+        "drawStyleCircleEdges": [
+          [
+            4,
+            4
+          ]
+        ],
+        "drawStyleEdges": [
+          [
+            5,
+            6
+          ]
+        ],
+        "drawSurface": [
+          [
+            6,
+            8
+          ]
+        ],
+        "drawTabTop": [
+          [
+            11,
+            11
+          ]
+        ],
+        "drawText": [
+          [
+            5,
+            8
+          ]
+        ],
+        "drawTextWrapped": [
+          [
+            7,
+            9
+          ]
+        ],
+        "fillArc": [
+          [
+            7,
+            7
+          ]
+        ],
+        "fillCircle": [
+          [
+            4,
+            4
+          ]
+        ],
+        "fillGradientV": [
+          [
+            6,
+            6
+          ]
+        ],
+        "fillGradientVRounded": [
+          [
+            7,
+            7
+          ]
+        ],
+        "fillPoly": [
+          [
+            2,
+            2
+          ]
+        ],
+        "fillRect": [
+          [
+            5,
+            5
+          ]
+        ],
+        "fillRoundedRect": [
+          [
+            6,
+            6
+          ]
+        ],
+        "height": [
+          [
+            0,
+            0
+          ]
+        ],
+        "measureText": [
+          [
+            2,
+            4
+          ]
+        ],
+        "measuredOr": [
+          [
+            3,
+            5
+          ]
+        ],
+        "popClip": [
+          [
+            0,
+            0
+          ]
+        ],
+        "pushClip": [
+          [
+            4,
+            4
+          ]
+        ],
+        "textOffsets": [
+          [
+            3,
+            5
+          ]
+        ],
+        "textWidth": [
+          [
+            2,
+            4
+          ]
+        ],
+        "width": [
+          [
+            0,
+            0
+          ]
+        ],
+        "wrappedLineCount": [
+          [
+            3,
+            5
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "ScrollView": {
+      "methods": {
+        "_fireScroll": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_hitScroll": [
+          [
+            4,
+            4
+          ]
+        ],
+        "_inScrollbar": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_sbEdges": [
+          [
+            7,
+            7
+          ]
+        ],
+        "_sbRadius": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_sbW": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_scrollbarJump": [
+          [
+            1,
+            1
+          ]
+        ],
+        "kick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "kickBy": [
+          [
+            1,
+            1
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "scroll": [
+          [
+            1,
+            1
+          ]
+        ],
+        "scrollTo": [
+          [
+            1,
+            1
+          ]
+        ],
+        "scrollY": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setChild": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setContentHeight": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setContentWidth": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setOnScroll": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setOrientation": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPassthrough": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setScrollbarWidth": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setStep": [
+          [
+            1,
+            1
+          ]
+        ],
+        "tick": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "SelectList": {
+      "methods": {
+        "_contentH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_fillFocusEvent": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_hitRow": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_rowH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_scrollBy": [
+          [
+            1,
+            1
+          ]
+        ],
+        "addItem": [
+          [
+            1,
+            1
+          ]
+        ],
+        "clearItems": [
+          [
+            0,
+            0
+          ]
+        ],
+        "handleKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "scrollWheel": [
+          [
+            1,
+            1
+          ]
+        ],
+        "selectedIndex": [
+          [
+            0,
+            0
+          ]
+        ],
+        "selectedItem": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setSelected": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl",
+        "UIClickable"
+      ]
+    },
+    "Slider": {
+      "methods": {
+        "_autoThumbRadius": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_thumbPos": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_thumbRadius": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_thumbX": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_thumbY": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_trackEnd": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_trackHalf": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_trackLeft": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_trackRight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_trackStart": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_updateFromPos": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_updateFromX": [
+          [
+            1,
+            1
+          ]
+        ],
+        "getValue": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onDragEnd": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDragMove": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDragStart": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMax": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMin": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMinMax": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setOrientation": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setValue": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl",
+        "UIDraggable"
+      ]
+    },
+    "Spacer": {
+      "methods": {
+        "isSpacer": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFixed": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "Splitter": {
+      "methods": {
+        "_doLayout": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_hitDivider": [
+          [
+            2,
+            2
+          ]
+        ],
+        "getSplitRatio": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setDividerWidth": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFirst": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMinFirst": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMinSecond": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setSecond": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setSplitRatio": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "StatusBar": {
+      "methods": {
+        "addSection": [
+          [
+            1,
+            1
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMsgKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setSectionAt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setSectionAt_msgKey": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setText": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "Style": {
+      "methods": {
+        "dark": [
+          [
+            0,
+            0
+          ]
+        ],
+        "defaultStyle": [
+          [
+            0,
+            0
+          ]
+        ],
+        "flat": [
+          [
+            0,
+            0
+          ]
+        ],
+        "hasEdgeVariation": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isBeveled": [
+          [
+            0,
+            0
+          ]
+        ],
+        "raised": [
+          [
+            0,
+            0
+          ]
+        ],
+        "textFor": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "TabView": {
+      "methods": {
+        "_hitTab": [
+          [
+            2,
+            2
+          ]
+        ],
+        "activeIndex": [
+          [
+            0,
+            0
+          ]
+        ],
+        "addTab": [
+          [
+            2,
+            2
+          ]
+        ],
+        "handleClick": [
+          [
+            2,
+            2
+          ]
+        ],
+        "handleHover": [
+          [
+            3,
+            3
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setActive": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTabHeight": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl"
+      ]
+    },
+    "TextInput": {
+      "methods": {
+        "_clearSelection": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_cursorAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_deleteSelection": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_emitChange": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_fillFocusEvent": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_hasSelection": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_now_ms": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_onGainFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_onResignFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_push_undo": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_redo": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_selHi": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_selLo": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_undo": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_undo_trim": [
+          [
+            0,
+            0
+          ]
+        ],
+        "blur": [
+          [
+            0,
+            0
+          ]
+        ],
+        "getText": [
+          [
+            0,
+            0
+          ]
+        ],
+        "handleKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isFocused": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDragEnd": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDragMove": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDragStart": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setMaxLen": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPlaceholder": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setText": [
+          [
+            1,
+            1
+          ]
+        ],
+        "text": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl",
+        "UIClickable",
+        "UIDraggable"
+      ]
+    },
+    "TimerState": {
+      "methods": {},
+      "bases": []
+    },
+    "ToastManager": {
+      "methods": {
+        "_nextWake": [
+          [
+            0,
+            0
+          ]
+        ],
+        "empty": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            5,
+            5
+          ]
+        ],
+        "show": [
+          [
+            6,
+            6
+          ]
+        ],
+        "tick": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "ToastOverlay": {
+      "methods": {
+        "_now_ms": [
+          [
+            0,
+            0
+          ]
+        ],
+        "capturesInput": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "show": [
+          [
+            5,
+            5
+          ]
+        ]
+      },
+      "bases": [
+        "Overlay"
+      ]
+    },
+    "Toggle": {
+      "methods": {
+        "isOn": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setLabel": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setOn": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIControl",
+        "UIClickable"
+      ]
+    },
+    "Tooltip": {
+      "methods": {
+        "defaultStyle": [
+          [
+            0,
+            0
+          ]
+        ],
+        "hide": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            4,
+            4
+          ]
+        ],
+        "show": [
+          [
+            4,
+            4
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "UIClickable": {
+      "methods": {
+        "onClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPressed": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "UIContainerBase": {
+      "methods": {
+        "_addKidDirect": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_clearKidsDirect": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_hitChild": [
+          [
+            2,
+            2
+          ]
+        ],
+        "addKid": [
+          [
+            1,
+            1
+          ]
+        ],
+        "clearKids": [
+          [
+            0,
+            0
+          ]
+        ],
+        "layout": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "overflowH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setClipsChildren": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setGap": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setPadding": [
+          [
+            1,
+            1
+          ]
+        ],
+        "shadowExtH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "shadowExtW": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "UIControl": {
+      "methods": {
+        "_fillFocusEvent": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_fireBlur": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_fireFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_onGainFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_onResignFocus": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_set_pressed": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onBlur": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onFocus": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onHover": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setEventHandler": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setOnBlur": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setOnFocus": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "UIDefaults": {
+      "methods": {},
+      "bases": []
+    },
+    "UIDraggable": {
+      "methods": {
+        "onDragEnd": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDragMove": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDragStart": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "UIEditable": {
+      "methods": {
+        "onChange": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "UIElement": {
+      "methods": {
+        "_adoptStyle": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_applyComponentStyle": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_autoRole": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_isPinned": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_recordGeom": [
+          [
+            8,
+            8
+          ]
+        ],
+        "_ui_post": [
+          [
+            1,
+            1
+          ]
+        ],
+        "applyRole": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isSpacer": [
+          [
+            0,
+            0
+          ]
+        ],
+        "markDirty": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ],
+        "overflowH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setAccentColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setActiveColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBackgroundColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setEnabled": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setHoverColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMaxHeight": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMinHeight": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setStyle": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTextColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTooltip": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setVisible": [
+          [
+            1,
+            1
+          ]
+        ],
+        "shadowExtH": [
+          [
+            0,
+            0
+          ]
+        ],
+        "shadowExtW": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "UIStyleable",
+        "enable_shared_from_this"
+      ]
+    },
+    "UIEvent": {
+      "methods": {},
+      "bases": []
+    },
+    "UIKey": {
+      "methods": {},
+      "bases": []
+    },
+    "UIKeymap": {
+      "methods": {
+        "attach": [
+          [
+            1,
+            1
+          ]
+        ],
+        "ok": [
+          [
+            0,
+            0
+          ]
+        ],
+        "refresh": [
+          [
+            0,
+            0
+          ]
+        ],
+        "translate": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "UIQueue": {
+      "methods": {
+        "drain": [
+          [
+            0,
+            0
+          ]
+        ],
+        "empty": [
+          [
+            0,
+            0
+          ]
+        ],
+        "instance": [
+          [
+            0,
+            0
+          ]
+        ],
+        "mark_ui_thread": [
+          [
+            0,
+            0
+          ]
+        ],
+        "on_ui_thread": [
+          [
+            0,
+            0
+          ]
+        ],
+        "push": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "UIStyleable": {
+      "methods": {
+        "setAccentColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setActiveColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBackgroundColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setBorderColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setHoverColor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTextColor": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "VerticalList": {
+      "methods": {
+        "layout": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minWidth": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "UIContainerBase"
+      ]
+    },
+    "Window": {
+      "methods": {
+        "_applyThemeToChrome": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_applyThemeToMenubar": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_apply_hover": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_clearAllFocus": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_clearDirty": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_copyToClipboard": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_deepLayout": [
+          [
+            3,
+            3
+          ]
+        ],
+        "_deleteSelectedText": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_doReloadTheme": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_find_ctrl": [
+          [
+            5,
+            5
+          ]
+        ],
+        "_fireMenuSelect": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_getSelectedText": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_handle_pointer_motion": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_headless_render": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_isDirty": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_keycode_to_string": [
+          [
+            2,
+            3
+          ]
+        ],
+        "_markAllDirty": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_menubar_h": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_now_ms": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_overlayCapturesInput": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_parse_color": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_pasteText": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_pollAndDispatch": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_reapplyRoles": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_redraw": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_relayout": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_renderOverlays": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_requestPaste": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_wake": [
+          [
+            0,
+            0
+          ]
+        ],
+        "addChild": [
+          [
+            5,
+            5
+          ]
+        ],
+        "addChildFlex": [
+          [
+            5,
+            5
+          ]
+        ],
+        "addKeyHandler": [
+          [
+            1,
+            1
+          ]
+        ],
+        "addKeyHandlerRaw": [
+          [
+            1,
+            1
+          ]
+        ],
+        "attachOverlay": [
+          [
+            1,
+            1
+          ]
+        ],
+        "beginWait": [
+          [
+            0,
+            0
+          ]
+        ],
+        "cancelTimer": [
+          [
+            1,
+            1
+          ]
+        ],
+        "clearKeyHandlers": [
+          [
+            0,
+            0
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "create": [
+          [
+            3,
+            3
+          ]
+        ],
+        "detachOverlay": [
+          [
+            1,
+            1
+          ]
+        ],
+        "drainEvents": [
+          [
+            0,
+            0
+          ]
+        ],
+        "drainQueue": [
+          [
+            0,
+            0
+          ]
+        ],
+        "endWait": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fillRect": [
+          [
+            5,
+            5
+          ]
+        ],
+        "fillRectClick": [
+          [
+            6,
+            6
+          ]
+        ],
+        "fireClick": [
+          [
+            2,
+            2
+          ]
+        ],
+        "fireKey": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fireRightClick": [
+          [
+            0,
+            0
+          ]
+        ],
+        "inputFds": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onRightClick": [
+          [
+            1,
+            1
+          ]
+        ],
+        "pixelAt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "present": [
+          [
+            1,
+            1
+          ]
+        ],
+        "registerTimer_withInterval": [
+          [
+            2,
+            2
+          ]
+        ],
+        "reloadTheme": [
+          [
+            1,
+            1
+          ]
+        ],
+        "reloadThemeStr": [
+          [
+            1,
+            1
+          ]
+        ],
+        "renderToBitmap": [
+          [
+            0,
+            0
+          ]
+        ],
+        "renderToPng": [
+          [
+            1,
+            1
+          ]
+        ],
+        "requestBlur": [
+          [
+            1,
+            1
+          ]
+        ],
+        "run": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setBackground": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setCloseOnEscape": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFixedSize": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setFocus": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMenuBar": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMinSize": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setModalActive": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setNaturalScroll": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setOnMenuSelect": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setStyle": [
+          [
+            1,
+            1
+          ]
+        ],
+        "shouldClose": [
+          [
+            0,
+            0
+          ]
+        ],
+        "showContextMenu": [
+          [
+            1,
+            1
+          ]
+        ],
+        "startTimer": [
+          [
+            1,
+            1
+          ]
+        ],
+        "stopTimer": [
+          [
+            1,
+            1
+          ]
+        ],
+        "tickTimers": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "IFocusManager",
+        "WindowBackend"
+      ]
+    },
+    "WindowBackend": {
+      "methods": {
+        "beginWait": [
+          [
+            0,
+            0
+          ]
+        ],
+        "drainEvents": [
+          [
+            0,
+            0
+          ]
+        ],
+        "endWait": [
+          [
+            1,
+            1
+          ]
+        ],
+        "inputFds": [
+          [
+            0,
+            0
+          ]
+        ],
+        "present": [
+          [
+            1,
+            1
+          ]
+        ],
+        "shouldClose": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "ZStack": {
+      "methods": {
+        "_addKidDirect": [
+          [
+            5,
+            5
+          ]
+        ],
+        "_addKidFlexDirect": [
+          [
+            5,
+            5
+          ]
+        ],
+        "_clearKidsDirect": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_hitChild": [
+          [
+            2,
+            2
+          ]
+        ],
+        "addKid": [
+          [
+            5,
+            5
+          ]
+        ],
+        "addKidFlex": [
+          [
+            5,
+            5
+          ]
+        ],
+        "clearKids": [
+          [
+            0,
+            0
+          ]
+        ],
+        "minHeight": [
+          [
+            0,
+            0
+          ]
+        ],
+        "render": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "UIElement"
+      ]
+    },
+    "_UIImageCache": {
+      "methods": {
+        "_now_ms": [
+          [
+            0,
+            0
+          ]
+        ],
+        "find": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    }
+  },
+  "enums": {
+    "UIEventType": {
+      "cpp": "::Yeet::Graphics::UI::UIEventType",
+      "cases": [
+        {
+          "name": "Click",
+          "value": 0,
+          "description": "A click or primary activation of the widget."
+        },
+        {
+          "name": "KeyPress",
+          "value": 1,
+          "description": "A key was pressed while the widget had focus."
+        },
+        {
+          "name": "TextChanged",
+          "value": 2,
+          "description": "The widget's text content changed."
+        },
+        {
+          "name": "ValueChanged",
+          "value": 3,
+          "description": "The widget's value changed (slider, number input, \u2026)."
+        },
+        {
+          "name": "Toggled",
+          "value": 4,
+          "description": "A checkbox or toggle switched on or off."
+        },
+        {
+          "name": "SelectionChanged",
+          "value": 5,
+          "description": "The selected item or index changed."
+        },
+        {
+          "name": "TabChanged",
+          "value": 6,
+          "description": "The active tab changed."
+        },
+        {
+          "name": "ScrollChanged",
+          "value": 7,
+          "description": "The scroll position changed."
+        },
+        {
+          "name": "Focus",
+          "value": 8,
+          "description": "The widget gained keyboard focus."
+        },
+        {
+          "name": "Blur",
+          "value": 9,
+          "description": "The widget lost keyboard focus."
+        },
+        {
+          "name": "HoverStart",
+          "value": 10,
+          "description": "The pointer entered the widget."
+        },
+        {
+          "name": "HoverEnd",
+          "value": 11,
+          "description": "The pointer left the widget."
+        },
+        {
+          "name": "DragStart",
+          "value": 12,
+          "description": "A drag gesture began on the widget."
+        },
+        {
+          "name": "DragMove",
+          "value": 13,
+          "description": "The pointer moved during a drag."
+        },
+        {
+          "name": "DragEnd",
+          "value": 14,
+          "description": "A drag gesture ended."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,99 @@
+import Yeet.Foundation.ControlBus: ControlBus;
+import Yeet.Foundation.EventLoop: EventLoop;
+import Yeet.Foundation.OS: OS;
+import Yeet.Foundation.Timer: BackgroundTimer, TimerHandler;
+
+class TestTimer : TimerHandler {
+    Bool fired = false;
+
+    - (void) onTick {
+        self.fired = true;
+        [ControlBus publish:"timer.fired" payload:"yes"];
+    }
+}
+
+// Counts ticks; the stop:/start: test reads the count between loop passes.
+class TickCounter : TimerHandler {
+    Int ticks = 0;
+
+    - (void) onTick {
+        self.ticks = self.ticks + 1;
+    }
+}
+
+class TimerTests : YeetTest {
+    TickCounter? counter;
+
+    // A timer left armed by a failed assertion is a ref'd EventLoop handle, and
+    // the post-main drain would then never return: cancel it whatever happened.
+    - (void) teardown {
+        if (self.counter != null) {
+            [BackgroundTimer cancel:self.counter];
+            self.counter = null;
+        }
+    }
+
+    // Drive the shared loop for about `ms` milliseconds. runOnce: returns after
+    // ONE wait+dispatch pass, and any ready fd (the loop's own wake fd included)
+    // ends a pass early, so a single call isn't a bounded wait — several are.
+    - (void) pump:(EventLoop)loop ms:(Int)ms {
+        Int passes = ms / 10;
+        repeat passes {
+            [loop runOnce:10];
+        }
+    }
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        TestTimer handler = [TestTimer init];
+        [BackgroundTimer register:handler withInterval:100];
+        [BackgroundTimer start:handler];
+
+        [OS sleepMs:400];
+
+        if (handler.fired) {
+            [__sb appendLine:("timer_test: 1/1 PASS")];
+        } else {
+            [__sb appendLine:("timer_test: 0/1 FAIL")];
+        }
+
+        [BackgroundTimer cancel:handler];
+
+        [self assert:(([__sb toString]) == "timer_test: 0/1 FAIL\n") message:"output matches captured baseline"];
+    }
+
+    // A BackgroundTimer fires on whichever thread drives the EventLoop, so the
+    // test drives it with runOnce:. stop: disarms the timer but keeps the handler
+    // registered, so a later start: re-arms it at the registered interval;
+    // cancel: drops the registration. (A5: stop: used to route to a static that
+    // didn't exist, so [BackgroundTimer stop:h] failed at g++.)
+    - (void) testStopDisarmsAndStartRearms {
+        TickCounter h = [TickCounter init];
+        self.counter = h;
+        EventLoop loop = [EventLoop shared];
+
+        [BackgroundTimer register:h withInterval:20];
+        [BackgroundTimer start:h];
+        [self pump:loop ms:200];
+        [self assert:(h.ticks >= 1) message:"a started timer ticks while the loop is driven"];
+
+        [BackgroundTimer stop:h];
+        [self pump:loop ms:60];
+        Int afterStop = h.ticks;
+        [self pump:loop ms:100];
+        [self assert:(h.ticks == afterStop) message:"a stopped timer no longer ticks"];
+
+        [BackgroundTimer start:h];
+        [self pump:loop ms:200];
+        [self assert:(h.ticks > afterStop) message:"start: after stop: re-arms the registered timer"];
+
+        [BackgroundTimer cancel:h];
+        [BackgroundTimer stop:h];
+        [BackgroundTimer start:h];
+        [self pump:loop ms:60];
+        Int afterCancel = h.ticks;
+        [self pump:loop ms:100];
+        [self assert:(h.ticks == afterCancel) message:"after cancel: neither stop: nor start: finds a registration"];
+    }
+}

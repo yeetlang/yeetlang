@@ -1,0 +1,16 @@
+{
+  "//": "Hand-authored stub for Yeet.Graphics.RichText. RichText is a reference handle (ptr); create()",
+  "//2": "is the factory. TextRun is the internal per-run struct (unmarked). A few builder/accessor sends",
+  "//3": "carry hand-crafted ObjC-style selectors (YEET_API_AS: appendHighlighted:background:, the long",
+  "//4": "appendRun:…:background:, and bgColorAt -> backgroundAt:). No Blend2D dependency, so it compiles alone.",
+  "//5": "Guards removed on conversion (O-NULLGUARD: plain sends, loud-fail on a nil model).",
+  "//6": "derive_ptr_nullability (null-safety A): create -> ::Yeet::Core::NonNull<RichText>.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_graphics_richtext.h", "sources": ["yeet_graphics_richtext.cpp"], "lib": "yeet_graphics_richtext" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "RichText": "ptr" },
+  "generated": true,
+  "derive_ptr_nullability": true
+}

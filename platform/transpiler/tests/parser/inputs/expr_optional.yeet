@@ -1,0 +1,10 @@
+class A {
+    + (void) m {
+        const a = user.?name;
+        const b = user.?addr.?city;
+        const c = [db findUser:"x"].?email;
+        const d = [?node childKey:"k"];
+        const e = [?[data at:"u.0"] stringValue];
+        const f = [?user greet:"hi" loudly:true];
+    }
+}

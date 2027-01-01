@@ -1,0 +1,19 @@
+// Bandolier slice B — closures via [ControlBus subscribe:closureHandler:]
+// A closure in the closureHandler: slot is wrapped into a ClosurePacketHandler
+// (ControlBus::subscribeMain(topic, make_shared<ClosurePacketHandler>(lambda))).
+// subscribeMain returns a Subscription that owns the strong handler ref — the bus
+// itself keeps only a weak ref — so the Subscription must be kept alive until after
+// publish, otherwise the subscription is torn down before the message arrives.
+// publish dispatches synchronously on this (main) thread, so the closure runs now.
+// Expected output:  got:hello
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+
+class App {
+    + (void) main {
+        Subscription sub = [ControlBus subscribe:"greet" closureHandler:@(ControlBusPacket)m do:{
+            ConsoleStream out = [Console stdout];
+            [out writeLine:"got:" ++ m.payload];
+        }];
+        [ControlBus publish:"greet" payload:"hello"];
+    }
+}

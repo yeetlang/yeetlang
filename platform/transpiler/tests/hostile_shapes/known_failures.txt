@@ -1,0 +1,8 @@
+# Hostile shapes that do not survive today (test_hostile_shapes.py).
+#
+#   <shape file stem> <reason>
+#
+# A listed shape that fails is reported as skipped. The list is strict the other way: a listed
+# shape that now passes in every mode FAILS the suite ("stale known failure"), so an entry
+# comes out in the same change that fixes its bug. Keep this file empty when nothing is pending.
+

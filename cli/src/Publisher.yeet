@@ -1,0 +1,109 @@
+// yeet CLI — Publisher
+//
+// The WRITE side of the git integration: turns a project directory into a git
+// repository and pushes it to a remote. Deliberately separate from Fetcher,
+// which is the READ side (clone/download). The two are different operations
+// with different permissions — a consumer may only ever read a wad — so they
+// never share a code path or an assumption of access.
+//
+// Credentials are never handled here. git config (SSH keys, a credential
+// helper, a token) and the provider's repository permissions decide who may
+// push; this class only shells out to `git` and lets the developer's own
+// setup authenticate, exactly as Fetcher does for reads.
+//
+// git is run as an argv array through Process (no shell, since 2026-11-24 — audit
+// §7's follow-up): a path, URL, ref or commit message is one argument whatever it
+// contains, so there is nothing to quote and nothing to inject. shellQuote: stays
+// for the callers that still build a shell command line (the tests' fixtures).
+import Yeet.Foundation.OS: Process, ProcessResult;
+
+class Publisher {
+    // POSIX single-quote a value for safe interpolation into a shelled-out
+    // command. Wrap in single quotes and rewrite each embedded quote as the
+    // classic '\'' sequence (close-quote, escaped-quote, reopen-quote):
+    //   abc  -> 'abc'
+    //   a'b  -> 'a'\''b'
+    + (String) shellQuote:(String)s {
+        String inner = [s replaceAll:"'" with:"'\\''"];
+        return ("'" ++ (inner ++ "'"));
+    }
+
+    // git init -b main in dir (idempotent). 0 = success.
+    + (Int) initRepository:(String)dir {
+        return [Publisher git:@["init", "-b", "main", "-q", dir]];
+    }
+
+    // One git invocation, argv-style, inheriting nothing from a shell. Returns the
+    // exit code; git's own stderr is passed through so a failure is visible.
+    + (Int) git:(Array#String)args {
+        Array#String argv = @["git"];
+        [argv appendAll:args];
+        ProcessResult r = [Process run:argv];
+        if ([r exitCode] != 0 && [[r stderrText] length] > 0) { [[Console stderr] writeText:[r stderrText]]; }
+        return [r exitCode];
+    }
+
+    // Stage everything and commit with message, using the repo's configured
+    // identity. 0 = success. A missing user.name/user.email is a git error the
+    // caller is expected to have pre-flighted.
+    + (Int) commitAll:(String)dir message:(String)msg {
+        Int add = [Publisher git:@["-C", dir, "add", "-A"]];
+        if (add != 0) { return add; }
+        return [Publisher git:@["-C", dir, "commit", "-q", "-m", msg]];
+    }
+
+    // Create an annotated tag. 0 = success.
+    + (Int) tagAnnotated:(String)dir tag:(String)tag message:(String)msg {
+        return [Publisher git:@["-C", dir, "tag", "-a", tag, "-m", msg]];
+    }
+
+    // Push a branch to a remote URL. 0 = success.
+    + (Int) pushBranch:(String)dir branch:(String)branch to:(String)url {
+        return [Publisher git:@["-C", dir, "push", url, branch]];
+    }
+
+    // Push a tag to a remote URL. 0 = success.
+    + (Int) pushTag:(String)dir tag:(String)tag to:(String)url {
+        return [Publisher git:@["-C", dir, "push", url, tag]];
+    }
+
+    // True if the remote URL already advertises any refs — i.e. the repository
+    // is not empty. A first publish refuses a non-empty remote, so the push
+    // can never clobber existing history.
+    + (Bool) remoteHasRefs:(String)url {
+        ProcessResult r = [Process run:@["git", "ls-remote", url]];   // stderr captured, not shown
+        return [[[r stdoutText] trimmed] length] > 0;
+    }
+
+    // The whole write sequence, in order: init the dir as a repo, commit
+    // everything, create the annotated tag, push the branch, push the tag.
+    // Stops and returns the first non-zero status; 0 only if every step
+    // succeeds. The caller is expected to have already refused a non-empty
+    // remote (remoteHasRefs:) so this never clobbers existing history.
+    + (Int) publishDir:(String)dir to:(String)url tag:(String)tag message:(String)msg {
+        Int rc = [Publisher initRepository:dir];
+        if (rc != 0) { return rc; }
+        rc = [Publisher commitAll:dir message:msg];
+        if (rc != 0) { return rc; }
+        rc = [Publisher tagAnnotated:dir tag:tag message:msg];
+        if (rc != 0) { return rc; }
+        rc = [Publisher pushBranch:dir branch:"main" to:url];
+        if (rc != 0) { return rc; }
+        return [Publisher pushTag:dir tag:tag to:url];
+    }
+
+    // Hide any credentials embedded in a URL before echoing it, so a token in
+    // https://user:token@host/… is never printed. Only the userinfo between
+    // '://' and the first '@' is masked; a URL without credentials is returned
+    // unchanged.
+    + (String) redact:(String)url {
+        Int scheme = [url indexOf:"://"];
+        if (scheme < 0) { return url; }
+        Int at = [url indexOf:"@"];
+        if (at < 0) { return url; }
+        if (at < (scheme + 3)) { return url; }
+        String head = [url substring:0 length:(scheme + 3)];
+        String tail = [url substringFrom:at to:[url length]];
+        return (head ++ ("***" ++ tail));
+    }
+}

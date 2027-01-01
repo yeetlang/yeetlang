@@ -1,0 +1,10 @@
+{
+  "name": "yeetcoin",
+  "namespace": "YeetCoin",
+  "version": "0.1.0",
+  "src": "src",
+  "tests": "tests",
+  "targets": {
+    "_": { "input": "main.yeet", "output": "yeetcoin" }
+  }
+}

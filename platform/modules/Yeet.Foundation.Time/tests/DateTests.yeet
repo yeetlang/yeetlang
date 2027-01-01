@@ -1,0 +1,189 @@
+import Yeet.Foundation.Time: Date, Duration;
+
+
+// ── DateTest ──────────────────────────────────────────────────────────────────
+
+class DateTests : YeetTest {
+
+    - (void) testConstruction {
+        const d = [Date year:2024 month:6 day:15];
+        [self assert:(([d year]) == (2024)) message:"year"];
+        [self assert:(([d month]) == (6)) message:"month"];
+        [self assert:(([d day]) == (15)) message:"day"];
+
+        const dt = [Date year:2024 month:6 day:15 hour:10 minute:30 second:45];
+        [self assert:(([dt hour]) == (10)) message:"hour"];
+        [self assert:(([dt minute]) == (30)) message:"minute"];
+        [self assert:(([dt second]) == (45)) message:"second"];
+    }
+
+    - (void) testDateNow {
+        const now = [Date now];
+        [self assert:([now year] >= 2024) message:"now.year >= 2024"];
+    }
+
+    - (void) testFormat {
+        const d = [Date year:2024 month:6 day:15];
+        const formatted = [d format:"yyyy-MM-dd"];
+        [self assert:((formatted) == ("2024-06-15")) message:"format yyyy-MM-dd"];
+    }
+
+    - (void) testArithmetic {
+        const d = [Date year:2024 month:6 day:15];
+        const d2 = [d addDays:10];
+        [self assert:(([d2 day]) == (25)) message:"addDays"];
+        const d3 = [d addMonths:1];
+        [self assert:(([d3 month]) == (7)) message:"addMonths"];
+        const d4 = [d addYears:1];
+        [self assert:(([d4 year]) == (2025)) message:"addYears"];
+
+        const t1 = [Date year:2024 month:1 day:1 hour:0 minute:0 second:0];
+        const t2 = [t1 addHours:5];
+        [self assert:(([t2 hour]) == (5)) message:"addHours"];
+    }
+
+    - (void) testComparison {
+        const early = [Date year:2020 month:1 day:1];
+        const late  = [Date year:2025 month:1 day:1];
+        [self assert:([early isBefore:late]) message:"isBefore"];
+        [self assert:(([early isBefore:early]) == false) message:"isBefore self"];
+        [self assert:([late isAfter:early]) message:"isAfter"];
+        [self assert:([early isSameDay:early]) message:"isSameDay"];
+        [self assert:(([early isSameDay:late]) == false) message:"isSameDay different"];
+    }
+
+    - (void) testParse {
+        const parsed = [Date parse:"2023-12-25" format:"yyyy-MM-dd"];
+        guard (parsed != null) else { [self assert:false message:"a matching string parses"]; return; }
+        [self assert:(([parsed year]) == (2023)) message:"parse year"];
+        [self assert:(([parsed month]) == (12)) message:"parse month"];
+        [self assert:(([parsed day]) == (25)) message:"parse day"];
+    }
+
+    - (void) testParseThatDoesNotMatchIsNull {
+        // Interpolation review: parse:format: is a Date?. Before, a failed parse
+        // was ignored and the zeroed tm came back as 1899-12-31T00:00:00, silently.
+        [self assert:([Date parse:"garbage" format:"yyyy-MM-dd"] == null) message:"no match → null, not 1899"];
+        [self assert:([Date parse:"" format:"yyyy-MM-dd"] == null) message:"empty → null"];
+        [self assert:([Date parse:"2023-12-25 extra" format:"yyyy-MM-dd"] == null) message:"trailing text → null"];
+        [self assert:([Date parse:"2023-12-25" format:"yyyy-MM-dd"] != null) message:"a full match → a date"];
+        Date fallback = [Date parse:"nope" format:"yyyy-MM-dd"] ?? [Date year:2000 month:1 day:1];
+        [self assert:(([fallback year]) == (2000)) message:"?? supplies the default"];
+    }
+
+    - (void) testDuration {
+        const dur1 = [Duration seconds:90];
+        [self assert:(([dur1 toSeconds]) == (90)) message:"seconds"];
+
+        const dur2 = [Duration minutes:2];
+        [self assert:(([dur2 toSeconds]) == (120)) message:"minutes to seconds"];
+
+        const dur3 = [Duration hours:1 minutes:30];
+        [self assert:(([dur3 toSeconds]) == (5400)) message:"hours+minutes"];
+
+        const sum = [dur1 add:dur2];
+        [self assert:(([sum toSeconds]) == (210)) message:"duration add"];
+        const diff = [dur2 subtract:dur1];
+        [self assert:(([diff toSeconds]) == (30)) message:"duration subtract"];
+    }
+
+    - (void) testDurationSince {
+        const base  = [Date year:2024 month:1 day:1 hour:0 minute:0 second:0];
+        const later = [Date year:2024 month:1 day:1 hour:1 minute:0 second:0];
+        const elapsed = [later durationSince:base];
+        [self assert:(([elapsed toSeconds]) == (3600)) message:"durationSince — 1 hour"];
+    }
+
+    - (void) testDayOfWeekTimestampToString {
+        // is a Monday
+        const monday = [Date year:2024 month:1 day:1];
+        [self assert:(([monday dayOfWeek]) == (1)) message:"dayOfWeek Monday=1"];
+        // is a Sunday
+        const sunday = [Date year:2024 month:1 day:7];
+        [self assert:(([sunday dayOfWeek]) == (7)) message:"dayOfWeek Sunday=7"];
+
+        const ts = [monday timestamp];
+        [self assert:(ts > 0) message:"timestamp > 0"];
+
+        const str = [monday toString];
+        [self assert:([str length] > 0) message:"toString not empty"];
+        [self assert:([str contains:"2024"]) message:"toString contains 2024"];
+    }
+
+    - (void) testLeapYearFeb29ConstructionAndArithmetic {
+        // 2024 is a leap year — Feb 29 must exist and arithmetic must cross the date.
+        const leapDay = [Date year:2024 month:2 day:29];
+        [self assert:(([leapDay month]) == (2)) message:"leap day month"];
+        [self assert:(([leapDay day]) == (29)) message:"leap day day"];
+
+        // Adding one day must cross into March 1, not produce Feb 30.
+        const march1 = [leapDay addDays:1];
+        [self assert:(([march1 month]) == (3)) message:"after leap day month"];
+        [self assert:(([march1 day]) == (1)) message:"after leap day day"];
+
+        // Subtracting one day from March 1 in a leap year must land on Feb 29.
+        const backToLeap = [march1 addDays:-1];
+        [self assert:(([backToLeap month]) == (2)) message:"back to leap day month"];
+        [self assert:(([backToLeap day]) == (29)) message:"back to leap day day"];
+
+        const t3 = [Date year:2024 month:1 day:1 hour:0 minute:10 second:20];
+        const t4 = [t3 addMinutes:5];
+        [self assert:(([t4 minute]) == (15)) message:"addMinutes"];
+        const t5 = [t3 addSeconds:30];
+        [self assert:(([t5 second]) == (50)) message:"addSeconds"];
+        // 60 minutes carries into the hour; 0:10 + 60min -> 1:10.
+        const t6 = [t3 addMinutes:60];
+        [self assert:(([t6 hour]) == (1)) message:"addMinutes carries into hour"];
+        [self assert:(([t6 minute]) == (10)) message:"addMinutes carry leaves minute"];
+    }
+
+    - (void) testYearBoundaryDec31Jan1 {
+        const dec31 = [Date year:2023 month:12 day:31];
+        const jan1  = [dec31 addDays:1];
+        [self assert:(([jan1 month]) == (1)) message:"new year month"];
+        [self assert:(([jan1 day]) == (1)) message:"new year day"];
+        [self assert:(([jan1 year]) == (2024)) message:"new year year"];
+    }
+
+    - (void) testDurationArithmeticPrecision {
+        const oneDay = [Duration hours:24];
+        [self assert:(([oneDay toSeconds]) == (86400)) message:"24 hours in seconds"];
+        const oneHour = [Duration hours:1];
+        [self assert:(([oneHour toSeconds]) == (3600)) message:"1 hour in seconds"];
+        const oneMinute = [Duration minutes:1];
+        [self assert:(([oneMinute toSeconds]) == (60)) message:"1 minute in seconds"];
+        const negDur = [Duration seconds:-60];
+        [self assert:(([negDur toSeconds]) == (-60)) message:"negative duration"];
+        const compound = [Duration hours:1 minutes:30];
+        [self assert:(([compound toSeconds]) == (5400)) message:"1h30m in seconds"];
+    }
+
+    - (void) testDurationToString {
+        // Spec format: "Xh Ym Zs"
+        const durStr1 = [[Duration hours:2 minutes:30] toString];
+        [self assert:((durStr1) == ("2h 30m 0s")) message:"Duration toString 2h30m"];
+        const durStr2 = [[Duration seconds:90] toString];
+        [self assert:((durStr2) == ("0h 1m 30s")) message:"Duration toString 90s"];
+        const durStr3 = [[Duration hours:1] toString];
+        [self assert:((durStr3) == ("1h 0m 0s")) message:"Duration toString 1h"];
+        [self assert:([durStr1 contains:"h"]) message:"toString has h"];
+        [self assert:([durStr1 contains:"m"]) message:"toString has m"];
+        [self assert:([durStr1 contains:"s"]) message:"toString has s"];
+    }
+
+    // the inverse of `timestamp`.
+    - (void) testFromTimestampRoundTrips {
+        Date epoch = [Date fromTimestamp:0];
+        [self assert:([epoch formatSpec:"%Y-%m-%d %H:%M:%S" zone:"UTC"] == "1970-01-01 00:00:00") message:"0 is the epoch"];
+        Date d = [Date fromTimestamp:784111777];
+        [self assert:([d formatSpec:"%a, %d %b %Y %H:%M:%S GMT" zone:"UTC"] == "Sun, 06 Nov 1994 08:49:37 GMT") message:"an HTTP date"];
+        Date now = [Date now];
+        [self assert:([[Date fromTimestamp:[now timestamp]] timestamp] == [now timestamp]) message:"round trip"];
+        Bool raised = false;
+        try { Date far = [Date fromTimestamp:999999999999999]; } catch:(Exception)e { raised = true; }
+        [self assert:raised message:"outside the supported years raises"];
+    }
+}
+
+
+// Note: dayOfWeek, timestamp, toString, describe appended below

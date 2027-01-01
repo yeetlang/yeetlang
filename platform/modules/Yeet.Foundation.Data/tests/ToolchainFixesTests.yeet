@@ -1,0 +1,369 @@
+// ToolchainFixesTests — regression tests for the toolchain fixes from the
+// v0.100.273 handoff (Part 2). Each test names the handoff issue it covers.
+// Issues that are compile-time diagnostics (2.24, 2.18) or tooling (2.14, 2.16,
+// 2.17) are covered in the transpiler suites instead.
+
+import Yeet.Foundation.Data: JSON;
+import Yeet.Foundation.OS: Args;
+import Yeet.Foundation.Stream: BufferStream;
+
+// 2.31 — overrides dispatch dynamically
+class TfBase {
+    - (String) name {
+        return "base";
+    }
+
+    - (String) hello {
+        return "hello from " ++ [self name];
+    }
+}
+
+class TfAsk : TfBase {
+    - (String) name {
+        return "ask";
+    }
+}
+
+// 2.18 — a typed Array parameter implements a protocol method
+protocol TfSender {
+    - (Int) send:(Array#String)items
+}
+
+class TfListSender <TfSender> {
+    - (Int) send:(Array#String)items {
+        return [items count];
+    }
+}
+
+// 2.3 / 2.28 / 2.29 — own class methods, private set-up, Array returns
+class TfThing {
+    String label;
+
+    + (String) helper {
+        return "x";
+    }
+
+    + (TfThing) named:(String)n {
+        TfThing t = [TfThing init];
+        [t setUp:n];
+        return t;
+    }
+
+    - (String) useIt {
+        return [TfThing helper];
+    }
+
+    - (Int) size {
+        return [[self items] count] + [[self more] count];
+    }
+
+    - (Array) items {
+        return @["a", "b"];
+    }
+
+    private {
+        - (void) setUp:(String)n {
+            self.label = n;
+        }
+
+        - (Array) more {
+            return @["c"];
+        }
+    }
+}
+
+// 2.23 — returning self
+class TfBuilder {
+    Int n;
+
+    - (TfBuilder) add {
+        self.n = self.n + 1;
+        return self;
+    }
+}
+
+// 2.4 — reserved words as selector keywords
+class TfFinder {
+    - (Int) find:(String)needle in:(String)s {
+        return [s indexOf:needle];
+    }
+}
+
+// 2.10 — C++ keywords as names
+class TfKeywords {
+    Int long;
+
+    - (Int) twice:(Int)int {
+        return int * 2;
+    }
+
+    - (Int) short {
+        return 7;
+    }
+}
+
+// 2.19 — exception objects outside throw
+class TfError : Exception {
+    Int code;
+
+    - initWithCode:(Int)code message:(String)m {
+        self.code = code;
+        self.message = m;
+    }
+}
+
+// 2.1 — an Array of Strings is not a back-reference; a real weak one works
+class TfRenderer {
+    Array parts;
+
+    - init {
+        self.parts = [Array initWithType:String];
+    }
+
+    - (String) finish {
+        return "finished";
+    }
+}
+
+class TfHolder {
+    TfRenderer? render;
+
+    - (String) done {
+        if (self.render != null) {
+            return [?self.render finish] ?? "none";
+        }
+        return "none";
+    }
+}
+
+class TfKennel {
+    Array residents;
+    String name;
+
+    - init {
+        self.residents = [Array initWithType:TfAnimal];
+        self.name = "K1";
+    }
+
+    - (void) add:(TfAnimal)a {
+        [self.residents append:a];
+        a.home = self;
+    }
+}
+
+class TfAnimal {
+    TfKennel? home;
+
+    - (String) where {
+        if (self.home == null) {
+            return "nowhere";
+        }
+        return self.home.?name ?? "nowhere";
+    }
+}
+
+// 2.2 / 2.21 / 2.25 — collection properties
+class TfLists {
+    Array names;
+    Set words;
+    Map codes;
+
+    - init {
+        self.names = [Array initWithType:String];
+        self.words = [Set initWithType:String];
+        self.codes = [Map initWithKeys:String withValues:String];
+    }
+
+    + (Array) build {
+        Array a = [Array initWithType:String];
+        [a append:"x"];
+        return a;
+    }
+
+    - (void) reassign {
+        self.names = [TfLists build];
+    }
+
+    - (void) fill {
+        [self.names append:"ASC"];
+        [self.words add:"w"];
+        [self.codes set:"k" to:"v"];
+    }
+
+    - (String) lookup:(String)k {
+        return [self.codes get:k] ?? "";
+    }
+}
+
+// 2.6 / 2.20 — properties in strong { } blocks
+class TfInner {
+    Int value;
+
+    - (String) label {
+        return "hello";
+    }
+}
+
+class TfOuter {
+    strong {
+        TfInner inner;
+        TfInner? maybe;
+    }
+
+    - init {
+        self.inner = [TfInner init];
+        self.maybe = [TfInner init];
+    }
+
+    - (void) bump {
+        self.inner.value = 5;
+    }
+
+    - (Bool) endsLo {
+        return [[self.inner label] endsWith:"lo"];
+    }
+
+    - (String) maybeLabel {
+        const m = self.maybe;
+        return [?m label] ?? "";
+    }
+}
+
+// 2.30 — const from an extension method
+extend String+Toolchain {
+    - (String) tfShout {
+        return self ++ "!";
+    }
+}
+
+class ToolchainFixesTests : YeetTest {
+
+    - (void) testOverridesDispatchDynamically {
+        TfAsk a = [TfAsk init];
+        TfBase b = a;
+        [self assert:([a hello] == "hello from ask") message:"[self name] in an inherited method"];
+        [self assert:([b name] == "ask") message:"through a base-typed variable"];
+        Array#TfBase all = [Array initWithType:TfBase];
+        [all append:a];
+        [self assert:([[all at:0] name] == "ask") message:"through an Array of the base type"];
+    }
+
+    - (void) testTypedArrayProtocolMethod {
+        TfSender s = [TfListSender init];
+        Array#String xs = [Array initWithType:String];
+        [xs append:"a"];
+        [xs append:"b"];
+        [self assert:([[s send:xs] toString] == "2") message:"through the protocol, chained"];
+    }
+
+    - (void) testOwnClassMethodsAndPrivateSetUp {
+        TfThing t = [TfThing named:"n"];
+        [self assert:([t useIt] == "x") message:"instance method calls its class's + method"];
+        [self assert:(t.label == "n") message:"+ factory calls a private method"];
+        [self assert:([t size] == 3) message:"Array-returning methods, one private, called first"];
+    }
+
+    - (void) testReturnSelf {
+        TfBuilder b = [TfBuilder init];
+        [[[b add] add] add];
+        [self assert:(b.n == 3) message:"builder chaining"];
+    }
+
+    - (void) testKeywordSelectorsAndNames {
+        TfFinder f = [TfFinder init];
+        [self assert:([f find:"b" in:"abc"] == 1) message:"in: selector keyword"];
+        TfKeywords k = [TfKeywords init];
+        k.long = 4;
+        const short = "s";
+        Int char = 2;
+        [self assert:([k twice:k.long] == 8) message:"keyword-named property and parameter"];
+        [self assert:([k short] == 7) message:"keyword-named method"];
+        [self assert:((short ++ [char toString]) == "s2") message:"keyword-named locals"];
+    }
+
+    - (void) testNullableLocals {
+        TfBuilder? maybe = null;
+        Int? n = null;
+        [self assert:(maybe == null) message:"Type? local holds null"];
+        [self assert:((n ?? 4) == 4) message:"Int? local holds null"];
+        n = 6;
+        [self assert:((n ?? 4) == 6) message:"Int? local holds a value"];
+        n = null;
+        [self assert:((n ?? 4) == 4) message:"Int? local reassigned null"];
+    }
+
+    - (void) testExceptionValues {
+        TfError e = [TfError initWithCode:7 message:"x"];
+        [self assert:(e.code == 7) message:"constructed outside throw"];
+        Int caught = 0;
+        try {
+            throw e;
+        } catch:(TfError)err {
+            caught = err.code;
+        }
+        [self assert:(caught == 7) message:"a stored exception can be thrown"];
+    }
+
+    - (void) testNullCoalescingDataTree {
+        const t = [JSON tryParse:"not json"] ?? [JSON parse:"{\"a\":1}"];
+        [self assert:([?[t at:"a"] intValue] == 1) message:"?? on DataTree"];
+    }
+
+    - (void) testWeakInference {
+        TfHolder h = [TfHolder init];
+        [self assert:([h done] == "none") message:"unset"];
+        h.render = [TfRenderer init];
+        [self assert:([h done] == "finished") message:"not weakened: the renderer stays alive"];
+        TfAnimal a = [TfAnimal init];
+        TfKennel k = [TfKennel init];
+        [k add:a];
+        [self assert:([a where] == "K1") message:"a real back-reference reads through"];
+        a.home = null;
+        [self assert:([a where] == "nowhere") message:"a weak property set to null"];
+    }
+
+    - (void) testCollectionProperties {
+        TfLists l = [TfLists init];
+        [l fill];
+        String first = [l.names at:0];
+        [self assert:(first == "ASC") message:"element read from outside the class"];
+        [self assert:([l.names contains:"ASC"]) message:"contains: with a literal"];
+        [self assert:([l.words contains:"w"]) message:"typed Set property"];
+        [self assert:([l lookup:"k"] == "v") message:"typed Map property with ??"];
+        [l reassign];
+        [self assert:([l.names count] == 1) message:"Array property reassigned"];
+    }
+
+    - (void) testStrongBlockProperties {
+        TfOuter o = [TfOuter init];
+        [o bump];
+        [self assert:(o.inner.value == 5) message:"chained access"];
+        [self assert:[o endsLo] message:"message on a method result"];
+        [self assert:([o maybeLabel] == "hello") message:"local from a nullable property"];
+    }
+
+    - (void) testTypeInference {
+        const loud = ["hi" tfShout];
+        [self assert:(![loud isEmpty]) message:"const from an extension method"];
+        BufferStream buf = [BufferStream init];
+        [buf writeText:"hello"];
+        [self assert:[[buf contentsAsText] contains:"ell"] message:"message on a stdlib property"];
+        Args parsed = [Args parse:@[]];
+        [self assert:([parsed count] == 0) message:"@[] where an Array of String is expected"];
+    }
+
+    - (void) testStdlibFixes {
+        [self assert:([JSON stringify:[JSON parse:"{\"list\": []}"]] == "{\"list\":[]}") message:"empty array round-trips"];
+        Array argv = [Array initWithType:String];
+        [argv append:"say"];
+        [argv append:"- be brief"];
+        [argv append:"--"];
+        [argv append:"-x"];
+        Args a = [Args parse:argv];
+        [self assert:([a at:1] == "- be brief") message:"text with spaces is positional"];
+        [self assert:([a at:2] == "-x") message:"after --, everything is positional"];
+        [self assert:((["ff" hexValue] ?? -1) == 255) message:"hexValue"];
+        [self assert:((["zz" hexValue] ?? -1) == -1) message:"hexValue of non-hex is null"];
+        [self assert:((["777" toIntWithRadix:8] ?? 0) == 511) message:"toIntWithRadix:"];
+    }
+}

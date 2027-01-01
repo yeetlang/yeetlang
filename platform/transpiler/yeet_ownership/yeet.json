@@ -1,0 +1,6 @@
+{
+  "name": "ownership_app",
+  "namespace": "Yeet.Ownership",
+  "version": "0.1.0",
+  "targets": { "_": { "input": "ownership_app.yeet", "output": "ownership_app" } }
+}

@@ -1,0 +1,18 @@
+{
+  "//": "Hand-authored stub for Yeet.Graphics.Bitmap. Bitmap is a reference handle (ptr): its static",
+  "//2": "factories decode/allocate and hand one back, and transforms return new bitmaps. The public",
+  "//3": "_w/_h/_rgba fields and the raw constructors are internal (unmarked) and stay out of the surface.",
+  "//4": "get_* accessors surface as the .width/.height/.isValid properties (the get_ prefix is stripped).",
+  "//5": "The stb codecs live only in the .cpp, so the header compiles alone with no system headers.",
+  "//6": "Guards removed on conversion (O-NULLGUARD: plain sends, loud-fail on a nil bitmap).",
+  "//7": "derive_ptr_nullability (null-safety A): every Bitmap-returning member is ::Yeet::Core::NonNull<Bitmap> -> Bitmap:",
+  "//8": "blankWidth:height: always constructs; fromFile:/fromBytes:/resizeTo:height:/crop:... throw on failure (decode, bad size, empty receiver).",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_graphics_bitmap.h", "sources": ["yeet_graphics_bitmap.cpp"], "lib": "yeet_graphics_bitmap" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "Bitmap": "ptr" },
+  "generated": true,
+  "derive_ptr_nullability": true
+}

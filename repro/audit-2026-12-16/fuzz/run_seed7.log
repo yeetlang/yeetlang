@@ -1,0 +1,2 @@
+seed 7: 28387 cases, 2445 accepted, 25941 clean diagnostics, 1 distinct internal errors
+   AttributeError @ codegen_expressions.py:2395 in gen_closure | 'IntLiteral' object has no attribute 'body'

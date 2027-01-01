@@ -1,0 +1,318 @@
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Token / TokenStream — the parser's input.
+//
+// parser.py's native bridge writes the lexer's tokens to a file, one per line:
+//     TYPE<TAB>line<TAB>col<TAB>escapedValue
+// with the value escaped reversibly (\ -> \\, newline -> \n, CR -> \r, TAB -> \t).
+// TokenStream loads that file, unescapes values, and — exactly like
+// Parser.__init__ — drops NEWLINE tokens so the grammar never has to see them.
+//
+// An interpolated string can't fit on one line, so the bridge expands it into a
+// record group that this reader reassembles onto a single FSTRING Token's `parts`
+// (see _tokens_to_stream):
+//     FSTRING<TAB>line<TAB>col<TAB>
+//     FLIT<TAB>0<TAB>0<TAB>escapedText          a literal chunk ('lit')
+//     FEXPR<TAB>line<TAB>col<TAB>escapedSource   a {slot} ('expr'); opens it
+//       <the slot's own tokens, each a normal TYPE-line, ending in EOF>
+//     FEND<TAB>0<TAB>0<TAB>                      closes the slot
+//     ... further FLIT / FEXPR groups ...
+//     FDONE<TAB>0<TAB>0<TAB>                     closes the FSTRING
+// The slot already arrives lexed, so the parser builds the interpolation without
+// ever needing a lexer — which is why interpolation no longer falls back to the
+// Python parser.
+//
+// The cursor primitives mirror parser.py's: current / peek / advance / check /
+// match / expect / atEnd. `expect` throws a PErr carrying the offending token,
+// which App catches and renders as the {"error":{...}} protocol record.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// One part of an interpolated string: a literal chunk, or a {slot} whose tokens
+// (already lexed, standalone, ending in EOF) are carried in `slotToks`. Declared
+// before Token so Token's `Array#FPart parts` resolves (mirrors NField/Node).
+class FPart {
+    String kind;          // "lit" or "expr"
+    String litText;       // "lit": the literal text
+    String src;           // "expr": the slot source (diagnostic only)
+    Int line;             // "expr": slot position
+    Int col;
+    Array#Token slotToks; // "expr": the slot's tokens (set by the reader)
+
+    - initLit:(String)text {
+        self.kind = "lit";
+        self.litText = text;
+    }
+
+    - initExpr:(String)s line:(Int)ln col:(Int)cl {
+        self.kind = "expr";
+        self.src = s;
+        self.line = ln;
+        self.col = cl;
+    }
+}
+
+class Token {
+    String type;
+    String value;
+    Int line;
+    Int col;
+    Array#FPart parts;    // only populated for FSTRING tokens
+
+    - initType:(String)t value:(String)v line:(Int)ln col:(Int)cl {
+        self.type = t;
+        self.value = v;
+        self.line = ln;
+        self.col = cl;
+        self.parts = [Array initWithType:FPart];
+    }
+}
+
+// Parse-error carrier. Mirrors parser.py's ParseError(message, token): the raw
+// message plus the offending token. App serializes it to the error protocol.
+class PErr {
+    String msg;
+    strong { Token tok; }
+
+    - initMsg:(String)m tok:(Token)t {
+        self.msg = m;
+        self.tok = t;
+    }
+}
+
+class TokenStream {
+    Array toks;     // Array of Token
+    Int pos;
+
+    - initFromText:(String)text {
+        self.toks = [Array initWithType:Token];
+        self.pos = 0;
+        Array#String lines = [text split:"\n"];
+        Int i = 0;
+        until (i >= [lines count]) {
+            const ln = [lines at:i];
+            if ([ln length] == 0) {
+                i = i + 1;
+            } else {
+                Array#String f = [ln split:"\t"];
+                if (([f at:0] == "FSTRING")) {
+                    i = [self readFStringFrom:lines at:i];
+                } else {
+                    Token? t = [self parseFlatLine:ln];
+                    if (t != null) {
+                        [self.toks append:t];
+                    }
+                    i = i + 1;
+                }
+            }
+        }
+    }
+
+    // Wrap an already-built token array (a {slot}'s tokens) as a stream, so the
+    // parser can parse the slot expression with the same cursor primitives. The
+    // tokens are pre-filtered (no NEWLINE) and end in EOF, like the main stream.
+    - initFromTokens:(Array#Token)toks {
+        self.toks = toks;
+        self.pos = 0;
+    }
+
+    // Parse one flat "TYPE<TAB>line<TAB>col<TAB>value" record into a Token, or
+    // null for a NEWLINE (dropped, mirroring Parser.__init__). Shared by the main
+    // stream and by slot-token reading.
+    - (Token?) parseFlatLine:(String)ln {
+        Array#String parts = [ln split:"\t"];
+        if ([parts count] < 3) {
+            return null;
+        }
+        const type = [parts at:0];
+        const lineS = [parts at:1];
+        const colS = [parts at:2];
+        String rawVal = "";
+        if ([parts count] >= 4) {
+            rawVal = [parts at:3];
+        }
+        // If the value contained escaped tabs, split produced extra fields; rejoin
+        // them with TAB before unescaping.
+        if ([parts count] > 4) {
+            StringBuilder vb = [StringBuilder init];
+            Int k = 3;
+            until (k >= [parts count]) {
+                if (k > 3) { [vb append:"\t"]; }
+                [vb append:[parts at:k]];
+                k = k + 1;
+            }
+            rawVal = [vb toString];
+        }
+        if (type == "NEWLINE") {
+            return null;
+        }
+        const value = [self unescape:rawVal];
+        return [Token initType:type value:value line:([lineS toInt] ?? 0) col:([colS toInt] ?? 0)];
+    }
+
+    // Reassemble an FSTRING record group starting at `start` (its FSTRING line)
+    // into one Token with `parts`, append it, and return the index just past the
+    // closing FDONE.
+    - (Int) readFStringFrom:(Array#String)lines at:(Int)start {
+        Array#String hf = [[lines at:start] split:"\t"];
+        Token ft = [Token initType:"FSTRING" value:"" line:([[hf at:1] toInt] ?? 0) col:([[hf at:2] toInt] ?? 0)];
+        Array#FPart parts = [Array initWithType:FPart];
+        Int i = start + 1;
+        until (i >= [lines count]) {
+            const ln = [lines at:i];
+            if ([ln length] == 0) {
+                i = i + 1;
+            } else {
+                Array#String f = [ln split:"\t"];
+                const tag = [f at:0];
+                if (tag == "FDONE") {
+                    i = i + 1;
+                    break;
+                } else if (tag == "FLIT") {
+                    String text = "";
+                    if ([f count] >= 4) {
+                        text = [self unescape:[f at:3]];
+                    }
+                    [parts append:[FPart initLit:text]];
+                    i = i + 1;
+                } else if (tag == "FEXPR") {
+                    String src = "";
+                    if ([f count] >= 4) {
+                        src = [self unescape:[f at:3]];
+                    }
+                    FPart p = [FPart initExpr:src line:([[f at:1] toInt] ?? 0) col:([[f at:2] toInt] ?? 0)];
+                    Array#Token slot = [Array initWithType:Token];
+                    i = i + 1;
+                    until (i >= [lines count]) {
+                        const sln = [lines at:i];
+                        if ([sln length] == 0) {
+                            i = i + 1;
+                        } else {
+                            Array#String sf = [sln split:"\t"];
+                            if (([sf at:0] == "FEND")) {
+                                i = i + 1;
+                                break;
+                            }
+                            Token? st = [self parseFlatLine:sln];
+                            if (st != null) {
+                                // a slot's tokens arrive SLOT-RELATIVE (line 1,
+                                // col 1 = the slot's first character). Rebase them onto the
+                                // slot's own position (the FEXPR record's line/col) here, so
+                                // every node parsed from them points at the real source
+                                // line — mirrors parser.py's _rebase_positions.
+                                if (st.line == 1) {
+                                    st.col = p.col + st.col - 1;
+                                }
+                                st.line = p.line + st.line - 1;
+                                [slot append:st];
+                            }
+                            i = i + 1;
+                        }
+                    }
+                    p.slotToks = slot;
+                    [parts append:p];
+                } else {
+                    i = i + 1;
+                }
+            }
+        }
+        ft.parts = parts;
+        [self.toks append:ft];
+        return i;
+    }
+
+    // Reverse the bridge's value escaping.
+    - (String) unescape:(String)s {
+        StringBuilder out = [StringBuilder init];
+        Int i = 0;
+        const n = [s length];
+        until (i >= n) {
+            const c = [s charAt:i];
+            if ((c == "\\") && ((i + 1) < n)) {
+                const nx = [s charAt:(i + 1)];
+                if (nx == "\\") {
+                    [out append:"\\"];
+                } else if (nx == "n") {
+                    [out append:"\n"];
+                } else if (nx == "r") {
+                    [out append:"\r"];
+                } else if (nx == "t") {
+                    [out append:"\t"];
+                } else {
+                    [out append:nx];
+                }
+                i = i + 2;
+            } else {
+                [out append:c];
+                i = i + 1;
+            }
+        }
+        return [out toString];
+    }
+
+    // ── cursor primitives ─────────────────────────────────────────────────────
+    - (Token) current {
+        if (self.pos < [self.toks count]) {
+            return [self.toks at:self.pos];
+        }
+        return [self.toks at:([self.toks count] - 1)];   // EOF
+    }
+
+    - (Token) peek:(Int)off {
+        const idx = self.pos + off;
+        if (idx < [self.toks count]) {
+            return [self.toks at:idx];
+        }
+        return [self.toks at:([self.toks count] - 1)];
+    }
+
+    - (Token) advance {
+        Token t = [self current];
+        self.pos = self.pos + 1;
+        return t;
+    }
+
+    - (Bool) checkType:(String)tt {
+        Token t = [self current];
+        return (t.type == tt);
+    }
+
+    - (Bool) checkTypeVal:(String)tt val:(String)v {
+        Token t = [self current];
+        if (t.type != tt) { return false; }
+        return (t.value == v);
+    }
+
+    - (Bool) matchType:(String)tt {
+        if ([self checkType:tt]) {
+            [self advance];
+            return true;
+        }
+        return false;
+    }
+
+    - (Bool) atEnd {
+        Token t = [self current];
+        return (t.type == "EOF");
+    }
+
+    // expect: advance past a token of the given type, or throw a PErr whose
+    // message and offending token mirror parser.py's `expect`.
+    - (Token) expect:(String)tt {
+        Token t = [self current];
+        if (t.type != tt) {
+            throw [PErr initMsg:("Expected " ++ tt) tok:t];
+        }
+        return [self advance];
+    }
+
+    - (Token) expectVal:(String)tt val:(String)v {
+        Token t = [self current];
+        if (t.type != tt) {
+            throw [PErr initMsg:("Expected " ++ tt ++ " '" ++ v ++ "'") tok:t];
+        }
+        if (t.value != v) {
+            throw [PErr initMsg:("Expected '" ++ v ++ "'") tok:t];
+        }
+        return [self advance];
+    }
+}

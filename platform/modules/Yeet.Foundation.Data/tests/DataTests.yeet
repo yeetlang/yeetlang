@@ -1,0 +1,154 @@
+import Yeet.Foundation.Data: DataTree, JSON;
+
+class DataTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        // ---- Test 1: JSON parse && basic navigation ----
+        [__sb append:("=== Test 1: JSON Parse & Navigate ===")];
+
+        const json = "{\"name\": \"Rex\", \"age\": 3, \"active\": true, \"score\": 9.5, \"tags\": [\"friendly\", \"loud\"]}";
+        const data = [JSON parse:json];
+
+        const name = [?[data at:"name"] stringValue] ?? "unknown";
+        [__sb append:($"Name: {name}\n")];
+
+        const age = [?[data at:"age"] intValue] ?? 0;
+        [__sb append:($"Age: {age}\n")];
+
+        const score = [?[data at:"score"] floatValue] ?? 0.0;
+        [__sb append:($"Score: {score}\n")];
+
+        const active = [?[data at:"active"] boolValue] ?? false;
+        [__sb append:($"Active: {active}\n")];
+
+        const firstTag = [?[data at:"tags.0"] stringValue] ?? "none";
+        [__sb append:($"First tag: {firstTag}\n")];
+
+        const secondTag = [?[data at:"tags.1"] stringValue] ?? "none";
+        [__sb append:($"Second tag: {secondTag}\n")];
+
+        // ---- Test 2: Path existence ----
+        [__sb append:("=== Test 2: Path Existence ===")];
+
+        const hasName = [data has:"name"];
+        [__sb append:($"has 'name': {hasName}\n")];
+
+        const hasEmail = [data has:"email"];
+        [__sb append:($"has 'email': {hasEmail}\n")];
+
+        // ---- Test 3: Nested JSON ----
+        [__sb append:("=== Test 3: Nested JSON ===")];
+
+        const nested = "{\"users\": {\"alice\": {\"age\": 30, \"role\": \"admin\"}, \"bob\": {\"age\": 25, \"role\": \"user\"}}}";
+        const users = [JSON parse:nested];
+
+        const aliceAge = [?[users at:"users.alice.age"] intValue] ?? 0;
+        [__sb append:($"Alice's age: {aliceAge}\n")];
+
+        const bobRole = [?[users at:"users.bob.role"] stringValue] ?? "unknown";
+        [__sb append:($"Bob's role: {bobRole}\n")];
+
+        // ---- Test 4: Null defaults via || ----
+        [__sb append:("=== Test 4: Null Defaults ===")];
+
+        // Absent path → null node. Under loud-fail a value accessor sent to it would trap,
+        // so the node is checked first; the default stands when it is null.
+        const missNode = [data at:"nonexistent"];
+        String missing = "default";
+        if (missNode != null) { missing = [missNode stringValue] ?? "default"; }
+        [__sb append:($"Missing path: {missing}\n")];
+
+        const charlieNode = [users at:"users.charlie.age"];
+        Int deepMissing = -1;
+        if (charlieNode != null) { deepMissing = [charlieNode intValue] ?? -1; }
+        [__sb append:($"Charlie's age: {deepMissing}\n")];
+
+        // ---- Test 5: DataTree properties ----
+        [__sb append:("=== Test 5: DataTree Properties ===")];
+
+        const nameNode = [data at:"name"];
+        const tagsNode = [data at:"tags"];
+
+        [__sb append:($"name.isLeaf: {([?nameNode isLeaf] ?? false)}\n")];
+        [__sb append:($"tags.isBranch: {([?tagsNode isBranch] ?? false)}\n")];
+
+        // ---- Test 6: Manual DataTree construction ----
+        [__sb append:("=== Test 6: Manual Construction ===")];
+
+        const manual = [DataTree init];
+        [manual set:"name" to:"Fido"];
+        [manual set:"age" to:"5"];
+        [manual set:"owner.name" to:"Charlie"];
+        [manual set:"tags.0" to:"playful"];
+        [manual set:"tags.1" to:"small"];
+
+        const manualName = [?[manual at:"name"] stringValue] ?? "?";
+        [__sb append:($"Manual name: {manualName}\n")];
+
+        const ownerName = [?[manual at:"owner.name"] stringValue] ?? "?";
+        [__sb append:($"Owner: {ownerName}\n")];
+
+        const manualTag = [?[manual at:"tags.0"] stringValue] ?? "?";
+        [__sb append:($"Tag 0: {manualTag}\n")];
+
+        // ---- Test 7: Mutation ----
+        [__sb append:("=== Test 7: Mutation ===")];
+
+        [manual set:"age" to:"6"];
+        const updatedAge = [?[manual at:"age"] stringValue] ?? "?";
+        [__sb append:($"Updated age: {updatedAge}\n")];
+
+        [manual remove:"tags.1"];
+        // Removed key → null node. Under loud-fail a value accessor sent to it would trap,
+        // so the node is checked first; the default stands when it is null.
+        const removedNode = [manual at:"tags.1"];
+        String removedTag = "gone";
+        if (removedNode != null) { removedTag = [removedNode stringValue] ?? "gone"; }
+        [__sb append:($"Removed tag 1: {removedTag}\n")];
+
+        // ---- Test 8: Children && keys ----
+        [__sb append:("=== Test 8: Children & Keys ===")];
+
+        const ownerKeys = [manual keysAt:"owner"];
+        [__sb append:($"Owner keys: {[ownerKeys join:", "]}\n")];
+
+        const tagCount = [manual countAt:"tags"];
+        [__sb append:($"Tag count: {tagCount}\n")];
+
+        // ---- Test 9: JSON stringify ----
+        [__sb append:("=== Test 9: JSON Stringify ===")];
+
+        const roundTrip = [JSON stringify:data];
+        [__sb append:($"Compact: {roundTrip}\n")];
+
+        const pretty = [JSON stringify:data indent:2];
+        [__sb append:("Pretty:")];
+        [__sb append:(pretty)];
+
+        // ---- Test 10: Parse error handling ----
+        [__sb append:("\n=== Test 10: Parse Error ===")];
+
+        try {
+            const bad = [JSON parse:"{ invalid json }"];
+            [__sb append:("Should not reach here")];
+        } catch:(ParseException)e {
+            [__sb append:($"Caught ParseException: {e.message}\n")];
+        }
+
+        // ---- Test 11: Iterate children ----
+        [__sb append:("=== Test 11: Iterate Children ===")];
+
+        const tagChildren = [data childrenAt:"tags"];
+        [tagChildren forEach:@(DataTree)tag with:<__sb> do:{
+            const val = [tag stringValue] ?? "?";
+            [__sb append:($"  Tag: {val}\n")];
+        }];
+
+        [__sb append:("Done!")];
+
+        [self assert:(([__sb toString]) == "=== Test 1: JSON Parse & Navigate ===Name: Rex\nAge: 3\nScore: 9.5\nActive: true\nFirst tag: friendly\nSecond tag: loud\n=== Test 2: Path Existence ===has 'name': true\nhas 'email': false\n=== Test 3: Nested JSON ===Alice's age: 30\nBob's role: user\n=== Test 4: Null Defaults ===Missing path: default\nCharlie's age: -1\n=== Test 5: DataTree Properties ===name.isLeaf: true\ntags.isBranch: true\n=== Test 6: Manual Construction ===Manual name: Fido\nOwner: Charlie\nTag 0: playful\n=== Test 7: Mutation ===Updated age: 6\nRemoved tag 1: gone\n=== Test 8: Children & Keys ===Owner keys: name\nTag count: 1\n=== Test 9: JSON Stringify ===Compact: {\"name\":\"Rex\",\"age\":3,\"active\":true,\"score\":9.5,\"tags\":[\"friendly\",\"loud\"]}\nPretty:{\n  \"name\": \"Rex\",\n  \"age\": 3,\n  \"active\": true,\n  \"score\": 9.5,\n  \"tags\": [\n    \"friendly\",\n    \"loud\"\n  ]\n}\n=== Test 10: Parse Error ===Caught ParseException: Expected string key at position 2\n=== Test 11: Iterate Children ===  Tag: friendly\n  Tag: loud\nDone!") message:"output matches captured baseline"];
+    }
+}
+

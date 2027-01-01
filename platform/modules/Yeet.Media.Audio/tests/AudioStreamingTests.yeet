@@ -1,0 +1,306 @@
+import Yeet.Foundation.OS: File;
+import Yeet.Media.Audio: AudioClip, AudioCodecs, AudioDecoder, AudioEncoder, AudioFramer, AudioOutput;
+
+// ── AudioStreamingTests ───────────────────────────────────────────────────────
+// Calls every selector of AudioCodecs, AudioDecoder, AudioFramer, AudioEncoder,
+// AudioOutput and the AudioClip byte selectors FROM YEET, the way an app does:
+// byte data comes from non-audio sources (Bytes built in Yeet, a file read with
+// File) and audio output is used with ordinary Bytes operations.
+//
+// These tests exist because the C++ harnesses cannot see the Yeet boundary: a C++
+// test passes a std::vector whatever type the view declares. When the byte
+// selectors used std::vector<uint8_t>, Yeet saw an Array of unsigned char that no
+// Yeet code can build, every harness still passed, and no app could feed a decoder
+//Uses only the built-in "wav" codec and ALSA's "null" device
+// (skipped with a message when the null PCM is unavailable), so no wad and no sound
+// card are needed.
+
+class AudioStreamingTests : YeetTest {
+
+    // 2,000 stereo frames of a ramp as S16LE, built with plain Bytes calls.
+    // appendInt16: takes 0..65535, so signed samples are masked to their 16-bit pattern.
+    + (Bytes) rampPcm {
+        Bytes pcm = [Bytes empty];
+        repeat 2000 as i {
+            [pcm appendInt16:(((i * 13) - 9000) & 0xFFFF)];     // left
+            [pcm appendInt16:((9000 - (i * 7)) & 0xFFFF)];      // right
+        }
+        return pcm;
+    }
+
+    // Encode PCM to a WAV file's bytes through AudioEncoder.
+    + (Bytes) wavOf:(Bytes)pcm rate:(Int)rate channels:(Int)channels {
+        AudioEncoder enc = [AudioEncoder openFor:"wav" sampleRate:rate channels:channels];
+        [enc write:pcm];
+        [enc finish];
+        Bytes out = [Bytes empty];
+        Bytes part = [enc read];
+        until ([part count] == 0) {
+            [out appendBytes:part];
+            part = [enc read];
+        }
+        [enc close];
+        return out;
+    }
+
+    // ── AudioCodecs ──────────────────────────────────────────────────────────
+
+    - (void) testCodecsRegistryQueries {
+        Array#String ids = [AudioCodecs installed];
+        [self assert:[ids contains:"wav"] message:"wav is built in"];
+        [self assert:[AudioCodecs canDecode:"wav"] message:"wav decodes"];
+        [self assert:[AudioCodecs canEncode:"wav"] message:"wav encodes"];
+        [self assert:[AudioCodecs canFrame:"wav"] message:"wav frames"];
+        [self assert:![AudioCodecs canDecode:"no-such-codec"] message:"unknown id cannot decode"];
+        [self assert:([AudioCodecs idForExtension:"wav"] == "wav") message:"extension lookup"];
+        [self assert:([AudioCodecs idForExtension:"WAVE"] == "wav") message:"extension lookup ignores case"];
+        [self assert:([AudioCodecs idForMimeType:"audio/x-wav"] == "wav") message:"any listed MIME type"];
+        [self assert:([AudioCodecs idForMimeType:"audio/nope"] == "") message:"unknown MIME type is empty"];
+        [self assert:([AudioCodecs mimeTypeOf:"wav"] == "audio/wav") message:"canonical MIME type is the first"];
+        [self assert:([[AudioCodecs nameOf:"wav"] length] > 0) message:"display name"];
+        [self assert:([[AudioCodecs licenseOf:"wav"] length] > 0) message:"license is declared"];
+        [self assert:([AudioCodecs patentNoteOf:"wav"] == "") message:"no patent note for wav"];
+    }
+
+    - (void) testSniffTakesBytes {
+        Bytes wav = [AudioStreamingTests wavOf:[AudioStreamingTests rampPcm] rate:44100 channels:2];
+        [self assert:([AudioCodecs sniff:wav] == "wav") message:"sniff: recognises WAV bytes"];
+        [self assert:([AudioCodecs sniff:[Bytes fromHex:"00112233445566778899aabbccddeeff"]] == "") message:"junk sniffs as nothing"];
+    }
+
+    // ── AudioDecoder ─────────────────────────────────────────────────────────
+
+    - (void) testDecoderAcceptsBytesFromAFile {
+        Bytes pcm = [AudioStreamingTests rampPcm];
+        Bytes wav = [AudioStreamingTests wavOf:pcm rate:44100 channels:2];
+        [File writeBytes:wav toFileAtomically:"/tmp/_yeet_audio_stream.wav"];
+        File f = [File open:"/tmp/_yeet_audio_stream.wav"];
+        Bytes fromDisk = [f readBytes:([wav count] + 100)];
+        [f close];
+
+        AudioDecoder dec = [AudioDecoder openFor:"wav"];
+        [self assert:[dec isOpen] message:"decoder opens"];
+        [self assert:([dec sampleRate] == 0 && [dec channels] == 0) message:"no format before the first read"];
+        // Feed in odd-sized pieces, as a network delivers them.
+        Bytes decoded = [Bytes empty];
+        Int off = 0;
+        until (off >= [fromDisk count]) {
+            Int n = [Math min:333 b:([fromDisk count] - off)];
+            [dec feed:[fromDisk slice:off length:n]];
+            off = off + n;
+            Bytes part = [dec read];
+            until ([part count] == 0) {
+                [decoded appendBytes:part];
+                part = [dec read];
+            }
+        }
+        [dec finish];
+        Bytes tail = [dec read];
+        until ([tail count] == 0) {
+            [decoded appendBytes:tail];
+            tail = [dec read];
+        }
+        [self assert:([dec sampleRate] == 44100) message:"sample rate of the last read"];
+        [self assert:([dec channels] == 2) message:"channels of the last read"];
+        [self assert:([decoded hex] == [pcm hex]) message:"decoded PCM equals the source, byte for byte"];
+        [self assert:([decoded int16At:4] == [pcm int16At:4]) message:"S16LE readable with int16At:"];
+        [self assert:([dec takeTag] == "") message:"wav carries no tags"];
+        [self assert:([dec skippedBytes] == 0) message:"nothing skipped in a clean stream"];
+        [dec close];
+        [self assert:![dec isOpen] message:"closed"];
+        [dec close];                                     // idempotent
+    }
+
+    - (void) testDecoderOpenWithOptionsAndUnknownId {
+        AudioDecoder dec = [AudioDecoder openFor:"wav" options:""];
+        [self assert:[dec isOpen] message:"openFor:options: with no options"];
+        [dec close];
+        Bool threw = false;
+        try {
+            AudioDecoder bad = [AudioDecoder openFor:"no-such-codec"];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:threw message:"an unknown codec id throws"];
+    }
+
+    // ── AudioFramer ──────────────────────────────────────────────────────────
+
+    - (void) testFramerUnitsCoverTheStream {
+        Bytes pcm = [AudioStreamingTests rampPcm];
+        Bytes wav = [AudioStreamingTests wavOf:pcm rate:44100 channels:2];
+        AudioFramer fr = [AudioFramer openFor:"wav"];
+        [self assert:[fr isOpen] message:"framer opens"];
+        [fr feed:wav];
+        Int units = 0;
+        Int samples = 0;
+        Int bytes = 0;
+        Bytes u = [fr next];
+        until ([u count] == 0) {
+            units = units + 1;
+            bytes = bytes + [u count];
+            if (![fr unitIsHeader]) {
+                samples = samples + [fr unitSamples];
+                [self assert:([fr unitSampleRate] == 44100) message:"unit sample rate"];
+                [self assert:([fr unitChannels] == 2) message:"unit channels"];
+                [self assert:([fr unitBitrateKbps] >= 0) message:"unit bitrate is reported"];
+            }
+            u = [fr next];
+        }
+        [self assert:(units > 0) message:"at least one unit"];
+        [self assert:(samples == 2000) message:$"audio units add up to 2000 frames, got {samples}"];
+        [self assert:(bytes + [fr skippedBytes] <= [wav count]) message:"units never exceed the input"];
+        [fr reset];
+        [fr close];
+        [self assert:![fr isOpen] message:"closed"];
+    }
+
+    // ── AudioEncoder ─────────────────────────────────────────────────────────
+
+    - (void) testEncoderTakesAndReturnsBytes {
+        Bytes pcm = [AudioStreamingTests rampPcm];
+        AudioEncoder enc = [AudioEncoder openFor:"wav" sampleRate:44100 channels:2 bitrateKbps:0];
+        [self assert:[enc isOpen] message:"encoder opens"];
+        [self assert:([[enc streamHeader] count] == 0) message:"wav needs no stream header"];
+        [enc write:[pcm slice:0 length:4000]];           // in two whole-frame pieces
+        [enc write:[pcm slice:4000 length:([pcm count] - 4000)]];
+        [enc finish];
+        Bytes out = [Bytes empty];
+        Bytes part = [enc read];
+        until ([part count] == 0) {
+            [out appendBytes:part];
+            part = [enc read];
+        }
+        [self assert:([out count] == 44 + [pcm count]) message:$"44-byte header + PCM, got {[out count]}"];
+        [self assert:([[out slice:0 length:4] toString] == "RIFF") message:"a RIFF file"];
+        Bool threw = false;
+        try {
+            [enc write:[Bytes fromHex:"0102"]];          // after finish
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:threw message:"write after finish throws"];
+        [enc close];
+        [self assert:![enc isOpen] message:"closed"];
+    }
+
+    - (void) testEncoderRejectsPartialFrames {
+        AudioEncoder enc = [AudioEncoder openFor:"wav" sampleRate:8000 channels:2];
+        Bool threw = false;
+        try {
+            [enc write:[Bytes fromHex:"010203"]];        // 3 bytes: not a whole stereo frame
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:threw message:"a partial frame throws"];
+        [enc close];
+    }
+
+    - (void) testEncoderSetTagIsSafeOnACodecWithoutTags {
+        AudioEncoder enc = [AudioEncoder openFor:"wav" sampleRate:8000 channels:1];
+        Bool threw = false;
+        try {
+            [enc setTag:"TITLE" value:"x"];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        // Either ignoring the tag or refusing it is acceptable; crashing is not.
+        [self assert:(threw || [enc isOpen]) message:"setTag:value: on wav ignores or refuses cleanly"];
+        [enc close];
+    }
+
+    // ── AudioClip byte selectors ─────────────────────────────────────────────
+
+    - (void) testClipBytesRoundTrip {
+        Bytes pcm = [AudioStreamingTests rampPcm];
+        AudioClip clip = [AudioClip fromPcm:pcm sampleRate:44100 channels:2];
+        [self assert:([clip frameCount] == 2000) message:"fromPcm: takes S16LE Bytes"];
+        [self assert:([[clip pcm] hex] == [pcm hex]) message:"pcm returns the same bytes"];
+        Bytes wav = [clip encodeWith:"wav"];
+        [self assert:([AudioCodecs sniff:wav] == "wav") message:"encodeWith: returns WAV Bytes"];
+        AudioClip back = [AudioClip fromBytes:wav];
+        [self assert:([back sampleRate] == 44100 && [back channels] == 2) message:"fromBytes: decodes Bytes"];
+        [self assert:([[back pcm] hex] == [pcm hex]) message:"lossless round trip through fromBytes:"];
+    }
+
+    - (void) testFromPcmRejectsPartialFrames {
+        Bool threw = false;
+        try {
+            AudioClip c = [AudioClip fromPcm:[Bytes fromHex:"010203"] sampleRate:8000 channels:1];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:threw message:"an odd byte count throws"];
+        threw = false;
+        try {
+            AudioClip c = [AudioClip fromPcm:[Bytes fromHex:"0102"] sampleRate:8000 channels:2];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:threw message:"half a stereo frame throws"];
+        threw = false;
+        try {
+            AudioClip c = [AudioClip fromPcm:[Bytes fromHex:"000000000000000000000000000000000000"] sampleRate:8000 channels:9];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:threw message:"more than 8 channels throws"];
+        threw = false;
+        try {
+            AudioClip c = [AudioClip fromPcm:[Bytes fromHex:"0000"] sampleRate:5000000000 channels:1];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:threw message:"a sample rate beyond int range throws instead of truncating"];
+    }
+
+    // ── AudioOutput ──────────────────────────────────────────────────────────
+
+    - (void) testOutputOnTheNullDevice {
+        AudioOutput o = [AudioOutput openDevice:"null" rate:44100 channels:2 bufferMillis:500];
+        if (![o isOpen]) {
+            [[Console stdout] writeLine:"    (skipped: ALSA null PCM unavailable here)"];
+            return;
+        }
+        [self assert:([o sampleRate] == 44100 && [o channels] == 2) message:"format"];
+        [self assert:([o capacityMillis] >= 400) message:$"capacity near 500 ms, got {[o capacityMillis]}"];
+        [self assert:([o lastError] == "") message:"healthy"];
+        Bytes pcm = [AudioStreamingTests rampPcm];               // ~45 ms
+        // Paused while it is measured: the null device takes frames as fast as the writer
+        // thread hands them over and reports no delay, so on a running output the ~45 ms
+        // can be gone before bufferedMillis is read (a race the writer sometimes won).
+        // A paused output holds what it was given, so the reading is exact.
+        [o pause];
+        Int took = [o write:pcm];
+        [self assert:(took == [pcm count]) message:$"all of a small write is accepted, got {took}"];
+        [self assert:([o bufferedMillis] > 0) message:"something is buffered"];
+        [o resume];
+        Int partial = [o write:[Bytes fromHex:"010203"]];
+        [self assert:([partial mod:4] == 0) message:"only whole frames are accepted"];
+        [o setVolume:0.5];
+        [self assert:([o volume] > 0.49 && [o volume] < 0.51) message:"volume round-trips"];
+        [o pause];
+        [o resume];
+        [o drop];
+        [self assert:([o bufferedMillis] < 100) message:"drop empties the queue"];
+        [self assert:([o underruns] >= 0 && [o framesPlayed] >= 0) message:"counters readable"];
+        [o write:pcm];
+        [o finish];
+        Bool idle = [o isIdle];                                  // may or may not be idle yet
+        [self assert:(idle || !idle) message:"isIdle readable"];
+        [o close];
+        [self assert:![o isOpen] message:"closed"];
+        [o close];                                               // idempotent
+    }
+
+    - (void) testOutputOnAMissingDeviceIsAClosedHandle {
+        AudioOutput o = [AudioOutput openDevice:"no-such-alsa-device-xyz" rate:44100 channels:2 bufferMillis:200];
+        [self assert:![o isOpen] message:"a failed open returns a closed handle, never throws"];
+        [self assert:([o write:[Bytes fromHex:"00000000"]] == 0) message:"writing to a closed output accepts nothing"];
+        AudioOutput d = [AudioOutput openWithRate:44100 channels:2];
+        [self assert:([d isOpen] || [d channels] == 0) message:"the default device opens or is a closed handle"];
+        [d close];
+        AudioOutput e = [AudioOutput openWithRate:44100 channels:2 bufferMillis:300];
+        [e close];
+    }
+}

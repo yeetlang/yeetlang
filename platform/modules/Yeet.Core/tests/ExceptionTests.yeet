@@ -1,0 +1,268 @@
+
+// Custom exception subclass — defined at file scope so ExceptionTest can use it.
+class DomainException : Exception {
+    String domain;
+    - initWithDomain:(String)domain {
+        self.domain = domain;
+        self.message = $"Domain error: {domain}";
+    }
+}
+
+// rows 7/8:
+//  row7 — an exception subclass with NO initialiser inherits `initWithMessage:`.
+class BoomException : Exception { }
+//  row8 — `[super initWithMessage:...]` chains correctly, including two levels deep
+//  (this hierarchy was previously removed because super-init didn't codegen).
+class RootException : Exception {
+    - initWithMessage:(String)m { [super initWithMessage:m]; }
+}
+class CriticalException : RootException {
+    - initWithReason:(String)reason { [super initWithMessage:$"critical: {reason}"]; }
+}
+
+// a computed getter that reaches itself recursed in C++ with no
+// frame guard — an uncatchable SIGSEGV even in a crash-trace build. The getter now carries
+// the same guard methods do, so runaway getter recursion is a catchable StackOverflow.
+class SelfGetter {
+    computed Int loop {
+        get { return self.loop; }
+    }
+}
+
+
+// ── ExceptionTest ─────────────────────────────────────────────────────────────
+
+class ExceptionTests : YeetTest {
+
+    - (void) testTryCatchCatchFiresOnThrow {
+        Bool caught = false;
+        try {
+            [self throwSomething];
+        } catch:(Exception)e {
+            caught = true;
+        }
+        [self assert:(caught) message:"catch fires"];
+    }
+
+    - (void) testTryCatchCatchNotFiredOnSuccess {
+        Bool caughtSuccess = false;
+        try {
+            const x = 1 + 1;
+        } catch:(Exception)e {
+            caughtSuccess = true;
+        }
+        [self assert:((caughtSuccess) == false) message:"no throw — catch skipped"];
+    }
+
+    - (void) testExceptionMessageCaptured {
+        String msg = "";
+        try {
+            [self throwWithMessage:"test error"];
+        } catch:(Exception)e {
+            msg = e.message;
+        }
+        [self assert:((msg) == ("test error")) message:"exception message"];
+    }
+
+    // #9 row7: a no-init exception subclass inherits initWithMessage:.
+    - (void) testExceptionSubclassInheritsInitWithMessage {
+        String msg = "";
+        try { throw [BoomException initWithMessage:"boom!"]; }
+        catch:(Exception)e { msg = e.message; }
+        [self assert:(msg == "boom!") message:"inherited initWithMessage: carries the message"];
+    }
+
+    // #9 row8: [super initWithMessage:] chains through two user levels.
+    - (void) testTwoLevelExceptionSuperInitChains {
+        String msg = "";
+        try { throw [CriticalException initWithReason:"disk full"]; }
+        catch:(Exception)e { msg = e.message; }
+        [self assert:(msg == "critical: disk full") message:"two-level super initWithMessage: chains"];
+    }
+
+    - (void) testArrayOutOfBoundsCaught {
+        Bool oobCaught = false;
+        try {
+            Array a = @[1, 2, 3];
+            const _ = [a at:99];
+        } catch:(Exception)e {
+            oobCaught = true;
+        }
+        [self assert:(oobCaught) message:"out of bounds caught"];
+    }
+
+
+    - (void) testTryCodeAfterThrowNotExecuted {
+        Int afterThrow = 0;
+        Bool caught = false;
+        try {
+            [self throwSomething];
+            afterThrow = 99;   // should not execute
+        } catch:(Exception)e {
+            caught = true;
+        }
+        [self assert:(caught) message:"the throw reached the catch"];
+        [self assert:((afterThrow) == (0)) message:"after-throw not executed"];
+    }
+
+    - (void) testNestedTryCatch {
+        Int outerCatch = 0;
+        Int innerCatch = 0;
+        try {
+            try {
+                [self throwSomething];
+            } catch:(Exception)e {
+                innerCatch = 1;
+                [self throwSomething];  // re-throw equivalent
+            }
+        } catch:(Exception)e {
+            outerCatch = 1;
+        }
+        [self assert:((innerCatch) == (1)) message:"inner catch fired"];
+        [self assert:((outerCatch) == (1)) message:"outer catch fired"];
+    }
+
+    - (void) testExceptionInsideForEachPropagatesOut {
+        // An exception thrown inside a forEach closure must escape the closure
+        // and be catchable by a surrounding try/catch.
+        Bool closureExCaught = false;
+        Int postForEach = 0;
+        Bool arrived = false;
+        try {
+            Array forEachItems = @[1, 2, 3];
+            [forEachItems forEach:@(Int)n with:<closureExCaught> do:{
+                if (n == 2) {
+                    closureExCaught = true;
+                    throw [Exception initWithMessage:"found 2 in forEach"];
+                }
+            }];
+            postForEach = 1;   // must not execute — exception propagated
+        } catch:(Exception)e {
+            arrived = true;
+        }
+        [self assert:(arrived) message:"closure exception arrived at the catch"];
+        [self assert:(closureExCaught) message:"closure exception propagated out"];
+        [self assert:((postForEach) == (0)) message:"post-forEach code not reached"];
+    }
+
+    - (void) testCodeAfterThrowDoesNotExecuteMutableStringLog {
+        // Using MutableString as a trace log to prove execution order.
+        MutableString execLog = [MutableString init];
+        try {
+            [execLog append:"before"];
+            throw [Exception initWithMessage:"oops"];
+            [execLog append:"after"];   // unreachable
+        } catch:(Exception)e {
+            [execLog append:"caught"];
+        }
+        [self assert:(([execLog toString]) == ("beforecaught")) message:"execution log"];
+    }
+
+    - (void) testRethrowFromCatchOuterSeesRethrownMessage {
+        Int innerRethrowCount = 0;
+        Int outerRethrowCount = 0;
+        String rethrowMsg = "";
+        try {
+            try {
+                throw [Exception initWithMessage:"original"];
+            } catch:(Exception)e {
+                innerRethrowCount = 1;
+                throw [Exception initWithMessage:"rethrown"];
+            }
+        } catch:(Exception)e {
+            outerRethrowCount = 1;
+            rethrowMsg = e.message;
+        }
+        [self assert:((innerRethrowCount) == (1)) message:"inner rethrow count"];
+        [self assert:((outerRethrowCount) == (1)) message:"outer rethrow count"];
+        [self assert:((rethrowMsg) == ("rethrown")) message:"rethrown message"];
+    }
+
+    - (void) testUserDefinedExceptionSubclassThrownAndCaughtByType {
+        Bool domainCaught = false;
+        String domainMsg  = "";
+        String domainField = "";
+        try {
+            throw [DomainException initWithDomain:"payments"];
+        } catch:(DomainException)e {
+            domainCaught  = true;
+            domainMsg     = e.message;
+            domainField   = e.domain;
+        }
+        [self assert:(domainCaught) message:"DomainException caught"];
+        [self assert:((domainMsg) == ("Domain error: payments")) message:"DomainException message"];
+        [self assert:((domainField) == ("payments")) message:"DomainException custom field"];
+    }
+
+    - (void) testCatchOrderingSpecificBeforeBase {
+        // The specific handler must fire, not the base Exception handler.
+        Bool specificFired = false;
+        Bool baseFired     = false;
+        try {
+            throw [DomainException initWithDomain:"auth"];
+        } catch:(DomainException)e {
+            specificFired = true;
+        } catch:(Exception)e {
+            baseFired = true;
+        }
+        [self assert:(specificFired) message:"specific handler fires"];
+        [self assert:((baseFired) == false) message:"base handler shadowed"];
+    }
+
+    - (void) testCatchOrderingBaseBeforeSpecificCatchesAll {
+        // If Exception appears first it catches DomainException too.
+        Bool baseFirst    = false;
+        Bool specificMiss = false;
+        try {
+            throw [DomainException initWithDomain:"db"];
+        } catch:(Exception)e {
+            baseFirst = true;
+        } catch:(DomainException)e {
+            specificMiss = true;
+        }
+        [self assert:(baseFirst) message:"base-first catches subclass"];
+        [self assert:((specificMiss) == false) message:"specific unreachable"];
+    }
+
+    // runaway (unbounded) recursion is now a catchable
+    // StackOverflowException (crash-trace builds), not an uncatchable SIGSEGV.
+    - (Int) recurseForever:(Int)n { return [self recurseForever:n + 1]; }
+    - (void) testRunawayRecursionIsCatchable {
+        Bool caught = false;
+        try {
+            Int unused = [self recurseForever:0];
+            [self assert:(unused == 0) message:"unreachable"];
+        } catch:(Exception)e {
+            caught = true;
+        }
+        [self assert:(caught) message:"unbounded recursion is caught, not a process kill"];
+    }
+
+    // a bounded recursion well within the stack still runs to completion (no false positive).
+    - (Int) sumTo:(Int)n { if (n <= 0) { return 0; } return n + [self sumTo:n - 1]; }
+    - (void) testBoundedRecursionStillCompletes {
+        [self assert:(([self sumTo:2000]) == 2001000) message:"bounded recursion completes"];
+    }
+
+    - (void) throwSomething {
+        throw [Exception initWithMessage:"test exception"];
+    }
+
+    - (void) throwWithMessage:(String)msg {
+        throw [Exception initWithMessage:msg];
+    }
+
+    // a self-referential computed getter is catchable, not a SIGSEGV.
+    - (void) testRecursiveGetterIsCatchable {
+        Bool caught = false;
+        SelfGetter g = [SelfGetter init];
+        try {
+            Int unused = g.loop;
+            [self assert:(unused == 0) message:"unreachable"];
+        } catch:(Exception)e {
+            caught = true;
+        }
+        [self assert:(caught) message:"a recursive getter throws a catchable StackOverflow, not a crash"];
+    }
+}
+

@@ -1,0 +1,550 @@
+import Yeet.Foundation.ControlBus: ControlBus, Broker, BrokerFault, BrokerCounter, BrokerFlag;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.OS: OS;
+
+// ── CoordinatorTests ───────────
+// The Yeet surface of the task group, through the Yeet API:
+//   • EXECUTE + JOIN : a bounded set of Invocation subclasses runs on the pool; the loop-driven
+//                      form (`execute`, poll `isDone`, read `resultSet`) terminates on the main lane
+//                      without any continuation; the set is complete, by index and by label;
+//   • INLINE         : an Invocation written inline (`register:usingInvocation:`) — `self` in the
+//                      body is the unit (its label);
+//   • CONTINUATION   : `executeThen:` runs exactly once after the join with the complete set;
+//                      `self` inside it is the Coordinator;
+//   • FAULTS         : a throwing unit is reported in its InvocationResult and routed to the
+//                      Broker's fault handler as "coordinator:<label>"; its siblings run;
+//   • STRICT LOOKUPS : an unknown label / out-of-range index throws; emptiness is never a signal;
+//   • ONE-SHOT       : register after execute, execute twice, a duplicate label throw;
+//   • CANCEL         : before execute every unit is dropped and the join is immediate; mid-run the
+//                      queued units are dropped, the running ones finish and keep their value and
+//                      see the advisory token; the join still happens once;
+//   • REUSE          : a unit registered to a second group after the first joined;
+//   • HAPPENS-BEFORE : a unit's void sends to a serialized object have run once isDone;
+//   • TIMEOUTS       : `executeWithTimeout:` cancels a group whose join is late — on the
+//                      poll path (isDone / resultSet compare the deadline) and in the continuation
+//                      form; `results.timedOut` says so; a group that joins in time is not timed out;
+//                      a negative timeout throws;
+//   • KNOBS          : `setFailFast:` — the first failure cancels the rest; `setMaxParallel:`
+//                      — at most n units run at once, in registration order; set before execute.
+//
+// Determinism: at the dark default the Broker's lane is the main lane, so a continuation is
+// delivered by [ControlBus drainMainLane]; the join itself is reached on pool threads and polled
+// with the design's incantation. Blocking units wait on a BrokerFlag gate (a cell read is the
+// sanctioned cross-lane read), so a mid-run cancel is observed deterministically.
+
+// A unit with a value snapshot as its input: returns "<label>:<sum>".
+class Summer : Invocation {
+    Array#Int values;
+    - initWithLabel:(String)l values:(Array#Int)v { [self setLabel:l]; self.values = v; }
+    - (String) run {
+        Int sum = 0;
+        [self.values forEach:@(Int)x with:<sum> do:{ sum = sum + x; }];
+        return [self label] ++ ":" ++ [sum toString];
+    }
+}
+
+// A unit that throws.
+class Boom : Invocation {
+    - initWithLabel:(String)l { [self setLabel:l]; }
+    - (String) run { throw [Exception initWithMessage:"blew up in " ++ [self label]]; }
+}
+
+// A unit that waits on a gate, then reports whether it saw the advisory cancel token, and counts
+// itself as started through a cell (the sanctioned cross-lane rendezvous).
+class Waiter : Invocation {
+    BrokerFlag gate;
+    BrokerCounter started;
+    - initWithLabel:(String)l gate:(BrokerFlag)g started:(BrokerCounter)s { [self setLabel:l]; self.gate = g; self.started = s; }
+    - (String) run {
+        [self.started add:1];
+        until ([self.gate get]) { [OS sleepMs:1]; }
+        if ([self isCancelled]) { return "saw-cancel"; }
+        return "ran";
+    }
+}
+
+// A unit that sleeps, then reports whether it saw the advisory cancel token.
+class Sleeper : Invocation {
+    Int ms = 0;
+    - initWithLabel:(String)l ms:(Int)m { [self setLabel:l]; self.ms = m; }
+    - (String) run { [OS sleepMs:self.ms]; if ([self isCancelled]) { return "late"; } return "on time"; }
+}
+
+// A unit that records its own concurrency through two cells: `running` (incremented on entry,
+// decremented on exit) and `peak` (the highest `running` it ever saw — a compareAndSet-free max via
+// update:). Reads of a cell from a pool thread are the sanctioned cross-lane read.
+class Gauge : Invocation {
+    BrokerCounter running;
+    BrokerCounter peak;
+    - initWithLabel:(String)l running:(BrokerCounter)r peak:(BrokerCounter)p { [self setLabel:l]; self.running = r; self.peak = p; }
+    - (String) run {
+        Int now = [self.running update:@(Int)n do:{ return n + 1; }];
+        Int seen = [self.peak update:@(Int)m with:<now> do:{ if (now > m) { return now; } return m; }];
+        [OS sleepMs:5];
+        [self.running add:-1];
+        return [seen toString];
+    }
+}
+
+// A unit that void-sends to a serialized object before returning.
+class Proposer : Invocation {
+    Proposals box;
+    - initWithLabel:(String)l box:(Proposals)b { [self setLabel:l]; self.box = b; }
+    - (String) run { [self.box propose:[self label]]; return "proposed"; }
+}
+
+class Proposals {
+    Int n = 0;
+    - (void) propose:(String)who { self.n = self.n + 1; }
+    - (Int) count { return self.n; }
+}
+
+// Records what a continuation saw.
+class ContinuationLog {
+    Int nRuns = 0;
+    Int count = 0;
+    Int succeeded = 0;
+    Bool complete = false;
+    Bool selfDone = false;
+    Bool timedOut = false;
+    Int dropped = 0;
+    String north = "";
+    - (void) record:(InvocationResultSet)r selfDone:(Bool)d {
+        self.nRuns = self.nRuns + 1;
+        self.count = [r count];
+        self.succeeded = [r succeeded];
+        self.dropped = [r dropped];
+        self.complete = [r complete];
+        self.timedOut = [r timedOut];
+        self.selfDone = d;
+        if ([r okNamed:"north"]) { self.north = [r valueNamed:"north"]; }
+    }
+    - (Int) runs { return self.nRuns; }
+    - (Int) unitCount { return self.count; }
+    - (Int) okCount { return self.succeeded; }
+    - (Bool) wasComplete { return self.complete; }
+    - (Bool) sawSelfDone { return self.selfDone; }
+    - (Bool) sawTimedOut { return self.timedOut; }
+    - (Int) droppedCount { return self.dropped; }
+    - (String) northValue { return self.north; }
+}
+
+// Records faults routed to a Broker's handler.
+class FaultLog {
+    Int n = 0;
+    String topic = "";
+    String msg = "";
+    - (void) record:(String)t message:(String)m { self.n = self.n + 1; self.topic = t; self.msg = m; }
+    - (Int) count { return self.n; }
+    - (String) lastTopic { return self.topic; }
+    - (String) lastMessage { return self.msg; }
+}
+
+class CoordinatorTests : YeetTest {
+
+    - (void) pump:(Coordinator)c {
+        until ([c isDone]) { [ControlBus drainMainLane]; [OS sleepMs:1]; }
+    }
+
+    // EXECUTE + JOIN — the loop-driven form, complete by index and by label.
+    - (void) testExecuteRunsEveryUnitAndJoins {
+        Broker b = [Broker init];
+        Coordinator c = [Coordinator on:b];
+        [c register:[Summer initWithLabel:"a" values:@[1, 2, 3]]];
+        [c register:[Summer initWithLabel:"b" values:@[10, 20]]];
+        [c register:[Summer initWithLabel:"c" values:@[]]];
+        [self assert:([c count] == 3) message:"three units registered"];
+        [self assert:(![c isDone]) message:"not done before execute"];
+        [c execute];
+        [self pump:c];
+        InvocationResultSet r = [c resultSet];
+        [self assert:([r complete]) message:"the set is complete after the join"];
+        [self assert:([r count] == 3) message:"count"];
+        [self assert:([r succeeded] == 3) message:"all three succeeded"];
+        [self assert:([r failed] == 0) message:"none failed"];
+        [self assert:([r dropped] == 0) message:"none dropped"];
+        [self assert:(![r cancelled]) message:"not cancelled"];
+        [self assert:(([r valueNamed:"a"]) == "a:6") message:"by label: a"];
+        [self assert:(([r valueNamed:"b"]) == "b:30") message:"by label: b"];
+        [self assert:(([r valueAt:2]) == "c:0") message:"by index: c"];
+        InvocationResult second = [r resultAt:1];
+        [self assert:(second.ok) message:"ok"];
+        [self assert:((second.label) == "b") message:"label"];
+        [self assert:(second.index == 1) message:"index"];
+        [self assert:((second.error) == "") message:"no error"];
+        Array#InvocationResult all = [r results];
+        [self assert:([all count] == 3) message:"results is an Array#InvocationResult of three"];
+        Array#String labels = [r labels];
+        [self assert:(([labels get:0]) == "a") message:"labels in registration order"];
+    }
+
+    // INLINE — an Invocation written inline; `self` in the body is the unit.
+    - (void) testInlineInvocationSelfIsTheUnit {
+        Broker b = [Broker init];
+        Coordinator c = [Coordinator on:b];
+        String sector = "east";
+        Int depth = 3;
+        [c register:"scout" usingInvocation:@with:<sector, depth> do:{
+            return "looked " ++ sector ++ " x" ++ [depth toString] ++ " as " ++ [self label];
+        }];
+        [c register:"idle" usingInvocation:@with:<> do:{ return [self label]; }];
+        [c execute];
+        [self pump:c];
+        InvocationResultSet r = [c resultSet];
+        [self assert:(([r valueNamed:"scout"]) == "looked east x3 as scout") message:"captures are the inputs; self is the labelled unit"];
+        [self assert:(([r valueNamed:"idle"]) == "idle") message:"an inline unit with no captures"];
+    }
+
+    // CONTINUATION — exactly once, after the join, with the complete set; self is the Coordinator.
+    - (void) testContinuationRunsOnceWithTheCompleteSet {
+        Broker b = [Broker init];
+        ContinuationLog log = [ContinuationLog init];
+        Coordinator c = [Coordinator on:b];
+        [c register:[Summer initWithLabel:"north" values:@[4, 4]]];
+        [c register:[Summer initWithLabel:"east" values:@[1]]];
+        [c executeThen:@(InvocationResultSet)results with:<log> do:{
+            Bool d = [self isDone];
+            [log record:results selfDone:d];
+        }];
+        [self pump:c];
+        [ControlBus drainMainLane];
+        [ControlBus drainMainLane];
+        [self assert:([log runs] == 1) message:"the continuation ran exactly once"];
+        [self assert:([log unitCount] == 2) message:"with every unit"];
+        [self assert:([log okCount] == 2) message:"both succeeded"];
+        [self assert:([log wasComplete]) message:"the set handed in is complete"];
+        [self assert:([log sawSelfDone]) message:"self inside the continuation is the Coordinator, already done"];
+        [self assert:(([log northValue]) == "north:8") message:"the value by label"];
+    }
+
+    // FAULTS — a throwing unit is reported, not fatal; the Broker's handler hears it.
+    - (void) testFailingUnitIsReportedNotFatal {
+        FaultLog faults = [FaultLog init];
+        Broker b = [Broker initWithErrorHandler:@(BrokerFault)f with:<faults> do:{ [faults record:f.topic message:f.message]; }];
+        Coordinator c = [Coordinator on:b];
+        [c register:[Summer initWithLabel:"ok" values:@[1]]];
+        [c register:[Boom initWithLabel:"bad"]];
+        [c execute];
+        [self pump:c];
+        [ControlBus drainMainLane];
+        InvocationResultSet r = [c resultSet];
+        [self assert:([r succeeded] == 1) message:"the sibling ran"];
+        [self assert:([r failed] == 1) message:"one failed"];
+        [self assert:(![r okNamed:"bad"]) message:"okNamed: false for the failed unit"];
+        [self assert:(([r valueNamed:"bad"]) == "") message:"no value for a failed unit"];
+        InvocationResult bad = [r resultNamed:"bad"];
+        [self assert:((bad.error) == "blew up in bad") message:"the exception message is the error"];
+        [self assert:(!bad.dropped) message:"a failed unit is not dropped: it ran"];
+        [self assert:([faults count] == 1) message:"the Broker's fault handler heard exactly one fault"];
+        [self assert:(([faults lastTopic]) == "coordinator:bad") message:"the fault topic names the unit"];
+        [self assert:(([faults lastMessage]) == "blew up in bad") message:"...with its message"];
+    }
+
+    // STRICT LOOKUPS — emptiness is never a signal.
+    - (void) testStrictLookupsThrow {
+        Broker b = [Broker init];
+        Coordinator c = [Coordinator on:b];
+        [c register:[Summer initWithLabel:"only" values:@[1]]];
+        [c execute];
+        [self pump:c];
+        InvocationResultSet r = [c resultSet];
+        Bool threwName = false;
+        try { String v1 = [r valueNamed:"typo"]; } catch:(Exception)e { threwName = true; }
+        [self assert:(threwName) message:"an unknown label throws"];
+        Bool threwIndex = false;
+        try { InvocationResult x = [r resultAt:7]; } catch:(Exception)e { threwIndex = true; }
+        [self assert:(threwIndex) message:"an out-of-range index throws"];
+        Bool threwNeg = false;
+        try { String v2 = [r valueAt:-1]; } catch:(Exception)e { threwNeg = true; }
+        [self assert:(threwNeg) message:"a negative index throws"];
+    }
+
+    // ONE-SHOT — the Exceptions, not no-ops.
+    - (void) testOneShotRules {
+        Broker b = [Broker init];
+        Coordinator c = [Coordinator on:b];
+        [c register:[Summer initWithLabel:"a" values:@[1]]];
+        Bool dup = false;
+        try { [c register:[Summer initWithLabel:"a" values:@[2]]]; } catch:(Exception)e { dup = true; }
+        [self assert:(dup) message:"a duplicate label throws"];
+        [c execute];
+        Bool late = false;
+        try { [c register:[Summer initWithLabel:"z" values:@[1]]]; } catch:(Exception)e { late = true; }
+        [self assert:(late) message:"register after execute throws"];
+        Bool twice = false;
+        try { [c execute]; } catch:(Exception)e { twice = true; }
+        [self assert:(twice) message:"execute twice throws"];
+        [self pump:c];
+        [self assert:([c count] == 1) message:"the refused registrations changed nothing"];
+    }
+
+    // An unlabelled unit is named by its index; register:named: sets the label.
+    - (void) testLabelsDefaultToTheIndex {
+        Broker b = [Broker init];
+        Coordinator c = [Coordinator on:b];
+        [c register:[Summer initWithLabel:"" values:@[5]]];
+        [c register:[Summer initWithLabel:"" values:@[6]] named:"second"];
+        [c execute];
+        [self pump:c];
+        InvocationResultSet r = [c resultSet];
+        [self assert:(([r valueNamed:"0"]) == "0:5") message:"an empty label becomes the index as text (and the unit reads it back)"];
+        [self assert:(([r valueNamed:"second"]) == "second:6") message:"register:named: labels the unit"];
+    }
+
+    // CANCEL before execute — every unit dropped, the join immediate, the continuation still fires.
+    - (void) testCancelBeforeExecuteDropsEverything {
+        Broker b = [Broker init];
+        ContinuationLog log = [ContinuationLog init];
+        Coordinator c = [Coordinator on:b];
+        [c register:[Summer initWithLabel:"a" values:@[1]]];
+        [c register:[Summer initWithLabel:"b" values:@[2]]];
+        [c cancel];
+        [self assert:([c isCancelled]) message:"cancelled"];
+        [self assert:(![c isDone]) message:"not done before execute (nothing has been executed)"];
+        [c executeThen:@(InvocationResultSet)results with:<log> do:{ [log record:results selfDone:[self isDone]]; }];
+        [self assert:([c isDone]) message:"the join is immediate: nothing to run"];
+        InvocationResultSet r = [c resultSet];
+        [self assert:([r dropped] == 2) message:"both dropped"];
+        [self assert:([r succeeded] == 0) message:"none ran"];
+        [self assert:([r cancelled]) message:"the set says cancelled"];
+        InvocationResult a = [r resultNamed:"a"];
+        [self assert:(a.dropped) message:"dropped flag"];
+        [self assert:((a.error) == "dropped") message:"error reads dropped"];
+        [ControlBus drainMainLane];
+        [self assert:([log runs] == 1) message:"the continuation fired once, also when cancelled"];
+    }
+
+    // CANCEL mid-run — queued units dropped, running ones finish, keep their value and see the token.
+    - (void) testCancelMidRunDropsQueuedAndKeepsRunning {
+        Broker b = [Broker init];
+        BrokerFlag gate = [b flag:"gate" initial:false];
+        BrokerCounter started = [b counter:"started" initial:0];
+        Int workers = [ControlBus workerCount];
+        Int total = workers + 2;
+        Coordinator c = [Coordinator on:b];
+        repeat total as i { [c register:[Waiter initWithLabel:$"w{i}" gate:gate started:started]]; }
+        [c execute];
+        until ([started get] >= 1) { [OS sleepMs:1]; }      // at least one unit is Running on the pool
+        [c cancel];
+        [self assert:(![c isDone]) message:"a running unit cannot be yanked: the join waits for it"];
+        [gate set:true];
+        [self pump:c];
+        InvocationResultSet r = [c resultSet];
+        [self assert:([r cancelled]) message:"cancelled"];
+        [self assert:([r succeeded] + [r dropped] == total) message:"every unit accounted for: ran or dropped"];
+        [self assert:([r succeeded] >= 1) message:"the running unit(s) finished and kept their outcome"];
+        [self assert:([r succeeded] <= workers) message:"no more units ran than the pool has threads"];
+        [self assert:([r dropped] >= 2) message:"the queued units were dropped"];
+        Int sawCancel = 0;
+        [[r results] forEach:@(InvocationResult)x with:<sawCancel> do:{ if (x.ok && (x.value) == "saw-cancel") { sawCancel = sawCancel + 1; } }];
+        [self assert:(sawCancel == [r succeeded]) message:"every unit that ran saw the advisory token"];
+    }
+
+    // Zero units: the join is immediate; a continuation still runs once.
+    - (void) testZeroUnitsJoinAtOnce {
+        Broker b = [Broker init];
+        ContinuationLog log = [ContinuationLog init];
+        Coordinator c = [Coordinator on:b];
+        [c executeThen:@(InvocationResultSet)results with:<log> do:{ [log record:results selfDone:[self isDone]]; }];
+        [self assert:([c isDone]) message:"done at once"];
+        [ControlBus drainMainLane];
+        [self assert:([log runs] == 1) message:"the continuation ran once"];
+        [self assert:([log unitCount] == 0) message:"with an empty set"];
+        [self assert:([log wasComplete]) message:"...which is complete"];
+    }
+
+    // REUSE — a unit is refused while its group has not joined, and accepted afterwards.
+    - (void) testUnitReuseAcrossRounds {
+        Broker b = [Broker init];
+        Summer s = [Summer initWithLabel:"agent" values:@[1, 1]];
+        Coordinator first = [Coordinator on:b];
+        [first register:s];
+        Coordinator rival = [Coordinator on:b];
+        Bool refused = false;
+        try { [rival register:s]; } catch:(Exception)e { refused = true; }
+        [self assert:(refused) message:"a claimed unit is refused by another group"];
+        [first execute];
+        [self pump:first];
+        Coordinator second = [Coordinator on:b];
+        [second register:s];
+        [second execute];
+        [self pump:second];
+        [self assert:(([[second resultSet] valueNamed:"agent"]) == "agent:2") message:"the same unit ran again in round two"];
+    }
+
+    // HAPPENS-BEFORE — a unit's void sends have RUN before its completion is visible (Homelane
+    // D18: the unit waits for main to run each send, so main must pump while the group
+    // runs — a poll of isDone with no pump would park every worker on a send main never serves).
+    - (void) testUnitSendsAreDrainableOnceDone {
+        Broker b = [Broker init];
+        Proposals box = [Proposals init];
+        Coordinator c = [Coordinator on:b];
+        repeat 5 as i { [c register:[Proposer initWithLabel:$"p{i}" box:box]]; }
+        [c execute];
+        [self pump:c];                               // main pumps: each propose lands here before its unit goes on
+        [self assert:([box count] == 5) message:"every proposal the units made had run by the time isDone was seen"];
+        InvocationResultSet done = [c resultSet];
+        [self assert:([done succeeded] == 5) message:"proposals == succeeded"];
+    }
+
+    // A snapshot before the join says so.
+    - (void) testResultSetBeforeTheJoinIsASnapshot {
+        Broker b = [Broker init];
+        BrokerFlag gate = [b flag:"gate2" initial:false];
+        BrokerCounter started = [b counter:"started2" initial:0];
+        Coordinator c = [Coordinator on:b];
+        [c register:[Waiter initWithLabel:"w" gate:gate started:started]];
+        [c execute];
+        until ([started get] >= 1) { [OS sleepMs:1]; }
+        InvocationResultSet early = [c resultSet];
+        [self assert:(![early complete]) message:"not complete mid-run"];
+        [self assert:([early count] == 1) message:"but it knows its units"];
+        InvocationResult w = [early resultAt:0];
+        [self assert:(!w.ok && !w.dropped && (w.error) == "") message:"a pending unit reads neither ok nor dropped nor failed"];
+        [gate set:true];
+        [self pump:c];
+        InvocationResultSet late = [c resultSet];
+        [self assert:([late complete]) message:"complete after the join"];
+    }
+
+    // TIMEOUTS — the poll path: isDone compares the deadline and cancels; late units keep their value.
+    - (void) testTimeoutOnThePollPath {
+        Broker b = [Broker init];
+        Coordinator c = [Coordinator on:b];
+        Int total = [ControlBus workerCount] + 2;
+        repeat total as i { [c register:[Sleeper initWithLabel:$"s{i}" ms:150]]; }
+        [c executeWithTimeout:30];
+        until ([c isDone]) { [OS sleepMs:2]; }          // no loop is pumped: the poll path fires the deadline
+        [ControlBus drainMainLane];
+        InvocationResultSet r = [c resultSet];
+        [self assert:([r timedOut]) message:"timed out"];
+        [self assert:([r cancelled]) message:"a timeout is a cancel"];
+        [self assert:([c isCancelled]) message:"the Coordinator reads cancelled"];
+        [self assert:([r dropped] >= 2) message:"the units still queued at the deadline were dropped"];
+        [self assert:([r succeeded] >= 1) message:"the running ones finished and kept their outcome"];
+        [self assert:([r succeeded] + [r dropped] == total) message:"every unit accounted for"];
+        Int late = 0;
+        [[r results] forEach:@(InvocationResult)x with:<late> do:{ if (x.ok && (x.value) == "late") { late = late + 1; } }];
+        [self assert:(late == [r succeeded]) message:"every unit that ran saw the token"];
+    }
+
+    // TIMEOUTS — the continuation form: results.timedOut; the continuation runs once the running units finish.
+    - (void) testTimeoutWithAContinuation {
+        Broker b = [Broker init];
+        ContinuationLog log = [ContinuationLog init];
+        Coordinator c = [Coordinator on:b];
+        Int total = [ControlBus workerCount] + 2;
+        repeat total as i { [c register:[Sleeper initWithLabel:$"t{i}" ms:150]]; }
+        [c executeWithTimeout:30 then:@(InvocationResultSet)results with:<log> do:{ [log record:results selfDone:[self isDone]]; }];
+        [self pump:c];
+        [ControlBus drainMainLane];
+        [self assert:([log runs] == 1) message:"the continuation ran once"];
+        [self assert:([log sawTimedOut]) message:"with timedOut true"];
+        [self assert:([log droppedCount] >= 2) message:"and the queued units dropped"];
+        [self assert:([log wasComplete]) message:"the set is complete"];
+    }
+
+    // TIMEOUTS — a group that joins in time is not timed out.
+    - (void) testNoTimeoutWhenTheJoinIsInTime {
+        Broker b = [Broker init];
+        ContinuationLog log = [ContinuationLog init];
+        Coordinator c = [Coordinator on:b];
+        [c register:[Sleeper initWithLabel:"quick" ms:1]];
+        [c executeWithTimeout:5000 then:@(InvocationResultSet)results with:<log> do:{ [log record:results selfDone:[self isDone]]; }];
+        [self pump:c];
+        [ControlBus drainMainLane];
+        [self assert:([log runs] == 1) message:"ran once"];
+        [self assert:(![log sawTimedOut]) message:"not timed out"];
+        InvocationResultSet r = [c resultSet];
+        [self assert:(![r cancelled]) message:"not cancelled"];
+        [self assert:(([r valueNamed:"quick"]) == "on time") message:"the value"];
+    }
+
+    // TIMEOUTS — 0 is none; a negative timeout throws and changes nothing.
+    - (void) testTimeoutArguments {
+        Broker b = [Broker init];
+        Coordinator c = [Coordinator on:b];
+        [c register:[Sleeper initWithLabel:"a" ms:1]];
+        Bool threw = false;
+        try { [c executeWithTimeout:-5]; } catch:(Exception)e { threw = true; }
+        [self assert:(threw) message:"a negative timeout throws"];
+        [self assert:(![c isDone]) message:"the refused call executed nothing"];
+        [c executeWithTimeout:0];
+        [self pump:c];
+        InvocationResultSet r = [c resultSet];
+        [self assert:(![r timedOut]) message:"0 means no timeout"];
+        [self assert:([r succeeded] == 1) message:"the unit ran"];
+    }
+
+    // KNOBS — fail fast: the first failure cancels the rest (sequential, so "the rest" is definite).
+    - (void) testFailFastCancelsTheRest {
+        Broker b = [Broker init];
+        Coordinator c = [Coordinator on:b];
+        [self assert:(![c failFast]) message:"collect by default"];
+        [c setFailFast:true];
+        [c setMaxParallel:1];
+        [c register:[Summer initWithLabel:"first" values:@[1]]];
+        [c register:[Boom initWithLabel:"bad"]];
+        [c register:[Summer initWithLabel:"never" values:@[2]]];
+        [c register:[Summer initWithLabel:"never2" values:@[3]]];
+        [c execute];
+        [self pump:c];
+        InvocationResultSet r = [c resultSet];
+        [self assert:([r cancelled]) message:"the failure cancelled the group"];
+        [self assert:(![r timedOut]) message:"...not a timeout"];
+        [self assert:([r succeeded] == 1 && [r failed] == 1 && [r dropped] == 2) message:"first ran, bad failed, the rest never ran"];
+        [self assert:(([r valueNamed:"first"]) == "first:1") message:"the finished unit kept its value"];
+        InvocationResult never = [r resultNamed:"never"];
+        [self assert:(never.dropped) message:"dropped"];
+    }
+
+    // KNOBS — without fail fast the same group collects every result.
+    - (void) testCollectIsTheDefault {
+        Broker b = [Broker init];
+        Coordinator c = [Coordinator on:b];
+        [c register:[Boom initWithLabel:"bad"]];
+        [c register:[Summer initWithLabel:"a" values:@[1]]];
+        [c register:[Summer initWithLabel:"b" values:@[2]]];
+        [c execute];
+        [self pump:c];
+        InvocationResultSet r = [c resultSet];
+        [self assert:(![r cancelled]) message:"not cancelled"];
+        [self assert:([r succeeded] == 2 && [r failed] == 1) message:"every unit ran and is reported"];
+    }
+
+    // KNOBS — maxParallel caps the group's concurrency; every unit still runs.
+    - (void) testMaxParallelCapsConcurrency {
+        Broker b = [Broker init];
+        BrokerCounter running = [b counter:"running" initial:0];
+        BrokerCounter peak = [b counter:"peak" initial:0];
+        Coordinator c = [Coordinator on:b];
+        [c setMaxParallel:2];
+        [self assert:([c maxParallel] == 2) message:"the cap reads back"];
+        repeat 7 as i { [c register:[Gauge initWithLabel:$"g{i}" running:running peak:peak]]; }
+        [c execute];
+        [self pump:c];
+        InvocationResultSet r = [c resultSet];
+        [self assert:([r succeeded] == 7) message:"all seven ran"];
+        [self assert:([peak get] <= 2) message:"never more than two at once"];
+        [self assert:([peak get] >= 1) message:"and at least one"];
+        [self assert:([running get] == 0) message:"all finished"];
+    }
+
+    // KNOBS — the setters are for before execute; afterwards they throw; a negative cap throws.
+    - (void) testKnobsAreSetBeforeExecute {
+        Broker b = [Broker init];
+        Coordinator c = [Coordinator on:b];
+        Bool neg = false;
+        try { [c setMaxParallel:-2]; } catch:(Exception)e { neg = true; }
+        [self assert:(neg) message:"a negative cap throws"];
+        [c register:[Summer initWithLabel:"a" values:@[1]]];
+        [c execute];
+        Bool lateFF = false;
+        try { [c setFailFast:true]; } catch:(Exception)e { lateFF = true; }
+        Bool lateMP = false;
+        try { [c setMaxParallel:3]; } catch:(Exception)e { lateMP = true; }
+        [self assert:(lateFF && lateMP) message:"the knobs throw after execute"];
+        [self pump:c];
+        [self assert:(![c failFast] && [c maxParallel] == 0) message:"...and changed nothing"];
+    }
+}

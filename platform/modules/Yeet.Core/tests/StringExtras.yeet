@@ -1,0 +1,51 @@
+// StringExtras.yeet — extension methods + retroactive conformance used by
+// ExtensionTests.yeet. Demonstrates extending a native type (String) and a
+// user class, plus conformance to a protocol the type does not own.
+
+protocol Scorable {
+    - (Int) score
+    - (Bool) isScorable
+}
+
+extend String+Extras {
+    // Bare extension method on a native type.
+    - (Bool) isLong {
+        return [self length] > 3;
+    }
+
+    // Extension method with an argument that calls another extension on self.
+    - (Bool) longerThan:(Int)n {
+        return [self length] > n;
+    }
+
+    - (Int) doubledLength {
+        return [self length] * 2;
+    }
+}
+
+// Retroactive conformance: String satisfies Scorable via an extension block.
+extend String+Scoring <Scorable> {
+    - (Int) score {
+        return [self doubledLength];
+    }
+
+    - (Bool) isScorable {
+        return [self isLong];
+    }
+}
+
+class Widget {
+    - (String) name {
+        return "widget";
+    }
+}
+
+class Gadget : Widget {
+}
+
+// Extension on a base class — resolved for subclasses via the superclass walk.
+extend Widget+Labelling {
+    - (String) label {
+        return [self name];
+    }
+}

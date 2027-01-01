@@ -1,0 +1,25 @@
+import Yeet.Foundation.Timer: TimerHandler;
+import Life: World;
+
+// Ticker — redraws the HUD while the generations run, and is the program's ROOT: the timer registry
+// owns the Ticker, the Ticker owns the World (the loop-pumped program's owner that outlives main).
+class Ticker : TimerHandler {
+    World world;
+    Bool quiet = false;
+    - initWithWorld:(World)w quiet:(Bool)q {
+        self.world = w;
+        self.quiet = q;
+    }
+    - (Bool) isQuiet {
+        return self.quiet;
+    }
+    - (void) onTick {
+        if ([self.world isDone]) {
+            return;
+        }
+        [self.world pump];                     // a paced run advances one generation per tick
+        if (!self.quiet) {
+            [self.world draw];
+        }
+    }
+}

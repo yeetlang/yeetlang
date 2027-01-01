@@ -1,0 +1,15 @@
+import Yeet.Foundation.Crypto: Password;
+
+
+// ── CryptoArgon2Tests ─────────────────────────────────────────────────────────
+// CRYPTO-5: the default Password.hash: now uses argon2id. Interop/KAT rigor
+// (an externally-produced argon2id hash) lives in the C++ tests.
+
+class CryptoArgon2Tests : YeetTest {
+
+    - (void) testArgon2idDefaultRoundtrip {
+        const stored = [Password hash:"hunter2"];
+        [self assert:([Password verify:"hunter2" stored:stored]) message:"argon2id default verifies"];
+        [self assert:(([Password verify:"wrong" stored:stored]) == (false)) message:"wrong password rejected"];
+    }
+}

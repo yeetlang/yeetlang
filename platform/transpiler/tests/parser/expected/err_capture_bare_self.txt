@@ -1,0 +1,1 @@
+ParseError: a closure's `self` is the closure's own object; name the enclosing object instead: with:<self as app> @ L4:38 [SELF 'self']

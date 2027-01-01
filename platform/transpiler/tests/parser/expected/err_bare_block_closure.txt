@@ -1,0 +1,1 @@
+ParseError: a bare '{' after 'didThrow:' — a closure argument begins with '@': write 'didThrow:@(Type)name do:{ ... }' to bind a parameter, or 'didThrow:@with:<captures> do:{ ... }' when there is nothing to bind (the 'do:'/'async:' belongs to the closure) @ L4:24 [IDENTIFIER 'didThrow']

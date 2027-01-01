@@ -1,0 +1,47 @@
+AttributeError @ codegen_expressions.py:2395 in gen_closure
+back (most recent call last):
+  File "/home/user/work/fuzz/fz.py", line 51, in <module>
+    yeetc._parse_and_codegen(path)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/home/user/yeet_src/platform/transpiler/yeetc.py", line 2004, in _parse_and_codegen
+    cpp_source = codegen.generate(program)
+  File "/home/user/yeet_src/platform/transpiler/codegen.py", line 2686, in generate
+    self.gen_class(decl)
+    ~~~~~~~~~~~~~~^^^^^^
+  File "/home/user/yeet_src/platform/transpiler/codegen.py", line 3101, in gen_class
+    return _gen_class_original(self, decl)
+  File "/home/user/yeet_src/platform/transpiler/codegen_classes.py", line 721, in _gen_class_original
+    self.gen_method(m, decl.name)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/home/user/yeet_src/platform/transpiler/codegen.py", line 3271, in gen_method
+    return _gen_method_original(self, decl, class_name)
+  File "/home/user/yeet_src/platform/transpiler/codegen_classes.py", line 1653, in _gen_method_original
+    self.gen_statement(stmt)
+    ~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/home/user/yeet_src/platform/transpiler/codegen.py", line 3644, in gen_statement
+    return self._gen_statement_original(stmt)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/home/user/yeet_src/platform/transpiler/codegen.py", line 3648, in _gen_statement_original
+    return _gen_statement_original(self, stmt)
+  File "/home/user/yeet_src/platform/transpiler/codegen_statements.py", line 67, in _gen_statement_original
+    result = _gen_statement_body(self, stmt)
+  File "/home/user/yeet_src/platform/transpiler/codegen_statements.py", line 76, in _gen_statement_body
+    self.emit(f"{self.gen_expr(stmt.expression)};")
+                 ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/home/user/yeet_src/platform/transpiler/codegen.py", line 4672, in gen_expr
+    return _gen_expr_original(self, expr)
+  File "/home/user/yeet_src/platform/transpiler/codegen_expressions.py", line 1293, in _gen_expr_original
+    return self.gen_message_send(expr)
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/home/user/yeet_src/platform/transpiler/codegen.py", line 5170, in gen_message_send
+    return _gen_message_send_original(self, msg)
+  File "/home/user/yeet_src/platform/transpiler/codegen_messages.py", line 1429, in _gen_message_send_original
+    return _render_declared_handler(self, recv_type, _sel0, recv, body, [], msg)
+  File "/home/user/yeet_src/platform/transpiler/codegen_messages.py", line 356, in _render_declared_handler
+    cb = self.gen_closure(closure, escaping=True, slot=slot)
+  File "/home/user/yeet_src/platform/transpiler/codegen.py", line 6015, in gen_closure
+    return gen_closure(self, closure, async_capture, escaping, lane, slot=slot, bound=bound)
+  File "/home/user/yeet_src/platform/transpiler/codegen_expressions.py", line 2395, in gen_closure
+    if self._closure_body_uses_self(closure.body):
+                                    ^^^^^^^^^^^^
+AttributeError: 'IntLiteral' object has no attribute 'body'

@@ -1,0 +1,170 @@
+import Yeet.Foundation.Data: DataTree, JSON, XML;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// recursive_data_test.yeet
+//
+// Stress tests recursive DataTree traversal using JSON and XML.
+// TreeWalker implements recursive methods that walk trees of arbitrary depth,
+// exercising recursive method calls, DataTree child iteration, and capture
+// semantics across all levels.
+// ─────────────────────────────────────────────────────────────────────────────
+
+class Counter {
+    Int value;
+    - init { self.value = 0; }
+    - (void) add:(Int)n { self.value = self.value + n; }
+    - (void) increment { self.value = self.value + 1; }
+    - (void) setIfGreater:(Int)n {
+        if (n > self.value) { self.value = n; }
+    }
+}
+
+class TreeWalker {
+
+    - init {}
+
+    // Recursively count all leaf nodes
+    - (Int) countLeaves:(DataTree)node {
+        if ([node isLeaf]) { return 1; }
+        const kids = [node children];
+        const acc = [Counter init];
+        [kids forEach:@(DataTree)child with:<self as walker, acc> do:{
+            [acc add:[walker countLeaves:child]];
+        }];
+        return acc.value;
+    }
+
+    // Recursively compute max depth
+    - (Int) maxDepth:(DataTree)node {
+        if ([node isLeaf]) { return 0; }
+        const kids = [node children];
+        if ([kids count] == 0) { return 0; }
+        const deepest = [Counter init];
+        [kids forEach:@(DataTree)child with:<self as walker, deepest> do:{
+            [deepest setIfGreater:[walker maxDepth:child]];
+        }];
+        return deepest.value + 1;
+    }
+
+    // Recursively collect all leaf string values — returns a space-separated string
+    - (String) collectLeaves:(DataTree)node {
+        if ([node isLeaf]) {
+            const val = [node stringValue] ?? "";
+            return (val ++ " ");
+        }
+        const kids = [node children];
+        MutableString acc = [MutableString init];
+        [kids forEach:@(DataTree)child with:<self as walker, acc> do:{
+            [acc append:[walker collectLeaves:child]];
+        }];
+        return [acc toString];
+    }
+
+    // Recursively sum all integer leaf values
+    - (Int) sumIntLeaves:(DataTree)node {
+        if ([node isLeaf]) { return [node intValue] ?? 0; }
+        const kids = [node children];
+        const acc = [Counter init];
+        [kids forEach:@(DataTree)child with:<self as walker, acc> do:{
+            [acc add:[walker sumIntLeaves:child]];
+        }];
+        return acc.value;
+    }
+}
+
+class RecursiveDataTests : YeetTest {
+
+    - (void) testTest1DeeplyNestedJSON5Levels {
+        const walker = [TreeWalker init];
+        const deep = [JSON parse:"{\"level1\":{\"level2\":{\"level3\":{\"level4\":{\"value\":\"deep!\",\"number\":\"42\"},\"sibling\":\"l3-sibling\"},\"other\":\"l2-other\"},\"branch2\":{\"x\":\"10\",\"y\":\"20\"}},\"top\":\"root-value\"}"];
+
+        const deepVal = [?[deep at:"level1.level2.level3.level4.value"] stringValue] ?? "?";
+
+        const leaves = [walker countLeaves:deep];
+
+        const depth = [walker maxDepth:deep];
+        [self assert:(deepVal == "deep!") message:"deep path navigation"];
+    }
+
+    - (void) testTest2ArrayOfObjects {
+        const arr = [JSON parse:"{\"items\":[{\"name\":\"alpha\",\"score\":\"10\"},{\"name\":\"beta\",\"score\":\"20\"},{\"name\":\"gamma\",\"score\":\"30\"}]}"];
+
+        const count = [arr countAt:"items"];
+
+        const name0 = [?[arr at:"items.0.name"] stringValue] ?? "?";
+
+        const name1 = [?[arr at:"items.1.name"] stringValue] ?? "?";
+
+        const name2 = [?[arr at:"items.2.name"] stringValue] ?? "?";
+
+        const score0 = [?[arr at:"items.0.score"] intValue] ?? 0;
+
+        const score1 = [?[arr at:"items.1.score"] intValue] ?? 0;
+
+        const score2 = [?[arr at:"items.2.score"] intValue] ?? 0;
+
+        const totalScore = score0 + score1 + score2;
+        [self assert:(totalScore == 60) message:"array of objects"];
+    }
+
+    - (void) testTest3ProgrammaticTreeRecursiveSum {
+        const walker = [TreeWalker init];
+        const tree = [DataTree init];
+
+        [tree set:"a.x" to:"1"];
+
+        [tree set:"a.y" to:"2"];
+
+        [tree set:"a.z" to:"3"];
+
+        [tree set:"b.p" to:"10"];
+
+        [tree set:"b.q" to:"20"];
+
+        [tree set:"c"   to:"100"];
+
+        const treeSum = [walker sumIntLeaves:tree];
+        [self assert:(treeSum == 136) message:"recursive sum (1+2+3+10+20+100=136)"];
+    }
+
+    - (void) testTest4CollectAllLeafValuesRecursively {
+        const walker = [TreeWalker init];
+        const tree = [DataTree init];
+        const allLeaves = [walker collectLeaves:tree];
+    }
+
+    - (void) testTest5JSONRoundTripAtDepth {
+        const original = [JSON parse:"{\"a\":{\"b\":{\"c\":\"deep\"}}}"];
+
+        const stringified = [JSON stringify:original];
+
+        const reparsed = [JSON parse:stringified];
+
+        const roundTripped = [?[reparsed at:"a.b.c"] stringValue] ?? "?";
+        [self assert:(roundTripped == "deep") message:"JSON round-trip"];
+    }
+
+    - (void) testTest6XMLRecursiveTraversal {
+        const walker = [TreeWalker init];
+        const xml = [XML parse:"<root><group><item>A</item><item>B</item></group><group><item>C</item></group></root>"];
+
+        const xmlLeaves = [walker countLeaves:xml];
+
+        const xmlDepth = [walker maxDepth:xml];
+
+        const xmlLeaves2 = [walker collectLeaves:xml];
+    }
+
+    // a DataTree that contains itself used to overflow the native
+    // stack (an uncatchable SIGSEGV) when stringified. It now throws a catchable exception.
+    - (void) testCyclicDataTreeStringifyIsCatchable {
+        DataTree t = [DataTree init];
+        [t setString:"k" to:"v"];
+        [t setChild:"self" to:t];     // cycle
+        Bool caught = false;
+        try { String s = [JSON stringify:t]; }
+        catch:(Exception)e { caught = true; }
+        [self assert:caught message:"stringifying a cyclic DataTree throws, not a crash"];
+    }
+}
+

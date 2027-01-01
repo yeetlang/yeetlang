@@ -1,0 +1,82 @@
+// EvalOrderTests — (left-to-right evaluation order) and #1 (a
+// value-type collection argument reached through a reassignable owner must stay alive
+// for the whole call). Both are fixed by the ordering/owner-pin IIFE the codegen now
+// emits for sends and binary operators whose operands have side effects.
+
+// yeet:allow-multiclass
+
+// A counter whose `next` returns 1, 2, 3, … in call order — so the ORDER in which
+// sub-expressions run is observable in the result.
+class Seq {
+    Int n;
+    - init { self.n = 0; }
+    - (Int) next { self.n = self.n + 1; return self.n; }
+    - (String) nextStr { self.n = self.n + 1; return [self.n toString]; }
+}
+
+class Taker {
+    - (String) a:(Int)a b:(Int)b c:(Int)c { return $"{a},{b},{c}"; }
+    - (Int) sub:(Int)a b:(Int)b { return a - b; }
+}
+
+// #1: a Bag owns the array; a Holder owns the Bag and replaces it mid-call.
+class Bag { Array#String xs; - init { self.xs = @["aa", "bbbb", "c"]; } }
+class Holder {
+    Bag bag;
+    - init { self.bag = [Bag init]; }
+    // reads the passed array AFTER replacing the Bag that owns it — the owner pin keeps
+    // the original array alive, so the sum is over the original three elements (2+4+1=7).
+    - (Int) sumThenSwap:(Array#String)a {
+        self.bag = [Bag init];
+        Int n = 0;
+        repeat [a count] as i { n = n + [[a at:i] length]; }
+        return n;
+    }
+}
+
+class EvalOrderTests : YeetTest {
+
+    // Multi-argument message send: arguments evaluate left to right.
+    - (void) testSendArgsLeftToRight {
+        Seq s = [Seq init];
+        Taker t = [Taker init];
+        [self assert:(([t a:[s next] b:[s next] c:[s next]]) == "1,2,3")
+              message:"message-send arguments evaluate left to right"];
+    }
+
+    // A static send used as an operand still evaluates its args in order.
+    - (void) testStaticSendArgsLeftToRight {
+        Seq s = [Seq init];
+        Taker t = [Taker init];
+        [self assert:(([t sub:[s next] b:[s next]]) == -1)
+              message:"sub:(1) b:(2) = -1, so a was evaluated before b"];
+    }
+
+    // Binary operator with two side-effecting operands: left operand first.
+    - (void) testBinaryOperandsLeftToRight {
+        Seq s = [Seq init];
+        [self assert:(([s next] - [s next]) == -1) message:"1 - 2 = -1 (left first)"];
+    }
+
+    // String concatenation (`++`) of two sends: left first.
+    - (void) testConcatLeftToRight {
+        Seq s = [Seq init];
+        [self assert:(([s nextStr] ++ [s nextStr]) == "12") message:"concat is left to right"];
+    }
+
+    // The receiver is evaluated before the arguments.
+    - (void) testReceiverBeforeArgs {
+        Seq s = [Seq init];
+        // s.next -> 1 feeds the (ignored) receiver pick; args then 2, 3
+        Taker t = [Taker init];
+        [self assert:(([t a:[s next] b:[s next] c:[s next]]) == "1,2,3")
+              message:"receiver/args ordering is stable left to right"];
+    }
+
+    // #1: an Array argument reached through an owner the callee replaces stays valid.
+    - (void) testCollectionArgSurvivesOwnerSwap {
+        Holder h = [Holder init];
+        [self assert:(([h sumThenSwap:h.bag.xs]) == 7)
+              message:"the passed array outlives the owner it was read from (2+4+1)"];
+    }
+}

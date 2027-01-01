@@ -1,0 +1,63 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, Checkbox, SelectList, UIEvent, Window;
+
+
+// ── WidgetCallbackTests ───────────────────────────────────────────────────────
+// Closure event handlers, fired through synthetic interaction on a headless
+// window. Each handler takes a (UIEvent) and is verified by the side effect it
+// records.
+//   Button   onClick:do:   (fireClick)
+//   Checkbox onToggle:do:  (fireClick)
+//   SelectList onSelect:do: (fireClick on a row)
+// Requires the UI module (Blend2D).
+
+class WidgetCallbackTests : YeetTest {
+
+    - (Window) win {
+        Window w = [Window headlessWidth:240 height:200];
+        [ThemeRegistry loadFromString:"{\"primaryButton\":{\"backgroundColor\":\"#3060c0\"},\"selectList\":{\"backgroundColor\":\"#223344\"}}"];
+        return w;
+    }
+
+    - (void) testButtonOnClick {
+        Window win = [self win];
+        MutableString hit = [MutableString init];
+        Button btn = [Button initWithRole:"primaryButton"];
+        [btn onClick:@(UIEvent)ev with:<hit> do:{
+            [hit setTo:"clicked"];
+        }];
+        [win addChild:btn atX:0 y:0 width:120 height:40];
+        [win fireClick:60 y:20];
+        [win drainQueue];
+        [self assert:(([hit toString]) == "clicked") message:"onClick:do: closure ran on fireClick"];
+    }
+
+    - (void) testCheckboxOnToggle {
+        Window win = [self win];
+        MutableString hit = [MutableString init];
+        Checkbox cb = [Checkbox initWithLabel:"Enable"];
+        [cb onToggle:@(UIEvent)ev with:<hit> do:{
+            [hit setTo:"toggled"];
+        }];
+        [win addChild:cb atX:0 y:60 width:200 height:30];
+        [win fireClick:12 y:75];
+        [win drainQueue];
+        [self assert:(([hit toString]) == "toggled") message:"onToggle:do: closure ran on fireClick"];
+    }
+
+    - (void) testSelectListOnSelect {
+        Window win = [self win];
+        MutableString hit = [MutableString init];
+        SelectList list = [SelectList initWithRole:"selectList"];
+        [list addItem:"Alpha"];
+        [list addItem:"Beta"];
+        [list addItem:"Gamma"];
+        [list onSelect:@(UIEvent)ev with:<hit> do:{
+            [hit setTo:"selected"];
+        }];
+        [win addChild:list atX:0 y:100 width:200 height:90];
+        [win fireClick:30 y:115];
+        [win drainQueue];
+        [self assert:(([hit toString]) == "selected") message:"onSelect:do: closure ran when a row was clicked"];
+    }
+}

@@ -1,0 +1,326 @@
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Node — a generic AST node, mirroring the ast_nodes.py dataclasses without one
+// Yeet class per node type. A Node has a `type` tag (the dataclass name, e.g.
+// "ClassDecl") and an ordered list of named fields. parser.py's bridge maps the
+// `node` tag to the dataclass and reconstructs via generic kwargs, so field
+// *order* here is irrelevant — only names and values matter.
+//
+// Field value kinds (NField.kind):
+//   0 KSTR   String        -> JSON quoted string
+//   1 KINT   Int           -> JSON number
+//   2 KBOOL  Bool          -> true / false
+//   3 KNULL  (none)        -> null
+//   4 KRAW   String        -> emitted verbatim (numeric literals: "3.14", "0.0")
+//   5 KNODE  Node          -> nested object (recursively serialized)
+//   6 KLIST  Array<Node>   -> JSON array of objects
+//   7 KSTRL  Array<String> -> JSON array of quoted strings (e.g. protocols)
+//   8 KPARTS Array<NPart>  -> JSON array of [tag, node] 2-element arrays
+//                            (InterpolatedString.parts: ('lit'|'expr', node))
+//
+// Helper node types that are NOT ASTNode subclasses in ast_nodes.py — MessagePart,
+// MethodParam, EnumAssocValue, CaptureItem, EnumLiteralField — simply never get
+// "line"/"col" fields set, so they reconstruct without positions, exactly as the
+// golden serializer expects.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// One part of an interpolated string: a tag ("lit" / "expr") and the node it
+// wraps (a StringLiteral for 'lit', the slot's expression for 'expr'). Serialized
+// as a 2-element JSON array [tag, node] so the bridge rebuilds the (tag, node)
+// tuples InterpolatedString.parts holds.
+class NPart {
+    String tag;
+    strong { Node nval; }
+
+    - initTag:(String)t node:(Node)n {
+        self.tag = t;
+        self.nval = n;
+    }
+}
+
+class NField {
+    String key;
+    Int kind;
+    String sval;     // KSTR / KRAW
+    Int ival;        // KINT
+    Bool bval;       // KBOOL
+    strong { Node? nval; }         // KNODE — may be nil (serialized as "null"; see toJson / nodeFieldSet)
+    Array#Node listVal;   // KLIST  (Array of Node)
+    Array#String strListVal; // KSTRL (Array of String)
+    Array#NPart partsVal;    // KPARTS (Array of NPart)
+
+    - initKey:(String)k kind:(Int)kd {
+        self.key = k;
+        self.kind = kd;
+    }
+}
+
+class Json {
+    // Two lowercase hex digits of a byte value (0..255).
+    + (String) hex2:(Int)v {
+        const digits = "0123456789abcdef";
+        const hi = (v / 16) % 16;
+        const lo = v % 16;
+        return ([digits charAt:hi] ++ [digits charAt:lo]);
+    }
+
+    // JSON-quote a string: wrap in double quotes, escaping ", \, and control
+    // characters so json.loads restores the exact bytes.
+    + (String) quote:(String)s {
+        StringBuilder b = [StringBuilder init];
+        [b append:"\""];
+        Int i = 0;
+        const n = [s length];
+        until (i >= n) {
+            const c = [s charAt:i];
+            if (c == "\"") {
+                [b append:"\\\""];
+            } else if (c == "\\") {
+                [b append:"\\\\"];
+            } else if (c == "\n") {
+                [b append:"\\n"];
+            } else if (c == "\r") {
+                [b append:"\\r"];
+            } else if (c == "\t") {
+                [b append:"\\t"];
+            } else {
+                const v = [c asciiValue];
+                if ((v >= 0) && (v < 32)) {
+                    [b append:"\\u00"];
+                    [b append:[Json hex2:v]];
+                } else {
+                    [b append:c];
+                }
+            }
+            i = i + 1;
+        }
+        [b append:"\""];
+        return [b toString];
+    }
+}
+
+class Node {
+    String type;
+    Array fields;    // Array of NField
+
+    - initType:(String)t {
+        self.type = t;
+        self.fields = [Array initWithType:NField];
+    }
+
+    // ── internal: find a field index by key, or -1 ────────────────────────────
+    - (Int) indexOfKey:(String)k {
+        repeat [self.fields count] as i {
+            NField f = [self.fields at:i];
+            if (f.key == k) {
+                return i;
+            }
+        }
+        return 0 - 1;
+    }
+
+    - (void) addField:(NField)f {
+        const idx = [self indexOfKey:f.key];
+        if (idx >= 0) {
+            [self.fields set:f at:idx];
+        } else {
+            [self.fields append:f];
+        }
+    }
+
+    // ── setters (replace-or-append) ───────────────────────────────────────────
+    - (void) setStr:(String)k v:(String)val {
+        NField f = [NField initKey:k kind:0];
+        f.sval = val;
+        [self addField:f];
+    }
+
+    - (void) setInt:(String)k v:(Int)val {
+        NField f = [NField initKey:k kind:1];
+        f.ival = val;
+        [self addField:f];
+    }
+
+    - (void) setBool:(String)k v:(Bool)val {
+        NField f = [NField initKey:k kind:2];
+        f.bval = val;
+        [self addField:f];
+    }
+
+    - (void) setNull:(String)k {
+        NField f = [NField initKey:k kind:3];
+        [self addField:f];
+    }
+
+    - (void) setRaw:(String)k v:(String)val {
+        NField f = [NField initKey:k kind:4];
+        f.sval = val;
+        [self addField:f];
+    }
+
+    - (void) setNode:(String)k v:(Node?)val {
+        NField f = [NField initKey:k kind:5];
+        f.nval = val;
+        [self addField:f];
+    }
+
+    - (void) setList:(String)k v:(Array#Node)items {
+        NField f = [NField initKey:k kind:6];
+        f.listVal = items;
+        [self addField:f];
+    }
+
+    - (void) setStrList:(String)k v:(Array#String)items {
+        NField f = [NField initKey:k kind:7];
+        f.strListVal = items;
+        [self addField:f];
+    }
+
+    - (void) setParts:(String)k v:(Array#NPart)items {
+        NField f = [NField initKey:k kind:8];
+        f.partsVal = items;
+        [self addField:f];
+    }
+
+    // Stamp line/col together (the common case for ASTNode-derived nodes).
+    - (void) setPos:(Int)ln col:(Int)cl {
+        [self setInt:"line" v:ln];
+        [self setInt:"col" v:cl];
+    }
+
+    // ── accessors used by closure assembly ────────────────────────────────────
+    - (Bool) hasKey:(String)k {
+        return ([self indexOfKey:k] >= 0);
+    }
+
+    // True if field k exists and is a (non-null) string value (KSTR). Used to tell
+    // a closure with a bound param_name from one without.
+    - (Bool) strFieldSet:(String)k {
+        const idx = [self indexOfKey:k];
+        if (idx < 0) { return false; }
+        NField f = [self.fields at:idx];
+        return (f.kind == 0);
+    }
+
+    - (String) getStr:(String)k {
+        const idx = [self indexOfKey:k];
+        if (idx < 0) { return ""; }
+        NField f = [self.fields at:idx];
+        return f.sval;
+    }
+
+    - (Int) getInt:(String)k {
+        const idx = [self indexOfKey:k];
+        if (idx < 0) { return 0; }
+        NField f = [self.fields at:idx];
+        return f.ival;
+    }
+
+    // The node under a key, or nil when the key is absent, not a node field, or holds nil.
+    - (Node?) getNode:(String)k {
+        const idx = [self indexOfKey:k];
+        if (idx < 0) { return null; }
+        NField f = [self.fields at:idx];
+        if (f.kind == 5) { return f.nval; }
+        return null;
+    }
+
+    - (Array#Node) getList:(String)k {
+        const idx = [self indexOfKey:k];
+        if (idx < 0) { return [Array initWithType:Node]; }
+        NField f = [self.fields at:idx];
+        if (f.kind == 6) { return f.listVal; }
+        return [Array initWithType:Node];
+    }
+
+    // True if field k is a KNODE whose value is non-null.
+    - (Bool) nodeFieldSet:(String)k {
+        const idx = [self indexOfKey:k];
+        if (idx < 0) { return false; }
+        NField f = [self.fields at:idx];
+        if (f.kind == 5) {
+            return (f.nval != null);
+        }
+        return false;
+    }
+
+    // ── serialization ─────────────────────────────────────────────────────────
+    - (String) fieldJson:(NField)f {
+        if (f.kind == 0) {
+            return [Json quote:f.sval];
+        }
+        if (f.kind == 1) {
+            return [f.ival toString];
+        }
+        if (f.kind == 2) {
+            if (f.bval) { return "true"; }
+            return "false";
+        }
+        if (f.kind == 3) {
+            return "null";
+        }
+        if (f.kind == 4) {
+            return f.sval;
+        }
+        if (f.kind == 5) {
+            Node? nn = f.nval;
+            if (nn == null) { return "null"; }
+            return [nn toJson];
+        }
+        if (f.kind == 6) {
+            StringBuilder b = [StringBuilder init];
+            [b append:"["];
+            const items = f.listVal;
+            repeat [items count] as i {
+                if (i > 0) { [b append:","]; }
+                Node it = [items at:i];
+                [b append:[it toJson]];
+            }
+            [b append:"]"];
+            return [b toString];
+        }
+        if (f.kind == 7) {
+            StringBuilder b2 = [StringBuilder init];
+            [b2 append:"["];
+            const sitems = f.strListVal;
+            repeat [sitems count] as j {
+                if (j > 0) { [b2 append:","]; }
+                const sv = [sitems at:j];
+                [b2 append:[Json quote:sv]];
+            }
+            [b2 append:"]"];
+            return [b2 toString];
+        }
+        // kind == 8 (KPARTS): [[tag, node], ...]
+        StringBuilder b3 = [StringBuilder init];
+        [b3 append:"["];
+        const pitems = f.partsVal;
+        repeat [pitems count] as k {
+            if (k > 0) { [b3 append:","]; }
+            NPart p = [pitems at:k];
+            [b3 append:"["];
+            [b3 append:[Json quote:p.tag]];
+            [b3 append:","];
+            Node pn = p.nval;
+            [b3 append:[pn toJson]];
+            [b3 append:"]"];
+        }
+        [b3 append:"]"];
+        return [b3 toString];
+    }
+
+    - (String) toJson {
+        StringBuilder b = [StringBuilder init];
+        [b append:"{\"node\":"];
+        [b append:[Json quote:self.type]];
+        repeat [self.fields count] as i {
+            NField f = [self.fields at:i];
+            [b append:","];
+            [b append:[Json quote:f.key]];
+            [b append:":"];
+            [b append:[self fieldJson:f]];
+        }
+        [b append:"}"];
+        return [b toString];
+    }
+}

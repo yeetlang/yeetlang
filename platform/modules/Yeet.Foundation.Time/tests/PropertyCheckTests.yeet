@@ -1,0 +1,90 @@
+// property_check_test.yeet
+// Verifies that valid property accesses compile and produce correct values.
+// Runtime test — no display needed.
+
+import Yeet.Foundation.Time: Date, Duration;
+
+class PropertyCheckTests : YeetTest {
+
+    - (void) testMain {
+        Int passed = 0;
+
+        Int failed = 0;
+
+        // ── String ────────────────────────────────────────────────────────
+        String s = "Hello, World!";
+        [self assert:([s length] == 13) message:"String.length"];
+        [self assert:([s isEmpty] == false) message:"String.isEmpty"];
+        [self assert:([s uppercased] == "HELLO, WORLD!") message:"String.uppercased"];
+        [self assert:([s lowercased] == "hello, world!") message:"String.lowercased"];
+        [self assert:([s trimmed] == "Hello, World!") message:"String.trimmed"];
+        [self assert:(["  hi  " trimmed] == "hi") message:"String.trimmed spaces"];
+        [self assert:([s first] == "H") message:"String.first"];
+        [self assert:([s last]  == "!") message:"String.last"];
+        [self assert:(["" isEmpty]) message:"empty String.isEmpty"];
+
+        // ── Array ─────────────────────────────────────────────────────────
+        Array nums = [Array initWithType:Int];
+
+        [nums append:10];
+
+        [nums append:20];
+
+        [nums append:30];
+        [self assert:([nums count] == 3) message:"Array.count"];
+        [self assert:([nums isEmpty] == false) message:"Array.isEmpty"];
+
+        Array empty = [Array initWithType:Int];
+        [self assert:([empty isEmpty]) message:"empty Array.isEmpty"];
+        [self assert:([empty count] == 0) message:"empty Array.count"];
+
+        // ── Int ───────────────────────────────────────────────────────────
+        Int n = 42;
+        [self assert:([n isPositive]) message:"Int.isPositive"];
+        [self assert:([n isNegative] == false) message:"Int.isNegative"];
+        [self assert:([n isZero] == false) message:"Int.isZero"];
+        [self assert:([0 isZero]) message:"0.isZero"];
+        [self assert:([(-5) isNegative]) message:"neg.isNegative"];
+        [self assert:([(-5) abs] == 5) message:"Int.abs"];
+
+        // ── Float ─────────────────────────────────────────────────────────
+        Float f = 3.14;
+        [self assert:([f isPositive]) message:"Float.isPositive"];
+        [self assert:([f isNegative] == false) message:"Float.isNegative"];
+        [self assert:([f isZero] == false) message:"Float.isZero"];
+        [self assert:([f isNaN] == false) message:"Float.isNaN"];
+        [self assert:([f isInfinite] == false) message:"Float.isInfinite"];
+        [self assert:([(-2.5) abs] == 2.5) message:"Float.abs"];
+
+        // ── Date ──────────────────────────────────────────────────────────
+        Date now = [Date now];
+        [self assert:([now year] >= 2024) message:"Date.year"];
+        [self assert:([now month] >= 1 && [now month] <= 12) message:"Date.month"];
+        [self assert:([now day] >= 1 && [now day] <= 31) message:"Date.day"];
+        [self assert:([now hour] >= 0 && [now hour] <= 23) message:"Date.hour"];
+        [self assert:([now minute] >= 0 && [now minute] <= 59) message:"Date.minute"];
+        [self assert:([now second] >= 0 && [now second] <= 59) message:"Date.second"];
+        [self assert:([now dayOfWeek] >= 1 && [now dayOfWeek] <= 7) message:"Date.dayOfWeek"];
+        [self assert:([now dayOfYear] >= 1 && [now dayOfYear] <= 366) message:"Date.dayOfYear"];
+        [self assert:([now timestamp] > 0) message:"Date.timestamp"];
+
+        // ── Duration ──────────────────────────────────────────────────────
+        Duration d = [Duration seconds:3661];
+        [self assert:([d totalSeconds] == 3661) message:"Duration.totalSeconds"];
+        [self assert:([d seconds] == 1) message:"Duration.seconds"];
+        [self assert:([d minutes] == 1) message:"Duration.minutes"];
+        [self assert:([d hours] == 1) message:"Duration.hours"];
+        [self assert:([d days] == 0) message:"Duration.days"];
+
+        // ── StringBuilder ─────────────────────────────────────────────────
+        StringBuilder sb = [StringBuilder init];
+
+        [sb append:"hello"];
+        [self assert:([sb length] == 5) message:"StringBuilder.length"];
+        [self assert:([sb isEmpty] == false) message:"StringBuilder.isEmpty"];
+
+        // ── Summary ───────────────────────────────────────────────────────
+        String summary = ["PASS: " cat:[[passed toString] cat:" assertions"]];
+    }
+}
+

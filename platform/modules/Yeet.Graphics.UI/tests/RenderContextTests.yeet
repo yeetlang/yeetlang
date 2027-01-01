@@ -1,0 +1,157 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.OS: OS;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: RenderContext, UIElement, Window;
+
+
+// ── RenderContextTests ────────────────────────────────────────────────────────
+// Exercises the RenderContext drawing primitives through a custom UIElement that
+// draws a fixed layout into a headless Window, then asserts pixels read back via
+// pixelAt (format 0xAARRGGBB; an opaque "#RRGGBB" reads as 0xFFRRGGBB).
+//
+// Covered: fillRect fillRoundedRect fillArc fillPoly fillGradientV
+//          drawRect drawRoundedRect drawLine drawPoly drawArc
+//          drawText:...:align: drawTextWrapped textWidth
+//          [RenderContext wrappedLineCount:maxWidth:size:] (static, context-free)
+//
+// The widget keeps the textWidth it measured in a property read back through
+// its own `textW` getter — an extra method beside the protocol-required
+// render:. (This file once defined ONLY render: and reported the width over the
+// ControlBus, working around B2 "methods dropped at full-suite scale", which no
+// longer reproduces: the getter IS the regression pin.) The ControlBus report is
+// kept too, so both paths are exercised.
+// Solid-fill interiors and 2px outlines read exact colors; gradient/line read
+// "differs from background". Requires the UI module (Blend2D) at build time.
+
+class DrawCanvas <UIElement> {
+    Int measured = 0;
+
+    // B2 regression pin: a widget's extra accessor beside render: must survive
+    // the full merged test build (its declaration AND out-of-line definition).
+    - (Int) textW { return self.measured; }
+
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        [ctx fillRect:0 y:0 width:w height:h color:"#101010"];
+        [ctx fillRect:10 y:10 width:40 height:40 color:"#ff0000"];
+        [ctx fillRoundedRect:60 y:10 width:40 height:40 radius:8 color:"#0000ff"];
+        [ctx fillArc:110 y:10 width:40 height:40 color:"#ffff00"];
+        [ctx fillPoly:@[10, 70, 50, 70, 30, 110] color:"#ff00ff"];
+        [ctx fillGradientV:"#ff8800" bottom:"#0088ff" x:60 y:70 width:40 height:40];
+        [ctx drawRect:110 y:70 width:40 height:40 color:"#00ff00"];
+        [ctx drawRoundedRect:160 y:10 width:30 height:40 radius:6 strokeWidth:2 color:"#00ffff"];
+        [ctx drawPoly:@[160, 70, 190, 70, 175, 110] color:"#ffffff"];
+        [ctx drawLine:10 y:130 toX:190 toY:130 color:"#ff0000"];
+        [ctx drawArc:110 y:115 width:40 height:40 color:"#ffffff"];
+        [ctx drawText:"R" x:70 y:135 size:16 color:"#ffffff" align:1];
+        [ctx drawTextWrapped:"wrap this please" x:10 y:140 maxWidth:80 lineHeight:14 size:11 color:"#ffffff"];
+        Int tw = [ctx textWidth:"Hello" size:14];
+        self.measured = tw;
+        [ControlBus publish:"rc.textwidth" payload:[tw toString]];
+    }
+}
+
+class RenderContextTests : YeetTest {
+
+    // Build a window, draw the canvas once, return the window for pixel reads.
+    - (Window) drawn {
+        Window win = [Window headlessWidth:200 height:170];
+        [ThemeRegistry loadFromString:"{}"];
+        DrawCanvas c = [DrawCanvas init];
+        [win addChild:c atX:0 y:0 width:200 height:170];
+        [win renderToPng:"/tmp/_yeet_rc.png"];
+        return win;
+    }
+
+    - (void) testTextWidthReadBackThroughGetter {
+        Window win = [Window headlessWidth:200 height:170];
+        [ThemeRegistry loadFromString:"{}"];
+        DrawCanvas c = [DrawCanvas init];
+        [win addChild:c atX:0 y:0 width:200 height:170];
+        [win renderToPng:"/tmp/_yeet_rc_getter.png"];
+        [self assert:([c textW] > 0) message:"the widget's own textW getter reports the measured width"];
+    }
+
+    // wrappedLineCount:maxWidth:size: is a static, context-free measurement
+    // (A7): it needs no window and no render, and it tracks drawTextWrapped's
+    // wrapping rule (chars per line = maxWidth / (size * 0.6)).
+    - (void) testWrappedLineCount {
+        Int one = [RenderContext wrappedLineCount:"short" maxWidth:200 size:12];
+        [self assert:(one == 1) message:"a short string at a wide width is one line"];
+        Int none = [RenderContext wrappedLineCount:"" maxWidth:200 size:12];
+        [self assert:(none == 0) message:"an empty string has no lines"];
+        Int many = [RenderContext wrappedLineCount:"the quick brown fox jumps over the lazy dog" maxWidth:60 size:12];
+        [self assert:(many > 1) message:"a long string at a narrow width wraps to several lines"];
+        Int wider = [RenderContext wrappedLineCount:"the quick brown fox jumps over the lazy dog" maxWidth:600 size:12];
+        [self assert:(wider < many) message:"a wider box needs fewer lines"];
+        Int newlines = [RenderContext wrappedLineCount:"a\nb\nc" maxWidth:200 size:12];
+        [self assert:(newlines == 3) message:"explicit newlines each start a line"];
+    }
+
+    - (void) testFillRect {
+        Window win = [self drawn];
+        // background "#101010" -> 0xFF101010, fill "#ff0000" -> 0xFFFF0000
+        [self assert:([win pixelAt:5 y:160] == 4279242768) message:"background fillRect is exact #101010"];
+        [self assert:([win pixelAt:30 y:30] == 4294901760) message:"fillRect interior is exact #ff0000"];
+    }
+
+    - (void) testFillRoundedRect {
+        Window win = [self drawn];
+        [self assert:([win pixelAt:80 y:30] == 4278190335) message:"fillRoundedRect interior is exact #0000ff"];
+    }
+
+    - (void) testFillArc {
+        Window win = [self drawn];
+        [self assert:([win pixelAt:130 y:30] == 4294967040) message:"fillArc interior is exact #ffff00"];
+    }
+
+    - (void) testFillPoly {
+        Window win = [self drawn];
+        [self assert:([win pixelAt:30 y:78] == 4294902015) message:"fillPoly interior is exact #ff00ff"];
+    }
+
+    - (void) testDrawRectOutline {
+        Window win = [self drawn];
+        [self assert:([win pixelAt:110 y:90] == 4278255360) message:"drawRect outline edge is exact #00ff00"];
+    }
+
+    - (void) testDrawRoundedRectOutline {
+        Window win = [self drawn];
+        [self assert:([win pixelAt:160 y:30] == 4278255615) message:"drawRoundedRect outline edge is exact #00ffff"];
+    }
+
+    - (void) testFillGradientV {
+        Window win = [self drawn];
+        Int g = [win pixelAt:80 y:90];
+        [self assert:(g != 4279242768) message:"fillGradientV region differs from background"];
+        [self assert:(g != 0) message:"fillGradientV region is opaque"];
+    }
+
+    - (void) testDrawLine {
+        Window win = [self drawn];
+        [self assert:([win pixelAt:100 y:130] != 4279242768) message:"drawLine paints over the background"];
+    }
+
+    - (void) testTextWidthPositive {
+        MutableString tw = [MutableString init];
+        Subscription rTw = [ControlBus subscribe:@(ControlBusPacket)msg with:<tw> do:{
+            if (msg.key == "rc.textwidth") {
+                [tw setTo:msg.payload];
+            }
+        }];
+        [OS sleepMs:10];
+        Window win = [self drawn];   // render publishes the textWidth measurement
+        [OS sleepMs:50];
+        [self assert:(([[tw toString] toInt] ?? 0) > 0) message:"textWidth returns a positive measurement"];
+        [rTw deactivate];            // the handle's lifetime is this test's
+    }
+
+    - (void) testComplexPrimitivesRenderWithoutError {
+        // drawPoly, drawArc, drawText:align:, and drawTextWrapped all run inside
+        // the canvas render; a correct known pixel afterward confirms the full
+        // primitive sequence executed.
+        Window win = [self drawn];
+        [self assert:([win pixelAt:30 y:30] == 4294901760) message:"canvas rendered through all primitive calls"];
+    }
+}

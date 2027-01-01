@@ -1,0 +1,3 @@
+class Engine { - init {} }
+class Car { Engine engine; - init {} }
+class M { + (void) main { Car c = [Car init]; } }

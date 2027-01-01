@@ -1,0 +1,73 @@
+// Per-command help (audit 2026-12-16 T1): `yeet <command> --help` prints that
+// command's lines of help.txt and runs nothing. The routing is decided here, from
+// the raw arguments, so it is unit-testable without building or running anything.
+class HelpText {
+
+    // What a command line asks help for, from its raw arguments (Args raw):
+    //   ""      no help asked: run the command
+    //   "*"     the full help: `yeet`, `yeet help`, `yeet --help`, `yeet -h`
+    //   <name>  one command's help: `yeet help run`, `yeet run --help`, `yeet run -h`
+    // `--help` / `-h` count only before a `--`: after it they belong to the program
+    // that `yeet run` starts. A command with no lines in `help` is not intercepted,
+    // so it runs as before; that includes the completion hook `__complete`, whose
+    // words are whatever the user is typing.
+    + (String) topicFor:(Array)raw help:(String)help {
+        if ([raw count] == 0) { return "*"; }
+        String first = [raw at:0];
+        if (first == "help" || first == "--help" || first == "-h") {
+            if ([raw count] > 1) { return [raw at:1]; }
+            return "*";
+        }
+        String cmd = "";
+        Bool asked = false;
+        repeat [raw count] as i {
+            String a = [raw at:i];
+            if (a == "--") { break; }
+            if (a == "--help" || a == "-h") { asked = true; }
+            else if ([cmd length] == 0 && ![a startsWith:"-"]) { cmd = a; }
+        }
+        if (!asked || [cmd length] == 0) { return ""; }
+        if ([[HelpText sectionFor:cmd in:help] length] == 0) { return ""; }
+        return cmd;
+    }
+
+    // The lines of `help` that describe `cmd`: every entry whose first word is
+    // `cmd` (an entry starts with exactly two spaces), with the lines indented
+    // under it. "" when help.txt has no entry for `cmd`.
+    + (String) sectionFor:(String)cmd in:(String)help {
+        if ([cmd length] == 0) { return ""; }
+        Array lines = [help lines];
+        StringBuilder sb = [StringBuilder init];
+        Bool inEntry = false;
+        repeat [lines count] as i {
+            String ln = [lines at:i];
+            if ([ln startsWith:"   "]) {
+                if (inEntry) { [sb append:(ln ++ "\n")]; }
+            } else if ([ln startsWith:"  "] && ![[ln trimmed] isEmpty]) {
+                Array words = [[ln trimmed] words];
+                String word = [words at:0];
+                inEntry = word == cmd;
+                if (inEntry) { [sb append:(ln ++ "\n")]; }
+            } else {
+                inEntry = false;
+            }
+        }
+        return [sb toString];
+    }
+
+    // The commands yeetc.py carries out. Their `--help` is the driver's own
+    // (argparse): it lists every option and builds nothing, so main.yeet asks the
+    // driver for it, and prints help.txt's lines only when there is no driver yet.
+    // `run` is not one: it builds through the driver and then runs the program.
+    + (Bool) isDriverCommand:(String)cmd {
+        Array driven = @["build", "release", "test", "check", "emit", "fmt", "doc", "debug", "migrate"];
+        return [driven contains:cmd];
+    }
+
+    // The text `yeet <cmd> --help` prints.
+    + (String) pageFor:(String)cmd in:(String)help {
+        String section = [HelpText sectionFor:cmd in:help];
+        if ([section length] == 0) { return ""; }
+        return ("yeet " ++ (cmd ++ ("\n\n" ++ (section ++ "\nRun 'yeet help' for every command.\n"))));
+    }
+}

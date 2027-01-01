@@ -1,0 +1,218 @@
+// yeet:allow-multiclass
+// ── NameResolutionTests ───────────────────────────────────────────────────────
+// A name is a value or a type by LOOKUP, never by how it is spelt.
+//
+// Capitalising a class is the convention; it is not a rule of the language, and
+// neither the lexer nor the parser reads the first letter of a name. So every
+// declaration in this file deliberately breaks the convention one way or the
+// other: classes, an enum and a protocol in lower case; locals, parameters,
+// captures and bindings in upper case. Each test runs the code, not just compiles
+// it. (Until this date a capitalised word was its own token, so `const WIDTH`
+// read as a type wherever it was used, and `class thing` did not parse.)
+
+protocol nrLabelled {
+    - (String) label
+}
+
+class nrThing <nrLabelled> {
+    Int n;
+    const Int LIMIT = 9;
+
+    - initWithN:(Int)n { self.n = n; }
+    - (String) label { return "thing " ++ [self.n toString]; }
+    - (Int) twice { return self.n * 2; }
+    + (nrThing) make:(Int)N { return [nrThing initWithN:N]; }
+}
+
+class nrSmallThing : nrThing {
+    - initWithN:(Int)n { [super initWithN:n]; }
+    - (String) label { return "small " ++ [self.n toString]; }
+}
+
+enum nrShade {
+    dark
+    light
+
+    - (Bool) isDark {
+        match self {
+            nrShade.dark : { return true; }
+            _ : { return false; }
+        }
+    }
+}
+
+enum nrPaint {
+    plain
+    mixed: { Int percent; }
+}
+
+class nrOops : Exception {
+    - initWithMessage:(String)m { [super initWithMessage:m]; }
+}
+
+// A class whose name is all capitals, and one that is a single lower-case letter.
+class ID {
+    Int value;
+    - initWithValue:(Int)v { self.value = v; }
+}
+
+class NameResolutionTests : YeetTest {
+
+    // ── types in lower case ──────────────────────────────────────────────────
+
+    - (void) testLowerCaseClassIsDeclaredConstructedAndSent {
+        nrThing t = [nrThing initWithN:21];
+        [self assert:([t twice] == 42)        message:"[nrThing initWithN:] constructs, and the instance takes a send"];
+        [self assert:([t label] == "thing 21") message:"a method of a lower-case class"];
+        nrThing u = [nrThing make:4];
+        [self assert:(u.n == 4)                message:"a class (+) method sent to a lower-case class name"];
+        [self assert:(nrThing.LIMIT == 9)      message:"a class constant read through a lower-case class name"];
+    }
+
+    - (void) testLowerCaseSubclassAndProtocol {
+        nrSmallThing s = [nrSmallThing initWithN:3];
+        nrThing asBase = s;
+        nrLabelled asProto = s;
+        [self assert:([asBase label] == "small 3")  message:"a lower-case subclass overrides, seen through its lower-case base"];
+        [self assert:([asProto label] == "small 3") message:"a lower-case protocol as a declared type"];
+        [self assert:([asBase twice] == 6)          message:"an inherited method"];
+    }
+
+    - (void) testLowerCaseTypeInAnnotations {
+        nrThing? none = null;
+        [self assert:(none == null) message:"`nrThing? x = null;` is a nullable declaration, not a ternary"];
+        Array#nrThing things = [Array initWithType:nrThing];
+        [things append:[nrThing initWithN:1]];
+        [things append:[nrThing initWithN:2]];
+        Int sum = 0;
+        [things forEach:@(nrThing)each with:<sum> do:{ sum = sum + each.n; }];
+        [self assert:(sum == 3) message:"Array#nrThing, [Array initWithType:nrThing] and a closure parameter of a lower-case type"];
+        [self assert:([self describe:[nrThing initWithN:5]] == "thing 5") message:"a parameter and a return of a lower-case type"];
+    }
+
+    - (String) describe:(nrThing)t { return [t label]; }
+
+    - (void) testLowerCaseEnum {
+        nrShade s = nrShade.dark;
+        [self assert:[s isDark]                 message:"an enum case through a lower-case enum name, and its method"];
+        [self assert:(s != nrShade.light)       message:"enum comparison"];
+        nrPaint m = nrPaint { mixed: { percent: 40 } };
+        const light = nrShade { light };
+        Int got = 0;
+        match m {
+            nrPaint.mixed parts : { got = parts.percent; }
+            .plain : { got = -1; }
+        }
+        [self assert:(got == 40)                message:"an enum literal of a lower-case enum, destructured by a qualified pattern"];
+        [self assert:(light == nrShade.light)   message:"`nrShade { light }` is the simple-case literal"];
+    }
+
+    - (void) testLowerCaseExceptionIsCaught {
+        String seen = "";
+        try {
+            throw [nrOops initWithMessage:"boom"];
+        } catch:(nrOops)E {
+            seen = E.message;
+        }
+        [self assert:(seen == "boom") message:"catch:(nrOops)E — a lower-case exception type, a capitalised binding"];
+    }
+
+    // ── values in upper case ─────────────────────────────────────────────────
+
+    - (void) testCapitalisedLocalsAreValues {
+        const WIDTH = 78;
+        Int HEIGHT = 2;
+        HEIGHT = HEIGHT + 1;
+        Area = WIDTH * HEIGHT;
+        [self assert:(Area == 234)                 message:"const WIDTH, a typed `Int HEIGHT = 2;`, and a bare `Area = …;` are all locals"];
+        [self assert:([WIDTH toString] == "78")    message:"a send to a capitalised local is an instance send, not a class send"];
+        [self assert:((WIDTH - HEIGHT * 2 - 40) == 32) message:"arithmetic on capitalised locals is ordinary Int arithmetic"];
+        [self assert:((-WIDTH) == -78)             message:"unary minus on a capitalised local"];
+    }
+
+    - (void) testCapitalisedParameter {
+        [self assert:([self addOne:41] == 42) message:"a parameter named N"];
+    }
+
+    - (Int) addOne:(Int)N { return N + 1; }
+
+    - (void) testCapitalisedCaptureAndClosureParameter {
+        const WIDTH = 10;
+        Int Total = 0;
+        Array#Int xs = [Array initWithType:Int];
+        [xs append:1];
+        [xs append:2];
+        [xs forEach:@(Int)X with:<WIDTH, Total> do:{ Total = Total + X * WIDTH; }];
+        [self assert:(Total == 30) message:"with:<WIDTH, Total> captures capitalised locals; @(Int)X binds a capitalised parameter"];
+        Int Other = 0;
+        [xs forEach:@(Int)x with:<WIDTH as w, Other as acc> do:{ acc = acc + x + w; }];
+        [self assert:(Other == 23) message:"with:<WIDTH as w> — a capitalised local under an alias"];
+    }
+
+    - (void) testCapitalisedBindings {
+        Int seen = 0;
+        repeat 3 as I { seen = seen + I; }
+        [self assert:(seen == 3) message:"repeat 3 as I"];
+
+        nrPaint m = nrPaint { mixed: { percent: 7 } };
+        Int pct = 0;
+        match m {
+            .mixed Parts : { pct = Parts.percent; }
+            _ : { pct = 0; }
+        }
+        [self assert:(pct == 7) message:"a match binding named Parts"];
+    }
+
+    - (void) testBlockHeaderSubjectIsTheNameNotAnEnumLiteral {
+        // `match Subject { name : …` and `repeat Count { …` — a capitalised name
+        // followed by a block is the name and then the block.
+        const Subject = nrShade.light;
+        String out = "";
+        match Subject {
+            .dark : { out = "dark"; }
+            .light : { out = "light"; }
+        }
+        [self assert:(out == "light") message:"match on a capitalised local"];
+
+        const Count = 4;
+        Int n = 0;
+        repeat Count { n = n + 1; }
+        [self assert:(n == 4) message:"repeat on a capitalised local"];
+
+        // …and an enum literal as a subject is still writable, in parentheses.
+        String lit = "";
+        match (nrShade { dark }) {
+            .dark : { lit = "dark"; }
+            _ : { lit = "other"; }
+        }
+        [self assert:(lit == "dark") message:"match (E { case }) { … }"];
+    }
+
+    // ── one spelling, two things ─────────────────────────────────────────────
+
+    - (void) testTypeAndVariableOfOneSpellingDifferingInCase {
+        // The language is case-sensitive: `ID` the class and `id` the local are
+        // two names, as `Window window = [Window init];` always was.
+        ID id = [ID initWithValue:7];
+        [self assert:(id.value == 7) message:"ID id = [ID initWithValue:7];"];
+    }
+
+    - (void) testLocalShadowsATypeOfTheSameSpelling {
+        // Before the declaration `nrThing` is the class; the initialiser still sees
+        // the class; from the declaration on, in this block, it is the local.
+        Int before = [nrThing make:2].n;
+        Int nrThing = [nrThing make:5].n + before;
+        [self assert:(nrThing == 7) message:"a local may take a type's spelling; its initialiser still names the type"];
+        [self assert:([nrThing toString] == "7") message:"…and from then on the name is the value"];
+    }
+
+    - (void) testShadowEndsWithItsBlock {
+        Int got = 0;
+        if (true) {
+            Int nrThing = 3;
+            got = nrThing;
+        }
+        nrThing t = [nrThing initWithN:got];
+        [self assert:(t.n == 3) message:"a block's local ends with the block: the name is the type again"];
+    }
+}

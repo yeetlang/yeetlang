@@ -1,0 +1,13 @@
+Program imports=[] @L0:0
+  declarations:
+    ProtocolDecl name='Printable' @L1:1
+      methods:
+        MethodDecl is_class_method=False selector_parts=['prettyPrint'] params=[] body=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L2:8
+        MethodDecl is_class_method=False selector_parts=['equals'] body=[] visibility='public' @L3:5
+          return_type: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L3:8
+          params:
+            MethodParam keyword='equals' name='other'
+              type_annotation: TypeAnnotation name='Printable' nullable=False is_do=False element_type='' @L3:22
+        MethodDecl is_class_method=True selector_parts=['makeEmpty'] params=[] body=[] visibility='public' @L4:5
+          return_type: TypeAnnotation name='Printable' nullable=False is_do=False element_type='' @L4:8

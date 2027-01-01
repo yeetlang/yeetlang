@@ -1,0 +1,187 @@
+// Yeet v0.7 Standard Library Test
+
+class StdlibTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        [__sb append:("=== Stdlib Test ===\n")];
+
+        // ---- Map ----
+        [__sb append:("--- Map ---\n")];
+
+        Map ages = [Map initWithKeys:String withValues:Int];
+        [ages set:"Rex" to:3];
+        [ages set:"Buddy" to:5];
+        [ages set:"Whiskers" to:7];
+
+        [__sb append:($"  count: {[ages count]}\n")];
+        [__sb append:($"  isEmpty: {[ages isEmpty]}\n")];
+        [__sb append:($"  containsKey Rex: {[ages containsKey:"Rex"]}\n")];
+        [__sb append:($"  containsKey Ghost: {[ages containsKey:"Ghost"]}\n")];
+
+        const rexAge = [ages get:"Rex"];
+        [__sb append:($"  Rex age: {rexAge}\n")];
+
+        const ghostAge = [ages getOrDefault:"Ghost" default:0];
+        [__sb append:($"  Ghost age (default 0): {ghostAge}\n")];
+
+        // Map entries traversal
+        [__sb append:("  entries:\n")];
+        [[ages entries] forEach:@(Entry)entry with:<__sb> do:{
+            [__sb append:($"    {entry.key} : {entry.value}\n")];
+        }];
+
+        // Map keys
+        const keys = [ages keys];
+        [__sb append:($"  keys count: {[keys count]}\n")];
+
+        // Map remove
+        [ages remove:"Whiskers"];
+        [__sb append:($"  after remove: {[ages count]}\n")];
+
+        // ---- Set ----
+        [__sb append:("--- Set ---\n")];
+
+        Set tags = [Set initWithType:String];
+        [tags add:"friendly"];
+        [tags add:"loud"];
+        [tags add:"friendly"];
+
+        [__sb append:($"  count (no dupes): {[tags count]}\n")];
+        [__sb append:($"  contains friendly: {[tags contains:"friendly"]}\n")];
+        [__sb append:($"  contains quiet: {[tags contains:"quiet"]}\n")];
+
+        Set moreTags = [Set initWithType:String];
+        [moreTags add:"loud"];
+        [moreTags add:"cute"];
+
+        const unionSet = [tags union:moreTags];
+        [__sb append:($"  union count: {[unionSet count]}\n")];
+
+        const interSet = [tags intersection:moreTags];
+        [__sb append:($"  intersection count: {[interSet count]}\n")];
+
+        const diffSet = [tags difference:moreTags];
+        [__sb append:($"  difference count: {[diffSet count]}\n")];
+
+        // Set from array
+        const fromArr = [Set initWithArray:@["a", "b", "c", "a"]];
+        [__sb append:($"  from array count: {[fromArr count]}\n")];
+
+        // ---- Math ----
+        [__sb append:("--- Math ---\n")];
+
+        [__sb append:($"  abs(-5): {[Math abs:-5]}\n")];
+        [__sb append:($"  min(3,7): {[Math min:3 b:7]}\n")];
+        [__sb append:($"  max(3,7): {[Math max:3 b:7]}\n")];
+        [__sb append:($"  floor(3.7): {[Math floor:3.7]}\n")];
+        [__sb append:($"  ceil(3.2): {[Math ceil:3.2]}\n")];
+        [__sb append:($"  round(3.5): {[Math round:3.5]}\n")];
+        [__sb append:($"  pow(2,10): {[Math pow:2 exp:10]}\n")];
+        [__sb append:($"  sqrt(16): {[Math sqrt:16.0]}\n")];
+        [__sb append:($"  pi: {Math.pi}\n")];
+
+        // ---- String methods ----
+        [__sb append:("--- String methods ---\n")];
+
+        const s = "hello world";
+        [__sb append:($"  length: {[s length]}\n")];
+        [__sb append:($"  isEmpty: {[s isEmpty]}\n")];
+        [__sb append:($"  uppercased: {[s uppercased]}\n")];
+        [__sb append:($"  contains 'world': {[s contains:"world"]}\n")];
+        [__sb append:($"  startsWith 'hello': {[s startsWith:"hello"]}\n")];
+        [__sb append:($"  endsWith 'world': {[s endsWith:"world"]}\n")];
+        [__sb append:($"  indexOf 'world': {[s indexOf:"world"]}\n")];
+        [__sb append:($"  charAt(0): {[s charAt:0]}\n")];
+        [__sb append:($"  substring(0,5): {[s substring:0 length:5]}\n")];
+        [__sb append:($"  replace: {[s replace:"world" with:"yeet"]}\n")];
+        [__sb append:($"  reversed: {[s reversed]}\n")];
+        [__sb append:($"  trimmed: '{["  spaces  " trimmed]}'\n")];
+
+        // String split/join
+        const csv = "a,b,c,d";
+        const parts = [csv split:","];
+        [__sb append:($"  split count: {[parts count]}\n")];
+        const joined = [parts join:" | "];
+        [__sb append:($"  joined: {joined}\n")];
+
+        // String repeat && pad
+        const dash = ["-" repeat:5];
+        [__sb append:($"  repeat: {dash}\n")];
+        const padded = ["hi" padLeft:10 with:" "];
+        [__sb append:($"  padLeft: '{padded}'\n")];
+
+        // String toInt/toFloat
+        const numStr = "42";
+        const parsed = [numStr toInt] ?? 0;
+        [__sb append:($"  toInt: {parsed}\n")];
+
+        // ---- Int methods ----
+        [__sb append:("--- Int methods ---\n")];
+
+        const n = 42;
+        [__sb append:($"  toString: {[n toString]}\n")];
+        [__sb append:($"  toFloat: {[n toFloat]}\n")];
+        [__sb append:($"  mod(5): {[n mod:5]}\n")];
+        [__sb append:($"  clamp(0,10): {[n clamp:0 max:10]}\n")];
+        [__sb append:($"  between(40,50): {[n between:40 to:50]}\n")];
+        [__sb append:($"  between(0,10): {[n between:0 to:10]}\n")];
+
+        // Int properties
+        const zero = 0;
+        [__sb append:($"  isZero: {[zero isZero]}\n")];
+        [__sb append:($"  isPositive: {[n isPositive]}\n")];
+        [__sb append:($"  abs(-7): {[Math abs:-7]}\n")];
+
+        // ---- Float methods ----
+        [__sb append:("--- Float methods ---\n")];
+
+        const f = 3.14;
+        [__sb append:($"  toString: {[f toString]}\n")];
+        [__sb append:($"  toInt: {[f toInt]}\n")];
+        [__sb append:($"  rounded: {[f rounded]}\n")];
+        [__sb append:($"  ceiling: {[f ceiling]}\n")];
+        [__sb append:($"  floor: {[f floor]}\n")];
+
+        // ---- Array methods ----
+        [__sb append:("--- Array methods ---\n")];
+
+        nums = @[5, 3, 1, 4, 2];
+        [__sb append:($"  count: {[nums count]}\n")];
+
+        const sorted = [nums sorted];
+        [__sb append:("  sorted: ")];
+        [sorted forEach:@(Int)x with:<__sb> do:{
+            [__sb append:($"{x} ")];
+        }];
+        [__sb append:("\n")];
+
+        const rev = [nums reversed];
+        [__sb append:("  reversed: ")];
+        [rev forEach:@(Int)x with:<__sb> do:{
+            [__sb append:($"{x} ")];
+        }];
+        [__sb append:("\n")];
+
+        [__sb append:($"  contains 3: {[nums contains:3]}\n")];
+        [__sb append:($"  contains 9: {[nums contains:9]}\n")];
+        [__sb append:($"  indexOf 4: {[nums indexOf:4]}\n")];
+
+        // Array mutation
+        [nums append:6];
+        [__sb append:($"  after append: {[nums count]}\n")];
+
+        const sliced = [nums slice:1 length:3];
+        [__sb append:("  slice(1,3): ")];
+        [sliced forEach:@(Int)x with:<__sb> do:{
+            [__sb append:($"{x} ")];
+        }];
+        [__sb append:("\n")];
+
+        [__sb append:("=== All stdlib tests passed ===\n")];
+
+        [self assert:(([__sb toString]) == "=== Stdlib Test ===\n--- Map ---\n  count: 3\n  isEmpty: false\n  containsKey Rex: true\n  containsKey Ghost: false\n  Rex age: 3\n  Ghost age (default 0): 0\n  entries:\n    Rex : 3\n    Buddy : 5\n    Whiskers : 7\n  keys count: 3\n  after remove: 2\n--- Set ---\n  count (no dupes): 2\n  contains friendly: true\n  contains quiet: false\n  union count: 3\n  intersection count: 1\n  difference count: 1\n  from array count: 3\n--- Math ---\n  abs(-5): 5\n  min(3,7): 3\n  max(3,7): 7\n  floor(3.7): 3\n  ceil(3.2): 4\n  round(3.5): 4\n  pow(2,10): 1024.0\n  sqrt(16): 4.0\n  pi: 3.141592653589793\n--- String methods ---\n  length: 11\n  isEmpty: false\n  uppercased: HELLO WORLD\n  contains 'world': true\n  startsWith 'hello': true\n  endsWith 'world': true\n  indexOf 'world': 6\n  charAt(0): h\n  substring(0,5): hello\n  replace: hello yeet\n  reversed: dlrow olleh\n  trimmed: 'spaces'\n  split count: 4\n  joined: a | b | c | d\n  repeat: -----\n  padLeft: '        hi'\n  toInt: 42\n--- Int methods ---\n  toString: 42\n  toFloat: 42.0\n  mod(5): 2\n  clamp(0,10): 10\n  between(40,50): true\n  between(0,10): false\n  isZero: true\n  isPositive: true\n  abs(-7): 7\n--- Float methods ---\n  toString: 3.14\n  toInt: 3\n  rounded: 3\n  ceiling: 4\n  floor: 3\n--- Array methods ---\n  count: 5\n  sorted: 1 2 3 4 5 \n  reversed: 2 4 1 3 5 \n  contains 3: true\n  contains 9: false\n  indexOf 4: 3\n  after append: 6\n  slice(1,3): 3 1 4 \n=== All stdlib tests passed ===\n") message:"output matches captured baseline"];
+    }
+}
+

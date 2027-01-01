@@ -1,0 +1,1026 @@
+// ── AuditRegressionTests ──────────────────────────────────────────────────────
+// Pins the Core-level fixes from the adversarial audit (finding IDs in
+// the method names). Each test is the repro that used to fail, inverted.
+
+import Yeet.Foundation.Time: Date;   // B2's wall clock ([Date monotonicMicros])
+
+class AuditRegressionTests : YeetTest {
+
+    // B1 — replaceAll: with an empty target looped until memory was exhausted.
+    - (void) testB1ReplaceAllEmptyTargetIsIdentity {
+        [self assert:((["abc" replaceAll:"" with:"x"]) == "abc") message:"empty target: unchanged"];
+        [self assert:((["abc" replaceAll:"" with:""]) == "abc") message:"empty target and replacement: unchanged, no hang"];
+        [self assert:((["abc" replaceAll:"b" with:"x"]) == "axc") message:"normal replace still works"];
+    }
+
+    // B5 — `%` by zero was SIGFPE (uncatchable) while `/` by zero threw.
+    - (void) testB5RemainderByZeroThrows {
+        Int zero = 0;
+        Bool caught = false;
+        try { const _ = 7 % zero; } catch:(Exception)e { caught = true; }
+        [self assert:(caught) message:"% by zero is a catchable Exception"];
+        Int minusOne = -1;
+        Int min = 0 - 9223372036854775807 - 1;
+        [self assert:((min % minusOne) == 0) message:"INT64_MIN % -1 is 0, not a trap"];
+        [self assert:((-7 % 2) == -1) message:"% keeps truncated-division sign"];
+        [self assert:(([-7 mod:2]) == 1) message:"mod: never negative"];
+        // C2: mod: is the wrap-around primitive — 0…|n|-1 whatever the signs. Before, a
+        // negative divisor gave a negative result ([7 mod:-2] was -1), matching none of its docs.
+        [self assert:(([7 mod:-2]) == 1) message:"mod: with a negative divisor is still non-negative"];
+        [self assert:(([-7 mod:-2]) == 1) message:"mod: with both negative is still non-negative"];
+        [self assert:(([-7 mod:3]) == 2) message:"mod: -7 mod 3 is 2 (the BEHAVIORAL_NOTES example)"];
+        [self assert:((-7 % 3) == -1) message:"% is the truncated remainder: the dividend's sign"];
+        [self assert:(([7 mod:1]) == 0) message:"mod: by 1 is 0"];
+        [self assert:(([min mod:minusOne]) == 0) message:"INT64_MIN mod -1 is 0, not an overflow"];
+    }
+
+    // B5 — Int `+ - *` and unary `-` wrapped silently
+    // under -fwrapv; `<< >>` with a count outside 0…63 were C++ undefined behaviour.
+    // All of them now throw a catchable Exception. No wrapping variants: there is
+    // nothing to thread through user code.
+    - (void) testB5IntOverflowThrows {
+        Int max = 9223372036854775807;
+        Int min = 0 - max - 1;
+        Int one = 1;
+        Int two = 2;
+        Bool caught = false;
+        try { const _ = max + one; } catch:(Exception)e { caught = [e.message contains:"overflow in +"]; }
+        [self assert:(caught) message:"max + 1 throws"];
+        caught = false;
+        try { const _ = min - one; } catch:(Exception)e { caught = [e.message contains:"overflow in -"]; }
+        [self assert:(caught) message:"min - 1 throws"];
+        caught = false;
+        try { const _ = max * two; } catch:(Exception)e { caught = [e.message contains:"overflow in *"]; }
+        [self assert:(caught) message:"max * 2 throws"];
+        caught = false;
+        try { const _ = -min; } catch:(Exception)e { caught = [e.message contains:"unary -"]; }
+        [self assert:(caught) message:"-min throws"];
+        // The boundary itself is fine.
+        [self assert:(((max - one) + one) == max) message:"max is reachable"];
+        [self assert:(((min + one) - one) == min) message:"min is reachable"];
+        [self assert:((-max) == (min + one)) message:"-max is fine"];
+    }
+
+    // `unchecked { }` (SCALAR design
+    // §4.3): inside the block, Int `+ - *` and unary `-` wrap in two's complement and
+    // `<< >>` mask their count, instead of B5's throw. `/` and `%` keep their guards
+    // (those are for traps, not overflow). Outside the block nothing changes; the
+    // block is lexical and nests.
+    - (void) testUncheckedBlockWraps {
+        Int max = 9223372036854775807;
+        Int min = 0 - max - 1;
+        Int one = 1;
+        Int two = 2;
+        Int a = 0; Int b = 0; Int c = 0; Int d = 0; Int e = 0; Int f = 0;
+        unchecked {
+            a = max + one;          // INT64_MAX + 1
+            b = min - one;          // INT64_MIN - 1
+            c = max * two;          // INT64_MAX * 2
+            d = -min;               // -INT64_MIN
+            e = one << 64;          // count masked to 0
+            f = one << 63;          // the sign bit
+        }
+        [self assert:(a == min) message:"unchecked: max + 1 wraps to min"];
+        [self assert:(b == max) message:"unchecked: min - 1 wraps to max"];
+        [self assert:(c == -2) message:"unchecked: max * 2 wraps to -2"];
+        [self assert:(d == min) message:"unchecked: -min wraps to min"];
+        [self assert:(e == one) message:"unchecked: << 64 masks its count to 0"];
+        [self assert:(f == min) message:"unchecked: 1 << 63 is the sign bit"];
+        // / and % are not overflow checks and keep throwing inside the block.
+        Bool caught = false;
+        unchecked {
+            Int zero = 0;
+            try { const _ = one / zero; } catch:(Exception)ex { caught = true; }
+        }
+        [self assert:(caught) message:"unchecked: / by zero still throws"];
+        caught = false;
+        unchecked {
+            Int zero = 0;
+            try { const _ = one % zero; } catch:(Exception)ex { caught = true; }
+        }
+        [self assert:(caught) message:"unchecked: % by zero still throws"];
+        // Lexical: outside the block the same expression throws again.
+        caught = false;
+        try { const _ = max + one; } catch:(Exception)ex { caught = true; }
+        [self assert:(caught) message:"outside unchecked, max + 1 still throws"];
+        // Nests, and the inner block does not end the outer one.
+        Int g = 0; Int h = 0;
+        unchecked {
+            unchecked { g = max + one; }
+            h = max + one;
+        }
+        [self assert:(g == min && h == min) message:"unchecked nests lexically"];
+    }
+
+    // Tranche 1, session 2a: an eligible Int local is
+    // carried as a raw int64_t in the C++. Nothing here is allowed to change: the checked
+    // arithmetic still throws, `unchecked` still wraps, a raw local crosses every boundary
+    // a Value did (property, argument, interpolation, typed array, comparison with a
+    // Value), and the enclosing-block declaration rule still means one slot.
+    - (void) testRawIntLocalsKeepSemantics {
+        Int max = 9223372036854775807;
+        Int one = 1;
+        Bool caught = false;
+        try { const _ = max + one; } catch:(Exception)ex { caught = true; }
+        [self assert:(caught) message:"a raw Int local still overflow-checks"];
+        Int w = 0;
+        unchecked { w = max + one; }
+        [self assert:(w == 0 - max - 1) message:"unchecked still wraps a raw local"];
+        // boundaries: property, argument, interpolation, typed array, Value comparison
+        Int n = 41;
+        self.rawSlot = n + one;                                   // raw → Value property
+        [self assert:(self.rawSlot == 42) message:"raw local stored into a property"];
+        [self assert:([self rawEcho:n] == 41) message:"raw local passed as an argument"];
+        [self assert:($"{n}" == "41") message:"raw local interpolated"];
+        Array#Int xs = [Array initWithType:Int];
+        [xs append:n];
+        Int back = [xs at:0];
+        [self assert:(back == n && back == self.rawSlot - one) message:"raw local through a typed array and compared with a Value"];
+        // scoping: an inner `Int t = …` assigns the enclosing t (one slot, now raw)
+        Int t = 1;
+        repeat 2 as i { Int t = t + i; }
+        [self assert:(t == 2) message:"inner declaration assigns the enclosing raw slot"];
+        // a repeat index is raw and still sums correctly past the Value boundary
+        Int s = 0;
+        repeat 5 as k { s = s + [self rawEcho:k]; }
+        [self assert:(s == 10) message:"raw repeat index through a Value-taking method"];
+    }
+    Int rawSlot;
+    - (Int) rawEcho:(Int)v { return v; }
+
+    // Float and Bool locals carried raw, and the
+    // owner's semantic fix — a Float slot holds a Float. `Float f = 3` used to store an
+    // Int-tagged 3 (so `f / 2` was 1 and `$"{f}"` printed "3"); now every store into a
+    // declared Float local widens, in both carriers. The rest pins that a raw double /
+    // bool crosses the same boundaries a Value did and that `%` on Floats is fmod.
+    - (void) testFloatSlotHoldsAFloat {
+        Int n = 3;
+        Float f = 3;
+        Float g = n;
+        [self assert:((f / 2) == 1.5) message:"Float f = 3: f / 2 is 1.5, not integer division"];
+        [self assert:((g / 2) == 1.5) message:"Float g = n (an Int local): g / 2 is 1.5"];
+        [self assert:($"{f}" == "3.0") message:"interpolating a Float slot assigned an Int prints a Float"];
+        [self assert:(([f toString]) == "3.0") message:"toString agrees"];
+        Float h = 2.0;
+        h = 5;                                                     // a later Int store widens too
+        [self assert:(($"{h}") == "5.0" && (h / 2) == 2.5) message:"a later assignment of an Int to a Float slot widens"];
+        [self assert:(f == 3 && g == 3.0) message:"numeric equality with an Int and a Float still holds"];
+    }
+    - (void) testRawFloatAndBoolLocalsKeepSemantics {
+        Float f = 7.5;
+        Int n = 2;
+        [self assert:((f % n) == 1.5) message:"Float % Int is fmod"];
+        [self assert:((n % f) == 2.0) message:"Int % Float is fmod"];
+        [self assert:((n / f) > 0.26 && (n / f) < 0.27) message:"Int / Float is real division"];
+        Float z = 0.0;
+        Float inf = f / z;
+        [self assert:([inf isInfinite]) message:"Float / 0.0 is IEEE infinity, as before"];
+        Bool b = f > 1.0;
+        Bool c = !b;
+        [self assert:(b && !c) message:"raw Bool locals in conditions"];
+        [self assert:($"{b} {c}" == "true false") message:"raw Bool locals interpolated"];
+        self.rawFloatSlot = f * 2;                                 // raw double → Value property
+        [self assert:(self.rawFloatSlot == 15.0) message:"raw Float local stored into a property"];
+        [self assert:([self rawFloatEcho:f] == 7.5) message:"raw Float local passed as an argument"];
+        [self assert:([self rawBoolEcho:b] == true) message:"raw Bool local passed as an argument"];
+        Array#Float fs = [Array initWithType:Float];
+        [fs append:f];
+        Float back = [fs at:0];
+        [self assert:(back == f) message:"raw Float local through a typed array"];
+        Float acc = 0.0;
+        repeat 4 as i { acc = acc + i * 0.5; }
+        [self assert:(acc == 3.0) message:"raw Float accumulator over a raw repeat index"];
+        // The shapes on which a raw scalar and a Value would disagree (`if (n)` on an Int,
+        // `b + b`, `f << 1`, `b == n`) are compile errors;
+        // pinned in transpiler/tests/test_codegen.py, so there is nothing to run here.
+    }
+    Float rawFloatSlot;
+    - (Float) rawFloatEcho:(Float)v { return v; }
+    - (Bool) rawBoolEcho:(Bool)v { return v; }
+
+    // eligible parameters are rebound raw at the top
+    // of the body (the signature keeps its Value). Pins: arithmetic on a raw parameter
+    // still overflow-checks; a parameter can be reassigned (it could not be before — the
+    // bare `a = …` emitted a shadowing `auto a`, a C++ error); a Float parameter given
+    // an Int holds a Float; a captured parameter still reaches its closure; parameters
+    // cross the same boundaries a local does; `+` methods and overrides agree.
+    - (Int) p2cAdd:(Int)a to:(Int)b { return a + b; }
+    - (Int) p2cBump:(Int)a { a = a + 1; a = a * 2; return a; }
+    - (Float) p2cHalf:(Float)f { return f / 2; }
+    - (Bool) p2cNor:(Bool)x and:(Bool)y { return !(x || y); }
+    - (Int) p2cCap:(Int)c over:(Array#Int)xs { Int s = 0; [xs forEach:@(Int)v with:<c, s> do:{ s = s + v * c; }]; return s; }
+    - (Int) p2cStore:(Int)n { self.rawSlot = n; return self.rawSlot + n; }
+    - (void) testRawParametersKeepSemantics {
+        Int max = 9223372036854775807;
+        Bool caught = false;
+        try { const _ = [self p2cAdd:max to:1]; } catch:(Exception)ex { caught = true; }
+        [self assert:(caught) message:"arithmetic on a raw parameter still overflow-checks"];
+        [self assert:(([self p2cAdd:3 to:4]) == 7) message:"Int parameters add"];
+        [self assert:(([self p2cBump:5]) == 12) message:"a parameter can be reassigned in the body"];
+        [self assert:(([self p2cHalf:3]) == 1.5) message:"a Float parameter given an Int holds a Float"];
+        AuditP2cRatio ar = [AuditP2cRatio initWithRatio:3];
+        [self assert:((ar.ratio / 2) == 1.5) message:"an init's Float parameter given an Int holds a Float"];
+        [self assert:(($"{[self p2cHalf:4]}") == "2.0") message:"...and prints as one"];
+        [self assert:(([self p2cNor:false and:false]) && !([self p2cNor:true and:false])) message:"Bool parameters in logic"];
+        [self assert:(([self p2cCap:3 over:@[1, 2, 3]]) == 18) message:"a captured parameter reaches its closure"];
+        [self assert:(([self p2cStore:21]) == 42) message:"a raw parameter stored into a property and read back"];
+        [self assert:(([AuditP2cStatics twice:21]) == 42) message:"a + method's parameter"];
+        Int n = 10;
+        [self assert:(([self p2cAdd:n to:[AuditP2cStatics twice:n]]) == 30) message:"raw locals and raw parameters across calls"];
+    }
+
+    - (void) testB5ShiftCountOutOfRangeThrows {
+        Int sixtyFour = 64;
+        Int minusOne = -1;
+        Int one = 1;
+        Bool caught = false;
+        try { const _ = one << sixtyFour; } catch:(Exception)e { caught = [e.message contains:"Shift count out of range in <<"]; }
+        [self assert:(caught) message:"<< 64 throws"];
+        caught = false;
+        try { const _ = one >> minusOne; } catch:(Exception)e { caught = [e.message contains:"Shift count out of range in >>"]; }
+        [self assert:(caught) message:">> -1 throws"];
+        // A shift is a bit operation: bits shifted out are dropped, not an overflow.
+        Int min = 0 - 9223372036854775807 - 1;
+        [self assert:((one << 63) == min) message:"1 << 63 is the sign bit"];
+        [self assert:((min >> 63) == -1) message:">> is arithmetic (sign-filling)"];
+        [self assert:((0xF0 >> 4) == 0xF) message:"ordinary shifts unchanged"];
+        [self assert:(((-8) >> 1) == -4) message:"negative >> is arithmetic"];
+        [self assert:(((-1) << 1) == -2) message:"negative << is two's complement"];
+    }
+
+    // A6 — find: on a value-typed Array returned T{} (0 / "" / false) on a miss, so
+    // `?? default` was the identity and a miss looked like a found zero. It is a T? now,
+    // like Map get:.
+    - (void) testA6FindOnValueArraysReturnsNullOnAMiss {
+        Array#Int nums = @[10, 21, 30];
+        Int miss = [nums find:@(Int)n do:{ return n > 100; }] ?? -1;
+        Int hit  = [nums find:@(Int)n do:{ return n > 20; }] ?? -1;
+        [self assert:(miss == -1) message:"a miss coalesces to the default (was 0)"];
+        [self assert:(hit == 21) message:"a hit is the element"];
+        const u = [nums find:@(Int)n do:{ return n > 100; }];
+        [self assert:(u == null) message:"an untyped binding of a miss is null"];
+
+        Array#Int zeros = @[0, 5];
+        Int z = [zeros find:@(Int)n do:{ return n == 0; }] ?? -1;
+        [self assert:(z == 0) message:"a found zero is 0, distinguishable from a miss"];
+
+        Array#String names = @["Rex", "Buddy"];
+        String w = [names find:@(String)s do:{ return s == "Zed"; }] ?? "none";
+        [self assert:(w == "none") message:"a String miss coalesces (was \"\")"];
+        Array#Bool flags = @[false, false];
+        Bool anyTrue = [flags find:@(Bool)b do:{ return b; }] ?? true;
+        [self assert:(anyTrue) message:"a Bool miss coalesces (was false)"];
+    }
+
+    // B2 (project "Sieve") — [String matches:] ran on std::regex, a backtracker: (a+)+b
+    // on 28 a's took 14 s and doubled every two characters (CWE-1333, ReDoS). The engine
+    // is now Yeet's own linear-time Pike VM: no pattern on any input is slow, and the
+    // constructs that would make it slow are refused at pattern compile time by name.
+    - (void) testB2RegexIsLinearTime {
+        String forty = ["a" repeat:40];
+        Int t0 = [Date monotonicMicros];
+        MatchResult r = [forty matches:"/(a+)+b/"];
+        Int micros = [Date monotonicMicros] - t0;
+        [self assert:((r.count) == 0) message:"(a+)+b does not match a run of a"];
+        [self assert:(micros < 50000) message:"(a+)+b on 40 a's finishes in under 50 ms (was exponential: hours)"];
+
+        // The old 64 KiB input cap is gone with the engine that needed it.
+        String big = ["ab" repeat:40000];
+        [self assert:((([big matches:"/b/"]).count) == 40000) message:"an 80 KB subject matches without a cap"];
+
+        // Refused, before any input is read, with the construct named.
+        String msg = "";
+        try { const _ = ["aa" matches:"/(a)\\1/"]; } catch:(Exception)e { msg = e.message; }
+        [self assert:([msg contains:"backreferences"]) message:"a backreference is refused by name"];
+        [self assert:([msg contains:"\\1"]) message:"...and the message shows the construct"];
+        msg = "";
+        try { const _ = ["ab" matches:"/a(?=b)/"]; } catch:(Exception)e { msg = e.message; }
+        [self assert:([msg contains:"lookaround"]) message:"lookahead is refused by name"];
+        msg = "";
+        try { const _ = ["x" matches:"/(?:a{1000}){1000}/"]; } catch:(Exception)e { msg = e.message; }
+        [self assert:([msg contains:"pattern too large"]) message:"an oversized expansion is refused with its size"];
+
+        // Everything the tree relies on still holds.
+        MatchResult d = ["2026-03-28" matches:"/([0-9]{4})-([0-9]{2})-([0-9]{2})/"];
+        [self assert:(([[d.matches get:0].groups get:1]) == "03") message:"captures are unchanged"];
+        [self assert:((["Hello hello" matches:"/hello/i"].count) == 2) message:"the i flag is unchanged"];
+        [self assert:((["a\nb" matches:"/^b/m"].count) == 1) message:"the m flag is unchanged"];
+    }
+
+    // C7 — "/a/b" was parsed as pattern `a` with flags `b`; "/abc" lost its last char.
+    - (void) testC7RegexDelimitedFormOnlyWhenUnambiguous {
+        [self assert:((["x/a/by" matches:"/a/b"].count) == 1) message:"a pattern containing slashes is used verbatim"];
+        [self assert:((["a/b/c" matches:"/a/b"].count) == 0) message:"...and no longer silently matches `a`"];
+        [self assert:((["/abc" matches:"/abc"].count) == 1) message:"a lone leading slash is part of the pattern"];
+        [self assert:((["ABC" matches:"/abc/i"].count) == 1) message:"the real delimited form still takes flags"];
+        [self assert:((["abc" matches:"/[0-9]+/"].count) == 0) message:"delimited form with no flags still works"];
+    }
+
+    // C11 — MutableString insert:at: / deleteFrom:length: reached std::string unchecked.
+    - (void) testC11MutableStringBoundsAreYeetExceptions {
+        MutableString m = [MutableString initWithString:"abc"];
+        Bool caught = false;
+        try { [m insert:"x" at:99]; } catch:(IndexOutOfBoundsException)e { caught = true; }
+        [self assert:(caught) message:"insert past the end is IndexOutOfBoundsException"];
+        caught = false;
+        try { [m insert:"x" at:-1]; } catch:(IndexOutOfBoundsException)e { caught = true; }
+        [self assert:(caught) message:"negative insert index is IndexOutOfBoundsException"];
+        caught = false;
+        try { [m deleteFrom:2 length:5]; } catch:(Exception)e { caught = true; }
+        [self assert:(caught) message:"delete past the end is an Exception"];
+        [m insert:"Z" at:3];
+        [self assert:(([m toString]) == "abcZ") message:"insert at length appends"];
+        [m deleteFrom:0 length:1];
+        [self assert:(([m toString]) == "bcZ") message:"in-range delete works"];
+    }
+
+    // C10 / P2-14 — a reversed range is a caller bug. It was undefined behaviour in
+    // uniform_int_distribution, was then silently swapped (C10), and now throws (P2-14:
+    // a silent swap hides the mistake). A valid range still works.
+    - (void) testC10RandomReversedRangeThrows {
+        Bool caught = false;
+        try { const _ = [Math randomIntFrom:10 to:1]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"randomIntFrom with from>to throws"];
+        repeat 50 {
+            Int r = [Math randomIntFrom:1 to:10];
+            [self assert:((r >= 1) && (r <= 10)) message:"valid range stays within 1..10"];
+        }
+    }
+
+    // B11 — "\xFF" / "\377" produced the two-byte UTF-8 encoding of U+00FF.
+    - (void) testB11HighByteEscapesAreSingleBytes {
+        String hx = "\xFF\x80";
+        [self assert:([hx length] == 2) message:"two \\x escapes are two bytes"];
+        [self assert:(([hx byteAt:0]) == 255) message:"\\xFF is byte 255"];
+        [self assert:(([hx byteAt:1]) == 128) message:"\\x80 is byte 128"];
+        String oc = "\377";
+        [self assert:(([oc length] == 1) && (([oc byteAt:0]) == 255)) message:"\\377 is one byte, 255"];
+        String nul = "a\x00b";
+        [self assert:([nul length] == 3) message:"a NUL escape still survives (ADV-§2)"];
+    }
+
+    // Interpolation slots were joined with C++ `+`, whose operands are unsequenced:
+    // g++ evaluated $"{a}{b}" right to left when the slots had side effects.
+    - (void) testInterpolationSlotsEvaluateLeftToRight {
+        MutableString log = [MutableString init];
+        String s = $"{[AuditRegressionTests tick:log]}-{[AuditRegressionTests tick:log]}-{[AuditRegressionTests tick:log]}";
+        [self assert:(s == "1-2-3") message:"slots are evaluated in source order"];
+        [self assert:(([log toString]) == "123") message:"side effects happen in source order"];
+    }
+    // appends the next count to the log and returns it: 1, 2, 3, …
+    + (Int) tick:(MutableString)log {
+        Int v = [log length] + 1;
+        [log append:v];
+        return v;
+    }
+
+    // Declarations in a try body leaked into the enclosing scope, so a second
+    // `try { Int b = …; }` emitted an assignment with no declaration.
+    - (void) testTryBodiesHaveTheirOwnScope {
+        Int seen = 0;
+        try { Int b = 1; seen = seen + b; } catch:(Exception)e { Int c = 10; seen = seen + c; }
+        try { Int b = 2; seen = seen + b; } catch:(Exception)e { Int c = 20; seen = seen + c; }
+        [self assert:(seen == 3) message:"sibling try bodies may reuse a local's name"];
+    }
+}
+
+// B13 follow-up — a protocol method satisfied by an INHERITED method used to be
+// ambiguous in C++ (`request for member 'size' is ambiguous`); codegen now emits a
+// forwarder in the conforming class.
+protocol AuditSized { - (Int) auditSize }
+class AuditSizedBase { - init {} - (Int) auditSize { return 42; } }
+class AuditSizedDerived : AuditSizedBase <AuditSized> { - init {} }
+
+class AuditInheritedConformanceTests : YeetTest {
+    - (void) testInheritedMethodSatisfiesProtocol {
+        AuditSizedDerived d = [AuditSizedDerived init];
+        [self assert:(([d auditSize]) == 42) message:"inherited implementation reached through the subclass"];
+        AuditSized asProto = d;
+        [self assert:(([asProto auditSize]) == 42) message:"...and through the protocol type"];
+    }
+}
+
+// Platform handoff — `self` corrupted as an rvalue after being passed to
+// a call. In a String extension the receiver was `const std::string&`, bound for an
+// inline (<= 14 byte) string to a slot of the lane's str() scratch ring; a callee
+// that read 8+ small strings (one per character here) rotated the ring past it and
+// `return self` came back as one stray character. The receiver is a Value now.
+// The transpiler-level case (tests/test_extensions.py) covers the cross-wad shape.
+class AuditP2cStatics { + (Int) twice:(Int)n { return n + n; } }
+
+// Zip 17: extension bodies get the tranche-1 seams (raw locals and parameters), a closure
+// may reassign its own parameter, and mixed Int/Float arithmetic is a Float wherever it
+// sits — `(n + f) / 2` is 3.5, not an Int division (it was, once the operands were raw).
+extend Int+AuditHalf { - (Float) auditHalfOf:(Float)f { return (self + f) / 2; } }
+extend String+AuditPad {
+    - (String) auditPadTo:(Int)n with:(Float)f { Int k = n * 2; n = n + 1; Float g = f / 2; return $"{self}:{k}:{n}:{g}"; }
+}
+// an eligible scalar return is the raw carrier; a method in an
+// override / protocol relation keeps its Value return so virtual dispatch sees one
+// signature; a Float return holds a Float in both carriers; a Float into an Int return is
+// the compile error the store has (pinned in test_codegen).
+protocol AuditSized2 { - (Int) sized2 }
+class AuditRetBase { - (Int) area { return 1; } - (Int) shared2 { return 2; } }
+class AuditRetSub : AuditRetBase { - (Int) shared2 { return 3; } }
+class AuditRetBox <AuditSized2> {
+    Int n;
+    - init { self.n = 4; }
+    - (Int) sized2 { return self.n; }
+    - (Int) twice { return self.n * 2; }
+    - (Float) half { return self.n / 2.0; }
+    - (Bool) big { return self.n > 3; }
+    - (Float) widened { return self.n; }
+    - (Int) overflowing:(Int)a { return a + 1; }
+    + (Int) seven { return 7; }
+}
+class AuditRawReturnTests : YeetTest {
+    - (void) testRawReturnsAgreeWithValueReturns {
+        AuditRetBox b = [AuditRetBox init];
+        AuditRetSub s = [AuditRetSub init];
+        AuditRetBase bb = s;
+        [self assert:(([b twice]) == 8 && ([b big]) && ([b half]) == 2.0) message:"raw Int / Bool / Float returns"];
+        [self assert:(($"{[b widened]}") == "4.0" && ([b widened] / 2) == 2.0) message:"a Float return holds a Float"];
+        [self assert:(([bb shared2]) == 3 && ([bb area]) == 1) message:"an overridden method still dispatches virtually"];
+        [self assert:(([b sized2]) == 4) message:"a protocol method still returns through the protocol"];
+        AuditSized2 proto = b;
+        [self assert:(([proto sized2]) == 4) message:"...and through a protocol-typed receiver"];
+        [self assert:(([AuditRetBox seven]) == 7) message:"a + method's raw return"];
+        Int sum = [b twice] + [AuditRetBox seven] + [bb shared2];
+        [self assert:(sum == 18) message:"raw returns combine with Value returns"];
+        Int max = 9223372036854775807;
+        Bool caught = false;
+        try { const _ = [b overflowing:max]; } catch:(Exception)ex { caught = true; }
+        [self assert:(caught) message:"arithmetic feeding a raw return still overflow-checks"];
+        [self assert:(([b twice] == 8) && ([b half] / 2 == 1.0)) message:"a raw return in an expression"];
+    }
+}
+
+// declared scalar properties are raw members; writes go through
+// the slot's helper (unbox, Float widening), reads are plain. Pins: defaults and zeros,
+// inherited access, a write through a base-typed and an untyped receiver, overflow on
+// property arithmetic still checked, a Float property given an Int holds a Float, and
+// the generated describe() still prints it.
+class AuditPropCounter : YTObject {
+    Int n;
+    Int seed = 5;
+    Float ratio;
+    Float r2 = 3;
+    Bool on = true;
+    Int? maybe;
+    - init { self.n = 0; self.ratio = 1; }
+    - (void) bump { self.n = self.n + 1; self.ratio = self.ratio * 2; self.on = !self.on; }
+    - (String) describe { return $"C{self.n}/{self.r2}"; }
+}
+class AuditPropSub : AuditPropCounter { - (Float) half { return self.ratio / 2; } }
+class AuditRawPropertyTests : YeetTest {
+    - (void) testRawPropertiesAgreeWithValueProperties {
+        AuditPropCounter c = [AuditPropCounter init];
+        [c bump]; [c bump];
+        [self assert:(c.n == 2 && c.seed == 5 && c.ratio == 4.0 && c.on) message:"defaults, zeros and writes"];
+        [self assert:(($"{c.r2}") == "3.0" && (c.r2 / 2) == 1.5) message:"a Float property given an Int default holds a Float"];
+        [self assert:(c.maybe == null) message:"a nullable property is untouched"];
+        AuditPropSub s = [AuditPropSub init];
+        [s bump];
+        s.n = 40;
+        s.ratio = 7;
+        AuditPropCounter base = s;
+        base.n = base.n + 2;
+        [self assert:(s.n == 42 && ([s half]) == 3.5) message:"inherited members, written through the subclass and the base type"];
+        const u = s;
+        u.n = u.n + 1;
+        [self assert:(s.n == 43) message:"written through an untyped receiver"];
+        [self assert:(([c describe]) == "C2/3.0") message:"describe() reads the raw members"];
+        Int max = 9223372036854775807;
+        c.n = max;
+        Bool caught = false;
+        try { c.n = c.n + 1; } catch:(Exception)ex { caught = true; }
+        [self assert:(caught) message:"property arithmetic still overflow-checks"];
+    }
+}
+
+class AuditZip17Tests : YeetTest {
+    - (void) testExtensionParamsClosureParamsAndMixedArithmetic {
+        [self assert:(([4 auditHalfOf:3]) == 3.5) message:"extension body: (self + f) / 2 is a Float division"];
+        [self assert:((["ab" auditPadTo:3 with:3]) == "ab:6:4:1.5") message:"extension parameters: raw Int reassigned, Float widened"];
+        Array#Int xs = @[1, 2, 3];
+        Array#Int ys = [xs map:@(Int)x do:{ x = x * 10; return x + 1; }];
+        [self assert:(([ys at:0]) == 11 && ([ys at:2]) == 31) message:"a closure may reassign its parameter"];
+        Int n = 4;
+        Float f = 3;
+        Float r = (n + f) / 2;
+        Float q = (f + n) / 2;
+        [self assert:(r == 3.5 && q == 3.5) message:"mixed Int/Float arithmetic divides as a Float"];
+    }
+}
+class AuditP2cRatio { Float ratio; - initWithRatio:(Float)r { self.ratio = r; } }
+
+class AuditSelfRvalueChars {
+    + (Array#String) cols:(String)s {
+        Array#String out = @[];
+        repeat [s length] as i { [out append:[s charAt:i]]; }
+        return out;
+    }
+}
+
+extend String+AuditSelfRvalue {
+    - (String) auditAfterCols { Array#String c = [AuditSelfRvalueChars cols:self]; return self; }
+    - (String) auditAfterColsCopy { String s = self; Array#String c = [AuditSelfRvalueChars cols:s]; return s; }
+    - (String) auditAfterColsConcat { Array#String c = [AuditSelfRvalueChars cols:self]; return "<" ++ self ++ ">"; }
+    - (Int) auditLengthAfterCols { Array#String c = [AuditSelfRvalueChars cols:self]; return [self length]; }
+}
+
+class AuditSelfRvalueTests : YeetTest {
+    - (void) testSelfSurvivesPerCharacterCalleeInline {
+        String inl = "> " ++ "_targets" ++ "/";          // 11 bytes: an inline string
+        [self assert:(([inl auditAfterCols]) == inl) message:"self read back intact (inline)"];
+        [self assert:(([inl auditAfterColsCopy]) == inl) message:"capture-first form agrees"];
+        [self assert:(([inl auditAfterColsConcat]) == ("<" ++ inl ++ ">")) message:"self as a concat operand"];
+        [self assert:(([inl auditLengthAfterCols]) == 11) message:"[self length] after the callee"];
+    }
+    - (void) testSelfSurvivesPerCharacterCalleeHeap {
+        String heap = "> " ++ "_targets_are_long_enough" ++ "/";   // 27 bytes: heap-allocated
+        [self assert:(([heap auditAfterCols]) == heap) message:"self read back intact (heap)"];
+        [self assert:(([heap auditAfterColsCopy]) == heap) message:"capture-first form agrees"];
+        [self assert:(([heap auditAfterColsConcat]) == ("<" ++ heap ++ ">")) message:"self as a concat operand"];
+        [self assert:(([heap auditLengthAfterCols]) == 27) message:"[self length] after the callee"];
+    }
+}
+
+// ── ArrayLiteralCoercionTests ─────────────────────────────────────────────────
+// Regression for the batch: a typed array-literal *declaration*
+// (`Array#String x = @[…]`) emitted its elements un-coerced, so a non-literal
+// String element (a variable or parameter, which is a boxed Value) failed to
+// convert to std::string and the C++ compile broke with "no matching function
+// for call to 'Array<String>::vector(brace-enclosed initializer list)'". The
+// assignment form (`x = @[…]`) already coerced correctly; these pin both forms.
+class ArrayLiteralCoercionTests : YeetTest {
+
+    // The exact repro: a String parameter used as an element of a typed-array
+    // declaration, mixed with string literals.
+    - (Array#String) buildArgv:(String)path isDir:(Bool)isDir {
+        Array#String argv = @["rm", "-f", path];       // declaration form (was broken)
+        if (isDir) { argv = @["rm", "-rf", path]; }    // assignment form (was fine)
+        return argv;
+    }
+
+    - (void) testParamElementInTypedDeclaration {
+        Array#String a = [self buildArgv:"/tmp/x" isDir:false];
+        [self assert:([a count] == 3) message:"three elements"];
+        [self assert:(([a at:0]) == "rm") message:"literal element 0"];
+        [self assert:(([a at:1]) == "-f") message:"literal element 1"];
+        [self assert:(([a at:2]) == "/tmp/x") message:"parameter element coerced to String"];
+    }
+
+    - (void) testAssignmentFormStillCoerces {
+        Array#String a = [self buildArgv:"/var/log" isDir:true];
+        [self assert:(([a at:1]) == "-rf") message:"assignment literal element"];
+        [self assert:(([a at:2]) == "/var/log") message:"assignment parameter element"];
+    }
+
+    // All elements are variables (no string literal present) — the declared
+    // element type must still drive coercion.
+    - (void) testAllVariableElements {
+        String a = "one";
+        String b = "two";
+        Array#String xs = @[a, b];
+        [self assert:([xs count] == 2) message:"two elements"];
+        [self assert:(([xs at:0]) == "one") message:"var element 0"];
+        [self assert:(([xs at:1]) == "two") message:"var element 1"];
+    }
+
+    // A computed (concatenated / interpolated) String element.
+    - (void) testComputedStringElement {
+        String name = "world";
+        Array#String xs = @["hello", ("dear " ++ name), $"hi {name}"];
+        [self assert:(([xs at:1]) == "dear world") message:"concat element"];
+        [self assert:(([xs at:2]) == "hi world") message:"interpolated element"];
+    }
+
+    // The non-String specialised path (Int) must be unaffected.
+    - (void) testIntArrayDeclarationUnaffected {
+        Int n = 30;
+        Array#Int xs = @[10, 20, n];
+        [self assert:([xs count] == 3) message:"three ints"];
+        [self assert:(([xs at:2]) == 30) message:"int variable element"];
+    }
+
+    // An empty typed declaration still compiles and is empty.
+    - (void) testEmptyTypedDeclaration {
+        Array#String xs = @[];
+        [self assert:([xs count] == 0) message:"empty typed array"];
+    }
+
+    // Expression-path (not declaration): an all-variable String array literal with
+    // no string literal present, passed as an argument and returned from a method.
+    // Previously these emitted vector<Value> and failed to convert to Array#String.
+    - (Int) sum:(Array#String)xs {
+        Int total = 0;
+        repeat [xs count] as i { total = total + [[xs at:i] length]; }
+        return total;
+    }
+    - (Array#String) pair:(String)a with:(String)b { return @[a, b]; }
+
+    - (void) testAllVariableArrayAsArgument {
+        String a = "ab";
+        String b = "cde";
+        [self assert:([self sum:@[a, b]] == 5) message:"all-variable @[a,b] passed as Array#String argument"];
+    }
+
+    - (void) testAllVariableArrayAsReturn {
+        Array#String r = [self pair:"x" with:"yz"];
+        [self assert:([r count] == 2) message:"returned array has two elements"];
+        [self assert:(([r at:1]) == "yz") message:"returned all-variable array element"];
+    }
+}
+
+// ── ─────────────────────────────────────────────────────
+// The run-time halves of that audit's compiler and runtime fixes (finding IDs in the
+// method names). The compile-time halves are in the transpiler suites: test_raw_scalars
+// (P2-1), test_no_cxx_leak (P2-10, P2-12), test_scalar_output_diff, test_hostile_shapes.
+
+// P2-4 — an enum with methods. gen_enum gave such an enum the class shape; every USE chose
+// the shape by associated values alone, so `AuditP2Coin.Penny`, `match` and `==` on it were
+// g++ errors everywhere, and inside a method `self` was the `this` pointer.
+enum AuditP2Coin {
+    Penny
+    Nickel
+    Dime
+
+    - (Int) cents { match self { .Penny : { return 1; }, .Nickel : { return 5; }, .Dime : { return 10; } } }
+    - (Bool) isSmall { return self == AuditP2Coin.Penny || self == AuditP2Coin.Nickel; }
+    - (AuditP2Coin) next { if (self == AuditP2Coin.Penny) { return AuditP2Coin.Nickel; } return AuditP2Coin.Dime; }
+    - (AuditP2Coin) same { return self; }
+    - (Bool) isSame:(AuditP2Coin)other { return other == self; }
+    - (String) label { return $"{[self cents]}c"; }
+    - (Float) whole { return [self cents]; }
+    - (Int) viaLocal { AuditP2Coin me = self; match me { .Penny : { return 1; }, _ : { return 99; } } }
+    + (AuditP2Coin) smallest { return AuditP2Coin.Penny; }
+}
+
+// a bare-case enum WITHOUT methods is a plain `enum class`: its literal form used to emit a
+// `green_case()` factory that shape does not have
+enum AuditP2Bare {
+    red
+    green
+}
+
+// P2-6 — an extension method declared (Float) on a native target returned an Int.
+extend Int+AuditP2Half {
+    - (Float) auditP2Half { return self / 2; }
+    - (Float) auditP2AsFloat { return self; }
+}
+
+// P2-3 — a long chain of owned objects.
+class AuditP2Node {
+    AuditP2Node? next;
+    Int v;
+}
+
+class AuditP2Purse {
+    AuditP2Coin top;
+    Array#AuditP2Coin all;
+    - init { self.top = AuditP2Coin.Dime; self.all = @[AuditP2Coin.Penny, AuditP2Coin.Nickel]; }
+}
+
+class AuditP2Tests : YeetTest {
+
+    // P2-1 — one name, two scalar types, in sibling blocks: the slot table was keyed by name
+    // per method, so `Int y` after a sibling `Float y` was computed as a double (…993 + 2 was
+    // …994) and `Float a = 7` after an Int `a` was an int64_t (a / 2 was 3.0).
+    - (void) testP2_1OneNameTwoScalarTypesInSiblingBlocks {
+        Bool t = true;
+        Float seen = 0;
+        if (t) { Float y = 1.5; seen = y; }
+        if (t) {
+            Int y = 9007199254740993;
+            Int z = y + 2;
+            [self assert:(z == 9007199254740995) message:"an Int declared after a sibling Float of the same name is still an Int"];
+            [self assert:((y % 10) == 3) message:"… and its remainder is exact"];
+        }
+        Int sum = 0;
+        if (t) { repeat 3 as a { sum = sum + a; } }
+        Float a = 7;
+        Float half = a / 2;
+        [self assert:(half == 3.5) message:"a Float declared after a sibling Int of the same name divides as a Float"];
+        [self assert:(sum == 3 && seen == 1.5) message:"the first declarations are unaffected"];
+    }
+
+    // P2-1 — and such an Int still overflow-checks (a double never throws).
+    - (void) testP2_1IntAfterSiblingFloatStillOverflowChecks {
+        Bool t = true;
+        Bool threw = false;
+        if (t) { Float big = 1.5; [self assert:(big == 1.5) message:"the Float sibling"]; }
+        if (t) {
+            Int big = 9223372036854775807;
+            try { big = big + 1; } catch:(Exception)e { threw = true; }
+        }
+        [self assert:(threw) message:"Int overflow still throws on an Int that shares its name with a sibling Float"];
+    }
+
+    // P2-3 — dropping the head of a 300,000-node chain. Teardown used to recurse once per
+    // node: SIGSEGV from about 20,000 nodes in a debug build.
+    - (void) testP2_3LongChainTeardownDoesNotOverflowTheStack {
+        AuditP2Node head = [AuditP2Node init];
+        AuditP2Node cur = head;
+        repeat 300000 as i { AuditP2Node n = [AuditP2Node init]; n.v = i; cur.next = n; cur = n; }
+        Int last = cur.v;
+        head = [AuditP2Node init];
+        cur = head;
+        [self assert:(last == 299999) message:"the chain was built and has been released"];
+    }
+
+    // P2-4
+    - (void) testP2_4EnumMethodsCanUseSelf {
+        AuditP2Coin c = AuditP2Coin.Nickel;
+        AuditP2Coin d = AuditP2Coin.Penny;
+        [self assert:([c cents] == 5 && [d cents] == 1) message:"match self over the cases"];
+        [self assert:([c isSmall] && [d isSmall] && ![AuditP2Coin.Dime isSmall]) message:"self == Enum.Case"];
+        [self assert:([[d next] cents] == 5) message:"a method returning the enum, sent to"];
+        [self assert:([[c same] cents] == 5) message:"return self"];
+        [self assert:([c isSame:AuditP2Coin.Nickel] && ![c isSame:d]) message:"self as an operand"];
+        [self assert:([c label] == "5c") message:"[self method] inside a method"];
+        [self assert:([c whole] == 5.0) message:"a (Float) enum method holds a Float"];
+        [self assert:([c viaLocal] == 99 && [d viaLocal] == 1) message:"self copied to a local"];
+        [self assert:([[AuditP2Coin smallest] cents] == 1) message:"an enum's class method"];
+    }
+
+    - (void) testP2_4AnEnumWithMethodsIsStillAValue {
+        AuditP2Coin c = AuditP2Coin.Nickel;
+        AuditP2Coin d = AuditP2Coin.Penny;
+        [self assert:(c != d && c == AuditP2Coin.Nickel && d < c) message:"==, != and < compare cases"];
+        [self assert:($"{c} {d}" == "Nickel Penny") message:"it prints as its case name"];
+        Int seen = 0;
+        match c { .Penny : { seen = 1; }, .Nickel : { seen = 5; }, .Dime : { seen = 10; } }
+        [self assert:(seen == 5) message:"match from outside"];
+        AuditP2Purse p = [AuditP2Purse init];
+        Int total = 0;
+        repeat [p.all count] as i { total = total + [[p.all at:i] cents]; }
+        [self assert:([p.top cents] == 10 && total == 6) message:"as a property and as Array elements"];
+    }
+
+    - (void) testP2_4BareEnumLiteralForm {
+        AuditP2Bare g = AuditP2Bare { green };
+        AuditP2Bare r = AuditP2Bare.red;
+        [self assert:(g == AuditP2Bare.green && r != g) message:"`Enum { case }` on a bare-case enum"];
+    }
+
+    // P2-6
+    - (void) testP2_6ExtensionFloatReturnHoldsAFloat {
+        [self assert:($"{[5 auditP2Half]}" == "2.0") message:"(Float) extension returning an Int expression is 2.0"];
+        [self assert:(([7 auditP2AsFloat] / 2) == 3.5) message:"… so dividing it is Float division"];
+    }
+
+    // P2-12 — a parameter redeclared with its own type inside a block assigns the parameter
+    // (the rule a local already had); it used to be a separate C++ shadow.
+    - (Int) p2Redeclare:(Int)n when:(Bool)t { if (t) { Int n = 5; } return n; }
+    - (void) testP2_12ParameterRedeclaredInABlockIsAnAssignment {
+        [self assert:([self p2Redeclare:1 when:true] == 5) message:"redeclared: assigned"];
+        [self assert:([self p2Redeclare:1 when:false] == 1) message:"not reached: unchanged"];
+    }
+}
+
+// ──, batch 3 ────────────────────────────────────────────
+
+// P2-7 — a send to null. `AuditP2Holder.part` is a WEAK property: the one kind of
+// non-optional reference property that is still null at run time (until it is set, and
+// again once its target is gone). (Until this was a plain `AuditP2Part part;`
+// that only `fill` assigned; a class with no initialiser may no longer declare one — audit
+// N1 — so the null these tests need comes from the place the language still allows it.)
+class AuditP2Part {
+    Int x;
+    - (Int) seven { return 7; }
+    - (Int) readX { return self.x; }
+    - (Int) plus:(Int)n { return self.x + n; }
+    computed Int doubled { get { return self.x * 2; } }
+}
+
+class AuditP2Holder {
+    weak { AuditP2Part part; }
+    AuditP2Part? keeper;                 // the owner that keeps `part`'s target alive after fill
+    - (void) fill {
+        AuditP2Part p = [AuditP2Part init];
+        self.keeper = p;
+        self.part = p;
+    }
+}
+
+// P2-19 — a tree: two references to the class's own type, both children.
+class AuditP2Tree {
+    strong { AuditP2Tree? l; AuditP2Tree? r; }
+    Int v;
+    - (Int) sum {
+        Int total = self.v;
+        total = total + ([?self.l sum] ?? 0);
+        total = total + ([?self.r sum] ?? 0);
+        return total;
+    }
+}
+
+class AuditP2Batch3Tests : YeetTest {
+
+    // The method reads no field: it used to RUN on the null receiver and return 7.
+    - (void) testP2_7AMethodDoesNotRunOnANullReceiver {
+        AuditP2Holder h = [AuditP2Holder init];
+        Bool threw = false;
+        Int got = 0;
+        try { got = [h.part seven]; } catch:(NullReferenceException)e { threw = true; }
+        [self assert:(threw && got == 0) message:"a unary send to null throws NullReferenceException; the method does not run"];
+    }
+
+    // The method reads a field: it used to end the process on a signal no catch could see.
+    - (void) testP2_7ANilSendIsCatchable {
+        AuditP2Holder h = [AuditP2Holder init];
+        Int caught = 0;
+        try { [h.part readX]; } catch:(NullReferenceException)e { caught = caught + 1; }
+        try { [h.part plus:2]; } catch:(NullReferenceException)e { caught = caught + 1; }
+        try { [h.part readX]; } catch:(Exception)e { caught = caught + 1; }
+        [self assert:(caught == 3) message:"unary and keyword sends to null are caught, as NullReferenceException and as Exception"];
+    }
+
+    - (void) testP2_7TheMessageNamesTheTypeAndSelector {
+        AuditP2Holder h = [AuditP2Holder init];
+        String text = "";
+        try { [h.part plus:2]; } catch:(NullReferenceException)e { text = e.message; }
+        [self assert:[text contains:"[AuditP2Part plus:]"] message:"the exception says what was sent to what"];
+    }
+
+    - (void) testP2_7APropertyReadThroughNullIsCatchable {
+        AuditP2Holder h = [AuditP2Holder init];
+        Int caught = 0;
+        try { Int n = h.part.x; caught = caught + n; } catch:(NullReferenceException)e { caught = caught + 10; }
+        try { Int n = h.part.doubled; caught = caught + n; } catch:(NullReferenceException)e { caught = caught + 10; }
+        try { h.part.x = 4; } catch:(NullReferenceException)e { caught = caught + 10; }
+        [self assert:(caught == 30) message:"a stored property, a computed property and a property write through null all throw"];
+    }
+
+    - (void) testP2_7ANonNullReceiverIsUnaffected {
+        AuditP2Holder h = [AuditP2Holder init];
+        [h fill];
+        h.part.x = 4;
+        [self assert:([h.part seven] == 7 && [h.part readX] == 4 && [h.part plus:2] == 6 && h.part.doubled == 8) message:"sends and property access on a real object work as before"];
+    }
+
+    // P2-19 — both children strong: builds without a retain-cycle warning, and both
+    // subtrees are kept (weakening one, as the warning used to advise, would free it).
+    - (void) testP2_19ATreeKeepsBothChildren {
+        AuditP2Tree root = [AuditP2Tree init];
+        root.v = 1;
+        AuditP2Tree a = [AuditP2Tree init]; a.v = 10;
+        AuditP2Tree b = [AuditP2Tree init]; b.v = 100;
+        AuditP2Tree c = [AuditP2Tree init]; c.v = 1000;
+        a.l = c;
+        root.l = a;
+        root.r = b;
+        a = [AuditP2Tree init]; b = a; c = a;
+        [self assert:([root sum] == 1111) message:"left and right subtrees are both owned by the tree"];
+    }
+}
+
+// ──, batch 4 ────────────────────────────────────────────
+
+// N-1 — a capitalised enum case. `E.Red` always worked, but `E { Red }` and
+// `E { Circle: { ... } }` did not parse ("Expected SEMICOLON"): the enum-literal
+// trigger required a lowercase case name.
+enum AuditP4Shape {
+    Dot
+    Circle: { Int radius; }
+    - (Int) area { match self { AuditP4Shape.Dot d : { return 0; } AuditP4Shape.Circle c : { return c.radius * c.radius; } } }
+}
+
+// N-2 — a nullable class-form enum. `AuditP4Shape?` was boxed as a Value, which a
+// class-form enum (Tag + factories) does not convert to, so `s = AuditP4Shape { Dot };`
+// was "no match for 'operator='". It is `std::optional<AuditP4Shape>` now.
+class AuditP4Box { AuditP4Shape? held; }
+
+// the native half of P2-7: ConsoleStream is a Core `ptr` type; a null one is a
+// native pointer, so a send to it must throw like a send to a null class.
+class AuditP4NilHolder { ConsoleStream stream; }
+
+class AuditP4Tests : YeetTest {
+
+    - (void) testN1CapitalisedEnumLiterals {
+        AuditP4Shape a = AuditP4Shape { Dot };
+        AuditP4Shape b = AuditP4Shape { Circle: { radius: 4 } };
+        [self assert:([a area] == 0 && [b area] == 16) message:"`E { Case }` and `E { Case: { ... } }` with a capitalised case name"];
+        Int which = 0;
+        match a { AuditP4Shape.Dot d : { which = 1; } AuditP4Shape.Circle c : { which = 2; } }
+        [self assert:(which == 1) message:"a capitalised-case literal matches its case"];
+    }
+
+    - (void) testN2NullableClassFormEnum {
+        AuditP4Shape? s = null;
+        [self assert:(s == null) message:"a nullable class-form enum starts null"];
+        [self assert:([(s ?? AuditP4Shape { Dot }) area] == 0) message:"?? falls through to the default"];
+        s = AuditP4Shape { Circle: { radius: 3 } };
+        [self assert:(s != null && [(s ?? AuditP4Shape { Dot }) area] == 9) message:"… and holds an assigned class-form case"];
+        AuditP4Box box = [AuditP4Box init];
+        [self assert:(box.held == null) message:"a nullable class-form enum property starts null"];
+        box.held = AuditP4Shape { Dot };
+        [self assert:(box.held != null) message:"… and can be assigned"];
+    }
+
+    - (void) testP2_7NativePointerNilSend {
+        AuditP4NilHolder h = [AuditP4NilHolder init];
+        Bool threw = false;
+        String text = "";
+        try { [h.stream writeLine:"x"]; } catch:(NullReferenceException)e { threw = true; text = e.message; }
+        [self assert:threw message:"a send to a null native pointer throws NullReferenceException"];
+        [self assert:[text contains:"[ConsoleStream writeLine:]"] message:"… naming the type and selector"];
+    }
+
+    - (void) testP2_7RealNativePointerIsUnaffected {
+        ConsoleStream o = [Console stdout];
+        Bool threw = false;
+        try { [o writeLine:""]; } catch:(NullReferenceException)e { threw = true; }
+        [self assert:(threw == false) message:"a real native pointer send is not affected"];
+    }
+}
+
+// ──, batch 5 (lexer forms) ──────────────────────────────
+class AuditP5LexTests : YeetTest {
+    - (void) testOctalBinaryLiterals {
+        Int perm = 0o755;
+        Int flags = 0b1011;
+        [self assert:(perm == 493) message:"an octal literal (0o755 = rwxr-xr-x)"];
+        [self assert:(flags == 11) message:"a binary literal (0b1011)"];
+        [self assert:(0o17 == 15 && 0b0 == 0 && 0o0 == 0) message:"small octal/binary"];
+        [self assert:(0b111111111111111111111111111111111111111111111111111111111111111 == 9223372036854775807) message:"binary reaches Int's max (63 ones)"];
+    }
+    // N-6: a hex literal is a 64-bit two's-complement bit pattern (the high bit is the
+    // sign). High-bit hex used to crash the native lexer and produce 0 through the parser;
+    // now 0xFFFFFFFFFFFFFFFF is -1 and 0x8000000000000000 is INT64_MIN, end to end.
+    - (void) testHighBitHexBitPatterns {
+        Int neg1 = 0xFFFFFFFFFFFFFFFF;
+        Int minv = 0x8000000000000000;
+        Int maxv = 0x7FFFFFFFFFFFFFFF;
+        [self assert:(neg1 == -1) message:"0xFFFFFFFFFFFFFFFF is -1"];
+        [self assert:(minv == -9223372036854775808) message:"0x8000000000000000 is INT64_MIN"];
+        [self assert:(maxv == 9223372036854775807) message:"0x7FFFFFFFFFFFFFFF is INT64_MAX"];
+        [self assert:((neg1 + 1) == 0) message:"the -1 bit pattern behaves as -1 in arithmetic"];
+        [self assert:(0xFF == 255 && 0x0 == 0) message:"ordinary hex is unchanged"];
+        [self assert:((0xF0 & 0x3C) == 0x30) message:"hex bit masks work"];
+    }
+
+    - (void) testDigitSeparators {
+        Int big = 1_000_000;
+        Int hexed = 0xFF_FF;
+        Int bits = 0b1111_0000;
+        Float f = 1_234.5;
+        [self assert:(big == 1000000) message:"'_' groups decimal digits"];
+        [self assert:(hexed == 65535) message:"'_' groups hex digits"];
+        [self assert:(bits == 240) message:"'_' groups binary digits"];
+        [self assert:(f == 1234.5) message:"'_' in a Float's integer part"];
+    }
+
+    // P2-14 — silent clamps and truncations are now catchable errors (or nil), not
+    // quietly wrong data. Each block is the audit repro, inverted.
+    - (void) testP2_14ClampsAndTruncationsAreChecked {
+        Bool caught = false;
+
+        // Bytes value range: a byte is 0..255, an int16 field 0..65535 (was truncated).
+        Bytes b = [Bytes fromString:"hello"];
+        caught = false; try { [b appendByte:300]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"appendByte:300 throws"];
+        caught = false; try { [b appendByte:-1]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"appendByte:-1 throws"];
+        caught = false; try { [b setByte:300 at:0]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"setByte:300 throws"];
+        caught = false; try { [b appendInt16:70000]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"appendInt16:70000 throws"];
+        [b appendByte:255]; [b appendInt16:65535];
+        [self assert:([b count] > 5) message:"in-range byte appends still work"];
+
+        // Bytes.slice validates like Array slice / String substring (was clamped).
+        caught = false; try { const _ = [b slice:2 length:9999]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"slice past end throws"];
+        caught = false; try { const _ = [b slice:-1 length:1]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"slice negative start throws"];
+
+        // clamp with inverted bounds (was: returned the low bound).
+        caught = false; try { const _ = [5 clamp:10 max:0]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"Int clamp inverted throws"];
+        caught = false; try { const _ = [5.0 clamp:10.0 max:0.0]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"Float clamp inverted throws"];
+        [self assert:(([15 clamp:0 max:10]) == 10) message:"normal clamp still works"];
+
+        // Math.randomIntFrom:to: inverted range (was: silently swapped).
+        caught = false; try { const _ = [Math randomIntFrom:10 to:0]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"randomIntFrom inverted throws"];
+
+        // String.fromAscii out of a byte (was: masked to low 8 bits).
+        caught = false; try { const _ = [String fromAscii:300]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"fromAscii:300 throws"];
+        [self assert:(([String fromAscii:65]) == "A") message:"fromAscii in range still works"];
+
+        // toFloat rejects non-finite and hex-float — nil, not a poisoning NaN.
+        [self assert:((["nan" toFloat]) == null) message:"toFloat nan is nil"];
+        [self assert:((["inf" toFloat]) == null) message:"toFloat inf is nil"];
+        [self assert:((["0x1p3" toFloat]) == null) message:"toFloat hex-float is nil"];
+        [self assert:((["1.5" toFloat] ?? 0.0) == 1.5) message:"toFloat normal still works"];
+
+        // substring length overflow cannot wrap past the check.
+        caught = false; try { const _ = ["hi" substringFrom:1 length:9223372036854775807]; } catch:(Exception)e { caught = true; }
+        [self assert:caught message:"substring length overflow throws"];
+    }
+}
+

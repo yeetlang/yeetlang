@@ -1,0 +1,144 @@
+// yeet:allow-multiclass
+// http-echo — a minimal HTTP server (hand-rolled on raw Sockets) and a real HTTP client
+// (Yeet.Net.HTTP / libcurl) talking to it over loopback, in one program.
+//
+// P2-16 marker: the server's request parsing below is hand-rolled. That is the audit's
+// point — the stdlib ships an HTTP *client* but no server, so every server app re-writes
+// this request-line/header/Content-Length parsing, which is the most-attacked code it
+// will contain. This demo proves the capability end to end and stands as the reference
+// until a server module lands.
+//
+// Lanes: the server's accept/readLine loop blocks, so it runs on main; the blocking HTTP
+// client runs on a Coordinator unit (a worker-pool lane), as the HTTP module's own docs
+// direct ("call the sync API from a worker, never the UI thread"). Two lanes, and only the
+// port number (a value) crosses between them — so there is no cross-lane homing hop.
+
+import Yeet.Net.Sockets: Socket;
+import Yeet.Net.HTTP: HTTP, HTTPResponse;
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+
+class Server {
+    // Parse one HTTP request off a connected socket, route it, and write a response.
+    // Returns "METHOD path -> code" for the run log.
+    + (String) handle:(Socket)conn {
+        // Request line: "GET /path?q HTTP/1.1" (readLine has already stripped CR/LF).
+        String reqLine = [conn readLine];
+        Int sp1 = [reqLine indexOf:" "];
+        if (sp1 < 0) {
+            [conn close];
+            return "malformed -> 400";
+        }
+        String method = [reqLine substringFrom:0 to:sp1];
+        String rest = [reqLine substringFrom:(sp1 + 1) to:[reqLine length]];
+        Int sp2 = [rest indexOf:" "];
+        String target = (sp2 < 0) ? rest : [rest substringFrom:0 to:sp2];
+
+        // Headers until the blank line; capture Content-Length for a body.
+        Int contentLength = 0;
+        Bool done = false;
+        until (done) {
+            String h = [conn readLine];
+            if ([h length] == 0) {
+                done = true;
+            } else if ([[h lowercased] startsWith:"content-length:"]) {
+                Int colon = [h indexOf:":"];
+                String v = [[h substringFrom:(colon + 1) to:[h length]] trimmed];
+                contentLength = [v toInt] ?? 0;
+            }
+        }
+
+        String body = "";
+        if (contentLength > 0) {
+            Bytes raw = [conn readBytes:contentLength];
+            body = [raw toString];
+        }
+
+        // Split target into path and query.
+        String path = target;
+        String query = "";
+        if ([target contains:"?"]) {
+            Int q = [target indexOf:"?"];
+            path = [target substringFrom:0 to:q];
+            query = [target substringFrom:(q + 1) to:[target length]];
+        }
+
+        // Route.
+        Int code = 200;
+        String payload = "";
+        if (method == "GET" && path == "/") {
+            payload = "yeet-http-demo";
+        } else if (method == "GET" && path == "/hello") {
+            String name = "world";
+            if ([query startsWith:"name="]) {
+                name = [query substringFrom:5 to:[query length]];
+            }
+            payload = $"hello, {name}";
+        } else if (method == "POST" && path == "/echo") {
+            payload = $"echo:{body}";
+        } else {
+            code = 404;
+            payload = "not found";
+        }
+
+        String reason = (code == 200) ? "OK" : "Not Found";
+        String resp = $"HTTP/1.1 {code} {reason}\r\nContent-Type: text/plain\r\nContent-Length: {[payload length]}\r\nConnection: close\r\n\r\n{payload}";
+        [conn writeString:resp];
+        [conn close];
+        return $"{method} {path} -> {code}";
+    }
+}
+
+class App {
+    + (void) main {
+        // 1. A loopback listener on an OS-assigned port (bind 0, read it back).
+        Socket listener = [Socket listenOnPort:0];
+        Int port = [listener localPort];
+        [[Console stdout] writeLine:$"http-echo: listening on 127.0.0.1:{port}"];
+
+        // 2. The real HTTP client, on a worker-pool lane (it blocks; never main).
+        Broker broker = [Broker init];
+        Coordinator coord = [Coordinator on:broker];
+        [coord register:"client" usingInvocation:@with:<port> do:{
+            String base = $"http://127.0.0.1:{port}";
+            Int ok = 0;
+            HTTPResponse r1 = [HTTP get:$"{base}/"];
+            if ([r1 status] == 200 && [r1 body] == "yeet-http-demo") {
+                ok = ok + 1;
+            }
+            HTTPResponse r2 = [HTTP get:$"{base}/hello?name=Ada"];
+            if ([r2 status] == 200 && [r2 body] == "hello, Ada") {
+                ok = ok + 1;
+            }
+            HTTPResponse r3 = [HTTP post:$"{base}/echo" body:"ping"];
+            if ([r3 status] == 200 && [r3 body] == "echo:ping") {
+                ok = ok + 1;
+            }
+            HTTPResponse r4 = [HTTP get:$"{base}/nope"];          // unknown route → the error path
+            if ([r4 status] == 404 && [r4 body] == "not found") {
+                ok = ok + 1;
+            }
+            return [ok toString];
+        }];
+        [coord execute];
+
+        // 3. Serve exactly the three requests the client makes.
+        Int served = 0;
+        repeat 4 {
+            Socket conn = [listener accept];
+            String line = [Server handle:conn];
+            [[Console stdout] writeLine:$"http-echo: served {line}"];
+            served = served + 1;
+        }
+
+        // 4. Join the client (poll isDone, pumping main so we don't spin hot).
+        Int waited = 0;
+        until ([coord isDone] || waited > 5000) {
+            [ControlBus pumpMainLaneMs:10];
+            waited = waited + 10;
+        }
+        String ok = [[coord resultSet] valueNamed:"client"];
+        [listener close];
+        [[Console stdout] writeLine:$"http-echo: {ok}/4 requests ok, {served} served"];
+    }
+}

@@ -1,0 +1,300 @@
+{
+  "module": "Yeet.Net.OTLP",
+  "path": "Yeet.Net.OTLP",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "OTLPExporter"
+  ],
+  "cpp": {
+    "header": "yeet_net_otlp.h",
+    "sources": [
+      "yeet_net_otlp.cpp"
+    ],
+    "lib": "yeet_net_otlp"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_net_http",
+      "yeet_foundation_observe",
+      "yeet_foundation_eventloop",
+      "yeet_core"
+    ],
+    "system_libraries": [
+      "curl",
+      "pthread"
+    ],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "OTLPExporter": {
+      "cpp": "::std::shared_ptr<::Yeet::Net::OTLP::OTLPExporter>",
+      "form": "ptr",
+      "lane_kind": "service"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "OTLPExporter",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "to:",
+          "call": "::Yeet::Net::OTLP::OTLPExporter::to({0}).shared()",
+          "returns": "OTLPExporter",
+          "description": "An exporter for the process-wide meter (`[Meter shared]`), posting to `url` \u2014 a collector's OTLP/HTTP metrics endpoint, usually `http://host:4318/v1/metrics`. Nothing is sent until `start` or `flush`.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "to:meter:",
+          "call": "::Yeet::Net::OTLP::OTLPExporter::toMeter({0}, {1}).shared()",
+          "returns": "OTLPExporter",
+          "description": "An exporter for the given meter, posting to `url`.",
+          "param_types": [
+            "String",
+            "Meter"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "OTLPExporter",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setIntervalMs:",
+          "call": "{recv}->setIntervalMs({0})",
+          "returns": "void",
+          "description": "How often to export, in milliseconds (default 10000; values below 10 are treated as 10, values above one day as one day). A running exporter takes the new interval from its next wait. When traces are exported, a tracer whose buffer is half full is exported early, without waiting for the interval.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setTimeoutMs:",
+          "call": "{recv}->setTimeoutMs({0})",
+          "returns": "void",
+          "description": "How long one export may take, in milliseconds, before it is given up as failed (default 5000; values below 1 are treated as 1, values above ten minutes as ten minutes).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setHeader:to:",
+          "call": "{recv}->setHeader({0}, {1})",
+          "returns": "void",
+          "description": "Send this header with every export \u2014 an API key or a tenant id. Setting a name again replaces its value.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "exportTraces:to:",
+          "call": "{recv}->exportTraces({0}, {1})",
+          "returns": "void",
+          "description": "Also export this tracer's finished spans, to `url` \u2014 a collector's OTLP/HTTP traces endpoint, usually `http://host:4318/v1/traces`. Each export takes the spans out of the tracer and posts them after the metrics; an export with no finished spans posts nothing. Spans whose export fails are dropped and counted in `spansDropped`: unlike metric totals, a span is not carried by a later export.",
+          "param_types": [
+            "Tracer",
+            "String"
+          ]
+        },
+        {
+          "selector": "start",
+          "call": "{recv}->start()",
+          "returns": "void",
+          "description": "Begin exporting on the exporter's own thread, once per interval. Starting a running exporter does nothing."
+        },
+        {
+          "selector": "stop",
+          "call": "{recv}->stop()",
+          "returns": "void",
+          "description": "Stop the thread, then do one last export on the calling thread so the final interval is not lost. Stopping a stopped exporter does nothing. Returns when the thread is gone. Safe to call from any lane, also while another lane calls `start`.",
+          "blocking": true
+        },
+        {
+          "selector": "flush",
+          "call": "{recv}->flush()",
+          "returns": "Bool",
+          "description": "Export once, now, on the calling thread, and wait for the collector's answer: true when it accepted everything sent (a 2xx status for the metrics and, when traces are exported and there were spans, for those too). Works whether or not the exporter is running.",
+          "blocking": true
+        },
+        {
+          "selector": "running",
+          "call": "{recv}->get_running()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the exporter's thread is running."
+        },
+        {
+          "selector": "sent",
+          "call": "{recv}->get_sent()",
+          "returns": "Int",
+          "query": true,
+          "description": "How many exports the collector has accepted."
+        },
+        {
+          "selector": "failed",
+          "call": "{recv}->get_failed()",
+          "returns": "Int",
+          "query": true,
+          "description": "How many exports have failed (and were dropped)."
+        },
+        {
+          "selector": "lastError",
+          "call": "{recv}->get_lastError()",
+          "returns": "String",
+          "query": true,
+          "description": "What went wrong with the most recent failed export, or \"\" when none has failed."
+        },
+        {
+          "selector": "url",
+          "call": "{recv}->get_url()",
+          "returns": "String",
+          "query": true,
+          "description": "The collector endpoint this exporter posts to."
+        },
+        {
+          "selector": "intervalMs",
+          "call": "{recv}->get_intervalMs()",
+          "returns": "Int",
+          "query": true,
+          "description": "The export interval in milliseconds."
+        },
+        {
+          "selector": "spansSent",
+          "call": "{recv}->get_spansSent()",
+          "returns": "Int",
+          "query": true,
+          "description": "How many spans the collector has accepted."
+        },
+        {
+          "selector": "spansDropped",
+          "call": "{recv}->get_spansDropped()",
+          "returns": "Int",
+          "query": true,
+          "description": "How many spans were lost because their export failed."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "OTLPExporter": {
+      "methods": {
+        "exportTraces": [
+          [
+            2,
+            2
+          ]
+        ],
+        "flush": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_failed": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_intervalMs": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_lastError": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_running": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_sent": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_spansDropped": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_spansSent": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_url": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setHeader": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setIntervalMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setStderrWarnings": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "start": [
+          [
+            0,
+            0
+          ]
+        ],
+        "stop": [
+          [
+            0,
+            0
+          ]
+        ],
+        "to": [
+          [
+            1,
+            1
+          ]
+        ],
+        "toMeter": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

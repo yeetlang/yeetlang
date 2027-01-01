@@ -1,0 +1,26 @@
+// yeet:allow-multiclass
+class thing { Int v = 7; + (Int) make { return 1; } - (Int) get { return self.v; } }
+class Counter { Int n = 0; + (Int) zero { return 0; } - (Int) bump { self.n = self.n + 1; return self.n; } }
+enum color { red green }
+class Main {
+    + (Int) helper:(Int)Counter { return Counter + 1; }       // a parameter named like a type
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        thing t = [thing init];
+        [o writeLine:$"lower-case class: {[t get]} {[thing make]}"];
+        color c = color.green;
+        match c { .red : { [o writeLine:"red"]; }, .green : { [o writeLine:"green"]; } }
+        [o writeLine:$"static before shadow: {[Counter zero]}"];
+        Counter Counter = [Counter init];                        // local named exactly like its type
+        [o writeLine:$"instance after shadow: {[Counter bump]}"];
+        [o writeLine:$"param shadow: {[Main helper:41]}"];
+        if (true) { Int thing = 5; [o writeLine:$"inner shadow {thing}"]; }
+        thing u = [thing init];                                  // after the block: a type again
+        [o writeLine:$"{[u get]}"];
+        Int Int = 3;
+        Int y = Int + 1;
+        [o writeLine:$"{y}"];
+        String String = "s";
+        [o writeLine:String ++ [String uppercased]];
+    }
+}

@@ -1,0 +1,17 @@
+class Wrap {
+    - (Int) f {
+        Int h = 1;
+        unchecked {
+            h = h * 31 + 7;
+            h = -h;
+            h = h << 64;
+            unchecked {
+                h = h - 1;
+            }
+            Int q = h / 2;
+        }
+        unchecked {
+        }
+        return h;
+    }
+}

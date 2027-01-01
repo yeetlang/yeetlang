@@ -1,0 +1,70 @@
+import Yeet.Net.OTLP: OTLPExporter;
+import Yeet.Foundation.Observe: Meter, Tracer, TraceSpan;
+
+
+// ── OtlpTests ───────────────────────────────────────────────────────────
+// The OTLP exporter from Yeet: the binding, and the rule that matters most to a program
+// that uses it — an export that cannot reach its collector is dropped and counted, and
+// nothing raises. What a collector actually receives (the request, its headers, the
+// OTLP/JSON body, the timer, stop's last export, recovery after an outage) is pinned in
+// tests/cpp against a collector on localhost, and the threading in tests/tsan.
+
+class OtlpTests : YeetTest {
+
+    // Port 1 on localhost: nothing listens there, so the connection is refused at once.
+    - (void) testAnUnreachableCollectorIsCountedNeverRaised {
+        Meter m = [Meter init];
+        [[m counter:"hits_total"] incBy:3];
+        OTLPExporter x = [OTLPExporter to:"http://127.0.0.1:1/v1/metrics" meter:m];
+        [x setTimeoutMs:2000];
+        [x setHeader:"Authorization" to:"Bearer test"];
+        [self assert:([x url] == "http://127.0.0.1:1/v1/metrics") message:"the exporter knows its endpoint"];
+        [self assert:(![x running] && [x sent] == 0 && [x failed] == 0) message:"a new exporter has sent nothing"];
+        [self assert:([x lastError] == "") message:"… and has no error"];
+        Bool ok = [x flush];
+        [self assert:(!ok) message:"flush reports that the collector did not accept"];
+        [self assert:([x failed] == 1 && [x sent] == 0) message:"the failed export is counted"];
+        [self assert:([x lastError] != "") message:$"… and described: {[x lastError]}"];
+        [self assert:([[m counter:"hits_total"] value] == 3) message:"the meter is untouched by a failed export"];
+    }
+
+    - (void) testStartAndStop {
+        OTLPExporter x = [OTLPExporter to:"http://127.0.0.1:1/v1/metrics" meter:[Meter init]];
+        [self assert:([x intervalMs] == 10000) message:"the default interval is ten seconds"];
+        [x setIntervalMs:60000];
+        [x setTimeoutMs:1000];
+        [x start];
+        [self assert:([x running]) message:"start runs the exporter's thread"];
+        [x start];                                             // again: nothing happens
+        [x stop];                                              // joins the thread, then one last export (refused here)
+        [self assert:(![x running]) message:"stop ends it"];
+        [self assert:([x failed] == 1) message:"stop made its one last export, which was refused and counted"];
+        [x stop];                                              // again: nothing happens
+        [self assert:([x failed] == 1) message:"stopping a stopped exporter exports nothing"];
+        [x setIntervalMs:1];
+        [self assert:([x intervalMs] == 10) message:"an interval below 10 ms is treated as 10"];
+    }
+
+    - (void) testToExportsTheSharedMeter {
+        OTLPExporter x = [OTLPExporter to:"http://127.0.0.1:1/v1/metrics"];
+        [x setTimeoutMs:1000];
+        [self assert:(![x flush]) message:"an exporter for the shared meter binds and flushes"];
+    }
+
+    // Phase 1.5: the exporter also takes a tracer's finished spans. With the collector
+    // unreachable they are dropped and counted — never raised, never put back.
+    - (void) testSpansOfAFailedExportAreCountedNeverRaised {
+        Tracer t = [Tracer init];
+        OTLPExporter x = [OTLPExporter to:"http://127.0.0.1:1/v1/metrics" meter:[Meter init]];
+        [x setTimeoutMs:2000];
+        [x exportTraces:t to:"http://127.0.0.1:1/v1/traces"];
+        TraceSpan a = [t start:"a"];
+        [a end];
+        TraceSpan b = [t start:"b"];
+        [b end];
+        [self assert:([t finished] == 2) message:"two finished spans wait in the tracer"];
+        [self assert:(![x flush]) message:"flush reports that the collector did not accept"];
+        [self assert:([x spansDropped] == 2 && [x spansSent] == 0) message:"the spans of the failed export are counted as dropped"];
+        [self assert:([t finished] == 0) message:"… and are not put back in the tracer"];
+    }
+}

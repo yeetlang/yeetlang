@@ -1,0 +1,8 @@
+{
+  "name": "homelane",
+  "namespace": "Homelane",
+  "version": "0.1.0",
+  "targets": {
+    "_": { "input": "main.yeet", "output": "homelane" }
+  }
+}

@@ -1,0 +1,125 @@
+// Tests for HelpText — `yeet <command> --help` prints that command's help and
+// runs nothing (audit 2026-12-16 T1). Pure string work: no build, no process.
+import Yeet.CLI: HelpText;
+
+class HelpTextTests : YeetTest {
+
+    // A small help.txt with the real file's shape: two-space entries, deeper
+    // continuation lines, section headers, blank lines.
+    - (String) fixture {
+        return [@[
+            "yeet — the Yeet language toolchain",
+            "",
+            "Development:",
+            "  run [file] [-- a]        Build, then run the binary",
+            "  build [file] [-o out]    Compile to a binary; --test runs the tests after;",
+            "                           --sanitize=asan|tsan builds under a sanitizer",
+            "  release [target]         Optimised build",
+            "",
+            "Packages (wads):",
+            "  wad load <git-url> [ref] Add a wad from git",
+            "  wad list                 List the project's wads",
+            "  publish                  Publish this project",
+            "",
+            "Platform (its own command):",
+            "  yeet-platform build      Build the SDK",
+            ""
+        ] join:"\n"];
+    }
+
+    // ── topicFor:help: — what the command line asks help for ──
+
+    - (void) testFullHelpForms {
+        String h = [self fixture];
+        [self assert:([HelpText topicFor:@[] help:h] == "*")         message:"no arguments: full help"];
+        [self assert:([HelpText topicFor:@["help"] help:h] == "*")   message:"yeet help: full help"];
+        [self assert:([HelpText topicFor:@["--help"] help:h] == "*") message:"yeet --help: full help"];
+        [self assert:([HelpText topicFor:@["-h"] help:h] == "*")     message:"yeet -h: full help"];
+    }
+
+    - (void) testCommandHelpForms {
+        String h = [self fixture];
+        [self assert:([HelpText topicFor:@["help", "run"] help:h] == "run")             message:"yeet help run"];
+        [self assert:([HelpText topicFor:@["--help", "build"] help:h] == "build")       message:"yeet --help build"];
+        [self assert:([HelpText topicFor:@["run", "--help"] help:h] == "run")           message:"yeet run --help"];
+        [self assert:([HelpText topicFor:@["run", "-h"] help:h] == "run")               message:"yeet run -h"];
+        [self assert:([HelpText topicFor:@["run", "main.yeet", "--help"] help:h] == "run") message:"--help after a file"];
+        [self assert:([HelpText topicFor:@["wad", "load", "--help"] help:h] == "wad")   message:"a subcommand's --help shows the command's lines"];
+    }
+
+    - (void) testNoHelpAskedRunsTheCommand {
+        String h = [self fixture];
+        [self assert:([HelpText topicFor:@["run"] help:h] == "")                    message:"plain run"];
+        [self assert:([HelpText topicFor:@["build", "--release"] help:h] == "")     message:"other flags"];
+        [self assert:([HelpText topicFor:@["build", "--test", "-o", "x"] help:h] == "") message:"options with values"];
+    }
+
+    // After `--` the arguments are the program's, so its own --help reaches it.
+    - (void) testHelpAfterDoubleDashBelongsToTheProgram {
+        String h = [self fixture];
+        [self assert:([HelpText topicFor:@["run", "main.yeet", "--", "--help"] help:h] == "") message:"run ... -- --help runs"];
+        [self assert:([HelpText topicFor:@["run", "--", "-h"] help:h] == "")                 message:"run -- -h runs"];
+    }
+
+    // A command help.txt does not describe is not intercepted: it runs as before.
+    - (void) testUndescribedCommandsAreNotIntercepted {
+        String h = [self fixture];
+        [self assert:([HelpText topicFor:@["__complete", "run", "--help"] help:h] == "") message:"the completion hook is never intercepted"];
+        [self assert:([HelpText topicFor:@["bogus", "--help"] help:h] == "")            message:"an unknown command still reports itself"];
+    }
+
+    // ── sectionFor:in: — the lines for one command ──
+
+    - (void) testSectionKeepsContinuationLines {
+        String s = [HelpText sectionFor:"build" in:[self fixture]];
+        [self assert:[s contains:"build [file] [-o out]"] message:"the entry line"];
+        [self assert:[s contains:"--sanitize=asan|tsan"]  message:"its continuation line"];
+        [self assert:(![s contains:"release"])            message:"not the next entry"];
+        [self assert:([[s lines] count] == 2)               message:"exactly two lines"];
+    }
+
+    - (void) testSectionCollectsEveryEntryOfACommand {
+        String s = [HelpText sectionFor:"wad" in:[self fixture]];
+        [self assert:[s contains:"wad load"]  message:"wad load"];
+        [self assert:[s contains:"wad list"]  message:"wad list"];
+        [self assert:(![s contains:"publish"]) message:"not publish"];
+    }
+
+    - (void) testSectionMatchesWholeWords {
+        String h = [self fixture];
+        [self assert:([HelpText sectionFor:"bui" in:h] == "")  message:"a prefix is not a command"];
+        [self assert:([HelpText sectionFor:"yeet" in:h] == "") message:"`yeet-platform` is not `yeet`"];
+        [self assert:([HelpText sectionFor:"" in:h] == "")     message:"empty name"];
+    }
+
+    - (void) testPageFormat {
+        String p = [HelpText pageFor:"run" in:[self fixture]];
+        [self assert:[p startsWith:"yeet run\n\n"]                    message:"a header naming the command"];
+        [self assert:[p contains:"Build, then run the binary"]         message:"the command's text"];
+        [self assert:[p endsWith:"Run 'yeet help' for every command.\n"] message:"a pointer to the full list"];
+        [self assert:([HelpText pageFor:"zzz" in:[self fixture]] == "") message:"no page for an unknown command"];
+    }
+
+    // ── isDriverCommand: — whose --help is yeetc.py's own ──
+
+    - (void) testDriverCommands {
+        [self assert:[HelpText isDriverCommand:"build"]    message:"build is the driver's"];
+        [self assert:[HelpText isDriverCommand:"test"]     message:"test is the driver's"];
+        [self assert:[HelpText isDriverCommand:"migrate"]  message:"migrate is the driver's"];
+        [self assert:(![HelpText isDriverCommand:"run"])   message:"run builds and then runs: its help is help.txt's"];
+        [self assert:(![HelpText isDriverCommand:"wad"])   message:"wad is the CLI's own"];
+        [self assert:(![HelpText isDriverCommand:"setup"]) message:"setup is the CLI's own"];
+    }
+
+    // ── the real help.txt — every command main.yeet dispatches is described ──
+
+    - (void) testEveryDispatchedCommandHasHelp {
+        String h = [Payload file:"help.txt"];
+        Array cmds = @["new", "init", "setup", "run", "build", "release", "test", "check", "emit",
+                       "fmt", "doc", "debug", "watch", "migrate", "completion", "wad", "publish"];
+        repeat [cmds count] as i {
+            String c = [cmds at:i];
+            [self assert:([[HelpText sectionFor:c in:h] length] > 0) message:("help.txt describes " ++ c)];
+        }
+    }
+}

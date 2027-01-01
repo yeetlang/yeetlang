@@ -1,0 +1,12 @@
+// A plain binary tree draws a retain-cycle warning:
+//   "mutual reference between 'T.l' and 'T.r' — could not infer ownership direction"
+// l and r are two child edges of the same type, not a cycle. The program is correct and runs.
+// yeet:allow-multiclass
+class T { T? l; T? r; Int v; }
+class Main {
+    + (T) build:(Int)depth { T t = [T init]; if (depth > 0) { t.l = [Main build:depth - 1]; t.r = [Main build:depth - 1]; } return t; }
+    + (void) main {
+        T root = [Main build:3];
+        [[Console stdout] writeLine:"ok"];
+    }
+}

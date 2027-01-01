@@ -1,0 +1,23 @@
+import Yeet.Database.SQLite: DB;
+import Yeet.Foundation.OS: OS;
+class App {
+    + (void) run:(DB)db with:(String)user flag:(Bool)b {
+        String ok1 = b ? "SELECT 1" : "SELECT 2";
+        Array r1 = [db query:ok1];                          // quiet
+        String ok2 = "SELECT 1";
+        if (b) { ok2 = "SELECT 2"; } else { ok2 = "SELECT " ++ "3"; }
+        Array r2 = [db query:ok2];                          // quiet
+        Array r3 = [db query:(b ? "SELECT 4" : ok2)];        // quiet
+        String bad1 = "SELECT " ++ user;
+        Array r4 = [db query:bad1];                         // WARN
+        String bad2 = "SELECT 1";
+        until (true) { Array r5 = [db query:bad2]; bad2 = user; }   // WARN (assigned later, in the loop)
+        Array r6 = [db query:user];                         // WARN (a parameter)
+        String bad3 = b ? "SELECT 1" : user;
+        Array r7 = [db query:bad3];                         // WARN
+        Array r8 = [db query:$"SELECT {user}"];             // WARN
+        String cmd = b ? "ls" : "pwd";
+        Int e = [OS exec:cmd];                              // quiet
+    }
+    + (void) main { }
+}

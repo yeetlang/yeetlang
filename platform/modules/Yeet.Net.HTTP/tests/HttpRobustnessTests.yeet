@@ -1,0 +1,22 @@
+import Yeet.Net.HTTP: HTTP, HTTPResponse;
+
+// ── HttpRobustnessTests ─ HTTP error paths: a refused connection and a malformed
+// URL both throw (catchably). Split out of the central DataRobustnessTests (whose
+// SQLite half is Yeet.Database.SQLite's) in platform modules design v0.1, P5.
+
+class HttpRobustnessTests : YeetTest {
+
+    - (void) testHttpRefusedConnectionThrows {
+        Bool threw = [self didThrow:@with:<> do:{
+            HTTPResponse r = [HTTP get:"http://127.0.0.1:1/"];
+        }];
+        [self assert:(threw == true) message:"a refused connection throws"];
+    }
+
+    - (void) testHttpMalformedUrlThrows {
+        Bool threw = [self didThrow:@with:<> do:{
+            HTTPResponse r = [HTTP get:"not-a-valid-url"];
+        }];
+        [self assert:(threw == true) message:"a malformed URL throws"];
+    }
+}

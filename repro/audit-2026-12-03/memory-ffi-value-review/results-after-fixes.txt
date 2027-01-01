@@ -1,0 +1,28 @@
+##### mem1
+== what gets opened
+   mapFile: a named pipe nobody writes to                 -> raises: MemoryMap.mapFile: <dir>/fifo is not a regular file
+   mapFileWritable: a named pipe                          -> raises: MemoryMap.mapFileWritable: <dir>/fifo is not a regular file
+   mapFile: a directory                                   -> raises: MemoryMap.mapFile: <dir> is not a regular file
+   mapFile: "<dir>/real\0.secret" (a NUL in the path)     -> raises: MemoryMap.mapFile: the path contains a NUL byte
+== values
+   setByte: 300 at: 0, then byteAt: 0                     -> raises: MemoryMap.setByte: value 300 out of range 0..255
+   setByte: -1 at: 0, then byteAt: 0                      -> raises: MemoryMap.setByte: value -1 out of range 0..255
+== sync
+   sync on a read-only mapping                            -> returned
+   sync after close                                       -> returned
+== descriptors and a child process
+   createShared: is its fd close-on-exec?                 -> yes
+   mapFile: is its fd close-on-exec?                      -> yes
+== a peer that holds the fd shrinks the region (shared-memory IPC)
+   createShared, peer ftruncate(fd, 0), then byteAt: 0    -> the shrink was refused (Operation not permitted); byteAt: 0 = 7
+   fromFd: a peer's region, peer shrinks it, then byteAt: 0 -> PROCESS KILLED (SIGBUS)
+   fromFd: a peer's SEALABLE region, peer shrinks it      -> the shrink was refused (Operation not permitted); byteAt: 0 = 0
+   isShrinkProof: createShared / unsealable fd / file     -> true / false / false
+   mapFile, another process truncates the file, byteAt: 0 -> PROCESS KILLED (SIGBUS)
+##### val1
+   60 values, 43200 operator applications (25463 raised a Yeet exception)
+   BROKEN: < differs from exact arithmetic         4 pair(s); first: (Int 9223372036854775806) vs (Float 9223372036854775808.0)
+   BROKEN: <= / > / >= differ from exact arithmetic    8 pair(s); first: (Int 9007199254740993) vs (Float 9007199254740992.0)
+   BROKEN: == differs from exact arithmetic        8 pair(s); first: (Int 9007199254740993) vs (Float 9007199254740992.0)
+   BROKEN: == is not transitive                    6 pair(s); first: (Int 9007199254740992) vs (Int 9007199254740993)
+   BROKEN: a == b but hash(a) != hash(b)          14 pair(s); first: (Int 9007199254740993) vs (Float 9007199254740992.0)

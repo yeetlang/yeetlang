@@ -1,0 +1,13 @@
+// Scorecard fixture — cpp.scalar_call_loop. The C++ twin of arithmetic.scalar_call_loop: one
+// function call per iteration, left to the compiler to inline or not. @N@ is substituted.
+#include <cstdint>
+#include <cstdio>
+
+static int64_t step(int64_t total, int64_t i) { return (total + i * 7) % 1000003; }
+
+int main() {
+    int64_t total = 0;
+    for (int64_t i = 0; i < @N@LL; ++i) total = step(total, i);
+    std::printf("loop %lld\n", (long long)total);
+    return 0;
+}

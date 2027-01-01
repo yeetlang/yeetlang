@@ -1,0 +1,201 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Divider, Dropdown, HorizontalList, Label, SelectList, Spacer, UIEvent, VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// stress_list.yeet — Dropdown & SelectList Stress Test
+//
+// Covers:
+//   · Dropdown: placeholder-only (no pre-selection), many items (20+)
+//   · Dropdown: setMaxRows (4) to test scrolling within popup
+//   · Dropdown: rapid open/close by clicking multiple dropdowns
+//   · Dropdown: short list (2 items), medium list (7), long list (20+)
+//   · SelectList: single-select, many items, scrolling
+//   · SelectList: items with long labels (wrapping/clipping stress)
+//   · Live status showing last selection from each widget
+// ─────────────────────────────────────────────────────────────────────────────
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"List Stress Test — Yeet" width:900 height:680];
+        [win setMinSize:700 height:520];
+        [ThemeRegistry loadFromFile:"stress_theme.json"];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:22];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Dropdown & SelectList Stress Test"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+        [root addChild:[Spacer fixed:4]];
+        Label sub = [Label initWithText:"Multiple dropdowns + SelectList — open/close, scroll, rapid selection."];
+        [sub applyRole:"label"];
+        [root addChild:sub];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        Label status = [Label initWithText:"Ready — open a dropdown or click a list item"];
+        [status applyRole:"label"];
+
+        // ── Dropdowns row ─────────────────────────────────────────────────
+        Label ddHead = [Label initWithText:"Dropdowns (short / medium / capped / long):"];
+        [ddHead applyRole:"heading"];
+        [root addChild:ddHead];
+        [root addChild:[Spacer fixed:10]];
+
+        HorizontalList ddRow = [HorizontalList init];
+        [ddRow setGap:16];
+
+        // Short (2 items)
+        VerticalList ddc1 = [VerticalList init]; [ddc1 setGap:4];
+        Label ddl1 = [Label initWithText:"Short (2 items):"]; [ddl1 applyRole:"label"]; [ddc1 addChild:ddl1];
+        Dropdown dd1 = [Dropdown initWithRole:"dropdown"];
+        [dd1 setPlaceholder:"Pick one..."];
+        [dd1 addItem:"Yes"]; [dd1 addItem:"No"];
+        [dd1 onSelect:@(UIEvent)ev with:<status> do:{
+            [status setText:("Short dropdown: " ++ ev.stringValue)];
+        }];
+        [ddc1 addChild:dd1]; [ddRow addChild:ddc1];
+
+        // Medium (7 items)
+        VerticalList ddc2 = [VerticalList init]; [ddc2 setGap:4];
+        Label ddl2 = [Label initWithText:"Medium (7 items):"]; [ddl2 applyRole:"label"]; [ddc2 addChild:ddl2];
+        Dropdown dd2 = [Dropdown initWithRole:"dropdown"];
+        [dd2 setPlaceholder:"Select language..."];
+        [dd2 addItem:"English"]; [dd2 addItem:"French"]; [dd2 addItem:"German"];
+        [dd2 addItem:"Spanish"]; [dd2 addItem:"Japanese"]; [dd2 addItem:"Portuguese"];
+        [dd2 addItem:"Chinese (Simplified)"];
+        [dd2 onSelect:@(UIEvent)ev with:<status> do:{
+            [status setText:("Language: " ++ ev.stringValue)];
+        }];
+        [ddc2 addChild:dd2]; [ddRow addChild:ddc2];
+
+        // Capped maxRows=4 (10 items, scrolls)
+        VerticalList ddc3 = [VerticalList init]; [ddc3 setGap:4];
+        Label ddl3 = [Label initWithText:"Capped maxRows=4 (10 items):"]; [ddl3 applyRole:"label"]; [ddc3 addChild:ddl3];
+        Dropdown dd3 = [Dropdown initWithRole:"dropdown"];
+        [dd3 setPlaceholder:"Select timezone..."]; [dd3 setMaxRows:4];
+        [dd3 addItem:"UTC-12 (Baker Island)"]; [dd3 addItem:"UTC-8  (Los Angeles)"];
+        [dd3 addItem:"UTC-6  (Chicago)"];       [dd3 addItem:"UTC-5  (New York)"];
+        [dd3 addItem:"UTC+0  (London)"];         [dd3 addItem:"UTC+1  (Paris)"];
+        [dd3 addItem:"UTC+2  (Cairo)"];          [dd3 addItem:"UTC+5  (Karachi)"];
+        [dd3 addItem:"UTC+8  (Beijing)"];        [dd3 addItem:"UTC+9  (Tokyo)"];
+        [dd3 onSelect:@(UIEvent)ev with:<status> do:{
+            [status setText:("Timezone: " ++ ev.stringValue)];
+        }];
+        [ddc3 addChild:dd3]; [ddRow addChild:ddc3];
+
+        // Long labels (clip test)
+        VerticalList ddc4 = [VerticalList init]; [ddc4 setGap:4];
+        Label ddl4 = [Label initWithText:"Long labels (clip test):"]; [ddl4 applyRole:"label"]; [ddc4 addChild:ddl4];
+        Dropdown dd4 = [Dropdown initWithRole:"dropdown"];
+        [dd4 setPlaceholder:"Select file..."]; [dd4 setMaxRows:5];
+        [dd4 addItem:"src/main/components/Header.yeet"];
+        [dd4 addItem:"src/main/components/Sidebar.yeet"];
+        [dd4 addItem:"src/main/components/ContentArea.yeet"];
+        [dd4 addItem:"src/main/components/StatusBar.yeet"];
+        [dd4 addItem:"src/shared/utils/StringUtils.yeet"];
+        [dd4 addItem:"src/shared/utils/DateUtils.yeet"];
+        [dd4 addItem:"tests/unit/ComponentTest.yeet"];
+        [dd4 onSelect:@(UIEvent)ev with:<status> do:{
+            [status setText:("File: " ++ ev.stringValue)];
+        }];
+        [ddc4 addChild:dd4]; [ddRow addChild:ddc4];
+
+        [root addChild:ddRow];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // ── Big Dropdown (22 items) ───────────────────────────────────────
+        Label ddBigHead = [Label initWithText:"Large Dropdown (22 items, maxRows=6):"];
+        [ddBigHead applyRole:"heading"];
+        [root addChild:ddBigHead];
+        [root addChild:[Spacer fixed:8]];
+
+        Dropdown ddBig = [Dropdown initWithRole:"dropdown"];
+        [ddBig setPlaceholder:"Select a country..."]; [ddBig setMaxRows:6];
+        [ddBig addItem:"Australia"]; [ddBig addItem:"Brazil"];    [ddBig addItem:"Canada"];
+        [ddBig addItem:"Chile"];     [ddBig addItem:"China"];      [ddBig addItem:"Denmark"];
+        [ddBig addItem:"Egypt"];     [ddBig addItem:"Finland"];   [ddBig addItem:"France"];
+        [ddBig addItem:"Germany"];   [ddBig addItem:"India"];      [ddBig addItem:"Indonesia"];
+        [ddBig addItem:"Italy"];     [ddBig addItem:"Japan"];      [ddBig addItem:"Mexico"];
+        [ddBig addItem:"Netherlands"]; [ddBig addItem:"Nigeria"]; [ddBig addItem:"Norway"];
+        [ddBig addItem:"Poland"];    [ddBig addItem:"South Korea"]; [ddBig addItem:"Sweden"];
+        [ddBig addItem:"United Kingdom"];
+        [ddBig onSelect:@(UIEvent)ev with:<status> do:{
+            [status setText:("Country: " ++ ev.stringValue)];
+        }];
+        [root addChild:ddBig];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // ── SelectList section ────────────────────────────────────────────
+        Label slHead = [Label initWithText:"SelectList (16 items — scroll stress):"];
+        [slHead applyRole:"heading"];
+        [root addChild:slHead];
+        [root addChild:[Spacer fixed:8]];
+
+        HorizontalList slRow = [HorizontalList init];
+        [slRow setGap:20];
+
+        // Short labels
+        SelectList sl1 = [SelectList initWithRole:"selectList"];
+        [sl1 addItem:"main.yeet"];    [sl1 addItem:"window.yeet"];  [sl1 addItem:"header.yeet"];
+        [sl1 addItem:"sidebar.yeet"]; [sl1 addItem:"editor.yeet"];  [sl1 addItem:"toolbar.yeet"];
+        [sl1 addItem:"statusbar.yeet"]; [sl1 addItem:"dialog.yeet"]; [sl1 addItem:"theme.yeet"];
+        [sl1 addItem:"events.yeet"];  [sl1 addItem:"models.yeet"];   [sl1 addItem:"network.yeet"];
+        [sl1 addItem:"storage.yeet"]; [sl1 addItem:"parser.yeet"];   [sl1 addItem:"renderer.yeet"];
+        [sl1 addItem:"config.yeet"];
+        [sl1 onSelect:@(UIEvent)ev with:<status> do:{
+            [status setText:("File list: " ++ ev.stringValue)];
+        }];
+        [slRow addChild:sl1];
+
+        // Long labels (wrapping/clip stress)
+        SelectList sl2 = [SelectList initWithRole:"selectList"];
+        [sl2 addItem:"Feature: dark mode support"];
+        [sl2 addItem:"Bug: crash on empty dropdown"];
+        [sl2 addItem:"Feature: horizontal scroll"];
+        [sl2 addItem:"Bug: tooltip flicker on hover end"];
+        [sl2 addItem:"Refactor: slider boundary conditions"];
+        [sl2 addItem:"Feature: multi-select list support"];
+        [sl2 addItem:"Bug: statusbar section alignment"];
+        [sl2 addItem:"Feature: animated progress bars"];
+        [sl2 addItem:"Bug: context menu z-order issue"];
+        [sl2 addItem:"Feature: toast corner positioning"];
+        [sl2 addItem:"Refactor: messageBus thread safety"];
+        [sl2 addItem:"Bug: splitter min-size not respected"];
+        [sl2 addItem:"Feature: keyboard nav in dropdowns"];
+        [sl2 addItem:"Bug: focus lost on window resize"];
+        [sl2 addItem:"Feature: VSlider drag precision"];
+        [sl2 addItem:"Docs: update widget reference"];
+        [sl2 onSelect:@(UIEvent)ev with:<status> do:{
+            [status setText:("Issue: " ++ ev.stringValue)];
+        }];
+        [slRow addChild:sl2];
+
+        [root addChild:slRow];
+
+        [root addChild:[Spacer init]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:8]];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        [win onKey:@(String)key with:<win> do:{
+            if (key == "Escape" || key == "Ctrl+Q" || key == "Ctrl+q") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

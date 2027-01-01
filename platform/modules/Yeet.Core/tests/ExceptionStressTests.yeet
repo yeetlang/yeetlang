@@ -1,0 +1,176 @@
+// exception_stress_test.yeet — propagation across call stacks, re-throw, base catch
+
+class FileError {
+    String path;
+    String reason;
+    - initWithPath:(String)p reason:(String)r {
+        self.path = p;
+        self.reason = r;
+    }
+    - (String) message {
+        return ["FileError: " cat:[self.path cat:(" — " ++ self.reason)]];
+    }
+}
+
+class NetworkError {
+    Int code;
+    String detail;
+    - initWithCode:(Int)c detail:(String)d {
+        self.code = c;
+        self.detail = d;
+    }
+    - (String) message {
+        return ["NetworkError " cat:[[self.code toString] cat:(": " ++ self.detail)]];
+    }
+}
+
+class Parser {
+    - (String) parseToken:(String)raw {
+        if (raw == "") {
+            throw [FileError initWithPath:"input.txt" reason:"empty token"];
+        }
+        if (raw == "bad") {
+            throw [FileError initWithPath:"input.txt" reason:"malformed token"];
+        }
+        return ("parsed:" ++ raw);
+    }
+}
+
+class Loader {
+    String host;
+    - initWithHost:(String)h {
+        self.host = h;
+    }
+    - (String) load:(String)name {
+        if (name == "missing") {
+            throw [NetworkError initWithCode:404 detail:("not found: " ++ name)];
+        }
+        if (name == "forbidden") {
+            throw [NetworkError initWithCode:403 detail:"access denied"];
+        }
+        return ("data:" ++ name);
+    }
+    - (String) loadAndParse:(String)name {
+        // Calls load (may throw NetworkError) then parseToken (may throw FileError)
+        // Exceptions propagate up through this frame without being caught here
+        const parser = [Parser init];
+        const raw = [self load:name];
+        return [parser parseToken:raw];
+    }
+}
+
+class Pipeline {
+    - (String) run:(String)name loader:(Loader)loader {
+        // 3 frames deep: Pipeline.run : Loader.loadAndParse : Loader.load / Parser.parseToken
+        return [loader loadAndParse:name];
+    }
+}
+
+class ExceptionStressTests : YeetTest {
+
+    - (void) testTest1ExceptionThrown3FramesDeepCaughtAtTop {
+        ConsoleStream out = [Console stdout];
+        const loader = [Loader initWithHost:"api.example.com"];
+        const pipeline = [Pipeline init];
+        try {
+            const result = [pipeline run:"missing" loader:loader];
+            [out writeLine:("FAIL — expected throw, got " ++ result)];
+        } catch:(NetworkError)e {
+            const msg = [e message];
+            if ([msg contains:"404"]) {
+                [out writeLine:"PASS — caught NetworkError 404 from 3 frames deep"];
+            }
+            if (![msg contains:"404"]) {
+                [out writeLine:("FAIL — wrong error: " ++ msg)];
+            }
+        }
+    }
+
+    - (void) testTest2DifferentExceptionPathThroughSameFrames {
+        ConsoleStream out = [Console stdout];
+        const parser = [Parser init];
+        try {
+            // load succeeds ("" maps to "data:") but parseToken throws on ""
+            // Actually need to trigger parse failure — use empty string after load
+            // Let's directly invoke parseToken with bad input
+            const r = [parser parseToken:"bad"];
+            [out writeLine:("FAIL — expected throw, got " ++ r)];
+        } catch:(FileError)e {
+            const msg = [e message];
+            if ([msg contains:"malformed"]) {
+                [out writeLine:"PASS — caught FileError with reason=malformed"];
+            }
+            if (![msg contains:"malformed"]) {
+                [out writeLine:("FAIL — wrong message: " ++ msg)];
+            }
+        }
+    }
+
+    - (void) testTest3HappyPathNoException {
+        ConsoleStream out = [Console stdout];
+        const loader = [Loader initWithHost:"api.example.com"];
+        const pipeline = [Pipeline init];
+        try {
+            const result = [pipeline run:"hello" loader:loader];
+            if (result == "parsed:data:hello") {
+                [out writeLine:"PASS — happy path result correct"];
+            }
+            if (result != "parsed:data:hello") {
+                [out writeLine:("FAIL — got " ++ result)];
+            }
+        } catch:(NetworkError)e {
+            [out writeLine:["FAIL — unexpected NetworkError: " cat:[e message]]];
+        }
+    }
+
+    - (void) testTest4MultipleCatchClausesRightOneFires {
+        ConsoleStream out = [Console stdout];
+        const loader = [Loader initWithHost:"api.example.com"];
+        const pipeline = [Pipeline init];
+        MutableString caught = [MutableString init];
+
+        try {
+            const r = [pipeline run:"forbidden" loader:loader];
+            [out writeLine:("FAIL — expected throw, got " ++ r)];
+        } catch:(FileError)e {
+            [caught append:"FileError"];
+        } catch:(NetworkError)e {
+            [caught append:"NetworkError"];
+            const code = e.code;
+            if (code == 403) {
+                [caught append:":403"];
+            }
+        }
+
+        const catchResult = [caught toString];
+        [self assert:(catchResult == "NetworkError:403") message:"correct catch clause fired"];
+    }
+
+    - (void) testTest5ExceptionInLoopLoopTerminatesCleanly {
+        const loader = [Loader initWithHost:"api.example.com"];
+        Int successCount = 0;
+
+        Int errorCount = 0;
+
+        Array inputs = @["ok1", "missing", "ok2", "forbidden", "ok3"];
+
+        Int i = 0;
+
+        until (i >= 5) {
+
+            const name = [inputs at:i];
+
+            try {
+                const r = [loader load:name];
+                successCount = successCount + 1;
+            } catch:(NetworkError)e {
+                errorCount = errorCount + 1;
+            }
+
+            i = i + 1;
+        }
+        [self assert:(successCount == 3) message:"3 successes"];
+        [self assert:(errorCount == 2) message:"2 errors"];
+    }
+}
+

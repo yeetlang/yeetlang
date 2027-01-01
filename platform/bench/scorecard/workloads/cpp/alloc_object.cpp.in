@@ -1,0 +1,22 @@
+// Scorecard fixture — cpp.alloc_object. The C++ twin of memory.alloc_object: one small object
+// allocated on the heap, written and read per iteration, the one before it freed
+// (std::make_unique, the usual single-owner form). The pointer is kept across iterations
+// because with a purely local one g++ removes the allocation altogether, and the twin would
+// then measure an empty loop rather than an allocator. @N@ is substituted.
+#include <cstdint>
+#include <cstdio>
+#include <memory>
+
+struct Node { int64_t v = 0; };
+
+int main() {
+    int64_t total = 0;
+    std::unique_ptr<Node> n;
+    for (int64_t i = 0; i < @N@LL; ++i) {
+        n = std::make_unique<Node>();
+        n->v = i;
+        total += n->v;
+    }
+    std::printf("loop %lld\n", (long long)total);
+    return 0;
+}

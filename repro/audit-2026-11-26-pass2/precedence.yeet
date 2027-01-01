@@ -1,0 +1,9 @@
+// docs/yeet_syntax_reference.md ranks & ^ | (levels 6-8) ABOVE == (level 9).
+// The parser ranks them BELOW (C order): this parses as 6 & (3 == 2), so it is typed Int
+// and rejected ("cannot assign Int to r"). Under the documented table it would be a Bool.
+class Main {
+    + (void) main {
+        Bool r = 6 & 3 == 2;
+        [[Console stdout] writeLine:$"{r}"];
+    }
+}

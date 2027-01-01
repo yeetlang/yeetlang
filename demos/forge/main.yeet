@@ -1,0 +1,80 @@
+import Yeet.Foundation.ControlBus: ControlBusPacket, Broker, BrokerFault;
+import Yeet.Foundation.Timer: BackgroundTimer;
+import Yeet.Foundation.OS: OS, Args, File;
+import Forge: Workspace, Pipeline, Ticker;
+
+// FORGE — a build pipeline, as the platform's fifth demo-as-bug-finder (backlog §4).
+// A fake project (modules of source files, grouped into link targets) goes through five stages,
+// each ONE Coordinator whose units are registered from the previous stage's result values, chained
+// stage to stage from the continuations through a serialized Pipeline on main: lex → compile
+// (fail-fast) → link → test (under a deadline; failures retried once) → package (a JSON manifest
+// the NEXT build reads to skip what is up to date). Every unit does real file I/O from a pool thread.
+//
+//     yeet run                                      # a clean build: 8 modules x 3 files -> 2 targets, into a fresh temp dir,
+//                                                   #   paced to watch (100 ms a unit, 3 at a time); --pace 0 runs flat out
+//     yeet run -- --out /tmp/forge                  # ...into a directory; run it AGAIN and everything is cached
+//     yeet run -- --out /tmp/forge --touch m3       # edit one module: its lex, compile and link redo, the rest is cached
+//     yeet run -- --break m5                        # a compile error: fail-fast drops the compiles still queued, the build stops
+//     yeet run -- --flaky t1                        # one test fails on its first attempt; the retry stage passes it
+//     yeet run -- --hang t0 --test-deadline 500     # one test outlives the stage deadline: TIMED OUT, the build stops
+//     yeet run -- --modules 40 --files 6 --jobs 2   # a bigger tree, two units at a time
+//     YEET_LANES=2 yeet run                         # the bus Broker's lane is a worker lane: continuations run there
+//
+// Exit code is 0 either way (the verdict is the last line); --strict exits 1 on BUILD FAILED.
+class Forge {
+    + (void) main {
+        Args args = [OS args];
+        Int modules = 8;
+        Int files = 3;
+        Int targets = 2;
+        Int jobs = 0;
+        Int deadline = 2000;
+        String jobsOpt = [args option:"--jobs"];
+        modules  = [args intOption:"--modules" or:modules];
+        files    = [args intOption:"--files" or:files];
+        targets  = [args intOption:"--targets" or:targets];
+        jobs     = [args intOption:"--jobs" or:jobs];
+        deadline = [args intOption:"--test-deadline" or:deadline];
+        String root = [args option:"--out"];
+        if ([root isEmpty]) {
+            root = [File makeTempDir];
+        }
+        String touch = [args option:"--touch"];
+        Bool quiet = [args flag:"--quiet"];
+        Bool strict = [args flag:"--strict"];
+        // a watchable run: each unit lingers 100 ms and three run at a time, unless --quiet / --pace 0 / --jobs
+        Int pace = quiet ? 0 : 100;
+        pace = [args intOption:"--pace" or:pace];
+        if (pace > 0 && [jobsOpt isEmpty]) {
+            jobs = 3;
+        }
+
+        // the source tree (regenerated every run — identical text, so an incremental run sees it unchanged)
+        [Workspace generate:root modules:modules files:files lines:12];
+        if (![touch isEmpty]) {
+            [Workspace touch:root module:touch];
+        }
+
+        ConsoleStream err = [Console stderr];
+        Broker bus = [Broker initWithErrorHandler:@(BrokerFault)f with:<err> do:{
+            [err writeLine:$"  !! fault {f.topic}: {f.message}"];
+        }];
+        [bus subscribe:"build" closureHandler:@(ControlBusPacket)m with:<err> do:{
+            [err writeLine:$"  [build] {m.payload}"];
+        }];
+
+        Pipeline p = [Pipeline initWithBus:bus root:root modules:modules files:files targets:targets jobs:jobs testDeadlineMs:deadline];
+        [p setBreak:[args option:"--break"] slow:[args option:"--slow"] flaky:[args option:"--flaky"] hang:[args option:"--hang"]];
+        [p setPace:pace];
+        Ticker ticker = [Ticker initWithPipeline:p quiet:quiet];
+        [p setTicker:ticker];
+        [BackgroundTimer register:ticker withInterval:100];
+        [BackgroundTimer start:ticker];
+        if (strict) {
+            [p setStrict:true];
+        }
+        [err writeLine:$"  forge: building in {root}"];
+        [p start];
+        // main returns; the loop runs the stages to the verdict and empties
+    }
+}

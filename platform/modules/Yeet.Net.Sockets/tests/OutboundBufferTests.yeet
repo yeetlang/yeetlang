@@ -1,0 +1,126 @@
+import Yeet.Net.Sockets: Socket;
+import Yeet.Foundation.ControlBus: Broker, BrokerCounter, BrokerOverflow;
+import Yeet.Foundation.EventLoop: EventLoop;
+
+// ── OutboundBufferTests ──────────────────────────────────────────────────────
+// B3, network half: a write on a non-blocking socket to a
+// peer that is not reading never blocks the lane and never fails on a full kernel buffer — the
+// remainder is queued and flushed when the fd is writable. With a bound, the Broker's overflow
+// vocabulary applies to the slow peer. The accepted side is made non-blocking by registering a
+// handler (as a server's connection is); the peer reads nothing until told to.
+class OutboundBufferTests : YeetTest {
+
+    // Write 64 KB lines until the kernel is full and the queue holds something (bounded tries).
+    + (Int) fillUntilQueued:(Socket)conn {
+        String line = ["x" repeat:65535] ++ "\n";
+        Int writes = 0;
+        until ([conn outboundPending] > 0 || writes > 2000) {
+            [conn writeString:line];
+            writes = writes + 1;
+        }
+        return writes;
+    }
+
+    - (void) testAFullPeerQueuesInsteadOfFailingAndDrainsWhenItReads {
+        Socket server = [Socket listenOnHost:"127.0.0.1" port:19940];
+        Socket client = [Socket connect:"127.0.0.1" port:19940];
+        Socket conn = [server accept];
+        [conn onReadable:@(Bytes)data do:{ return; }];          // a watched connection: non-blocking
+        Int writes = [OutboundBufferTests fillUntilQueued:conn];
+        [self assert:([conn outboundPending] > 0) message:"the overflow is queued, not thrown"];
+        [self assert:([conn isConnected]) message:"and the socket is still connected"];
+        [self assert:([conn outboundDropped] == 0) message:"unbounded: nothing dropped"];
+        // the peer starts reading: the loop flushes the queue on writable
+        [client setReadTimeoutMs:20];
+        EventLoop loop = [EventLoop shared];
+        Int turns = 0;
+        until ([conn outboundPending] == 0 || turns > 20000) {
+            Bool timedOut = [self didThrow:@with:<client> do:{ [client readBytes:4096]; }];
+            [loop runOnce:1];
+            turns = turns + 1;
+        }
+        [self assert:([conn outboundPending] == 0) message:"the queue drains as the peer reads"];
+        [self assert:(writes > 1) message:"more than one line was written"];
+        [conn close];
+        [client close];
+        [server close];
+    }
+
+    - (void) testDropNewestKeepsTheBoundAndCounts {
+        Socket server = [Socket listenOnHost:"127.0.0.1" port:19941];
+        Socket client = [Socket connect:"127.0.0.1" port:19941];
+        Socket conn = [server accept];
+        [conn onReadable:@(Bytes)data do:{ return; }];
+        [conn setOutboundLimit:131072 policy:BrokerOverflow.DropNewest];
+        [OutboundBufferTests fillUntilQueued:conn];
+        String line = ["y" repeat:65535] ++ "\n";
+        repeat 10 { [conn writeString:line]; }
+        [self assert:([conn outboundPending] <= 131072) message:"the queue never exceeds the bound"];
+        [self assert:([conn outboundDropped] > 0) message:"the writes that did not fit were dropped and counted"];
+        [self assert:([conn isConnected]) message:"dropping does not disconnect"];
+        [conn close];
+        [client close];
+        [server close];
+    }
+
+    - (void) testDropOldestShedsQueuedMessagesFirst {
+        Socket server = [Socket listenOnHost:"127.0.0.1" port:19942];
+        Socket client = [Socket connect:"127.0.0.1" port:19942];
+        Socket conn = [server accept];
+        [conn onReadable:@(Bytes)data do:{ return; }];
+        [conn setOutboundLimit:131072 policy:BrokerOverflow.DropOldest];
+        [OutboundBufferTests fillUntilQueued:conn];
+        String line = ["z" repeat:1023] ++ "\n";
+        repeat 300 { [conn writeString:line]; }
+        [self assert:([conn outboundPending] <= 131072) message:"the bound holds"];
+        [self assert:([conn outboundDropped] > 0) message:"older queued messages were shed"];
+        [conn close];
+        [client close];
+        [server close];
+    }
+
+    - (void) testDisconnectShedsThePeerAndFiresOnClose {
+        Socket server = [Socket listenOnHost:"127.0.0.1" port:19943];
+        Socket client = [Socket connect:"127.0.0.1" port:19943];
+        Socket conn = [server accept];
+        [conn onReadable:@(Bytes)data do:{ return; }];
+        // a loop-lane handler captures by value, so the observation is a shared cell, not a local
+        BrokerCounter closes = [[Broker init] counter:"closes" initial:0];
+        [conn onClose:@with:<closes> do:{ [closes add:1]; }];
+        [conn setOutboundLimit:131072 policy:BrokerOverflow.Disconnect];
+        [OutboundBufferTests fillUntilQueued:conn];
+        String line = ["w" repeat:65535] ++ "\n";
+        Int n = 0;
+        until (![conn isConnected] || n > 10) { [conn writeString:line]; n = n + 1; }
+        [self assert:(![conn isConnected]) message:"the slow peer was disconnected"];
+        [self assert:([closes get] == 1) message:"onClose: fired once"];
+        Bool threw = [self didThrow:@with:<conn, line> do:{ [conn writeString:line]; }];
+        [self assert:threw message:"a write to the shed socket throws (closed)"];
+        [client close];
+        [server close];
+    }
+
+    - (void) testBlockIsRefused {
+        Socket server = [Socket listenOnHost:"127.0.0.1" port:19944];
+        Socket client = [Socket connect:"127.0.0.1" port:19944];
+        Socket conn = [server accept];
+        Bool threw = [self didThrow:@with:<conn> do:{ [conn setOutboundLimit:1024 policy:BrokerOverflow.Block]; }];
+        [self assert:threw message:"Block is not a policy for a socket's outbound buffer"];
+        [conn close];
+        [client close];
+        [server close];
+    }
+
+    - (void) testABlockingSocketStillWritesSynchronously {
+        Socket server = [Socket listenOnHost:"127.0.0.1" port:19945];
+        Socket client = [Socket connect:"127.0.0.1" port:19945];
+        Socket conn = [server accept];
+        [conn writeString:"hello\n"];              // no handler: blocking, as before
+        [self assert:([conn outboundPending] == 0) message:"a blocking socket queues nothing"];
+        [client setReadTimeoutMs:1000];
+        [self assert:([client readLine] == "hello") message:"and the bytes arrived"];
+        [conn close];
+        [client close];
+        [server close];
+    }
+}

@@ -1,0 +1,10 @@
+# UndefinedBehaviorSanitizer suppressions for the gate's ASan/UBSan lane
+# (yeet-platform build, phase `asan`). Format: <check>:<source file or function>.
+#
+# Only for code this project does not own. A report in the platform's own sources is
+# fixed, not listed here.
+
+# vendor/stb/stb_image_write.h — the JPEG bit writer left-shifts a negative int
+# (stbiw__jpg_writeBits), which is undefined before C++20 and well-defined on every
+# compiler this builds with. Upstream's code; reached through Bitmap.toBytes:"jpg".
+shift-base:stb_image_write.h

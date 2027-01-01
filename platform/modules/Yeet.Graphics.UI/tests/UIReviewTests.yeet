@@ -1,0 +1,102 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: MultiLineTextInput, NumberInput, ScrollView, TextInput, VerticalList, Window;
+
+
+// ── UIReviewTests ───────────────────────────────────────────────────────
+// The review of Yeet.Graphics.UI, from the language side (findings U-1,
+// U-2, U-3 and U-7 in the adversarial review). The C++ tests in
+// tests/cpp/test_ui_review_20261207.cpp cover the same ground in depth and under the
+// sanitizers; these pin what a Yeet program sees.
+// Requires the UI module (Blend2D).
+
+class UIReviewTests : YeetTest {
+
+    - (Window) win {
+        Window w = [Window headlessWidth:240 height:120];
+        [ThemeRegistry loadFromString:"{\"input\":{\"fontSize\":14}}"];
+        return w;
+    }
+
+    // U-2: this reached the number formatter as a precision of two billion digits.
+    - (void) testNumberInputDecimalsAreBounded {
+        Window win = [self win];
+        NumberInput n = [NumberInput init];
+        [win addChild:n atX:0 y:0 width:200 height:30];
+        [n setDecimals:9223372036854775807];
+        [n setValue:3.5];
+        [win drainQueue];
+        Int px = [win pixelAt:1 y:1];
+        [self assert:(([n getValue]) == 3.5) message:"the value survives a huge decimals setting, and the frame is drawn"];
+        [n setDecimals:-9223372036854775807];
+        [win drainQueue];
+        px = [win pixelAt:1 y:1];
+        [self assert:(([n getValue]) == 3.5) message:"...and a hugely negative one"];
+    }
+
+    // U-1: sizes are bounded where they come in, so the layout's arithmetic cannot overflow.
+    - (void) testHugeSizesAreDrawn {
+        Window win = [self win];
+        VerticalList v = [VerticalList init];
+        ScrollView sv = [ScrollView init];
+        TextInput t = [TextInput init];
+        [v addChild:t];
+        [sv setChild:v];
+        [win addChild:sv atX:0 y:0 width:240 height:120];
+        [v setGap:9223372036854775807];
+        [v setPadding:9223372036854775807];
+        [sv setContentHeight:9223372036854775807];
+        [win drainQueue];
+        Int px = [win pixelAt:1 y:1];
+        [v setGap:-9223372036854775807];
+        [sv setContentHeight:-9223372036854775807];
+        [win drainQueue];
+        px = [win pixelAt:1 y:1];
+        [self assert:([sv scrollY] == 0) message:"the frame is drawn and the view has not moved"];
+    }
+
+    // U-3: Backspace removed one BYTE, leaving half of the é — text that is not UTF-8.
+    - (void) testBackspaceRemovesAWholeCharacter {
+        Window win = [self win];
+        TextInput t = [TextInput initWithRole:"input"];
+        [win addChild:t atX:0 y:0 width:240 height:30];
+        [t setText:"café"];
+        [win drainQueue];
+        [t focus];
+        [win fireKey:"Backspace"];
+        [win drainQueue];
+        [self assert:(([t getText]) == "caf") message:"Backspace after é leaves \"caf\""];
+        [win fireKey:"é"];
+        [win drainQueue];
+        [self assert:(([t getText]) == "café") message:"a key outside ASCII is typed"];
+        [win fireKey:"Left"];
+        [win fireKey:"Delete"];
+        [win drainQueue];
+        [self assert:(([t getText]) == "caf") message:"Left steps over the whole character and Delete removes it"];
+
+        MultiLineTextInput m = [MultiLineTextInput init];
+        [win addChild:m atX:0 y:40 width:240 height:80];
+        [m setText:"日本"];
+        [win drainQueue];
+        [m focus];
+        [win fireKey:"Backspace"];
+        [win drainQueue];
+        [self assert:(([m getText]) == "日") message:"the multi-line field too"];
+    }
+
+    // U-7: redo could never return to the last state.
+    - (void) testUndoThenRedoReturns {
+        Window win = [self win];
+        TextInput t = [TextInput initWithRole:"input"];
+        [win addChild:t atX:0 y:0 width:240 height:30];
+        [t setText:"hello"];
+        [win drainQueue];
+        [t focus];
+        [win fireKey:"a"];
+        [win fireKey:"Ctrl+z"];
+        [win drainQueue];
+        [self assert:(([t getText]) == "hello") message:"undo removes the typed character"];
+        [win fireKey:"Ctrl+y"];
+        [win drainQueue];
+        [self assert:(([t getText]) == "helloa") message:"redo brings it back"];
+    }
+}

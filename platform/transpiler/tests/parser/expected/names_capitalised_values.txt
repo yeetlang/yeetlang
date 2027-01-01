@@ -1,0 +1,110 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='M' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['run', 'scale'] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          params:
+            MethodParam keyword='run' name='N'
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:18
+            MethodParam keyword='scale' name='SCALE'
+              type_annotation: TypeAnnotation name='Float' nullable=False is_do=False element_type='' @L2:31
+          body:
+            VarDecl name='WIDTH' type_annotation=None is_const=True @L3:9
+              value: IntLiteral value=78 @L3:23
+            VarDecl name='ID' is_const=False @L4:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L4:9
+              value: IntLiteral value=7 @L4:18
+            VarDecl name='MAYBE' is_const=False @L5:9
+              type_annotation: TypeAnnotation name='Int' nullable=True is_do=False element_type='' @L5:9
+              value: NullLiteral @L5:22
+            VarDecl name='LATER' is_const=False value=None @L6:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L6:9
+            VarDecl name='TOTAL' type_annotation=None is_const=False @L7:9
+              value: BinaryOp op='+' @L7:23
+                left: NameExpr name='WIDTH' @L7:17
+                right: NameExpr name='ID' @L7:25
+            VarDecl name='TOTAL' type_annotation=None is_const=False @L8:9
+              value: BinaryOp op='-' @L8:23
+                left: NameExpr name='TOTAL' @L8:17
+                right: NameExpr name='N' @L8:25
+            VarDecl name='neg' is_const=False @L9:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L9:9
+              value: UnaryOp op='-' @L9:19
+                operand: NameExpr name='WIDTH' @L9:20
+            VarDecl name='s' is_const=False @L10:9
+              type_annotation: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L10:9
+              value: MessageSend optional=False @L10:20
+                receiver: NameExpr name='WIDTH' @L10:21
+                parts:
+                  MessagePart selector='toString' argument=None
+            VarDecl name='b' is_const=False @L11:9
+              type_annotation: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L11:9
+              value: MessageSend optional=False @L11:18
+                receiver: NameExpr name='xs' @L11:19
+                parts:
+                  MessagePart selector='contains'
+                    argument: NameExpr name='ID' @L11:31
+            ExprStatement @L12:9
+              expression: MessageSend optional=False @L12:9
+                receiver: NameExpr name='xs' @L12:10
+                parts:
+                  MessagePart selector='forEach'
+                    argument: ClosureExpr param_name='X' param2_name=None param2_type=None is_async=False @L12:13
+                      param_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L12:23
+                      captures:
+                        CaptureItem name='WIDTH' alias=None weak=False copy=False
+                        CaptureItem name='TOTAL' alias='T' weak=False copy=False
+                        CaptureItem name='HOLDER' alias=None weak=True copy=False
+                        CaptureItem name='CFG' alias=None weak=False copy=True
+                        CaptureItem name='self' alias='ME' weak=False copy=False
+                      body:
+                        VarDecl name='T' type_annotation=None is_const=False @L12:94
+                          value: BinaryOp op='+' @L12:104
+                            left: BinaryOp op='+' @L12:100
+                              left: NameExpr name='T' @L12:98
+                              right: NameExpr name='X' @L12:102
+                            right: NameExpr name='WIDTH' @L12:106
+            RepeatStatement index_name='I' @L13:9
+              count: NameExpr name='WIDTH' @L13:16
+              body:
+                VarDecl name='TOTAL' type_annotation=None is_const=False @L13:29
+                  value: BinaryOp op='+' @L13:43
+                    left: NameExpr name='TOTAL' @L13:37
+                    right: NameExpr name='I' @L13:45
+            TryCatchStatement @L14:9
+              try_body:
+                ExprStatement @L14:15
+                  expression: MessageSend optional=False @L14:15
+                    receiver: SelfExpr @L14:16
+                    parts:
+                      MessagePart selector='go' argument=None
+              catches:
+                CatchClause exception_type='Exception' binding='E' @L14:28
+                  body:
+                    ReturnStatement @L14:49
+                      value: DotAccess property_name='code' optional=False @L14:56
+                        receiver: NameExpr name='E' @L14:56
+            MatchStatement @L15:9
+              subject: NameExpr name='kind' @L15:15
+              arms:
+                MatchArm @L16:13
+                  patterns:
+                    EnumPattern type_name=None case_name='big' binding='Parts' @L16:13
+                  body:
+                    ReturnStatement @L16:27
+                      value: DotAccess property_name='size' optional=False @L16:34
+                        receiver: NameExpr name='Parts' @L16:34
+                MatchArm @L17:13
+                  patterns:
+                    WildcardPattern @L17:13
+                  body:
+                    ReturnStatement @L17:18
+                      value: NameExpr name='TOTAL' @L17:25
+            ReturnStatement @L19:9
+              value: TernaryExpr @L19:19
+                condition: BinaryOp op='>' @L19:19
+                  left: NameExpr name='ID' @L19:16
+                  right: NameExpr name='WIDTH' @L19:21
+                true_val: NameExpr name='ID' @L19:29
+                false_val: NameExpr name='WIDTH' @L19:34

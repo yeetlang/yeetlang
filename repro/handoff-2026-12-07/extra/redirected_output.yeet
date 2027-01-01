@@ -1,0 +1,10 @@
+import Yeet.Foundation.OS: OS;
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        [out writeLine:"started"];
+        [out writeLine:"listening"];
+        [OS sleepMs:30000];
+        [out writeLine:"never"];
+    }
+}

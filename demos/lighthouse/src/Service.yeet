@@ -1,0 +1,70 @@
+import Yeet.Net.Sockets: Socket;
+
+// Service — a fake service under watch: a TCP listener on 127.0.0.1 that answers a "PING" line.
+// Its temperament is what the monitor is there to notice:
+//   healthy — answers at once with {"status":"ok","load":<n>}
+//   slow    — accepts, reads, never answers (the probe's read timeout, or the round's deadline, ends it)
+//   flaky   — answers ok on even rounds and garbage on odd ones (a parse failure in the probe)
+//   dying   — healthy until main pulls its listener at a given round (connection refused after)
+// The listener's handlers run on the EventLoop thread (main): `self` inside them is the socket
+// (closures as objects, I-Phase 3). A connection is answered and dropped; nothing is stored.
+class Service {
+    String name = "";
+    Int port = 0;
+    String temper = "healthy";
+    Int round = 0;
+    Socket listener;
+    Bool up = false;
+
+    - initWithName:(String)n port:(Int)p temper:(String)t {
+        self.name = n;
+        self.port = p;
+        self.temper = t;
+    }
+
+    - (void) start {
+        self.listener = [Socket listenOnPort:self.port];
+        self.up = true;
+        String temper = self.temper;
+        // The handler holds the service WEAKLY (strong would be the cycle service -> listener ->
+        // handler -> service): `svc` is nullable in the body — null once the service is gone — so a
+        // reply after that is simply not sent. (Found reserved by this demo on 2026-10-26; ruled and
+        // built 2026-10-27, backlog §3h.)
+        [self.listener onConnection:@(Socket)conn with:<temper, weak self as svc> do:{
+            [conn setReadTimeoutMs:200];
+            [conn onReadable:@(Bytes)data with:<temper, svc> do:{
+                String req = [data toString];
+                if ([req contains:"PING"]) {
+                    String reply = [?svc replyFor:temper] ?? "";
+                    // slow: say nothing and KEEP the connection open — the probe's read timeout ends
+                    // it, and the peer's close reaches this handler as EOF (the loop unwatches then)
+                    if ([reply isEmpty]) {
+                        return;
+                    }
+                    [self writeString:reply];   // self: the connection
+                }
+                [self unwatch];
+            }];
+        }];
+    }
+
+    // What this temperament says back; "" means say nothing (and keep the probe waiting).
+    - (String) replyFor:(String)temper {
+        Int load = [Math randomIntFrom:5 to:95];
+        if (temper == "slow") {
+            return "";
+        }
+        if (temper == "flaky" && (self.round % 2 == 1)) {
+            return "<<<not json at all>>>\n";
+        }
+        return $"{{\"status\":\"ok\",\"load\":{load},\"service\":\"{self.name}\"}}\n";
+    }
+
+    - (void) tick:(Int)r { self.round = r; }
+
+    - (void) stop {
+        if (self.up) { [self.listener close]; self.up = false; }
+    }
+
+    - (Bool) isUp { return self.up; }
+}

@@ -1,0 +1,33 @@
+import Yeet.Foundation.OS: UnixSocket;
+
+
+// ── UnixSocketTests ───────────────────────────────────────────────────────────
+// NET-3 AF_UNIX stream bindings. A connect to a listening socket completes
+// against the listen backlog, so a round-trip works single-threaded. SCM_RIGHTS
+// fd passing (which needs two processes) is proven in the C++ test.
+
+class UnixSocketTests : YeetTest {
+
+    - (void) testStreamRoundtrip {
+        const path = "/tmp/yeet_uds_yeettest.sock";
+        const server = [UnixSocket listenOnPath:path];
+        [self assert:([server isConnected]) message:"listening socket is open"];
+
+        const client = [UnixSocket connectPath:path];
+        [self assert:([client isConnected]) message:"client connected"];
+
+        const conn = [server accept];
+        [client writeString:"hi-from-yeet\n"];
+        [self assert:(([conn readLine]) == ("hi-from-yeet")) message:"server reads the client's line"];
+
+        [conn close];
+        [client close];
+        [server close];
+    }
+
+    - (void) testRawFdExposed {
+        const server = [UnixSocket listenOnPath:"/tmp/yeet_uds_yeettest2.sock"];
+        [self assert:(([server rawFd]) >= (0)) message:"rawFd exposed (for SCM_RIGHTS / FFI)"];
+        [server close];
+    }
+}

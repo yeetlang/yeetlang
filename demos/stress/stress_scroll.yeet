@@ -1,0 +1,364 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, Divider, HorizontalList, Label, MultiLineTextInput, RenderContext, ScrollView, Spacer,
+    TextInput, UIClickable, UIControl, UIEvent, UIEventType, VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// stress_scroll.yeet — ScrollView Stress Test
+//
+// Covers:
+//   · Vertical ScrollView with 60 rows — click to select, wheel scroll
+//   · Horizontal ScrollView with 30 wide buttons
+//   · Custom scrollbarWidth values
+//   · setStep: fine (1px) and coarse (48px)
+//   · Nested ScrollView (scroll inside a scrolled area)
+//   · Click coord correction — selecting rows near the bottom
+//   · Content taller/wider than 5× the viewport
+// ─────────────────────────────────────────────────────────────────────────────
+
+class ColorRow : UIControl <UIClickable> {
+    Int idx;
+    Bool selected;
+    Bool hovered;
+    String base;
+    String active;
+
+    - initAt:(Int)i {
+        self.idx      = i;
+        self.selected = false;
+        self.hovered  = false;
+        // Alternate row shades
+        if (i % 2 == 0) {
+            self.base   = "#1a2130";
+            self.active = "#283050";
+        } else {
+            self.base   = "#151a28";
+            self.active = "#202840";
+        }
+    }
+    - (Int) minHeight {
+        return 36;
+    }
+
+    - (void) setSelected:(Bool)s {
+        self.selected = s;
+        [self markDirty];
+    }
+
+    - (void) onClick:(UIEvent)ev {
+        [ControlBus publish:"row.clicked" payload:[self.idx toString]];
+    }
+    - (void) onHover:(UIEvent)ev {
+        if (ev.type == UIEventType.HoverStart)    {
+            self.hovered = true;
+            [self markDirty];
+        }
+        if (ev.type == UIEventType.HoverEnd) {
+            self.hovered = false;
+            [self markDirty];
+        }
+    }
+
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        String fill = self.base;
+        if (self.hovered)  {
+            fill = self.active;
+        }
+        if (self.selected) {
+            fill = "#2a4070";
+        }
+        [ctx fillRect:0 y:0 width:w height:h color:fill];
+        [ctx fillRect:0 y:h-1 width:w height:1 color:"#0a0f1a"];
+        if (self.selected) {
+            [ctx fillRect:0 y:0 width:4 height:h color:"#4a9eff"];
+        }
+        String lbl = "Row " ++ [self.idx toString] ++ "  —  item data for row #" ++ [self.idx toString];
+        [ctx drawText:lbl x:14 y:h/2+5 size:13 color:"#c0cce0"];
+        if (self.selected) {
+            [ctx drawText:"✓" x:w-24 y:h/2+5 size:14 color:"#4a9eff" align:1];
+        }
+    }
+}
+
+class Probe {
+    TextInput field;
+    Label status;
+    - init {
+        self.field = [TextInput initWithRole:"textInput"];
+        [self.field setPlaceholder:"PROBE (isolated controller) — type here"];
+        self.status = [Label initWithText:"(probe result)"];
+        [self.status applyRole:"heading"];
+    }
+    - (void) mountInto:(VerticalList)col {
+        [col addChild:self.field];
+        [col addChild:self.status];
+    }
+    - (void) readAndShow {
+        ConsoleStream out = [Console stdout];
+        String v = [self.field text] ?? "";
+        [out writeLine:("[probe] ISOLATED-CONTROLLER len=" ++ [[v length] toString] ++ " '" ++ v ++ "'")];
+        [self.status setText:("ISOLATED-CONTROLLER: len=" ++ [[v length] toString] ++ "  '" ++ v ++ "'")];
+    }
+}
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"ScrollView Stress Test — Yeet" width:860 height:720];
+        [win setMinSize:660 height:540];
+        [ThemeRegistry loadFromFile:"stress_theme.json"];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:20];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"ScrollView Stress Test"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+        [root addChild:[Spacer fixed:4]];
+        Label sub = [Label initWithText:"60 rows vertical · 30 buttons horizontal · nested scroll · step variants."];
+        [sub applyRole:"label"];
+        [root addChild:sub];
+
+        [root addChild:[Spacer fixed:12]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:12]];
+
+        // ── Side-by-side: vertical scrolls ────────────────────────────────
+        HorizontalList svRow = [HorizontalList init];
+        [svRow setGap:16];
+
+        // Left: 60-row list, step=36 (one row per tick)
+        VerticalList svl = [VerticalList init];
+        [svl setGap:4];
+        Label svl1lbl = [Label initWithText:"60 rows, step=36 (one row/tick), scrollbarWidth=10:"];
+        [svl1lbl applyRole:"label"];
+        [svl addChild:svl1lbl];
+        [svl addChild:[Spacer fixed:4]];
+
+        Int rowH1 = 36;
+        Int n1 = 60;
+        ScrollView sv1 = [ScrollView initWithContentHeight:(n1 * rowH1)];
+        [sv1 setStep:rowH1];
+        [sv1 setScrollbarWidth:10];
+        [sv1 setMinHeight:300];
+
+        VerticalList rows1 = [VerticalList init];
+        Array rowObjs = [Array initWithType:ColorRow];
+        repeat n1 as i {
+            ColorRow r = [ColorRow initAt:i];
+            [rows1 addChild:r];
+            [rowObjs append:r];
+        }
+        [sv1 setChild:rows1];
+        [svl addChild:sv1];
+        [svRow addChild:svl];
+
+        // Right: 30-row list, step=1 (pixel-fine)
+        VerticalList svr = [VerticalList init];
+        [svr setGap:4];
+        Label svr1lbl = [Label initWithText:"30 rows, step=1 (pixel-smooth), scrollbarWidth=6:"];
+        [svr1lbl applyRole:"label"];
+        [svr addChild:svr1lbl];
+        [svr addChild:[Spacer fixed:4]];
+
+        Int rowH2 = 40;
+        Int n2 = 30;
+        ScrollView sv2 = [ScrollView initWithContentHeight:(n2 * rowH2)];
+        [sv2 setStep:1];
+        [sv2 setScrollbarWidth:6];
+        [sv2 setMinHeight:300];
+
+        VerticalList rows2 = [VerticalList init];
+        Array rowObjs2 = [Array initWithType:ColorRow];
+        repeat n2 as j {
+            ColorRow r2 = [ColorRow initAt:(j + 100)];
+            [rows2 addChild:r2];
+            [rowObjs2 append:r2];
+        }
+        [sv2 setChild:rows2];
+        [svr addChild:sv2];
+        [svRow addChild:svr];
+
+        [root addChild:svRow];
+
+        [root addChild:[Spacer fixed:12]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:12]];
+
+        Label status = [Label initWithText:"Click a row to select it — scroll with mouse wheel"];
+        [status applyRole:"label"];
+        [root addChild:status];
+
+        // ── Horizontal ScrollView ─────────────────────────────────────────
+        Label hsvLbl = [Label initWithText:"Horizontal ScrollView — 30 buttons (overflow scroll):"];
+        [hsvLbl applyRole:"label"];
+        [root addChild:hsvLbl];
+        [root addChild:[Spacer fixed:6]];
+
+        ScrollView hsv = [ScrollView init];
+        [hsv setOrientation:"horizontal"];
+        [hsv setScrollbarWidth:8];
+
+        HorizontalList hcontent = [HorizontalList init];
+        [hcontent setGap:8];
+        [hcontent setPadding:8];
+
+        Array btnLabels = [Array initWithType:String];
+        [btnLabels append:"File"];   [btnLabels append:"Edit"];    [btnLabels append:"View"];
+        [btnLabels append:"Format"]; [btnLabels append:"Insert"];  [btnLabels append:"Tools"];
+        [btnLabels append:"Window"]; [btnLabels append:"Help"];    [btnLabels append:"Debug"];
+        [btnLabels append:"Run"];    [btnLabels append:"Build"];   [btnLabels append:"Test"];
+        [btnLabels append:"Deploy"]; [btnLabels append:"Git"];     [btnLabels append:"Branch"];
+        [btnLabels append:"Merge"];  [btnLabels append:"Stash"];   [btnLabels append:"Pull"];
+        [btnLabels append:"Push"];   [btnLabels append:"Fetch"];   [btnLabels append:"Log"];
+        [btnLabels append:"Diff"];   [btnLabels append:"Blame"];   [btnLabels append:"Revert"];
+        [btnLabels append:"Rebase"]; [btnLabels append:"Tag"];     [btnLabels append:"Archive"];
+        [btnLabels append:"Submodule"]; [btnLabels append:"Worktree"]; [btnLabels append:"Remote"];
+        repeat 30 as k {
+            Button hb = [Button initWithRole:"toolbarButton"];
+            [hb setLabel:[btnLabels get:k]];
+            [hb onClick:@(UIEvent)ev with:<status> do:{
+                [status setText:"H-scroll: button clicked"];
+            }];
+            [hcontent addChild:hb];
+        }
+
+        [hsv setChild:hcontent];
+        [root addChild:hsv];
+
+        [root addChild:[Spacer init]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:8]];
+
+        // ── INPUT READ TEST ───────────────────────────────────────────────
+        Label inLbl = [Label initWithText:"INPUT READ TEST — type in each box, click its Read button, watch the result line:"];
+        [inLbl applyRole:"label"];
+        [root addChild:inLbl];
+        [root addChild:[Spacer fixed:6]];
+
+        // (A) Plain TextInput — NOT scrolled (control case)
+        TextInput plainIn = [TextInput initWithRole:"textInput"];
+        [plainIn setPlaceholder:"PLAIN (no scroll) — type here, then click Read plain"];
+        [root addChild:plainIn];
+        Button readPlain = [Button initWithRole:"toolbarButton"];
+        [readPlain setLabel:"Read plain"];
+        [root addChild:readPlain];
+        [root addChild:[Spacer fixed:8]];
+
+        // (B) TextInput + MultiLineTextInput INSIDE a ScrollView (the suspect case)
+        ScrollView inScroll = [ScrollView initWithContentHeight:200];
+        [inScroll setStep:20];
+        [inScroll setMinHeight:140];
+        VerticalList inCol = [VerticalList init];
+        [inCol setPadding:8];
+        [inCol setGap:8];
+        TextInput scrolledIn = [TextInput initWithRole:"textInput"];
+        [scrolledIn setPlaceholder:"SCROLLED TextInput — type here"];
+        [inCol addChild:scrolledIn];
+        MultiLineTextInput scrolledMulti = [MultiLineTextInput initWithRole:"textInput"];
+        [scrolledMulti setPlaceholder:"SCROLLED MultiLine — type here"];
+        [inCol addChild:scrolledMulti];
+        [inScroll setChild:inCol];
+        [root addChild:inScroll];
+        Button readScrolled = [Button initWithRole:"toolbarButton"];
+        [readScrolled setLabel:"Read scrolled"];
+        [root addChild:readScrolled];
+
+        Label inStatus = [Label initWithText:"(read results appear here)"];
+        [inStatus applyRole:"heading"];
+        [root addChild:inStatus];
+
+        // (C) Field OWNED BY A CONTROLLER, controller captured ALONE (privy-exact)
+        [root addChild:[Spacer fixed:8]];
+        Probe probe = [Probe init];
+        [probe mountInto:root];
+        Button readProbe = [Button initWithRole:"toolbarButton"];
+        [readProbe setLabel:"Read probe (isolated controller)"];
+        [root addChild:readProbe];
+
+        // (D) Plain field read via onClick:do: (different capture mechanism than subscribe)
+        [root addChild:[Spacer fixed:8]];
+        Button readOnClick = [Button initWithRole:"toolbarButton"];
+        [readOnClick setLabel:"Read plain via onClick:do:"];
+        [readOnClick onClick:@(UIEvent)ev with:<plainIn, inStatus> do:{
+            ConsoleStream out = [Console stdout];
+            String v = [plainIn text] ?? "";
+            [out writeLine:("[probe] ONCLICK-PLAIN len=" ++ [[v length] toString] ++ " '" ++ v ++ "'")];
+            [inStatus setText:("ONCLICK-PLAIN: len=" ++ [[v length] toString] ++ "  '" ++ v ++ "'")];
+        }];
+        [root addChild:readOnClick];
+
+        [root addChild:[Spacer fixed:8]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:8]];
+
+        // ── Selection state + status ──────────────────────────────────────
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        // Read buttons now dispatch directly (onClick:do:) — widget events no longer
+        // round-trip through ControlBus. (The former "plain.entered" ENTER-publish case
+        // tested a C++ _text publish on Enter that T1 removed, so it is dropped.)
+        [readProbe onClick:@(UIEvent)ev with:<probe> do:{
+            [probe readAndShow];
+        }];
+
+        [readPlain onClick:@(UIEvent)ev with:<plainIn, inStatus> do:{
+            ConsoleStream out = [Console stdout];
+            String v = [plainIn text] ?? "";
+            [out writeLine:("[probe] PLAIN len=" ++ [[v length] toString] ++ " val='" ++ v ++ "'")];
+            [inStatus setText:("PLAIN: len=" ++ [[v length] toString] ++ "  '" ++ v ++ "'")];
+        }];
+
+        [readScrolled onClick:@(UIEvent)ev with:<scrolledIn, scrolledMulti, inStatus> do:{
+            ConsoleStream out = [Console stdout];
+            String a = [scrolledIn text] ?? "";
+            String b = [scrolledMulti getText] ?? "";
+            [out writeLine:("[probe] SCROLLED TI len=" ++ [[a length] toString] ++ " '" ++ a ++ "'  MULTI len=" ++ [[b length] toString] ++ " '" ++ b ++ "'")];
+            [inStatus setText:("SCROLLED ti: len=" ++ [[a length] toString] ++ "  multi: len=" ++ [[b length] toString])];
+        }];
+
+        Array lastSel = [Array initWithType:Int];
+        [lastSel append:-1];
+
+        Subscription rowSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<status, rowObjs, rowObjs2, lastSel> do:{
+            if (msg.key == "row.clicked") {
+                Int newIdx = [msg.payload toInt] ?? 0;
+                Int oldIdx = [lastSel at:0];
+
+                // Clear previous selection
+                if (oldIdx >= 0 && oldIdx < 60) {
+                    ColorRow old = [rowObjs get:oldIdx];
+                    [old setSelected:false];
+                }
+                if (oldIdx >= 100 && oldIdx < 130) {
+                    ColorRow old = [rowObjs2 get:(oldIdx - 100)];
+                    [old setSelected:false];
+                }
+
+                // Apply new selection
+                if (newIdx >= 0 && newIdx < 60) {
+                    ColorRow sel = [rowObjs get:newIdx];
+                    [sel setSelected:true];
+                    [status setText:("Left panel: row " ++ [newIdx toString] ++ " selected")];
+                }
+                if (newIdx >= 100 && newIdx < 130) {
+                    ColorRow sel = [rowObjs2 get:(newIdx - 100)];
+                    [sel setSelected:true];
+                    [status setText:("Right panel: row " ++ [newIdx toString] ++ " selected")];
+                }
+                [lastSel set:newIdx at:0];
+            }
+        }];
+
+        [win onKey:@(String)key with:<win> do:{
+            if (key == "Escape" || key == "Ctrl+Q" || key == "Ctrl+q") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

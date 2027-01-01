@@ -1,0 +1,1 @@
+LexerError: Invalid binary literal: no digits after 0b @ L1:1

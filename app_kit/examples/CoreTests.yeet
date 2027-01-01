@@ -1,0 +1,77 @@
+// CoreTests — the shape of a test suite.
+//
+// A suite is a class deriving from YeetTest; every `- (void) testX` is a test.
+// There is one assertion: [self assert:<a Bool> message:"…"] (and assertNot:). The
+// comparison is written by the test — `(a == b)`, `(n > 0)`, `([s contains:"x"])` —
+// so there is no assertion per type or per operator to learn. The message is what a
+// failure prints.
+
+class CoreTests : YeetTest {
+
+    - (void) testAddition {
+        Int result = 2 + 3;
+        [self assert:(result == 5) message:"result == 5"];
+    }
+
+    - (void) testSubtraction {
+        Int result = 10 - 3;
+        [self assert:(result == 7) message:"result == 7"];
+    }
+
+    - (void) testMultiplication {
+        Int result = 4 * 5;
+        [self assert:(result == 20) message:"result == 20"];
+    }
+
+    - (void) testStringContains {
+        String s = "Hello, Yeet!";
+        [self assert:([s contains:"Yeet"]) message:"[s contains:\"Yeet\"]"];
+        [self assertNot:([s contains:"PHP"]) message:"not [s contains:\"PHP\"]"];
+    }
+
+    - (void) testStringLength {
+        String s = "Hello";
+        [self assert:([s length] == 5) message:"s.length == 5"];
+    }
+
+    - (void) testGreaterThan {
+        [self assert:(10 > 5) message:"10 > 5"];
+    }
+
+    - (void) testLessThan {
+        [self assert:(3 < 7) message:"3 < 7"];
+    }
+
+    - (void) testNotEqual {
+        [self assert:(1 != 2) message:"1 != 2"];
+    }
+
+    - (void) testStringAssertContains {
+        String result = "The quick brown fox";
+        [self assert:([result contains:"brown"]) message:"result contains \"brown\""];
+    }
+
+    - (void) testBooleanTrue {
+        Bool b = true;
+        [self assert:(b) message:"b"];
+    }
+
+    - (void) testBooleanFalse {
+        Bool b = false;
+        [self assertNot:(b) message:"not b"];
+    }
+
+    - (void) testNegativeNumbers {
+        Int x = -5;
+        [self assert:(x < 0) message:"x < 0"];
+        [self assert:(x == -5) message:"x == -5"];
+    }
+
+    - (void) testStringConcatenation {
+        String a = "Hello";
+        String b = ", World!";
+        String result = (a ++ b);
+        [self assert:(result == "Hello, World!") message:"result == \"Hello, World!\""];
+        [self assert:([result contains:"World"]) message:"result contains \"World\""];
+    }
+}

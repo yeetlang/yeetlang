@@ -1,0 +1,6 @@
+// yeet:allow-multiclass
+// Finding 8 — an override with an incompatible return type compiles; the call site
+// fails at run time: "Value: expected String, found Int (5)".
+class Animal { - (String) speak { return "..."; } }
+class Dog : Animal { - (Int) speak { return 5; } }
+class Main { + (void) main { Animal a = [Dog init]; [[Console stdout] writeLine:[a speak]]; } }

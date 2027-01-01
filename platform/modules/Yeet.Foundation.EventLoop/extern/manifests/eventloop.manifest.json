@@ -1,0 +1,234 @@
+{
+  "module": "Yeet.Foundation.EventLoop",
+  "path": "Yeet.Foundation.EventLoop",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "EventLoop"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_eventloop.h",
+    "sources": [
+      "yeet_foundation_eventloop.cpp"
+    ],
+    "lib": "yeet_foundation_eventloop"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "EventLoop": {
+      "cpp": "::Yeet::Foundation::EventLoop::EventLoop&",
+      "form": "ref"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "EventLoop",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "shared",
+          "call": "::Yeet::Foundation::EventLoop::EventLoop::shared()",
+          "returns": "EventLoop",
+          "description": "The process-wide singleton event loop."
+        }
+      ]
+    },
+    {
+      "receiver_type": "EventLoop",
+      "receiver_form": "ref",
+      "selectors": [
+        {
+          "selector": "runOnce:",
+          "call": "{recv}.runOnce({0})",
+          "returns": "Int",
+          "description": "Run a single wait-and-dispatch pass and return how many fds were serviced.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "run",
+          "call": "{recv}.run()",
+          "returns": "void",
+          "description": "Run the loop until stop() is called."
+        },
+        {
+          "selector": "runUntilEmpty",
+          "call": "{recv}.runUntilEmpty()",
+          "returns": "void",
+          "description": "Run until no ref'd handle remains (or stop() is called) \u2014 how the generated main() decides to exit."
+        },
+        {
+          "selector": "stop",
+          "call": "{recv}.stop()",
+          "returns": "void",
+          "description": "Signal the loop to stop and wake it."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "EventLoop": {
+      "methods": {
+        "addFd": [
+          [
+            3,
+            4
+          ]
+        ],
+        "bind_current_thread": [
+          [
+            0,
+            0
+          ]
+        ],
+        "create_worker": [
+          [
+            0,
+            0
+          ]
+        ],
+        "current": [
+          [
+            0,
+            0
+          ]
+        ],
+        "describeFd": [
+          [
+            2,
+            2
+          ]
+        ],
+        "liveHandleCount": [
+          [
+            0,
+            0
+          ]
+        ],
+        "liveHandleDescriptions": [
+          [
+            0,
+            0
+          ]
+        ],
+        "modifyFd": [
+          [
+            2,
+            2
+          ]
+        ],
+        "postToLoop": [
+          [
+            1,
+            1
+          ]
+        ],
+        "removeFd": [
+          [
+            1,
+            1
+          ]
+        ],
+        "run": [
+          [
+            0,
+            0
+          ]
+        ],
+        "runOnce": [
+          [
+            1,
+            1
+          ]
+        ],
+        "runUntilEmpty": [
+          [
+            0,
+            0
+          ]
+        ],
+        "shared": [
+          [
+            0,
+            0
+          ]
+        ],
+        "stop": [
+          [
+            0,
+            0
+          ]
+        ],
+        "unbind_current_thread": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "EventLoopException": {
+      "methods": {},
+      "bases": [
+        "Exception"
+      ]
+    },
+    "ReactorPool": {
+      "methods": {
+        "configured_worker_count": [
+          [
+            0,
+            0
+          ]
+        ],
+        "count": [
+          [
+            0,
+            0
+          ]
+        ],
+        "instance": [
+          [
+            0,
+            0
+          ]
+        ],
+        "reactor_auto_count": [
+          [
+            0,
+            0
+          ]
+        ],
+        "start": [
+          [
+            0,
+            0
+          ]
+        ],
+        "stop": [
+          [
+            0,
+            0
+          ]
+        ],
+        "worker_lane": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

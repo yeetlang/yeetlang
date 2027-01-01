@@ -1,0 +1,3 @@
+protocol Range {
+    - (Bool) find:(Int)x in:(Int)s
+}

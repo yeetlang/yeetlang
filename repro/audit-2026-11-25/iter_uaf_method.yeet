@@ -1,0 +1,21 @@
+// yeet:allow-multiclass
+// Finding 1a — an Array iterated by forEach: is grown by a method the body calls.
+// No compile error, no warning. Debug build prints a garbage element; ASan: heap-use-after-free.
+//   YEET_ASAN=1 yeetc.py build iter_uaf_method.yeet && ./iter_uaf_method
+class Bag {
+    Array#Int xs;
+    - init { self.xs = @[1,2,3,4]; }
+    - (void) grow { repeat 100000 as i { [self.xs append:i]; } }
+    - (void) walk {
+        [self.xs forEach:@(Int)x with:<self as me> do:{
+            [me grow];
+            [[Console stdout] writeLine:[x toString]];
+        }];
+    }
+}
+class Main {
+    + (void) main {
+        Bag b = [Bag init];
+        [b walk];
+    }
+}

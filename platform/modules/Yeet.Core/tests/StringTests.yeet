@@ -1,0 +1,237 @@
+// ── StringTest ────────────────────────────────────────────────────────────────
+
+class StringTests : YeetTest {
+
+    - (void) testConcat {
+        [self assert:(("hello" ++ " world") == ("hello world")) message:"++ literals"];
+        [self assert:(("hi" ++ " " ++ "there") == ("hi there")) message:"++ variable"];
+        [self assert:((["foo" cat:"bar"]) == ("foobar")) message:"cat: method"];
+        [self assert:(("" ++ "abc") == ("abc")) message:"++ empty left"];
+        [self assert:(("abc" ++ "") == ("abc")) message:"++ empty right"];
+    }
+
+    - (void) testContainsStartsWithEndsWith {
+        [self assert:(["hello world" contains:"world"]) message:"contains — found"];
+        [self assert:((["hello world" contains:"xyz"]) == false) message:"contains — not found"];
+        [self assert:(["hello" startsWith:"hel"]) message:"startsWith — match"];
+        [self assert:((["hello" startsWith:"ell"]) == false) message:"startsWith — no match"];
+        [self assert:(["hello" endsWith:"llo"]) message:"endsWith — match"];
+        [self assert:((["hello" endsWith:"hel"]) == false) message:"endsWith — no match"];
+    }
+
+    - (void) testIndexOfLastIndexOfCharAt {
+        [self assert:((["hello" indexOf:"l"]) == (2)) message:"indexOf — found"];
+        [self assert:((["hello" indexOf:"x"]) == (-1)) message:"indexOf — not found"];
+        [self assert:((["hello" lastIndexOf:"l"]) == (3)) message:"lastIndexOf — found"];
+        [self assert:((["hello" lastIndexOf:"x"]) == (-1)) message:"lastIndexOf — not found"];
+        [self assert:((["hello" charAt:0]) == ("h")) message:"charAt — first"];
+        [self assert:((["hello" charAt:4]) == ("o")) message:"charAt — last"];
+        [self assert:((["hello" byteAt:0]) == (104)) message:"byteAt — 'h' is 104"];
+        [self assert:((["hello" byteAt:4]) == (111)) message:"byteAt — 'o' is 111"];
+    }
+
+    - (void) testSubstring {
+        [self assert:((["hello world" substring:6 length:5]) == ("world")) message:"substring:length:"];
+        [self assert:((["hello world" substringFrom:6 length:5]) == ("world")) message:"substringFrom:length:"];
+        [self assert:((["hello world" substringFrom:6 to:11]) == ("world")) message:"substringFrom:to:"];
+    }
+
+    - (void) testReplace {
+        [self assert:((["aabbaa" replace:"aa" with:"X"]) == ("Xbbaa")) message:"replace:with: first"];
+        [self assert:((["aabbaa" replaceAll:"aa" with:"X"]) == ("XbbX")) message:"replaceAll:with:"];
+    }
+
+    - (void) testSplitJoin {
+        const parts = ["a,b,c" split:","];
+        [self assert:(([parts count]) == (3)) message:"split count"];
+        [self assert:(([parts at:0]) == ("a")) message:"split first"];
+        [self assert:(([parts at:2]) == ("c")) message:"split last"];
+        [self assert:(([String join:@["x", "y", "z"] separator:""]) == ("xyz")) message:"String join no sep"];
+        [self assert:(([String join:@["x", "y", "z"] separator:","]) == ("x,y,z")) message:"String join with sep"];
+    }
+
+    - (void) testLines {
+        const a = ["a\nb\nc" lines];
+        [self assert:(([a count]) == (3)) message:"lines — no trailing newline"];
+        // a final newline does not add a trailing empty line (Rust/Python/Go behavior)
+        const b = ["a\nb\n" lines];
+        [self assert:(([b count]) == (2)) message:"lines — trailing newline dropped"];
+        [self assert:(([b at:0]) == ("a")) message:"lines — first"];
+        [self assert:(([b at:1]) == ("b")) message:"lines — second"];
+        // CRLF endings: the carriage return is stripped
+        const c = ["a\r\nb\r\n" lines];
+        [self assert:(([c count]) == (2)) message:"lines — CRLF count"];
+        [self assert:(([c at:0]) == ("a")) message:"lines — CRLF first"];
+    }
+
+    - (void) testRepeatPad {
+        [self assert:((["ab" repeat:3]) == ("ababab")) message:"repeat"];
+        [self assert:((["7" padLeft:3 with:"0"]) == ("007")) message:"padLeft"];
+        [self assert:((["7" padRight:3 with:"0"]) == ("700")) message:"padRight"];
+        [self assert:((["abc" padLeft:2 with:"0"]) == ("abc")) message:"padLeft no-op"];
+    }
+
+    - (void) testCaseTrimReverse {
+        [self assert:((["hello" uppercased]) == ("HELLO")) message:"uppercased"];
+        [self assert:((["HELLO" lowercased]) == ("hello")) message:"lowercased"];
+        [self assert:((["  hi  " trimmed]) == ("hi")) message:"trimmed"];
+        [self assert:((["abcd" reversed]) == ("dcba")) message:"reversed"];
+    }
+
+    - (void) testEncodingUrlEncoded {
+        // Spaces → %20 (RFC 3986 percent-encoding, not form-encoding)
+        [self assert:((["hello world" urlEncoded]) == ("hello%20world")) message:"urlEncoded space"];
+        // Special URL chars must be encoded
+        [self assert:((["a&b" urlEncoded]) == ("a%26b")) message:"urlEncoded ampersand"];
+        [self assert:((["k=v" urlEncoded]) == ("k%3Dv")) message:"urlEncoded equals"];
+        [self assert:((["#top" urlEncoded]) == ("%23top")) message:"urlEncoded hash"];
+        [self assert:((["a?b" urlEncoded]) == ("a%3Fb")) message:"urlEncoded question"];
+        [self assert:((["a+b" urlEncoded]) == ("a%2Bb")) message:"urlEncoded plus"];
+        // RFC 3986 unreserved chars — must pass through unchanged
+        [self assert:((["abc-_.~" urlEncoded]) == ("abc-_.~")) message:"urlEncoded unreserved"];
+        // Empty string
+        [self assert:((["" urlEncoded]) == ("")) message:"urlEncoded empty"];
+    }
+
+    - (void) testEncodingUrlDecoded {
+        [self assert:((["hello%20world" urlDecoded]) == ("hello world")) message:"urlDecoded %20"];
+        [self assert:((["a%26b" urlDecoded]) == ("a&b")) message:"urlDecoded %26"];
+        [self assert:((["k%3Dv%26x%3Dy" urlDecoded]) == ("k=v&x=y")) message:"urlDecoded mixed"];
+        [self assert:((["" urlDecoded]) == ("")) message:"urlDecoded empty"];
+        // Round-trip: encode then decode must restore the original
+        const rawQuery = "name=John Doe&city=New York";
+        const encodedQuery = [rawQuery urlEncoded];
+        [self assert:(([encodedQuery urlDecoded]) == (rawQuery)) message:"urlEncoded round-trip"];
+    }
+
+    - (void) testEncodingJsonEscaped {
+        // Double quotes — the workhorse case: embedding strings in JSON bodies
+        [self assert:((["say \"hi\""   jsonEscaped]) == ("say \\\"hi\\\"")) message:"jsonEscaped quote"];
+        // Backslashes must be doubled
+        [self assert:((["a\\b"          jsonEscaped]) == ("a\\\\b")) message:"jsonEscaped backslash"];
+        // Control characters become their two-char escape sequences
+        [self assert:((["\n"            jsonEscaped]) == ("\\n")) message:"jsonEscaped newline"];
+        [self assert:((["\t"            jsonEscaped]) == ("\\t")) message:"jsonEscaped tab"];
+        // Strings with no special chars pass through unchanged
+        [self assert:((["hello world"   jsonEscaped]) == ("hello world")) message:"jsonEscaped plain"];
+        // Empty string
+        [self assert:((["" jsonEscaped]) == ("")) message:"jsonEscaped empty"];
+        // Carriage return — also a JSON escape sequence
+        [self assert:((["\r"            jsonEscaped]) == ("\\r")) message:"jsonEscaped cr"];
+        [self assert:((["a\\b and \"c\"" jsonEscaped]) == ("a\\\\b and \\\"c\\\"")) message:"jsonEscaped combined"];
+    }
+
+    - (void) testCharChecksSingleCharStrings {
+        [self assert:(["a" isLetter]) message:"isLetter a"];
+        [self assert:((["1" isLetter]) == false) message:"isLetter 1"];
+        [self assert:(["5" isDigit]) message:"isDigit 5"];
+        [self assert:((["a" isDigit]) == false) message:"isDigit a"];
+        [self assert:(["a" isAlphanumeric]) message:"isAlphanumeric a"];
+        [self assert:((["!" isAlphanumeric]) == false) message:"isAlphanumeric !"];
+        [self assert:(["A" isUppercase]) message:"isUppercase A"];
+        [self assert:((["a" isUppercase]) == false) message:"isUppercase a"];
+        [self assert:(["a" isLowercase]) message:"isLowercase a"];
+        [self assert:([" " isWhitespace]) message:"isWhitespace sp"];
+        [self assert:(["!" isPunctuation]) message:"isPunctuation !"];
+        [self assert:((["A" asciiValue]) == (65)) message:"asciiValue A"];
+        [self assert:((["a" asciiValue]) == (97)) message:"asciiValue a"];
+    }
+
+    - (void) testIsEmptyIsBlankLength {
+        [self assert:(["" isEmpty]) message:"isEmpty empty"];
+        [self assert:((["a" isEmpty]) == false) message:"isEmpty not empty"];
+        [self assert:(["" isBlank]) message:"isBlank empty"];
+        [self assert:(["   " isBlank]) message:"isBlank spaces"];
+        [self assert:((["a" isBlank]) == false) message:"isBlank has text"];
+        [self assert:((["hello" length]) == (5)) message:"length"];
+    }
+
+    - (void) testToIntToFloat {
+        [self assert:((["42" toInt] ?? -1) == (42)) message:"toInt valid"];
+        [self assert:((["xyz" toInt]) == null) message:"toInt invalid is null (audit C1; was a silent 0)"];
+        [self assert:((["0" toInt] ?? -1) == (0)) message:"a parsed zero is a zero, not a miss"];
+        [self assert:((["" toInt]) == null) message:"toInt of an empty string is null"];
+        [self assert:((["42abc" toInt]) == null) message:"toInt with trailing junk is null"];
+        [self assert:((["99999999999999999999" toInt]) == null) message:"toInt past 64 bits is null, not 0"];
+        [self assert:((["-7" toInt] ?? 0) == (-7)) message:"a leading sign is part of the number"];
+        [self assert:((["abc" toFloat]) == null) message:"toFloat invalid is null"];
+        Float __ef0 = (["3.14" toFloat] ?? 0.0) - (3.14);
+        [self assert:([__ef0 abs] < 0.0001) message:"toFloat valid"];
+    }
+
+    - (void) testStringFromAscii {
+        [self assert:(([String fromAscii:65]) == ("A")) message:"fromAscii 65"];
+        [self assert:(([String fromAscii:97]) == ("a")) message:"fromAscii 97"];
+    }
+
+    - (void) testSplitBasedLinesWords {
+        // lines and words are not yet message-dispatched — test via split
+        const lines = ["a\nb\nc" split:"\n"];
+        [self assert:(([lines count]) == (3)) message:"lines count"];
+        [self assert:(([lines at:0]) == ("a")) message:"lines first"];
+    }
+
+    - (void) testUnicodeMultiByteLengthIsBytesCodepointsIsCodepoints {
+        // Decision: .length returns UTF-8 byte count (fast, O(1), consistent with
+        // all index-based methods). Use .codepoints when you need character count.
+        [self assert:((["hello" length]) == (5)) message:"ascii length"];
+        [self assert:((["hello" codepoints]) == (5)) message:"ascii codepoints"];
+        // For ASCII, they're always equal
+        [self assert:(["hello" length] == ["hello" codepoints]) message:"ascii length == codepoints"];
+
+        // Emoji — 4 bytes in UTF-8, 1 codepoint
+        const emoji = "🎉";
+        [self assert:(([emoji length]) == (4)) message:"emoji length (bytes)"];
+        [self assert:(([emoji codepoints]) == (1)) message:"emoji codepoints"];
+
+        // Accented character — é is 2 bytes, 1 codepoint
+        const cafe = "café";
+        [self assert:(([cafe length]) == (5)) message:"cafe length (bytes)"];
+        [self assert:(([cafe codepoints]) == (4)) message:"cafe codepoints"];
+
+        // Mixed: emoji + ASCII
+        const mixed = "🎉hi";
+        [self assert:(([mixed length]) == (6)) message:"mixed length (bytes)"];
+        [self assert:(([mixed codepoints]) == (3)) message:"mixed codepoints"];
+
+        // Invariant: codepoints is always <= length (never more codepoints than bytes)
+        [self assert:([mixed codepoints] <= [mixed length]) message:"codepoints <= length"];
+    }
+
+    - (void) testSplitEdgeCases {
+        // Split on separator not present — one-element array with original string
+        const noMatchParts = ["hello" split:","];
+        [self assert:(([noMatchParts count]) == (1)) message:"split no-match count"];
+        [self assert:(([noMatchParts at:0]) == ("hello")) message:"split no-match value"];
+
+        // Splitting a string of only separators produces empty-string elements
+        const empties = [",," split:","];
+        [self assert:(([empties count]) == (3)) message:"split all-sep count"];
+        [self assert:(([empties at:0]) == ("")) message:"split all-sep first"];
+        [self assert:(([empties at:2]) == ("")) message:"split all-sep last"];
+    }
+
+    - (void) testReplaceEdgeCases {
+        // Replace target not found — original string returned unchanged
+        [self assert:((["hello" replace:"xyz" with:"ABC"]) == ("hello")) message:"replace no match"];
+
+        // Replace with empty string — effectively deletes the target
+        [self assert:((["hello world" replace:"world" with:""]) == ("hello ")) message:"replace with empty"];
+
+        // replaceAll with no match — original unchanged
+        [self assert:((["hello" replaceAll:"xyz" with:"ABC"]) == ("hello")) message:"replaceAll no match"];
+    }
+
+    - (void) testLargeStringPerformanceSmoke {
+        // Not a correctness test — a crash/hang/OOM canary for the allocator path.
+        MutableString bigStr = [MutableString init];
+        repeat 1000 {
+            [bigStr append:"x"];
+        }
+        [self assert:(([[bigStr toString] length]) == (1000)) message:"large string length"];
+
+        // NOTE: String.first and String.last properties are in the spec but not
+        // implemented in the C++ stdlib. See COVERAGE_GAPS.md.
+    }
+}
+

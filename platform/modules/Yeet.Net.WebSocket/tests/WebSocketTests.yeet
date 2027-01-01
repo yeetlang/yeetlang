@@ -1,0 +1,41 @@
+import Yeet.Net.WebSocket: WebSocket, WebSocketConn;
+
+
+// ── WebSocketTests ────────────────────────────────────────────────────────────
+// PROTO-1 WebSocket bindings. The full handshake + frame protocol + text/binary
+// echo round-trip is covered rigorously in C++ (test_websocket.cpp, which also
+// checks the RFC 6455 accept-key vector). These exercise the Yeet-level bindings
+// on deterministic paths that need no peer.
+
+class WebSocketTests : YeetTest {
+
+    // Null-safety follow-up 5: connect*/accept* THROW on failure (bad URL, socket
+    // error, rejected upgrade) and return WebSocketConn, never WebSocketConn?.
+
+    - (void) testConnectClosedPortThrows {
+        Bool threw = [self didThrow:@with:<> do:{
+            WebSocketConn c = [WebSocket connect:"ws://127.0.0.1:1/"];
+            [c close];
+        }];
+        [self assert:threw message:"connecting to a closed port throws (SocketException from the TCP connect)"];
+    }
+
+    - (void) testBadSchemeThrows {
+        Bool threw = [self didThrow:@with:<> do:{
+            WebSocketConn w = [WebSocket connect:"http://example.com/"];
+            [w close];
+        }];
+        [self assert:threw message:"a non-ws/wss scheme throws without connecting"];
+    }
+
+    - (void) testConnectVerifyRoutes {
+        // wss:// transport now exists (full TLS loopback is covered in C++).
+        // This drives the connectVerify:verify: binding on a deterministic,
+        // no-network path: a bad scheme throws before any socket work.
+        Bool threw = [self didThrow:@with:<> do:{
+            WebSocketConn w = [WebSocket connectVerify:"http://x/" verify:false];
+            [w close];
+        }];
+        [self assert:threw message:"connectVerify routes and rejects a non-ws scheme by throwing"];
+    }
+}

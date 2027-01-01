@@ -1,0 +1,16 @@
+// Bandolier Stage-2 — first sys-lib module migration (Network / curl).
+// curl is no longer in codegen.py's static _MODULE_META; it is sourced from
+// http.manifest.json and linked via the CMAKE_TOKENS map. Referencing HTTP
+// forces curl symbols to link, so a successful ✓ Compiled step proves the
+// manifest supplied the link lib. (Runtime status depends on network; the LINK
+// is the proof.) Negative control: remove http.manifest.json -> link fails
+// with undefined curl_* symbols.
+import Yeet.Net.HTTP: HTTP, HTTPResponse;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        HTTPResponse r = [HTTP get:"https://example.com"];
+        [out writeLine:"status=" ++ [[r status] toString]];
+    }
+}

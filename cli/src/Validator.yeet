@@ -1,0 +1,255 @@
+// yeet:allow-multiclass
+// yeet CLI — Validator  (structural validation + reserved-name authority)
+//
+// Run on a freshly-fetched wad BEFORE it is recorded or moved into vendor.
+// Structural tier only (no compile check): a valid wad has a yeet.json at its
+// root carrying name + namespace + version, a dotted non-reserved namespace
+// whose every segment is a capitalised identifier, and Yeet sources (a .yeet
+// file under src/), native modules (a manifest under extern/manifests/), or
+// both: a wad that only wraps a C library has no src/ (imports step 3-12b).
+//
+// The reserved-author rule (isReserved) is mirrored in platform/transpiler/yeetc.py
+// (_RESERVED_AUTHOR), and the segment rule (isSegment) and the root rules
+// (appRootError:) in platform/transpiler/modpaths.py (imports design v0.14 M4).
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File, OS, Process, ProcessResult;
+
+// Result of validation: ok plus the discovered namespace/version (or an error).
+class WadInfo {
+    Bool   ok;
+    String ns;
+    String version;
+    String commit;    // filled in by CmdWad after a successful fetch
+    String sha256;    // filled in by CmdWad after a successful fetch
+    String error;
+
+    + (WadInfo) failure:(String)msg {
+        WadInfo w = [WadInfo init];
+        w.ok = false; w.ns = ""; w.version = ""; w.commit = ""; w.sha256 = ""; w.error = msg;
+        return w;
+    }
+    + (WadInfo) success:(String)ns version:(String)version {
+        WadInfo w = [WadInfo init];
+        w.ok = true; w.ns = ns; w.version = version; w.commit = ""; w.sha256 = ""; w.error = "";
+        return w;
+    }
+}
+
+class Validator {
+    // The one reserved package author — `Yeet.` namespaces belong to first-party
+    // code (Yeet.Core, Yeet.Foundation.*). A wad namespace may not start here.
+    + (Bool) isReserved:(String)top {
+        return (top == "Yeet");
+    }
+
+    // Every segment of a wad namespace is a capitalised identifier
+    // ([A-Z][A-Za-z0-9]*): the namespace is also the wad's C++ namespace
+    // (imports design §11), so it can't reach `std`, a keyword or `::app`.
+    + (Bool) isSegment:(String)s {
+        return [s matches:"/^[A-Z][A-Za-z0-9]*$/"].isMatch;
+    }
+
+    // Why a project's root namespace is invalid (imports design v0.14 M4), or
+    // "" when it is fine: every segment a capitalised identifier; not bare
+    // `Yeet` (reserved for the platform — a first-party app roots at Yeet.CLI,
+    // Yeet.Lexer, …); not `app`, the generated glue's namespace. Any number of
+    // segments (a wad's root is Author.Package, validate: checks that).
+    + (String) appRootError:(String)ns {
+        if ([ns length] == 0) { return "a project declares a root namespace (yeet.json \"namespace\")"; }
+        if (ns == "app") { return "'app' is the generated glue's namespace; pick another root"; }
+        Array parts = [ns split:"."];
+        repeat [parts count] as i {
+            String seg = [parts at:i];
+            if (![Validator isSegment:seg]) {
+                return $"namespace '{ns}': '{seg}' is not a capitalised identifier ([A-Z][A-Za-z0-9]*) — every segment of a namespace is one; it is also a folder name under src/ and a C++ namespace";
+            }
+        }
+        if (ns == "Yeet") {
+            return "'Yeet' is reserved for the platform; a first-party app roots at a sub-namespace (Yeet.CLI, Yeet.Lexer, …)";
+        }
+        return "";
+    }
+
+    // The capitalised form of a root a user typed ("myapp" -> "Myapp",
+    // "my.app" -> "My.App"), when that makes it valid; else the input.
+    + (String) suggestRoot:(String)ns {
+        Array parts = [ns split:"."];
+        String out = "";
+        repeat [parts count] as i {
+            String seg = [parts at:i];
+            String cap = [seg length] > 0 ? ([[seg substring:0 length:1] uppercased] ++ [seg substringFrom:1 to:[seg length]]) : seg;
+            out = i == 0 ? cap : (out ++ ("." ++ cap));
+        }
+        return [[Validator appRootError:out] length] == 0 ? out : ns;
+    }
+
+    // A version string: three dot-separated integer segments, A.B.C, each a run
+    // of digits (the common major.minor.patch). The tag a publish/promote
+    // derives is v<version>, so a version that isn't A.B.C can't become a
+    // meaningful tag — callers refuse one that fails this.
+    + (Bool) isVersion:(String)v {
+        return [v matches:"/^[0-9]+\\.[0-9]+\\.[0-9]+$/"].isMatch;
+    }
+
+    // Run `find` (argv Process — no shell, audit 2026-11-25 #5) and return its
+    // output as trimmed, non-empty lines in byte-wise sorted order (identical to
+    // the previous `LC_ALL=C sort`). A path argument is one argv element whatever
+    // it contains, so a metacharacter in a wad path can neither inject nor split.
+    + (Array) findLines:(Array)argv {
+        Array out = [Array initWithType:String];
+        ProcessResult r = [Process run:argv];
+        Array raw = [[[r stdoutText] split:"\n"] sorted];
+        [raw forEach:@(String)ln with:<out> do:{
+            String p = [ln trimmed];
+            if ([p length] > 0) { [out append:p]; }
+        }];
+        return out;
+    }
+
+    // The only values a WAD's yeet.json may give "src": the default directory, however
+    // it is spelt. Anything else points the compiler at code the lock does not hash.
+    + (Bool) isWadSrc:(String)src {
+        return src == "src" || src == "src/" || src == "./src" || src == "./src/" || [src length] == 0;
+    }
+
+    // A .yeet file anywhere under the wad's src/.
+    + (Bool) hasSources:(String)dir {
+        String srcDir = (dir ++ "/src");
+        if (![OS isDirectory:srcDir]) { return false; }
+        return [[Validator findLines:@["find", srcDir, "-name", "*.yeet"]] count] > 0;
+    }
+
+    // A native module: a manifest in the wad's extern/manifests/.
+    + (Bool) hasNativeModules:(String)dir {
+        String manifests = (dir ++ "/extern/manifests");
+        if (![OS isDirectory:manifests]) { return false; }
+        return [[Validator findLines:@["find", manifests, "-maxdepth", "1", "-name", "*.manifest.json"]] count] > 0;
+    }
+
+    // A symbolic link anywhere in the wad (outside .git). audit 2026-11-25 #6:
+    // `Fetcher hashTree:` lists files with `find … -type f`, so a symlink — and its
+    // target — contribute nothing to the content hash, yet the compiler follows the
+    // link. A wad shaped this way opts its own code out of the lock's tamper check.
+    // The simplest safe policy (what most package managers do) is to refuse it.
+    + (Bool) hasSymlink:(String)dir {
+        return [[Validator findLines:@["find", dir, "-name", ".git", "-prune", "-o", "-type", "l", "-print"]] count] > 0;
+    }
+
+    + (WadInfo) validate:(String)dir {
+        String manifest = (dir ++ "/yeet.json");
+        if (![File exists:manifest]) {
+            return [WadInfo failure:"no yeet.json at wad root"];
+        }
+        if ([Validator hasSymlink:dir]) {
+            return [WadInfo failure:"wad contains a symbolic link — symlinked files are not covered by the content hash (so they bypass the lock's tamper check) and are refused"];
+        }
+
+        DataTree t   = [JSON parse:[File readAll:manifest]];
+        String name  = [?[t at:"name"]      stringValue] ?? "";
+        String ns    = [?[t at:"namespace"] stringValue] ?? "";
+        String ver   = [?[t at:"version"]   stringValue] ?? "";
+
+        if ([name length] == 0) { return [WadInfo failure:"yeet.json missing 'name'"]; }
+        if ([ns length] == 0)   { return [WadInfo failure:"yeet.json missing 'namespace'"]; }
+        if ([ver length] == 0)  { return [WadInfo failure:"yeet.json missing 'version'"]; }
+
+        // audit 2026-11-26 pass 2, P2-5: a wad's sources live in src/. The compiler used to
+        // honour the wad's own "src" key, while the lock's content hash (Fetcher hashTree:)
+        // walks src/, extern/ and yeet.json — so `"src": "lib"` compiled code no hash
+        // covered, and `"src": "../../x"` compiled files from outside the wad. The compiler
+        // refuses such a wad too (resolver.py); refusing it here stops it being locked.
+        String srcKey = [?[t at:"src"] stringValue] ?? "src";
+        if (![Validator isWadSrc:srcKey]) {
+            return [WadInfo failure:$"yeet.json sets \"src\" to '{srcKey}' — a wad's sources are always in src/ (the directory the lock's content hash covers); move them there and drop the key"];
+        }
+
+        if (![ns contains:"."]) {
+            return [WadInfo failure:$"namespace '{ns}' must be dotted (e.g. Alice.Charts)"];
+        }
+        Array parts = [ns split:"."];
+        repeat [parts count] as i {
+            String seg = [parts at:i];
+            if (![Validator isSegment:seg]) {
+                return [WadInfo failure:$"namespace '{ns}': '{seg}' must be a capitalised identifier (e.g. Alice.Charts)"];
+            }
+        }
+        String top = [parts at:0];
+        if ([Validator isReserved:top]) {
+            return [WadInfo failure:$"'{top}.' namespaces are reserved for first-party Yeet packages"];
+        }
+
+        if (![Validator hasSources:dir] && ![Validator hasNativeModules:dir]) {
+            return [WadInfo failure:"wad has no .yeet sources in src/ and no native modules in extern/manifests/"];
+        }
+
+        return [WadInfo success:ns version:ver];
+    }
+
+    // The module paths the manifests in dir/extern/manifests declare (each
+    // manifest's "path", or "module" when it has no "path"), sorted. A platform
+    // module is exactly one native module whose path is the project namespace
+    // (platform modules design v0.1 §3.2), so validatePlatformModule: checks
+    // this list has one entry equal to the namespace.
+    + (Array) modulePaths:(String)dir {
+        Array out = [Array initWithType:String];
+        String manifests = (dir ++ "/extern/manifests");
+        if (![OS isDirectory:manifests]) { return out; }
+        Array files = [Validator findLines:@["find", manifests, "-maxdepth", "1", "-name", "*.manifest.json"]];
+        repeat [files count] as i {
+            String f = [files at:i];
+            DataTree m = [JSON parse:[File readAll:f]];
+            String p = [?[m at:"path"] stringValue] ?? "";
+            if ([p length] == 0) { p = [?[m at:"module"] stringValue] ?? ""; }
+            if ([p length] > 0) { [out append:p]; }
+        }
+        return out;
+    }
+
+    // Validate a freshly-fetched PLATFORM module (yeet-platform add), before it
+    // is recorded or moved into platform/modules/. The mirror of validate:, with
+    // the platform's rules (design v0.1 §3.2): a valid yeet.json (name +
+    // namespace + version), a dotted namespace of capitalised segments that IS
+    // under `Yeet.` (first-party — the opposite of a wad), native modules in
+    // extern/manifests/ (a platform module is native-only; no src/ required),
+    // and exactly one native module whose path is the namespace.
+    + (WadInfo) validatePlatformModule:(String)dir {
+        String manifest = (dir ++ "/yeet.json");
+        if (![File exists:manifest]) {
+            return [WadInfo failure:"no yeet.json at module root"];
+        }
+        DataTree t  = [JSON parse:[File readAll:manifest]];
+        String name = [?[t at:"name"]      stringValue] ?? "";
+        String ns   = [?[t at:"namespace"] stringValue] ?? "";
+        String ver  = [?[t at:"version"]   stringValue] ?? "";
+        if ([name length] == 0) { return [WadInfo failure:"yeet.json missing 'name'"]; }
+        if ([ns length] == 0)   { return [WadInfo failure:"yeet.json missing 'namespace'"]; }
+        if ([ver length] == 0)  { return [WadInfo failure:"yeet.json missing 'version'"]; }
+
+        if (![ns contains:"."]) {
+            return [WadInfo failure:$"namespace '{ns}' must be a Yeet.<Package>.<Module> path"];
+        }
+        Array parts = [ns split:"."];
+        repeat [parts count] as i {
+            String seg = [parts at:i];
+            if (![Validator isSegment:seg]) {
+                return [WadInfo failure:$"namespace '{ns}': '{seg}' must be a capitalised identifier"];
+            }
+        }
+        if ([parts at:0] != "Yeet") {
+            return [WadInfo failure:$"a platform module's namespace is under 'Yeet.' (got '{ns}') — platform/modules/ hosts first-party modules only"];
+        }
+
+        if (![Validator hasNativeModules:dir]) {
+            return [WadInfo failure:"a platform module has native modules: none found in extern/manifests/"];
+        }
+        Array paths = [Validator modulePaths:dir];
+        if ([paths count] != 1) {
+            return [WadInfo failure:$"a platform module is exactly one native module whose path is its namespace; found {[[paths count] toString]} module(s)"];
+        }
+        if ([paths at:0] != ns) {
+            return [WadInfo failure:$"the module's path '{[paths at:0]}' must equal the project namespace '{ns}' (design §3.2)"];
+        }
+
+        return [WadInfo success:ns version:ver];
+    }
+}

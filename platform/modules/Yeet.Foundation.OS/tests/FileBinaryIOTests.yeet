@@ -1,0 +1,110 @@
+// FileBinaryIOTests — FS-1: end-to-end test of the binary File surface.
+// Writes a Bytes buffer with an embedded NUL (0x00) and a high byte (0xFF) to a
+// temp path, reads it back, and asserts byte-exact equality; also covers chunked
+// reads across EOF, readBytes:0, appendBytes, the empty-file case, and a
+// String<->Bytes round-trip via the text append method.
+// Migrated from platform/tests/file_binary_io_test.yeet (app-style -> YeetTest).
+
+import Yeet.Foundation.OS: File;
+
+class FileBinaryIOTests : YeetTest {
+
+    // write + readAllBytes round-trip, byte-exact (NUL + 0xFF preserved)
+    - (void) testWriteReadRoundTrip {
+        const path = "/tmp/yeet_fbio_rt.bin";
+        Bytes payload = [Bytes empty];
+        [payload appendBytes:@[65, 0, 255, 90]];   // A \0 0xFF Z
+
+        File w = [File openForWriting:path];
+        [w writeBytes:payload];
+        [w close];
+
+        File r = [File open:path];
+        Bytes all = [r readAllBytes];
+        [r close];
+
+        [self assert:([all count] == 4) message:"readAllBytes length is 4"];
+        [self assert:(([all byteAt:0] == 65) && ([all byteAt:1] == 0) && ([all byteAt:2] == 255) && ([all byteAt:3] == 90)) message:"bytes round-trip exact (NUL + 0xFF preserved)"];
+        [File delete:path];
+    }
+
+    // chunked readBytes across EOF: 3, then 1, then 0 (no throw)
+    - (void) testChunkedReadAcrossEOF {
+        const path = "/tmp/yeet_fbio_chunk.bin";
+        Bytes payload = [Bytes empty];
+        [payload appendBytes:@[65, 0, 255, 90]];
+        File w = [File openForWriting:path];
+        [w writeBytes:payload];
+        [w close];
+
+        File r2 = [File open:path];
+        Bytes c1 = [r2 readBytes:3];   // 3 bytes
+        Bytes c2 = [r2 readBytes:3];   // only 1 left
+        Bytes c3 = [r2 readBytes:3];   // EOF -> empty, no throw
+        [r2 close];
+        [self assert:(([c1 count] == 3) && ([c2 count] == 1) && ([c3 count] == 0)) message:"chunked read across EOF yields 3,1,0"];
+        [File delete:path];
+    }
+
+    // readBytes:0 is empty and does not advance the offset
+    - (void) testReadZeroBytes {
+        const path = "/tmp/yeet_fbio_zero.bin";
+        Bytes payload = [Bytes empty];
+        [payload appendBytes:@[65, 0, 255, 90]];
+        File w = [File openForWriting:path];
+        [w writeBytes:payload];
+        [w close];
+
+        File rz = [File open:path];
+        Bytes z = [rz readBytes:0];
+        Bytes rest = [rz readAllBytes];
+        [rz close];
+        [self assert:(([z count] == 0) && ([rest count] == 4)) message:"readBytes:0 empty and offset unchanged"];
+        [File delete:path];
+    }
+
+    // appendBytes appends at the end
+    - (void) testAppendBytes {
+        const path = "/tmp/yeet_fbio_append.bin";
+        Bytes payload = [Bytes empty];
+        [payload appendBytes:@[65, 0, 255, 90]];
+        File w = [File openForWriting:path];
+        [w writeBytes:payload];
+        [w close];
+
+        File a = [File openForAppending:path];
+        [a appendBytes:payload];
+        [a close];
+        File r3 = [File open:path];
+        Bytes all2 = [r3 readAllBytes];
+        [r3 close];
+        [self assert:(([all2 count] == 8) && ([all2 byteAt:4] == 65) && ([all2 byteAt:6] == 255)) message:"appendBytes appended at end (len 8)"];
+        [File delete:path];
+    }
+
+    // empty file -> length-0 Bytes
+    - (void) testEmptyFile {
+        const path = "/tmp/yeet_fbio_empty.bin";
+        File e = [File openForWriting:path];
+        [e close];
+        File re = [File open:path];
+        Bytes emptyRead = [re readAllBytes];
+        [re close];
+        [self assert:([emptyRead count] == 0) message:"empty file reads as length-0 Bytes"];
+        [File delete:path];
+    }
+
+    // String <-> Bytes round-trip (text append + binary read)
+    - (void) testStringBytesRoundTrip {
+        const path = "/tmp/yeet_fbio_text.bin";
+        File t = [File openForWriting:path];
+        [t writeBytes:[Bytes fromString:"hello"]];
+        [t append:" world"];
+        [t close];
+        File rt = [File open:path];
+        Bytes txt = [rt readAllBytes];
+        [rt close];
+        [self assert:([txt toString] == "hello world") message:"String<->Bytes round-trip"];
+        [File delete:path];
+    }
+}

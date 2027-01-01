@@ -1,0 +1,89 @@
+// ── EnumsTest ─────────────────────────────────────────────────────────────────
+// Note: enum member names are newline-separated (no commas)
+
+enum Direction {
+    North
+    South
+    East
+    West
+}
+
+enum Priority {
+    Low
+    Medium
+    High
+    Critical
+}
+
+enum Status {
+    Active
+    Inactive
+    Pending
+}
+
+class EnumsTests : YeetTest {
+
+    - (void) testEnumEquality {
+        const d = Direction.North;
+        [self assert:(d == Direction.North) message:"North == North"];
+        [self assert:((d == Direction.South) == false) message:"North == South"];
+        [self assert:(d != Direction.East) message:"!= works"];
+    }
+
+    - (void) testEnumInVariables {
+        Direction dir = Direction.East;
+        [self assert:(dir == Direction.East) message:"East == East"];
+        dir = Direction.West;
+        [self assert:(dir == Direction.West) message:"reassign"];
+    }
+
+    - (void) testEnumDispatchWithIfs {
+        [self assert:(([self labelFor:Direction.North]) == ("North")) message:"North label"];
+        [self assert:(([self labelFor:Direction.South]) == ("South")) message:"South label"];
+        [self assert:(([self labelFor:Direction.East]) == ("East")) message:"East label"];
+        [self assert:(([self labelFor:Direction.West]) == ("West")) message:"West label"];
+    }
+
+    - (void) testEnumInArray {
+        Array dirs = [Array initWithType:Direction];
+        [dirs append:Direction.North];
+        [dirs append:Direction.South];
+        [dirs append:Direction.East];
+        [self assert:(([dirs count]) == (3)) message:"array count"];
+        [self assert:([dirs at:0] == Direction.North) message:"array at:0"];
+        [self assert:([dirs at:2] == Direction.East) message:"array at:2"];
+    }
+
+    - (void) testEnumForEach {
+        Array priorities = [Array initWithType:Priority];
+        [priorities append:Priority.Low];
+        [priorities append:Priority.Medium];
+        [priorities append:Priority.High];
+        [priorities append:Priority.Critical];
+        Int highCount = 0;
+        [priorities forEach:@(Priority)p with:<highCount> do:{
+            if (p == Priority.High || p == Priority.Critical) {
+                highCount = highCount + 1;
+            }
+        }];
+        [self assert:((highCount) == (2)) message:"high priority count"];
+    }
+
+    - (void) testMultipleEnumsInSameScope {
+        const p = Priority.High;
+        const s = Status.Active;
+        const d2 = Direction.South;
+        [self assert:(p == Priority.High) message:"Priority.High"];
+        [self assert:(s == Status.Active) message:"Status.Active"];
+        [self assert:(d2 == Direction.South) message:"Direction.South"];
+    }
+
+    
+    - (String) labelFor:(Direction)d {
+        if (d == Direction.North) { return "North"; }
+        if (d == Direction.South) { return "South"; }
+        if (d == Direction.East)  { return "East"; }
+        return "West";
+    }
+}
+

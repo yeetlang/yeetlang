@@ -1,0 +1,33 @@
+import Yeet.Net.Sockets: Socket;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        // Connect to a well-known echo-capable host
+        // We'll use httpbin.org:80 — just test connect/write/read/close
+        Socket? sock = null;
+        try {
+            sock = [Socket connect:"httpbin.org" port:80 timeoutMs:5000];
+        } catch:(Exception)e {
+            [out writeLine:"Connection failed (expected in sandbox): " ++ e.message];
+            return;
+        }
+        guard (sock != null);
+
+        [out writeLine:"Connected!"];
+        [out writeLine:[[sock isConnected] toString]];
+
+        // Send a minimal HTTP request so the server responds
+        [sock writeString:"GET / HTTP/1.0\r\nHost: httpbin.org\r\n\r\n"];
+
+        // Read first 16 bytes of the response
+        Bytes resp = [sock readBytes:16];
+        [out writeLine:[[resp count] toString]];
+
+        const preview = [resp toString];
+        [out writeLine:preview];
+
+        [sock close];
+        [out writeLine:[[sock isConnected] toString]];
+    }
+}

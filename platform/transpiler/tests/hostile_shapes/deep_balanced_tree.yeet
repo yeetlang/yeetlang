@@ -1,0 +1,16 @@
+// shape: debug release
+// A full binary tree of depth 19 (1,048,575 nodes), counted recursively and dropped. Depth is
+// only 20 frames, so recursion — building, walking and tearing down — must be fine.
+// yeet:allow-multiclass
+class T { T? l; T? r; Int v; }
+class Main {
+    + (T) build:(Int)depth { T t = [T init]; if (depth > 0) { t.l = [Main build:depth - 1]; t.r = [Main build:depth - 1]; } return t; }
+    + (Int) count:(T?)t { if (t == null) { return 0; } return 1 + [Main count:t.l] + [Main count:t.r]; }
+    + (void) main {
+        T root = [Main build:19];
+        Int n = [Main count:root];
+        root = [T init];
+        [[Console stdout] writeLine:$"{n} nodes"];
+        if (n == 1048575) { [[Console stdout] writeLine:"ok"]; }
+    }
+}

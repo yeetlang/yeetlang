@@ -1,0 +1,81 @@
+
+######## Yeet.Foundation.Crypto (optimised build)
+== C1 PBKDF2 speed: module vs OpenSSL (200000 iterations, 32 bytes)
+   module : 50.9945 ms
+   openssl: 48.8673 ms
+   same output: 1   slowdown: 1.04353x
+   AES.encrypt: 49.1177 ms, AES.decrypt: 49.5651 ms
+== C2 iteration count truncated to 32 bits
+   pbkdf2(iterations=4294967297) threw: Crypto.pbkdf2: iterations must be <= 100000000
+   Password.hash:iterations:4294967297 threw: Password.hash: iterations must be <= 100000000
+== C3 JWT.claimsActive on malformed / shadowed exp (1 = treated as active)
+   0  {"exp":1}
+   0  {"exp":"1"}
+   0  {"exp":null}
+   1  {"exp":99999999999999999999}
+   0  {"meta":{"exp":9999999999},"exp":1}
+   0  {"exp":9999999999,"exp":1}
+   (next line triggers signed overflow if UBSan is on)
+   1  {"nbf":INT64_MIN}
+   1  {"exp":INT64_MAX}
+== C4 Base64 / token malleability
+   decode("QUJD")           = 'ABC'
+   decode("QUJD=!!garbage!!") = ''
+   decode("QUI=")='AB' decode("QUJ=")='AB'
+   ES256 verify original            : 1
+   ES256 verify token + "=junk"     : 0
+   ES256 verify with whitespace in sig: 0
+   HS256 sign with EMPTY key threw: JWT.signHS256: the key is empty — an HS256 token signed with an empty key can be forged by anyone
+== C5 OpenSSL error queue left dirty after a failed operation
+   verifyES256(wrong key) = 0, queue non-empty: 0
+   verifyRS256(bad PEM)   = 0, queue non-empty: 0
+   verifyRS256(wrong key) = 0, queue non-empty: 0
+   KeyPair.verify(RSA, wrong key) = 0, queue non-empty: 0
+   KeyPair.fromPrivatePEM(garbage) threw, queue non-empty: 0
+== C6 Certificate.subject is an ambiguous one-line string
+   subject = /CN=evil.example\/O=Trusted Corp\/OU=Payments
+   minted cert SANs: 0
+   KeyPair.sign output (doc says base64): MEUCIQDUE6SxUa-DZlPzP5wJZcNZ26G5yP_gn_0t...
+
+######## Yeet.Foundation.Crypto (UBSan; no lines here means no reports)
+   threw: Certificate.selfSignedWith: days is too large (an X.509 date cannot go past year 9999)
+
+######## Crypto outputs against the vectors recorded from the hand-written code
+   692 digest / HMAC / PBKDF2 / HS256 / Base64 lines: identical
+   blobs and a password hash made by the hand-written code: opened ok=25 bad=0
+
+######## Crypto -> TLS error-queue interaction
+   read after clean close, no crypto call in between : clean EOF (empty read)
+   same, after one failed JWT.verifyRS256 on the thread: clean EOF (empty read)
+
+######## Yeet.Net.HTTP (optimised build)
+== H1 async POST body lifetime
+   sent 4096 x 'A'; server received 4096 bytes: 4096 x 'A', 0 x 'S' (other allocation), 0 other
+== H3 response headers after a redirect
+   sync : status 200, 4 header lines, first = 'Server: BaseHTTP/0.6 Python/3.13.18', header(Content-Type) = 'text/final', header(X-Hop) = ''
+   async: status 200, 4 header lines, first = 'Server: BaseHTTP/0.6 Python/3.13.18', header(Content-Type) = 'text/final', header(X-Hop) = ''
+== H4 downloadToFile failure handling
+   full disk: threw cannot write the download to /dev/full: No space left on device: http://127.0.0.1:18480/big
+   404 response: returned status 404, file now contains: 'precious existing content'
+   connection refused: threw, existing file now 25 bytes
+== H5 exception thrown by a StreamSink handler
+   exception reached the caller: handler failed on purpose
+== H7 HTTP.stream against an error response
+   threw stream request failed: {"error":{"message":"invalid api key"}} (HTTP 401): http://127.0.0.1:18480/sse401
+== H8 retries re-send a POST
+   final status 200 'charged', server saw 2 POSTs
+== H9 URL.withQuery and a fragment
+   http://h/page?k=v#section
+== H10 DELETE with a body
+   server received: 'DELETE:{"id":1}'
+== H11 HEAD request
+   status 200, X-Head = 'yes'
+
+######## Yeet.Net.HTTP (ASan / LSan / UBSan; no lines after a heading means no reports)
+-- async POST
+   sent 4096 x 'A'; server received 4096 bytes: 4096 x 'A', 0 x 'S' (other allocation), 0 other
+-- 100 rejected requests
+== H2 handle leak on a rejected request (see LeakSanitizer output)
+   100 requests rejected
+-- throwing StreamSink
+   exception reached the caller: handler failed on purpose

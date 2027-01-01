@@ -1,0 +1,171 @@
+// Tests for Publisher, the write side of the git integration. Everything runs
+// offline against a local bare repo (git init --bare), which git treats as a
+// perfectly good push URL — no network, no provider, no credentials.
+//
+// The round trip is the whole point: init a project dir as a repo, commit,
+// tag, push branch + tag to the bare remote, then clone the remote back and
+// prove the content and the tag made it across.
+import Yeet.CLI: Publisher;
+import Yeet.Foundation.OS: File, OS, Process, ProcessResult;
+
+class PublisherTests : YeetTest {
+
+    // A throwaway working area, wiped and recreated.
+    - (String) _work:(String)name {
+        String dir = ("/tmp/yeet_pubtest/" ++ name);
+        [Process run:@["rm", "-rf", dir]];
+        [OS mkdir:dir];
+        return dir;
+    }
+
+    // Lay down a minimal, structurally-valid project (yeet.json + one source).
+    - (void) _project:(String)dir ns:(String)ns {
+        [OS mkdir:(dir ++ "/src")];
+        [File write:"class Stub {}\n" toFile:(dir ++ "/src/Stub.yeet")];
+        String json = ("{\n  \"name\": \"stub\",\n  \"namespace\": \"" ++
+                       (ns ++ "\",\n  \"version\": \"0.1.0\"\n}\n"));
+        [File write:json toFile:(dir ++ "/yeet.json")];
+    }
+
+    // Give a just-init'd repo a committer identity, so commits don't depend on
+    // the machine having a global git identity configured.
+    - (void) _identity:(String)dir {
+        [Process run:@["git", "-C", dir, "config", "user.email", "yeet@test.local"]];
+        [Process run:@["git", "-C", dir, "config", "user.name", "Yeet Test"]];
+    }
+
+    // shellQuote: wraps plainly and escapes an embedded single quote as '\''.
+    - (void) testShellQuoteEscapesSingleQuote {
+        [self assert:([Publisher shellQuote:"abc"] == "'abc'")
+              message:"a plain value is wrapped in single quotes"];
+        [self assert:([Publisher shellQuote:"a'b"] == "'a'\\''b'")
+              message:"an embedded single quote becomes the '\\'' sequence"];
+    }
+
+    // Since 2026-11-24 git runs as an argv array (Process run:), so an argument that
+    // would have broken or injected a shell command line is just an argument. The
+    // commit message below is a shell command; a shelled-out `-m` would have run it.
+    - (void) testArgumentsAreLiteralNoShell {
+        String base = [self _work:"literal"];
+        String proj = (base ++ "/proj");
+        [OS mkdir:proj];
+        [self _project:proj ns:"Acme.Literal"];
+        [self assert:([Publisher initRepository:proj] == 0) message:"git init succeeds"];
+        [self _identity:proj];
+        String canary = (base ++ "/pwned");
+        String msg = ("$(touch " ++ (canary ++ "); it's \"quoted\" `too`"));
+        [self assert:([Publisher commitAll:proj message:msg] == 0) message:"commit with a hostile message succeeds"];
+        [self assert:(![File exists:canary]) message:"the message was never interpreted by a shell"];
+        ProcessResult r = [Process run:@["git", "-C", proj, "log", "-1", "--pretty=%s"]];
+        [self assert:([[r stdoutText] trimmed] == msg) message:"the message is stored verbatim"];
+    }
+
+    // The full write path, verified by reading the remote back.
+    - (void) testInitCommitTagPushRoundTrips {
+        String base = [self _work:"roundtrip"];
+        String proj = (base ++ "/proj");
+        String bare = (base ++ "/remote.git");
+
+        [OS mkdir:proj];
+        [self _project:proj ns:"Acme.Widget"];
+        // A bare repo whose default branch is main, so a later clone checks out
+        // the branch we push without a detached/unborn-HEAD surprise.
+        [Process run:@["git", "init", "--bare", "-b", "main", "-q", bare]];
+
+        // Empty remote → no refs (this is what a first publish requires).
+        [self assert:(![Publisher remoteHasRefs:bare])
+              message:"a fresh bare repo advertises no refs"];
+
+        // init → identity → commit → tag
+        [self assert:([Publisher initRepository:proj] == 0) message:"git init succeeds"];
+        [self _identity:proj];
+        [self assert:([Publisher commitAll:proj message:"Acme.Widget 0.1.0"] == 0)
+              message:"commit succeeds"];
+        [self assert:([Publisher tagAnnotated:proj tag:"v0.1.0" message:"Acme.Widget 0.1.0"] == 0)
+              message:"annotated tag succeeds"];
+
+        // push branch + tag
+        [self assert:([Publisher pushBranch:proj branch:"main" to:bare] == 0)
+              message:"push main succeeds"];
+        [self assert:([Publisher pushTag:proj tag:"v0.1.0" to:bare] == 0)
+              message:"push tag succeeds"];
+
+        // Remote is no longer empty.
+        [self assert:[Publisher remoteHasRefs:bare]
+              message:"remote advertises refs once something is pushed"];
+
+        // Round trip: clone the remote back and prove the payload arrived.
+        String back = (base ++ "/back");
+        [Process run:@["git", "clone", "-q", bare, back]];
+        [self assert:[File exists:(back ++ "/yeet.json")]
+              message:"pushed yeet.json is present in a fresh clone"];
+        [self assert:[File exists:(back ++ "/src/Stub.yeet")]
+              message:"pushed src/ is present in a fresh clone"];
+        ProcessResult tagRun = [Process run:@["git", "-C", back, "tag"]];
+        String tags = [[tagRun stdoutText] trimmed];
+        [self assert:(tags == "v0.1.0") message:"the annotated tag is present in a fresh clone"];
+
+        [Process run:@["rm", "-rf", base]];
+    }
+
+    // A non-empty remote is detectable, so a first publish can refuse it.
+    - (void) testRemoteHasRefsAfterPush {
+        String base = [self _work:"nonempty"];
+        String proj = (base ++ "/proj");
+        String bare = (base ++ "/remote.git");
+
+        [OS mkdir:proj];
+        [self _project:proj ns:"Acme.Widget"];
+        [Process run:@["git", "init", "--bare", "-b", "main", "-q", bare]];
+
+        [Publisher initRepository:proj];
+        [self _identity:proj];
+        [Publisher commitAll:proj message:"Acme.Widget 0.1.0"];
+        [Publisher pushBranch:proj branch:"main" to:bare];
+
+        [self assert:[Publisher remoteHasRefs:bare]
+              message:"a remote with a pushed branch is seen as non-empty"];
+
+        [Process run:@["rm", "-rf", base]];
+    }
+
+    - (void) testRedactHidesCredentials {
+        [self assert:([Publisher redact:"https://user:tok@host/x.git"] == "https://***@host/x.git")
+              message:"userinfo between :// and @ is masked"];
+        [self assert:([Publisher redact:"https://host/x.git"] == "https://host/x.git")
+              message:"a url without credentials is unchanged"];
+        [self assert:([Publisher redact:"/tmp/bare.git"] == "/tmp/bare.git")
+              message:"a bare local path is unchanged"];
+        [self assert:([Publisher redact:"git@github.com:acme/x.git"] == "git@github.com:acme/x.git")
+              message:"an scp-style ssh url (no scheme) is unchanged"];
+    }
+
+    // publishDir drives the whole write sequence in one call. It needs a
+    // committer identity. A test must never write the developer's global git
+    // config, so the repository is created first with a repo-local identity;
+    // publishDir's own `git init` is idempotent and keeps that config.
+    - (void) testPublishDirRoundTrips {
+        String base = [self _work:"composite"];
+        String proj = (base ++ "/proj");
+        String bare = (base ++ "/remote.git");
+        [OS mkdir:proj];
+        [self _project:proj ns:"Acme.Thing"];
+        [Process run:@["git", "init", "-b", "main", "-q", proj]];
+        [Process run:@["git", "-C", proj, "config", "user.email", "ci@yeet.local"]];
+        [Process run:@["git", "-C", proj, "config", "user.name", "Yeet CI"]];
+        [Process run:@["git", "init", "--bare", "-b", "main", "-q", bare]];
+
+        Int rc = [Publisher publishDir:proj to:bare tag:"v2.3.4" message:"Acme.Thing 2.3.4"];
+        [self assert:(rc == 0) message:"publishDir reports success"];
+        [self assert:[Publisher remoteHasRefs:bare] message:"remote is populated after publishDir"];
+
+        String back = (base ++ "/back");
+        [Process run:@["git", "clone", "-q", bare, back]];
+        [self assert:[File exists:(back ++ "/yeet.json")] message:"content was pushed by publishDir"];
+        ProcessResult tagRun = [Process run:@["git", "-C", back, "tag"]];
+        String tags = [[tagRun stdoutText] trimmed];
+        [self assert:(tags == "v2.3.4") message:"tag was pushed by publishDir"];
+
+        [Process run:@["rm", "-rf", base]];
+    }
+}

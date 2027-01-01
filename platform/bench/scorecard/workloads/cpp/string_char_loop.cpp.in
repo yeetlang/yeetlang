@@ -1,0 +1,16 @@
+// Scorecard fixture — cpp.string_char_loop. The C++ twin of arithmetic.string_char_loop: index
+// a std::string and compare one character. @N@ is substituted.
+#include <cstdint>
+#include <cstdio>
+#include <string>
+
+int main() {
+    const std::string text = "the quick brown fox jumps over the lazy dog\n";
+    const int64_t size = (int64_t)text.size();
+    int64_t hits = 0;
+    for (int64_t i = 0; i < @N@LL; ++i) {
+        if (text[(size_t)(i % size)] == 'o') ++hits;
+    }
+    std::printf("loop %lld\n", (long long)hits);
+    return 0;
+}

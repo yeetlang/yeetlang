@@ -1,0 +1,1 @@
+ParseError: readonly property 'species' takes no initialiser — it is set once, in init (self.species = …). A value fixed at the declaration is a const: const String species = …; @ L2:5 [READONLY 'readonly']

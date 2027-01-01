@@ -1,0 +1,152 @@
+import Yeet.Database.SQLite: DB, DBRow, SQLiteException;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        [out writeLine:"=== SQLite Module Test ==="];
+
+        const db = [DB open:"/tmp/yeet_sqlite_test.db"];
+
+        // --- Test 1: exec DDL ---
+        [out writeLine:"Test 1 - create table:"];
+        [db exec:"DROP TABLE IF EXISTS animals"];
+        [db exec:"CREATE TABLE animals (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, species TEXT NOT NULL, age INTEGER)"];
+        [out writeLine:"  ok"];
+
+        // --- Test 2: exec with params (INSERT) ---
+        [out writeLine:"Test 2 - insert rows:"];
+        Array params1 = [Array initWithType:String];
+        [params1 append:"Rex"];
+        [params1 append:"Dog"];
+        [params1 append:"4"];
+        [db exec:"INSERT INTO animals (name, species, age) VALUES (?, ?, ?)" params:params1];
+
+        Array params2 = [Array initWithType:String];
+        [params2 append:"Whiskers"];
+        [params2 append:"Cat"];
+        [params2 append:"7"];
+        [db exec:"INSERT INTO animals (name, species, age) VALUES (?, ?, ?)" params:params2];
+
+        Array params3 = [Array initWithType:String];
+        [params3 append:"Goldie"];
+        [params3 append:"Fish"];
+        [params3 append:"1"];
+        [db exec:"INSERT INTO animals (name, species, age) VALUES (?, ?, ?)" params:params3];
+        [out writeLine:"  inserted 3 rows"];
+
+        // --- Test 3: lastInsertId ---
+        [out writeLine:"Test 3 - lastInsertId:"];
+        const lastId = [db lastInsertId];
+        [out writeLine:$"  last insert id: {lastId}"];
+
+        // --- Test 4: query all rows ---
+        [out writeLine:"Test 4 - query all:"];
+        const rows = [db query:"SELECT * FROM animals ORDER BY id"];
+        [out writeLine:$"  row count: {[rows count]}"];
+        [rows forEach:@(DBRow)row do:{
+            ConsoleStream out = [Console stdout];
+            const name    = [row text:"name"]    ?? "null";
+            const species = [row text:"species"] ?? "null";
+            const age     = [row int:"age"]      ?? 0;
+            [out writeLine:$"  {name} the {species} (age {age})"];
+        }];
+
+        // --- Test 5: query with params ---
+        [out writeLine:"Test 5 - query with params (age > 3):"];
+        Array qp = [Array initWithType:String];
+        [qp append:"3"];
+        const older = [db query:"SELECT name, age FROM animals WHERE age > ? ORDER BY age DESC" params:qp];
+        [out writeLine:$"  found: {[older count]} row(s)"];
+        [older forEach:@(DBRow)row do:{
+            ConsoleStream out = [Console stdout];
+            const name = [row text:"name"] ?? "null";
+            const age  = [row int:"age"]   ?? 0;
+            [out writeLine:$"  {name} — age {age}"];
+        }];
+
+        // --- Test 6: queryOne ---
+        [out writeLine:"Test 6 - queryOne:"];
+        const one = [db queryOne:"SELECT * FROM animals WHERE species = 'Cat'"];
+        if (one != null) {
+            const name = [one text:"name"] ?? "null";
+            [out writeLine:$"  found: {name}"];
+        }
+
+        // --- Test 7: queryOne with params ---
+        [out writeLine:"Test 7 - queryOne with params:"];
+        Array qop = [Array initWithType:String];
+        [qop append:"Rex"];
+        const rex = [db queryOne:"SELECT * FROM animals WHERE name = ?" params:qop];
+        if (rex != null) {
+            const name    = [rex text:"name"]    ?? "null";
+            const species = [rex text:"species"] ?? "null";
+            const age     = [rex int:"age"]      ?? 0;
+            [out writeLine:$"  {name} is a {species} aged {age}"];
+        }
+
+        // --- Test 8: queryOne returns null for no match ---
+        [out writeLine:"Test 8 - queryOne no match:"];
+        const missing = [db queryOne:"SELECT * FROM animals WHERE name = 'Dragon'"];
+        if (missing == null) {
+            [out writeLine:"  correctly returned null"];
+        }
+
+        // --- Test 9: columnNames ---
+        [out writeLine:"Test 9 - columnNames:"];
+        const first = [db queryOne:"SELECT * FROM animals LIMIT 1"];
+        if (first != null) {
+            const cols = [first columnNames];
+            [out writeLine:$"  columns: {[cols count]}"];
+            [cols forEach:@(String)col do:{
+                ConsoleStream out = [Console stdout];
+                [out writeLine:$"    - {col}"];
+            }];
+        }
+
+        // --- Test 10: float column ---
+        [out writeLine:"Test 10 - float column:"];
+        [db exec:"CREATE TABLE IF NOT EXISTS prices (item TEXT, amount REAL)"];
+        Array fp = [Array initWithType:String];
+        [fp append:"apple"];
+        [fp append:"1.99"];
+        [db exec:"INSERT INTO prices (item, amount) VALUES (?, ?)" params:fp];
+        const pr = [db queryOne:"SELECT * FROM prices WHERE item = 'apple'"];
+        if (pr != null) {
+            const amount = [pr float:"amount"] ?? 0.0;
+            [out writeLine:$"  apple costs {amount}"];
+        }
+
+        // --- Test 11: try/catch on bad SQL ---
+        [out writeLine:"Test 11 - bad SQL exception:"];
+        try {
+            [db exec:"THIS IS NOT SQL"];
+        } catch:(SQLiteException)e {
+            [out writeLine:$"  caught: {e.message}"];
+        }
+
+        // --- Test 12: UPDATE ---
+        [out writeLine:"Test 12 - UPDATE:"];
+        Array up = [Array initWithType:String];
+        [up append:"5"];
+        [up append:"Rex"];
+        [db exec:"UPDATE animals SET age = ? WHERE name = ?" params:up];
+        Array chk = [Array initWithType:String];
+        [chk append:"Rex"];
+        const updated = [db queryOne:"SELECT age FROM animals WHERE name = ?" params:chk];
+        if (updated != null) {
+            const age = [updated int:"age"] ?? 0;
+            [out writeLine:$"  Rex new age: {age}"];
+        }
+
+        // --- Test 13: DELETE ---
+        [out writeLine:"Test 13 - DELETE:"];
+        Array dp = [Array initWithType:String];
+        [dp append:"Fish"];
+        [db exec:"DELETE FROM animals WHERE species = ?" params:dp];
+        const afterDelete = [db query:"SELECT * FROM animals ORDER BY id"];
+        [out writeLine:$"  rows after delete: {[afterDelete count]}"];
+
+        [db close];
+        [out writeLine:"=== All SQLite tests passed ==="];
+    }
+}

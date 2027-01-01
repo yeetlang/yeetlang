@@ -1,0 +1,2172 @@
+
+import Yeet.Parser: FPart, NPart, Node, PErr, Token, TokenStream;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// YeetParse — a faithful Yeet port of parser.py's recursive-descent parser.
+//
+// Every parse_* method mirrors its Python counterpart: same grammar, same node
+// positions (each node stamps line/col from the same token parser.py uses), and
+// the same first-error behaviour (a PErr is thrown carrying the offending token,
+// exactly where parser.py raises ParseError). It builds a generic Node tree
+// (see Node.yeet) and the caller serializes it to JSON.
+//
+// Like parser.py it decides the SHAPE of a program and never the KIND of a name:
+// there is one name token (IDENTIFIER), and a bare name in an expression leaves
+// here as a NameExpr. Whether `Animal`, `dog` or `WIDTH` is a type or a value is
+// a lookup done after parsing (transpiler/resolve_names.py), the same one for
+// both parsers — never a matter of how the name is spelt.
+//
+// Fields left at their ast_nodes dataclass default are simply not set here — the
+// bridge's generic kwargs reconstruction fills the default, and the golden
+// serializer prints it. So is_const=False, params=[], visibility='public',
+// value=None, etc. are produced by omission, matching the frozen contract.
+// ─────────────────────────────────────────────────────────────────────────────
+
+class YeetParse {
+    strong { TokenStream ts; }
+    // False only while parsing an expression that a block follows directly (the
+    // subject of `match x {`, the count of `repeat n {`): there a bare `name {`
+    // is the name and then the block, never an enum literal. See
+    // parseBlockHeaderExpression.
+    Bool enumLiteralOk = true;
+
+    - initFromText:(String)text {
+        self.ts = [TokenStream initFromText:text];
+    }
+
+    // Wrap an existing token stream — used to parse one interpolation {slot} from
+    // the tokens the lexer already produced for it.
+    - initFromStream:(TokenStream)stream {
+        self.ts = stream;
+    }
+
+    // ── cursor wrappers ───────────────────────────────────────────────────────
+    - (Token) cur { return [self.ts current]; }
+    - (Token) pk:(Int)o { return [self.ts peek:o]; }
+    - (Bool) chk:(String)t { return [self.ts checkType:t]; }
+    - (Bool) chkv:(String)t v:(String)v { return [self.ts checkTypeVal:t val:v]; }
+    - (Token) adv { return [self.ts advance]; }
+    - (Token) exp:(String)t { return [self.ts expect:t]; }
+    - (Token) expv:(String)t v:(String)v { return [self.ts expectVal:t val:v]; }
+    - (Bool) mtch:(String)t { return [self.ts matchType:t]; }
+    - (Bool) end { return [self.ts atEnd]; }
+    - (void) expectSemicolon { [self.ts expect:"SEMICOLON"]; }
+
+    - (void) bail:(String)msg {
+        Token t = [self cur];
+        throw [PErr initMsg:msg tok:t];
+    }
+
+    // A token's text as a message quotes it: at most 40 characters, so a diagnostic
+    // never echoes unbounded input. Mirrors parser.py echo_token.
+    - (String) echo:(String)text {
+        if ([text length] <= 40) { return text; }
+        return ([text substring:0 length:40] ++ "…");
+    }
+
+    // The token that stands where a word is wanted (a name, a selector part, a
+    // case, a binding). Lenient about which word, but an interpolated string is
+    // not one. Mirrors parser.py take_word.
+    - (Token) advWord {
+        if ([self chk:"FSTRING"]) {
+            throw [PErr initMsg:"Expected IDENTIFIER" tok:[self cur]];
+        }
+        return [self adv];
+    }
+
+    // A name where the grammar wants one; `what` says which ("a type name",
+    // "a class name", …). Any identifier is a name, however it is spelt.
+    // Mirrors parser.py expect_name.
+    - (Token) expName:(String)what {
+        if ([self chk:"IDENTIFIER"] == false) {
+            throw [PErr initMsg:("Expected " ++ what) tok:[self cur]];
+        }
+        return [self adv];
+    }
+
+    // ── node builders ─────────────────────────────────────────────────────────
+    - (Node) nodeAt:(String)ty tok:(Token)t {
+        Node n = [Node initType:ty];
+        [n setPos:t.line col:t.col];
+        return n;
+    }
+    - (Node) nodeLC:(String)ty line:(Int)ln col:(Int)cl {
+        Node n = [Node initType:ty];
+        [n setPos:ln col:cl];
+        return n;
+    }
+    - (Array#Node) nodeList { return [Array initWithType:Node]; }
+    - (Array#String) strList { return [Array initWithType:String]; }
+
+    // Parse one interpolation {slot}'s already-lexed tokens as a single
+    // expression, mirroring parser.py _build_interpolation: a sub-parser over the
+    // slot's own token stream; anything past the lone trailing EOF means the slot
+    // held more than one expression.
+    - (Node) parseSlotExpr:(FPart)fp {
+        TokenStream sub = [TokenStream initFromTokens:fp.slotToks];
+        YeetParse p = [YeetParse initFromStream:sub];
+        Node e = [p parseExpression];
+        if ([p end] == false) {
+            [p bail:"interpolation slot must be a single expression"];
+        }
+        return e;
+    }
+
+    - (Bool) isSelectorToken:(String)tt {
+        if (tt == "IDENTIFIER") { return true; }
+        if (tt == "INIT") { return true; }
+        if (tt == "DO") { return true; }
+        if (tt == "WITH") { return true; }
+        if (tt == "CATCH") { return true; }
+        if (tt == "REPEAT") { return true; }
+        if (tt == "RETURN") { return true; }
+        if (tt == "BREAK") { return true; }
+        if (tt == "CONTINUE") { return true; }
+        if (tt == "AS") { return true; }
+        if (tt == "IN") { return true; }
+        if (tt == "IMPORT") { return true; }
+        return false;
+    }
+
+    // True if `s` is an identifier word (letter/underscore start, then
+    // letters/digits/underscores) — the Yeet analogue of Python str.isidentifier().
+    - (Bool) isIdentWord:(String)s {
+        const n = [s length];
+        if (n == 0) { return false; }
+        const c0 = [s charAt:0];
+        if (([c0 isLetter] == false) && (c0 != "_")) { return false; }
+        Int i = 1;
+        until (i >= n) {
+            const c = [s charAt:i];
+            if (([c isAlphanumeric] == false) && (c != "_")) { return false; }
+            i = i + 1;
+        }
+        return true;
+    }
+
+    // Mirror of parser.py's _at_keyword_selector: a reserved word used as a
+    // selector label (e.g. `find:x in:s`) — any identifier-valued token directly
+    // followed by ':'. Lets a reserved word be a selector keyword, as in Obj-C.
+    - (Bool) atKeywordSelector {
+        Token t = [self cur];
+        if ([self isIdentWord:t.value] == false) { return false; }
+        Token p1 = [self pk:1];
+        return (p1.type == "COLON");
+    }
+
+    - (Bool) isInitSelector:(String)v {
+        if (v == "init") { return true; }
+        if ([v startsWith:"init"]) {
+            if ([v length] > 4) {
+                const c5 = [v charAt:4];
+                return [c5 isUppercase];
+            }
+        }
+        return false;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Top-level
+    // ─────────────────────────────────────────────────────────────────────────
+    - (Node) parse {
+        Node prog = [Node initType:"Program"];
+        Array imports = [self nodeList];
+        Array decls = [self nodeList];
+        until ([self end]) {
+            if ([self chkv:"IDENTIFIER" v:"include"]) {
+                // `include` left the language in imports v0.14 (M5); the word
+                // is an identifier now, and at the top level it gets this error.
+                [self bail:"`include` was removed in v0.14; files join a module by folder — use `import` (run `yeet migrate` to rewrite this project)"];
+            } else if ([self chk:"IMPORT"]) {
+                [imports append:[self parseImport]];
+            } else if ([self chk:"CLASS"]) {
+                [decls append:[self parseClass]];
+            } else if ([self chkv:"IDENTIFIER" v:"serialized"] && [self.ts peek:1].type == "CLASS") {
+                // `serialized class X` — removed by Homelane D17:
+                // every class is homed; the keyword has no meaning left. Mirrors parser.py.
+                [self bail:"`serialized` is no longer a keyword: every class is homed on the lane that created it and calls from other lanes are marshalled to it (Homelane D17) — write `class X`"];
+            } else if ([self chk:"ENUM"]) {
+                [decls append:[self parseEnum]];
+            } else if ([self chk:"PROTOCOL"]) {
+                [decls append:[self parseProtocol]];
+            } else if ([self chk:"EXTEND"]) {
+                [decls append:[self parseExtend]];
+            } else {
+                [self bail:"Expected top-level declaration (class, enum, protocol, extend, import)"];
+            }
+        }
+        if ([imports count] > 0) { [prog setList:"imports" v:imports]; }
+        if ([decls count] > 0) { [prog setList:"declarations" v:decls]; }
+        return prog;
+    }
+
+    - (Node) parseImport {
+        Token tok = [self exp:"IMPORT"];
+        StringBuilder name = [StringBuilder init];
+        [name append:[self expName:"a namespace name"].value];
+        until ([self chk:"DOT"] == false) {
+            [self adv];
+            [name append:"."];
+            [name append:[self expName:"a namespace name"].value];
+        }
+        const nm = [name toString];
+        Node n = [self nodeAt:"ImportDecl" tok:tok];
+        [n setStr:"module" v:nm];
+        [n setStr:"path" v:nm];
+
+        // The colon form lists the names the file uses: `import Path: Name,
+        // Name as Alias, Type+Category;` (imports D4, D10). A bare `import Path;`
+        // takes no list — names stays empty.
+        Array names = [self nodeList];
+        Array seen = [Array initWithType:String];
+        if ([self mtch:"COLON"]) {
+            Bool more = true;
+            until (more == false) {
+                Token ntok = [self cur];
+                if ([self chk:"IDENTIFIER"] == false) {
+                    [self bail:("Expected a type name in the import list of '" ++ nm ++ "'")];
+                }
+                const nmName = [self advWord].value;
+                Bool ext = [self mtch:"PLUS"];
+                Bool hasCat = false;
+                String category = "";
+                if (ext) {
+                    if ([self chk:"IDENTIFIER"] == false) {
+                        [self bail:("'" ++ nmName ++ "+' must name a category, e.g. " ++ nmName ++ "+Truncation; extensions are imported by category")];
+                    }
+                    category = [self advWord].value;
+                    hasCat = true;
+                }
+                if (([self chk:"AS"]) && ext) {
+                    const shown = hasCat ? (nmName ++ "+" ++ category) : nmName;
+                    [self bail:("'" ++ shown ++ "' imports extensions and takes no alias")];
+                }
+                Bool hasAlias = false;
+                String alias = "";
+                if ([self mtch:"AS"]) {
+                    alias = [self expName:"a type name"].value;
+                    hasAlias = true;
+                }
+                // Reject a name listed twice (keyed on name + extension-flag +
+                // category, as the Python parser does).
+                const shown = hasCat ? (nmName ++ "+" ++ category) : nmName;
+                String key = nmName ++ "|";
+                if (ext) { key = key ++ "E"; }
+                key = key ++ ("|" ++ category);
+                repeat [seen count] as si {
+                    if ([seen at:si] == key) {
+                        [self bail:("'" ++ shown ++ "' is listed twice in the import of '" ++ nm ++ "'")];
+                    }
+                }
+                [seen append:key];
+                Node imp = [self nodeAt:"ImportName" tok:ntok];
+                [imp setStr:"name" v:nmName];
+                if (hasAlias) { [imp setStr:"alias" v:alias]; } else { [imp setNull:"alias"]; }
+                [imp setBool:"extensions" v:ext];
+                if (hasCat) { [imp setStr:"category" v:category]; } else { [imp setNull:"category"]; }
+                [names append:imp];
+                more = [self mtch:"COMMA"];
+            }
+        }
+        [self expectSemicolon];
+        [n setList:"names" v:names];
+        return n;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Class
+    // ─────────────────────────────────────────────────────────────────────────
+    - (Node) parseClass {
+        Token tok = [self exp:"CLASS"];
+        const name = [self expName:"a class name"].value;
+        Node n = [self nodeAt:"ClassDecl" tok:tok];
+        [n setStr:"name" v:name];
+
+        if ([self mtch:"COLON"]) {
+            const sc = [self expName:"a type name"].value;
+            [n setStr:"superclass" v:sc];
+        }
+
+        Array protos = [self strList];
+        if ([self mtch:"LANGLE"]) {
+            [protos append:[self expName:"a protocol name"].value];
+            until ([self mtch:"COMMA"] == false) {
+                [protos append:[self expName:"a protocol name"].value];
+            }
+            [self exp:"RANGLE"];
+        }
+        if ([protos count] > 0) { [n setStrList:"protocols" v:protos]; }
+
+        [self exp:"LBRACE"];
+        Array members = [self parseClassBody];
+        [self exp:"RBRACE"];
+        if ([members count] > 0) { [n setList:"members" v:members]; }
+        return n;
+    }
+
+    - (Array#Node) parseClassBody {
+        Array members = [self nodeList];
+        until (([self chk:"RBRACE"]) || ([self end])) {
+            Node m = [self parseClassMember:"public"];
+            if (m != null) { [members append:m]; }
+        }
+        return members;
+    }
+
+    - (Node) parseClassMember:(String)visibility {
+        if (([self chk:"PRIVATE"]) || ([self chk:"PROTECTED"])) {
+            return [self parseVisibilityBlock];
+        }
+        if (([self chk:"WEAK"]) || ([self chk:"STRONG"])) {
+            return [self parseWeakStrongBlock];
+        }
+        if (([self chk:"MINUS"]) || ([self chk:"PLUS"])) {
+            const isClass = [self chk:"PLUS"];
+            Token p1 = [self pk:1];
+            if (p1.type == "LPAREN") {
+                Node m = [self parseMethod:isClass];
+                [m setStr:"visibility" v:visibility];
+                return m;
+            } else if ((p1.type == "IDENTIFIER") || (p1.type == "INIT")) {
+                // No return-type parens follow the sigil. Either a constructor
+                // (init-selector) — which must be an instance method; '+ init…'
+                // is rejected — or a method with its return type omitted, which
+                // is no longer allowed (declare it, even '(void)').
+                const nextVal = p1.value;
+                if ([self isInitSelector:nextVal]) {
+                    if (isClass) {
+                        [self bail:("a constructor ('" ++ nextVal ++ "') must be declared with '-' (an instance method) — it initialises the new instance's own properties. Change the '+' to '-'.")];
+                    }
+                    Node initNode = [self parseInitMethod];
+                    [initNode setStr:"visibility" v:visibility];
+                    return initNode;
+                }
+                const sigil = isClass ? "+" : "-";
+                throw [PErr initMsg:("method '" ++ nextVal ++ "' has no return type. Declare it explicitly — use '(void)' if it returns nothing (e.g. '" ++ sigil ++ " (void) " ++ nextVal ++ "'), or name the type it returns.") tok:[self cur]];   // (was bail: + an unreachable `return null`)
+            }
+        }
+        if ([self chk:"COMPUTED"]) {
+            return [self parseComputedProperty];
+        }
+        if ([self chk:"CONST"] || [self chk:"READONLY"]) {
+            return [self parseProperty];
+        }
+        // A property starts with its type: a name followed by the property's
+        // name or by `?`.
+        if ([self chk:"IDENTIFIER"]) {
+            Token p1 = [self pk:1];
+            if ((p1.type == "IDENTIFIER") || (p1.type == "QUESTION")) {
+                return [self parseProperty];
+            }
+        }
+        if ([self chk:"IDENTIFIER"]) {
+            Token c = [self cur];
+            if ((c.value == "Array") || (c.value == "Set") || (c.value == "Map")) {
+                Token p1 = [self pk:1];
+                if (p1.type == "HASH") { return [self parseProperty]; }
+            }
+        }
+        throw [PErr initMsg:"Unexpected token in class body" tok:[self cur]];   // (was bail: + an unreachable `return null`)
+    }
+
+    - (Node) parseVisibilityBlock {
+        Token tok = [self adv];
+        const vis = tok.value;
+        [self exp:"LBRACE"];
+        Array members = [self nodeList];
+        until (([self chk:"RBRACE"]) || ([self end])) {
+            if (([self chk:"PRIVATE"]) || ([self chk:"PROTECTED"])) {
+                Token bad = [self cur];
+                [self bail:("'" ++ bad.value ++ "' block cannot be nested inside a '" ++ vis ++ "' block — use separate top-level blocks instead")];
+            }
+            Node m = [self parseClassMember:vis];
+            if (m != null) { [members append:m]; }
+        }
+        [self exp:"RBRACE"];
+        Node n = [self nodeAt:"VisibilityBlock" tok:tok];
+        [n setStr:"visibility" v:vis];
+        if ([members count] > 0) { [n setList:"members" v:members]; }
+        return n;
+    }
+
+    - (Node) parseWeakStrongBlock {
+        Token tok = [self adv];
+        const isWeak = (tok.type == "WEAK");
+        [self exp:"LBRACE"];
+        Array members = [self nodeList];
+        until (([self chk:"RBRACE"]) || ([self end])) {
+            Node m = [self parseClassMember:"public"];
+            if (m != null) { [members append:m]; }
+        }
+        [self exp:"RBRACE"];
+        Node n = isWeak ? [self nodeAt:"WeakBlock" tok:tok] : [self nodeAt:"StrongBlock" tok:tok];
+        if ([members count] > 0) { [n setList:"members" v:members]; }
+        return n;
+    }
+
+    - (Bool) isClassConstType:(String)nm {
+        if (nm == "Int") { return true; }
+        if (nm == "Float") { return true; }
+        if (nm == "Bool") { return true; }
+        if (nm == "String") { return true; }
+        if (nm == "Array") { return true; }
+        if (nm == "Map") { return true; }
+        if (nm == "Set") { return true; }
+        return false;
+    }
+
+    // B12, mirroring parser.py: `const Type name = expr;` is bound at
+    // the declaration (the initialiser is required); `readonly Type name;` is set
+    // once, in init (no initialiser). Same messages, same offending token (the
+    // keyword).
+    - (Node) parseProperty {
+        Token kw = [self cur];
+        const isConst = [self mtch:"CONST"];
+        Bool isReadonly = false;
+        if (!isConst) { isReadonly = [self mtch:"READONLY"]; }
+        Token tok = [self cur];
+        // Mirroring parser.py: every property states its type. `const NAME = 7;` /
+        // `readonly name;` name the real problem rather than "Expected SEMICOLON".
+        if (isConst || isReadonly) {
+            const nextType = [self pk:1].type;
+            if ((nextType == "EQUALS") || (nextType == "SEMICOLON")) {
+                if (isConst) {
+                    throw [PErr initMsg:("class constant '" ++ tok.value ++ "' has no type. A const declared in a class states its type explicitly: const Type " ++ tok.value ++ " = …;") tok:kw];
+                }
+                throw [PErr initMsg:("readonly property '" ++ tok.value ++ "' has no type. A readonly declared in a class states its type explicitly: readonly Type " ++ tok.value ++ ";") tok:kw];
+            }
+        }
+        Node typeAnn = [self parseTypeAnnotation];
+        const name = [self advWord].value;
+        Node? deflt = null;
+        if ([self mtch:"EQUALS"]) {
+            deflt = [self parseExpression];
+        }
+        [self expectSemicolon];
+        const tn = [typeAnn getStr:"name"];
+        if (isConst && (deflt == null)) {
+            throw [PErr initMsg:("const property '" ++ name ++ "' has no value. A const is bound to its value at the declaration (const " ++ tn ++ " " ++ name ++ " = …;). A value set once in init and never changed is a readonly property: readonly " ++ tn ++ " " ++ name ++ ";") tok:kw];
+        }
+        if (isReadonly && (deflt != null)) {
+            throw [PErr initMsg:("readonly property '" ++ name ++ "' takes no initialiser — it is set once, in init (self." ++ name ++ " = …). A value fixed at the declaration is a const: const " ++ tn ++ " " ++ name ++ " = …;") tok:kw];
+        }
+        Node n = [self nodeAt:"PropertyDecl" tok:tok];
+        [n setStr:"name" v:name];
+        [n setNode:"type_annotation" v:typeAnn];
+        if (isConst) { [n setBool:"is_const" v:true]; }
+        if (isReadonly) { [n setBool:"is_readonly" v:true]; }
+        if (deflt != null) { [n setNode:"default_value" v:deflt]; }
+        Bool isClassConst = false;
+        if (isConst) {
+            if (deflt != null) {
+                if ([self isClassConstType:tn]) { isClassConst = true; }
+            }
+        }
+        if (isClassConst) { [n setBool:"is_class_const" v:true]; }
+        return n;
+    }
+
+    - (Node) parseComputedProperty {
+        Token tok = [self exp:"COMPUTED"];
+        Node typeAnn = [self parseTypeAnnotation];
+        const name = [self advWord].value;
+        [self exp:"LBRACE"];
+        Array getter = [self nodeList];
+        String setterParam = "";
+        Bool hasSetterParam = false;
+        Array setter = [self nodeList];
+        Bool hasSetter = false;
+        until (([self chk:"RBRACE"]) || ([self end])) {
+            if ([self chkv:"IDENTIFIER" v:"get"]) {
+                [self adv];
+                [self exp:"LBRACE"];
+                getter = [self parseBlock];
+                [self exp:"RBRACE"];
+            } else if ([self chkv:"IDENTIFIER" v:"set"]) {
+                [self adv];
+                [self exp:"LPAREN"];
+                setterParam = [self advWord].value;
+                hasSetterParam = true;
+                [self exp:"RPAREN"];
+                [self exp:"LBRACE"];
+                setter = [self parseBlock];
+                hasSetter = true;
+                [self exp:"RBRACE"];
+            } else {
+                [self bail:"Expected 'get' or 'set' in computed property"];
+            }
+        }
+        [self exp:"RBRACE"];
+        Node n = [self nodeAt:"ComputedPropertyDecl" tok:tok];
+        [n setStr:"name" v:name];
+        [n setNode:"type_annotation" v:typeAnn];
+        if ([getter count] > 0) { [n setList:"getter" v:getter]; }
+        if (hasSetterParam) { [n setStr:"setter_param" v:setterParam]; }
+        if (hasSetter) { [n setList:"setter" v:setter]; }
+        return n;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Methods
+    // ─────────────────────────────────────────────────────────────────────────
+    - (Node) methodParam:(String)keyword type:(Node)ta name:(String)nm {
+        Node p = [Node initType:"MethodParam"];   // no position
+        [p setStr:"keyword" v:keyword];
+        [p setNode:"type_annotation" v:ta];
+        [p setStr:"name" v:nm];
+        return p;
+    }
+
+
+    - (Node) parseVoidMethod:(Bool)isClass {
+        Token tok = [self adv];           // - or +
+        Token nameTok = [self adv];       // selector root
+        const firstSelector = nameTok.value;
+        Array selectorParts = [self strList];
+        [selectorParts append:firstSelector];
+        Array params = [self nodeList];
+
+        if ([self mtch:"COLON"]) {
+            [self exp:"LPAREN"];
+            Node pt = [self parseTypeAnnotation];
+            [self exp:"RPAREN"];
+            const pn = [self advWord].value;
+            [params append:[self methodParam:firstSelector type:pt name:pn]];
+            until (([self chk:"LBRACE"]) || ([self end])) {
+                Token c = [self cur];
+                if (c.type == "IDENTIFIER") {
+                    const kw = [self advWord].value;
+                    [self exp:"COLON"];
+                    [selectorParts append:kw];
+                    [self exp:"LPAREN"];
+                    Node pt2 = [self parseTypeAnnotation];
+                    [self exp:"RPAREN"];
+                    const pn2 = [self advWord].value;
+                    [params append:[self methodParam:kw type:pt2 name:pn2]];
+                } else {
+                    break;
+                }
+            }
+        }
+
+        [self exp:"LBRACE"];
+        Array body = [self parseBlock];
+        [self exp:"RBRACE"];
+
+        Node n = [self nodeAt:"MethodDecl" tok:tok];
+        if (isClass) { [n setBool:"is_class_method" v:true]; }
+        Node voidType = [Node initType:"TypeAnnotation"];   // unstamped -> @L0:0
+        [voidType setStr:"name" v:"void"];
+        [n setNode:"return_type" v:voidType];
+        [n setStrList:"selector_parts" v:selectorParts];
+        if ([params count] > 0) { [n setList:"params" v:params]; }
+        if ([body count] > 0) { [n setList:"body" v:body]; }
+        return n;
+    }
+
+    - (Node) parseInitMethod {
+        Token tok = [self adv];           // - or +
+        Token nameTok = [self adv];       // init or initWithXxx
+        const firstSelector = nameTok.value;
+        Array selectorParts = [self strList];
+        [selectorParts append:firstSelector];
+        Array params = [self nodeList];
+
+        if ([self mtch:"COLON"]) {
+            [self exp:"LPAREN"];
+            Node pt = [self parseTypeAnnotation];
+            [self exp:"RPAREN"];
+            const pn = [self advWord].value;
+            [params append:[self methodParam:firstSelector type:pt name:pn]];
+            until (([self chk:"LBRACE"]) || ([self end])) {
+                Token c = [self cur];
+                if ((c.type == "IDENTIFIER") || ([self atKeywordSelector])) {
+                    const kw = [self advWord].value;
+                    [self exp:"COLON"];
+                    [selectorParts append:kw];
+                    [self exp:"LPAREN"];
+                    Node pt2 = [self parseTypeAnnotation];
+                    [self exp:"RPAREN"];
+                    const pn2 = [self advWord].value;
+                    [params append:[self methodParam:kw type:pt2 name:pn2]];
+                } else {
+                    break;
+                }
+            }
+        }
+
+        [self exp:"LBRACE"];
+        Array body = [self parseBlock];
+        [self exp:"RBRACE"];
+
+        Node n = [self nodeAt:"InitDecl" tok:tok];
+        [n setStrList:"selector_parts" v:selectorParts];
+        if ([params count] > 0) { [n setList:"params" v:params]; }
+        if ([body count] > 0) { [n setList:"body" v:body]; }
+        return n;
+    }
+
+    - (Node) parseMethod:(Bool)isClass {
+        Token tok = [self adv];           // - or +
+        [self exp:"LPAREN"];
+        Node returnType = [self parseTypeAnnotation];
+        [self exp:"RPAREN"];
+
+        Array selectorParts = [self strList];
+        Array params = [self nodeList];
+
+        Token nameTok = [self adv];
+        const firstSelector = nameTok.value;
+
+        if ([self mtch:"COLON"]) {
+            [selectorParts append:firstSelector];
+            [self exp:"LPAREN"];
+            Node pt = [self parseTypeAnnotation];
+            [self exp:"RPAREN"];
+            const pn = [self advWord].value;
+            [params append:[self methodParam:firstSelector type:pt name:pn]];
+            until (([self chk:"LBRACE"]) || ([self end])) {
+                Token c = [self cur];
+                if ((c.type == "IDENTIFIER") || ([self atKeywordSelector])) {
+                    const kw = [self advWord].value;
+                    [self exp:"COLON"];
+                    [selectorParts append:kw];
+                    [self exp:"LPAREN"];
+                    Node pt2 = [self parseTypeAnnotation];
+                    [self exp:"RPAREN"];
+                    const pn2 = [self advWord].value;
+                    [params append:[self methodParam:kw type:pt2 name:pn2]];
+                } else {
+                    break;
+                }
+            }
+        } else {
+            [selectorParts append:firstSelector];
+        }
+
+        [self exp:"LBRACE"];
+        Array body = [self parseBlock];
+        [self exp:"RBRACE"];
+
+        Node n = [self nodeAt:"MethodDecl" tok:tok];
+        if (isClass) { [n setBool:"is_class_method" v:true]; }
+        [n setNode:"return_type" v:returnType];
+        [n setStrList:"selector_parts" v:selectorParts];
+        if ([params count] > 0) { [n setList:"params" v:params]; }
+        if ([body count] > 0) { [n setList:"body" v:body]; }
+        return n;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Enum
+    // ─────────────────────────────────────────────────────────────────────────
+    - (Node) parseEnum {
+        Token tok = [self exp:"ENUM"];
+        const name = [self expName:"an enum name"].value;
+        [self exp:"LBRACE"];
+        Array cases = [self nodeList];
+        Array methods = [self nodeList];
+
+        until (([self chk:"RBRACE"]) || ([self end])) {
+            Token p1 = [self pk:1];
+            if (([self chk:"MINUS"]) && (p1.type == "LPAREN")) {
+                [methods append:[self parseMethod:false]];
+            } else if (([self chk:"PLUS"]) && (p1.type == "LPAREN")) {
+                [methods append:[self parseMethod:true]];
+            } else {
+                if ([self chk:"COMMA"]) {
+                    [self bail:"enum cases are newline-separated, not comma-separated; remove the ','"];
+                }
+                Token caseTok = [self cur];
+                const cv = caseTok.value;
+                if (!([cv isLetter] || [cv startsWith:"_"])) {
+                    [self bail:"Expected an enum case name"];
+                }
+                const caseName = [self advWord].value;
+                if ([self chk:"LPAREN"]) {
+                    // `circle(Float radius)` read '(' as the next case.
+                    const shown = [self echo:caseName];
+                    [self bail:("an enum case's associated values are written '" ++ (shown ++
+                               (": { Type name; }', not '" ++ (shown ++ "(...)'"))))];
+                }
+                Array assoc = [self nodeList];
+                if ([self mtch:"COLON"]) {
+                    [self exp:"LBRACE"];
+                    until (([self chk:"RBRACE"]) || ([self end])) {
+                        Node avType = [self parseTypeAnnotation];
+                        const avName = [self advWord].value;
+                        Node av = [Node initType:"EnumAssocValue"];   // no position
+                        [av setStr:"name" v:avName];
+                        [av setNode:"type_annotation" v:avType];
+                        [assoc append:av];
+                        [self mtch:"SEMICOLON"];
+                    }
+                    [self exp:"RBRACE"];
+                }
+                Node ec = [Node initType:"EnumCase"];   // unstamped -> @L0:0
+                [ec setStr:"name" v:caseName];
+                if ([assoc count] > 0) { [ec setList:"associated_values" v:assoc]; }
+                [cases append:ec];
+            }
+        }
+
+        [self exp:"RBRACE"];
+        Node n = [self nodeAt:"EnumDecl" tok:tok];
+        [n setStr:"name" v:name];
+        if ([cases count] > 0) { [n setList:"cases" v:cases]; }
+        if ([methods count] > 0) { [n setList:"methods" v:methods]; }
+        return n;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Protocol
+    // ─────────────────────────────────────────────────────────────────────────
+    - (Node) parseProtocol {
+        Token tok = [self exp:"PROTOCOL"];
+        const name = [self expName:"a protocol name"].value;
+        [self exp:"LBRACE"];
+        Array methods = [self nodeList];
+        until (([self chk:"RBRACE"]) || ([self end])) {
+            // any token used to be taken as the sigil. Mirrors parser.py.
+            if ([self chk:"SEMICOLON"]) {
+                [self bail:"a protocol's method signature has no ';' — remove it"];
+            }
+            if (!([self chk:"MINUS"] || [self chk:"PLUS"])) {
+                [self bail:"a protocol lists method signatures, each starting with '-'"];
+            }
+            const isClass = [self chk:"PLUS"];
+            Token prefixTok = [self adv];     // - or + (a program's `+` is refused by codegen)
+            [self exp:"LPAREN"];
+            Node returnType = [self parseTypeAnnotation];
+            [self exp:"RPAREN"];
+
+            Array selectorParts = [self strList];
+            Array params = [self nodeList];
+            Token nameTok = [self adv];
+            const first = nameTok.value;
+
+            if ([self mtch:"COLON"]) {
+                [selectorParts append:first];
+                [self exp:"LPAREN"];
+                Node pt = [self parseTypeAnnotation];
+                [self exp:"RPAREN"];
+                const pn = [self advWord].value;
+                [params append:[self methodParam:first type:pt name:pn]];
+                until (([self chk:"RBRACE"]) || ([self end])) {
+                    Token c = [self cur];
+                    Token c1 = [self pk:1];
+                    // a reserved word may be a selector keyword (`fits:(Float)w in:(Float)h`),
+                    // as in parser.py parse_protocol (`_at_keyword_selector`)
+                    if (((c.type == "IDENTIFIER") && (c1.type == "COLON")) || ([self atKeywordSelector])) {
+                        const kw = [self advWord].value;
+                        [self exp:"COLON"];
+                        [selectorParts append:kw];
+                        [self exp:"LPAREN"];
+                        Node pt2 = [self parseTypeAnnotation];
+                        [self exp:"RPAREN"];
+                        const pn2 = [self advWord].value;
+                        [params append:[self methodParam:kw type:pt2 name:pn2]];
+                    } else {
+                        break;
+                    }
+                }
+            } else {
+                [selectorParts append:first];
+            }
+
+            Node m = [self nodeAt:"MethodDecl" tok:prefixTok];
+            if (isClass) { [m setBool:"is_class_method" v:true]; }
+            [m setNode:"return_type" v:returnType];
+            [m setStrList:"selector_parts" v:selectorParts];
+            if ([params count] > 0) { [m setList:"params" v:params]; }
+            [methods append:m];
+        }
+        [self exp:"RBRACE"];
+        Node n = [self nodeAt:"ProtocolDecl" tok:tok];
+        [n setStr:"name" v:name];
+        if ([methods count] > 0) { [n setList:"methods" v:methods]; }
+        return n;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Extend
+    // ─────────────────────────────────────────────────────────────────────────
+    - (Node) parseExtend {
+        Token tok = [self exp:"EXTEND"];
+        const target = [self expName:"a type name"].value;
+        Node n = [self nodeAt:"ExtendDecl" tok:tok];
+        [n setStr:"target" v:target];
+
+        // Every extension names a +Category after the target (imports D10); a bare
+        // `extend Target` is rejected.
+        if ([self mtch:"PLUS"] == false) {
+            [self bail:("'extend " ++ target ++ "' must name a category: write 'extend " ++ target ++ "+Category { … }'; every extension belongs to a category")];
+        }
+        if ([self chk:"IDENTIFIER"] == false) {
+            [self bail:("'extend " ++ target ++ "+' needs a category name after '+', e.g. extend " ++ target ++ "+Truncation")];
+        }
+        const category = [self advWord].value;
+        [n setStr:"category" v:category];
+
+        Array protos = [self strList];
+        if ([self mtch:"LANGLE"]) {
+            [protos append:[self expName:"a protocol name"].value];
+            until ([self mtch:"COMMA"] == false) {
+                [protos append:[self expName:"a protocol name"].value];
+            }
+            [self exp:"RANGLE"];
+        }
+        if ([protos count] > 0) { [n setStrList:"protocols" v:protos]; }
+
+        [self exp:"LBRACE"];
+        Array members = [self nodeList];
+        until (([self chk:"RBRACE"]) || ([self end])) {
+            [members append:[self parseExtendMember]];
+        }
+        [self exp:"RBRACE"];
+        if ([members count] > 0) { [n setList:"members" v:members]; }
+        return n;
+    }
+
+    - (Node) parseExtendMember {
+        if ([self chk:"PLUS"]) {
+            [self bail:"class (+) methods are not allowed in an extend block; extensions add instance methods only"];
+        }
+        if ([self chk:"MINUS"]) {
+            Token p1 = [self pk:1];
+            if (p1.type == "INIT") {
+                [self bail:"initialisers are not allowed in an extend block"];
+            }
+            if (p1.type == "IDENTIFIER") {
+                const nv = p1.value;
+                if ([self isInitSelector:nv]) {
+                    [self bail:"initialisers are not allowed in an extend block"];
+                }
+            }
+            if (p1.type == "LPAREN") {
+                return [self parseMethod:false];
+            }
+            if (p1.type == "IDENTIFIER") {
+                // A bare instance method with no return-type parens — the type
+                // must be declared, even '(void)' (as in a class body).
+                [self bail:("method '" ++ p1.value ++ "' has no return type. Declare it explicitly — use '(void)' if it returns nothing (e.g. '- (void) " ++ p1.value ++ "'), or name the type it returns.")];
+            }
+        }
+        throw [PErr initMsg:"extensions add instance methods only; properties, computed properties, and visibility/ownership blocks are not allowed" tok:[self cur]];   // (was bail: + an unreachable `return null`)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Type annotations
+    // ─────────────────────────────────────────────────────────────────────────
+    - (Node) parseTypeAnnotation {
+        Token tok = [self cur];
+        if (tok.type == "VOID") {
+            [self adv];
+            Node v = [self nodeAt:"TypeAnnotation" tok:tok];
+            [v setStr:"name" v:"void"];
+            return v;
+        }
+        const name = [self expName:"a type name"].value;
+        if (name == "Do") {
+            Node d = [self nodeAt:"TypeAnnotation" tok:tok];
+            [d setStr:"name" v:"Do"];
+            [d setBool:"is_do" v:true];
+            return d;
+        }
+        Token c = [self cur];
+        if ((c.type == "IDENTIFIER") && (c.value == "Do")) {
+            [self adv];
+            Node d = [self nodeAt:"TypeAnnotation" tok:tok];
+            [d setStr:"name" v:"Do"];
+            [d setBool:"is_do" v:true];
+            [d setStr:"element_type" v:name];
+            return d;
+        }
+        Bool nullable = [self mtch:"QUESTION"];
+        String elementType = "";
+        Bool isColl = ((name == "Array") || (name == "Set") || (name == "Map"));
+        Token c2 = [self cur];
+        if (isColl && (c2.type == "HASH")) {
+            [self adv];
+            elementType = [self expName:"a type name"].value;
+            if (nullable == false) {
+                nullable = [self mtch:"QUESTION"];
+            }
+        }
+        Node ta = [self nodeAt:"TypeAnnotation" tok:tok];
+        [ta setStr:"name" v:name];
+        if (nullable) { [ta setBool:"nullable" v:true]; }
+        if ([elementType length] > 0) { [ta setStr:"element_type" v:elementType]; }
+        return ta;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Statements
+    // ─────────────────────────────────────────────────────────────────────────
+    - (Array#Node) parseBlock {
+        Array stmts = [self nodeList];
+        until (([self chk:"RBRACE"]) || ([self end])) {
+            [stmts append:[self parseStatement]];
+        }
+        return stmts;
+    }
+
+    - (Node) parseStatement {
+        Token tok = [self cur];
+        const tt = tok.type;
+
+        if (tt == "RETURN") {
+            Node s = [self parseReturn];
+            [self expectSemicolon];
+            return s;
+        }
+        if (tt == "THROW") {
+            Node s = [self parseThrow];
+            [self expectSemicolon];
+            return s;
+        }
+        if (tt == "BREAK") {
+            Node s = [self parseBreak];
+            [self expectSemicolon];
+            return s;
+        }
+        if (tt == "CONTINUE") {
+            [self adv];
+            Node s = [self nodeAt:"ContinueStatement" tok:tok];
+            [self expectSemicolon];
+            return s;
+        }
+
+        if (tt == "IF") { return [self parseIf]; }
+        if (tt == "GUARD") { return [self parseGuard]; }
+        if (tt == "MATCH") { return [self parseMatch]; }
+        if (tt == "TRY") { return [self parseTryCatch]; }
+        if (tt == "REPEAT") { return [self parseRepeat]; }
+        if (tt == "UNTIL") { return [self parseUntil]; }
+        if (tt == "UNCHECKED") { return [self parseUnchecked]; }
+
+        // B12: `readonly` is a property modifier, never a local's.
+        if (tt == "READONLY") {
+            throw [PErr initMsg:"readonly is for instance properties (readonly Type name; in a class body, set once in init). An immutable local is a const: const name = expr;" tok:tok];
+        }
+        if (tt == "CONST") {
+            Node s = [self parseVarDecl];
+            [self expectSemicolon];
+            return s;
+        }
+
+        // A declaration is recognised by its SHAPE, never by how a name is spelt:
+        //   Array#T name …            '#' only appears in a type
+        //   Type name = e;  Type name;  two names in a row, then '=' or ';'
+        //                             (Yeet has no juxtaposition: a send is bracketed)
+        //   Type? name = e;           name '?' name, then '=' or ';' (a ternary has a ':')
+        if (tt == "IDENTIFIER") {
+            Token p1 = [self pk:1];
+            Token p2 = [self pk:2];
+            if (((tok.value == "Array") || (tok.value == "Set") || (tok.value == "Map"))
+                    && (p1.type == "HASH") && (p2.type == "IDENTIFIER")) {
+                Node s = [self parseVarDecl];
+                [self expectSemicolon];
+                return s;
+            }
+            if (p1.type == "IDENTIFIER") {
+                if ((p2.type == "EQUALS") || (p2.type == "SEMICOLON")) {
+                    Node s = [self parseVarDecl];
+                    [self expectSemicolon];
+                    return s;
+                }
+            }
+            // Nullable typed declaration: Type? name = expr;  (issue 2.5) — mirrors
+            // parser.py. Without this, `Pet? p = ...` falls through to the
+            // expression path, where `?` is read as the ternary operator.
+            Token p3 = [self pk:3];
+            if ((p1.type == "QUESTION") && (p2.type == "IDENTIFIER")
+                    && ((p3.type == "EQUALS") || (p3.type == "SEMICOLON"))) {
+                Node s = [self parseVarDecl];
+                [self expectSemicolon];
+                return s;
+            }
+        }
+
+        if (tt == "IDENTIFIER") {
+            Token p1 = [self pk:1];
+            if (p1.type == "EQUALS") {
+                Node s = [self parseAssignmentOrDecl];
+                [self expectSemicolon];
+                return s;
+            }
+        }
+
+        Node expr = [self parseExpression];
+        if ([self mtch:"EQUALS"]) {
+            Node value = [self parseExpression];
+            Node a = [self nodeAt:"Assignment" tok:tok];
+            [a setNode:"target" v:expr];
+            [a setNode:"value" v:value];
+            [self expectSemicolon];
+            return a;
+        }
+        Node es = [self nodeAt:"ExprStatement" tok:tok];
+        [es setNode:"expression" v:expr];
+        [self expectSemicolon];
+        return es;
+    }
+
+    - (Node) parseReturn {
+        Token tok = [self exp:"RETURN"];
+        Node n = [self nodeAt:"ReturnStatement" tok:tok];
+        if (([self chk:"SEMICOLON"] == false) && ([self chk:"RBRACE"] == false) && ([self chk:"EOF"] == false)) {
+            Node v = [self parseExpression];
+            [n setNode:"value" v:v];
+        }
+        return n;
+    }
+
+    - (Node) parseThrow {
+        Token tok = [self exp:"THROW"];
+        Node v = [self parseExpression];
+        Node n = [self nodeAt:"ThrowStatement" tok:tok];
+        [n setNode:"value" v:v];
+        return n;
+    }
+
+    - (Node) parseBreak {
+        Token tok = [self exp:"BREAK"];
+        Node n = [self nodeAt:"BreakStatement" tok:tok];
+        if ([self chk:"IDENTIFIER"]) {
+            const label = [self advWord].value;
+            [n setStr:"label" v:label];
+        }
+        return n;
+    }
+
+    - (Node) parseVarDecl {
+        Token tok = [self cur];
+        const isConst = [self mtch:"CONST"];
+        Node? typeAnn = null;
+        Bool isColl = false;
+        if ([self chk:"IDENTIFIER"]) {
+            Token c = [self cur];
+            isColl = ((c.value == "Array") || (c.value == "Set") || (c.value == "Map"));
+        }
+        // A type is written when the name is followed by the variable's name
+        // (`Type x`, `Type? x`, `Array#T x`); a lone name is the variable itself.
+        if ([self chk:"IDENTIFIER"]) {
+            Token p1 = [self pk:1];
+            Token p2 = [self pk:2];
+            if ((p1.type == "IDENTIFIER")
+                    || ((p1.type == "QUESTION") && (p2.type == "IDENTIFIER"))
+                    || (isColl && (p1.type == "HASH"))) {
+                typeAnn = [self parseTypeAnnotation];
+            }
+        }
+        const name = [self advWord].value;
+        Node? value = null;
+        if ([self mtch:"EQUALS"]) {
+            value = [self parseExpression];
+        }
+        // B12: a const is bound to its value at the declaration.
+        if (isConst && (value == null)) {
+            String tn = "Type";
+            if (typeAnn != null) { tn = [typeAnn getStr:"name"]; }
+            throw [PErr initMsg:("const '" ++ name ++ "' has no value. A const is bound to its value at the declaration: const " ++ name ++ " = …;  Use a plain declaration (" ++ tn ++ " " ++ name ++ ";) for a variable assigned later.") tok:tok];
+        }
+        Node n = [self nodeAt:"VarDecl" tok:tok];
+        [n setStr:"name" v:name];
+        if (typeAnn != null) { [n setNode:"type_annotation" v:typeAnn]; }
+        if (isConst) { [n setBool:"is_const" v:true]; }
+        if (value != null) { [n setNode:"value" v:value]; }
+        return n;
+    }
+
+    - (Node) parseAssignmentOrDecl {
+        Token tok = [self cur];
+        const name = [self advWord].value;
+        [self exp:"EQUALS"];
+        Node value = [self parseExpression];
+        Node n = [self nodeAt:"VarDecl" tok:tok];
+        [n setStr:"name" v:name];
+        [n setNode:"value" v:value];
+        return n;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Control flow
+    // ─────────────────────────────────────────────────────────────────────────
+    - (Node) parseIf {
+        Token tok = [self exp:"IF"];
+        [self exp:"LPAREN"];
+        Node condition = [self parseExpression];
+        [self exp:"RPAREN"];
+        [self exp:"LBRACE"];
+        Array body = [self parseBlock];
+        [self exp:"RBRACE"];
+
+        Array elseIfs = [self nodeList];
+        Array elseBody = [self nodeList];
+        Bool hasElse = false;
+
+        until ([self chk:"ELSE"] == false) {
+            [self adv];
+            if ([self chk:"IF"]) {
+                [self adv];
+                [self exp:"LPAREN"];
+                Node cond = [self parseExpression];
+                [self exp:"RPAREN"];
+                [self exp:"LBRACE"];
+                Array b = [self parseBlock];
+                [self exp:"RBRACE"];
+                Node ei = [Node initType:"ElseIf"];   // unstamped -> @L0:0
+                [ei setNode:"condition" v:cond];
+                if ([b count] > 0) { [ei setList:"body" v:b]; }
+                [elseIfs append:ei];
+            } else {
+                [self exp:"LBRACE"];
+                elseBody = [self parseBlock];
+                hasElse = true;
+                [self exp:"RBRACE"];
+                break;
+            }
+        }
+
+        Node n = [self nodeAt:"IfStatement" tok:tok];
+        [n setNode:"condition" v:condition];
+        if ([body count] > 0) { [n setList:"body" v:body]; }
+        if ([elseIfs count] > 0) { [n setList:"else_ifs" v:elseIfs]; }
+        if (hasElse) { [n setList:"else_body" v:elseBody]; }
+        return n;
+    }
+
+    - (Node) parseGuard {
+        Token tok = [self exp:"GUARD"];
+        [self exp:"LPAREN"];
+        Node condition = [self parseExpression];
+        [self exp:"RPAREN"];
+
+        if ([self mtch:"ELSE"]) {
+            [self exp:"LBRACE"];
+            Array elseBody = [self parseBlock];
+            [self exp:"RBRACE"];
+            Node g = [self nodeAt:"GuardStatement" tok:tok];
+            [g setNode:"condition" v:condition];
+            if ([elseBody count] > 0) { [g setList:"else_body" v:elseBody]; }
+            return g;
+        }
+
+        Array cleanup = [self nodeList];
+        Bool hasCleanup = false;
+        Node? throwExpr = null;
+
+        if ([self mtch:"LBRACE"]) {
+            cleanup = [self parseBlock];
+            hasCleanup = true;
+            [self exp:"RBRACE"];
+        }
+
+        if ([self mtch:"COLON"]) {
+            [self exp:"THROW"];
+            throwExpr = [self parseExpression];
+        }
+
+        [self expectSemicolon];
+
+        Node n = [self nodeAt:"GuardStatement" tok:tok];
+        [n setNode:"condition" v:condition];
+        if (hasCleanup) { [n setList:"cleanup" v:cleanup]; }
+        if (throwExpr != null) { [n setNode:"throw_expr" v:throwExpr]; }
+        return n;
+    }
+
+    - (Node) parseMatch {
+        Token tok = [self exp:"MATCH"];
+        Node subject = [self parseBlockHeaderExpression];
+        [self exp:"LBRACE"];
+        Array arms = [self nodeList];
+        until (([self chk:"RBRACE"]) || ([self end])) {
+            [arms append:[self parseMatchArm]];
+        }
+        [self exp:"RBRACE"];
+        Node n = [self nodeAt:"MatchStatement" tok:tok];
+        [n setNode:"subject" v:subject];
+        if ([arms count] > 0) { [n setList:"arms" v:arms]; }
+        return n;
+    }
+
+    - (Node) parseSinglePattern:(Token)armTok {
+        if ([self chk:"UNDERSCORE"]) {
+            [self adv];
+            return [self nodeAt:"WildcardPattern" tok:armTok];
+        }
+        if ([self chk:"DOT"]) {
+            [self adv];
+            const caseName = [self advWord].value;
+            Node p = [self nodeAt:"EnumPattern" tok:armTok];
+            [p setNull:"type_name"];
+            [p setStr:"case_name" v:caseName];
+            if (([self chk:"COLON"] == false) && ([self chk:"PIPE"] == false)) {
+                const binding = [self advWord].value;
+                [p setStr:"binding" v:binding];
+            }
+            return p;
+        }
+        Token c = [self cur];
+        Token c1 = [self pk:1];
+        if ((c.type == "IDENTIFIER") && (c1.type == "DOT")) {
+            const typeName = [self advWord].value;
+            [self exp:"DOT"];
+            const caseName = [self advWord].value;
+            Node p = [self nodeAt:"EnumPattern" tok:armTok];
+            [p setStr:"type_name" v:typeName];
+            [p setStr:"case_name" v:caseName];
+            if (([self chk:"COLON"] == false) && ([self chk:"PIPE"] == false)) {
+                const binding = [self advWord].value;
+                [p setStr:"binding" v:binding];
+            }
+            return p;
+        }
+        Node value = [self parsePrimary];
+        Node lp = [self nodeAt:"LiteralPattern" tok:armTok];
+        [lp setNode:"value" v:value];
+        return lp;
+    }
+
+    - (Node) parseMatchArm {
+        Token tok = [self cur];
+        Array patterns = [self nodeList];
+        [patterns append:[self parseSinglePattern:tok]];
+        until ([self chk:"PIPE"] == false) {
+            [self adv];
+            [patterns append:[self parseSinglePattern:tok]];
+        }
+        [self exp:"COLON"];
+
+        Array body = [self nodeList];
+        if ([self chk:"LBRACE"]) {
+            [self adv];
+            body = [self parseBlock];
+            [self exp:"RBRACE"];
+        } else {
+            [body append:[self parseStatement]];
+        }
+        [self mtch:"COMMA"];
+
+        Node arm = [self nodeAt:"MatchArm" tok:tok];
+        if ([patterns count] > 0) { [arm setList:"patterns" v:patterns]; }
+        if ([body count] > 0) { [arm setList:"body" v:body]; }
+        return arm;
+    }
+
+    - (Node) parseTryCatch {
+        Token tok = [self exp:"TRY"];
+        [self exp:"LBRACE"];
+        Array tryBody = [self parseBlock];
+        [self exp:"RBRACE"];
+
+        Array catches = [self nodeList];
+        until ([self chk:"CATCH"] == false) {
+            Token ctok = [self adv];
+            [self exp:"COLON"];
+            [self exp:"LPAREN"];
+            const excType = [self expName:"an exception type"].value;
+            [self exp:"RPAREN"];
+            const excName = [self advWord].value;
+            [self exp:"LBRACE"];
+            Array catchBody = [self parseBlock];
+            [self exp:"RBRACE"];
+            Node cc = [self nodeAt:"CatchClause" tok:ctok];   // at its `catch`
+            [cc setStr:"exception_type" v:excType];
+            [cc setStr:"binding" v:excName];
+            if ([catchBody count] > 0) { [cc setList:"body" v:catchBody]; }
+            [catches append:cc];
+        }
+
+        Node n = [self nodeAt:"TryCatchStatement" tok:tok];
+        if ([tryBody count] > 0) { [n setList:"try_body" v:tryBody]; }
+        if ([catches count] > 0) { [n setList:"catches" v:catches]; }
+        return n;
+    }
+
+    - (Node) parseRepeat {
+        Token tok = [self exp:"REPEAT"];
+        Node count = [self parseBlockHeaderExpression];
+        Node n = [self nodeAt:"RepeatStatement" tok:tok];
+        [n setNode:"count" v:count];
+        if ([self mtch:"AS"]) {
+            const idx = [self advWord].value;
+            [n setStr:"index_name" v:idx];
+        }
+        [self exp:"LBRACE"];
+        Array body = [self parseBlock];
+        [self exp:"RBRACE"];
+        if ([body count] > 0) { [n setList:"body" v:body]; }
+        return n;
+    }
+
+    // unchecked {... }: mirrors parser.py parse_unchecked.
+    - (Node) parseUnchecked {
+        Token tok = [self exp:"UNCHECKED"];
+        [self exp:"LBRACE"];
+        Array body = [self parseBlock];
+        [self exp:"RBRACE"];
+        Node n = [self nodeAt:"UncheckedBlock" tok:tok];
+        if ([body count] > 0) { [n setList:"body" v:body]; }
+        return n;
+    }
+
+    - (Node) parseUntil {
+        Token tok = [self exp:"UNTIL"];
+        [self exp:"LPAREN"];
+        Node condition = [self parseExpression];
+        [self exp:"RPAREN"];
+        [self exp:"LBRACE"];
+        Array body = [self parseBlock];
+        [self exp:"RBRACE"];
+        Node n = [self nodeAt:"UntilStatement" tok:tok];
+        [n setNode:"condition" v:condition];
+        if ([body count] > 0) { [n setList:"body" v:body]; }
+        return n;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Expressions — precedence climbing
+    // ─────────────────────────────────────────────────────────────────────────
+    - (Node) binop:(Node)left op:(String)op tok:(Token)opTok right:(Node)right {
+        Node n = [self nodeAt:"BinaryOp" tok:opTok];
+        [n setNode:"left" v:left];
+        [n setStr:"op" v:op];
+        [n setNode:"right" v:right];
+        return n;
+    }
+
+    - (Node) parseExpression {
+        Node left = [self parseOrExpr];
+        if ([self mtch:"QUESTION"]) {
+            Node trueVal = [self parseOrExpr];
+            [self exp:"COLON"];
+            Node falseVal = [self parseExpression];
+            Node n = [self nodeLC:"TernaryExpr" line:[left getInt:"line"] col:[left getInt:"col"]];
+            [n setNode:"condition" v:left];
+            [n setNode:"true_val" v:trueVal];
+            [n setNode:"false_val" v:falseVal];
+            return n;
+        }
+        return left;
+    }
+
+    - (Node) parseOrExpr {
+        Node left = [self parseBoolOr];
+        if ([self mtch:"QUESTION_QUESTION"]) {
+            // `??` chains, right-associative (as parser.py).
+            Node right = [self parseOrExpr];
+            Node n = [self nodeLC:"OrExpr" line:[left getInt:"line"] col:[left getInt:"col"]];
+            [n setNode:"value" v:left];
+            [n setNode:"default" v:right];
+            return n;
+        }
+        return left;
+    }
+
+    - (Node) parseBoolOr {
+        Node left = [self parseBoolAnd];
+        until ([self chk:"BOOL_OR"] == false) {
+            Token op = [self adv];
+            Node right = [self parseBoolAnd];
+            left = [self binop:left op:"||" tok:op right:right];
+        }
+        return left;
+    }
+
+    - (Node) parseBoolAnd {
+        Node left = [self parseBitwiseOr];
+        until ([self chk:"AND"] == false) {
+            Token op = [self adv];
+            Node right = [self parseBitwiseOr];
+            left = [self binop:left op:"&&" tok:op right:right];
+        }
+        return left;
+    }
+
+    - (Node) parseBitwiseOr {
+        Node left = [self parseBitwiseXor];
+        until ([self chk:"PIPE"] == false) {
+            Token op = [self adv];
+            Node right = [self parseBitwiseXor];
+            left = [self binop:left op:"|" tok:op right:right];
+        }
+        return left;
+    }
+
+    - (Node) parseBitwiseXor {
+        Node left = [self parseBitwiseAnd];
+        until ([self chk:"CARET"] == false) {
+            Token op = [self adv];
+            Node right = [self parseBitwiseAnd];
+            left = [self binop:left op:"^" tok:op right:right];
+        }
+        return left;
+    }
+
+    - (Node) parseBitwiseAnd {
+        Node left = [self parseComparison];
+        until ([self chk:"AMPERSAND"] == false) {
+            Token op = [self adv];
+            Node right = [self parseComparison];
+            left = [self binop:left op:"&" tok:op right:right];
+        }
+        return left;
+    }
+
+    - (Node) parseComparison {
+        Node left = [self parseShift];
+        Bool go = true;
+        until (go == false) {
+            Token tok = [self cur];
+            const tt = tok.type;
+            if (tt == "EQUAL_EQUAL") {
+                [self adv];
+                Node r = [self parseShift];
+                left = [self binop:left op:"==" tok:tok right:r];
+            } else if (tt == "NOT_EQUAL") {
+                [self adv];
+                Node r = [self parseShift];
+                left = [self binop:left op:"!=" tok:tok right:r];
+            } else if (tt == "RANGLE") {
+                [self adv];
+                if ([self mtch:"EQUALS"]) {
+                    Node r = [self parseShift];
+                    left = [self binop:left op:">=" tok:tok right:r];
+                } else {
+                    Node r = [self parseShift];
+                    left = [self binop:left op:">" tok:tok right:r];
+                }
+            } else if (tt == "GREATER_EQUAL") {
+                [self adv];
+                Node r = [self parseShift];
+                left = [self binop:left op:">=" tok:tok right:r];
+            } else if (tt == "LANGLE") {
+                [self adv];
+                Node r = [self parseShift];
+                left = [self binop:left op:"<" tok:tok right:r];
+            } else if (tt == "LESS_EQUAL") {
+                [self adv];
+                Node r = [self parseShift];
+                left = [self binop:left op:"<=" tok:tok right:r];
+            } else {
+                go = false;
+            }
+        }
+        return left;
+    }
+
+    - (Node) parseShift {
+        Node left = [self parseConcat];
+        Bool go = true;
+        until (go == false) {
+            Token tok = [self cur];
+            if (tok.type == "LSHIFT") {
+                [self adv];
+                Node r = [self parseConcat];
+                left = [self binop:left op:"<<" tok:tok right:r];
+            } else if (tok.type == "RSHIFT") {
+                [self adv];
+                Node r = [self parseConcat];
+                left = [self binop:left op:">>" tok:tok right:r];
+            } else {
+                go = false;
+            }
+        }
+        return left;
+    }
+
+    - (Node) parseConcat {
+        Node left = [self parseAddition];
+        until ([self chk:"PLUS_PLUS"] == false) {
+            Token op = [self adv];
+            Node right = [self parseAddition];
+            left = [self binop:left op:"++" tok:op right:right];
+        }
+        return left;
+    }
+
+    - (Node) parseAddition {
+        Node left = [self parseMultiplication];
+        Bool go = true;
+        until (go == false) {
+            Token tok = [self cur];
+            if (tok.type == "PLUS") {
+                [self adv];
+                Node r = [self parseMultiplication];
+                left = [self binop:left op:"+" tok:tok right:r];
+            } else if (tok.type == "MINUS") {
+                [self adv];
+                Node r = [self parseMultiplication];
+                left = [self binop:left op:"-" tok:tok right:r];
+            } else {
+                go = false;
+            }
+        }
+        return left;
+    }
+
+    - (Node) parseMultiplication {
+        Node left = [self parseUnary];
+        Bool go = true;
+        until (go == false) {
+            Token tok = [self cur];
+            if (tok.type == "STAR") {
+                [self adv];
+                Node r = [self parseUnary];
+                left = [self binop:left op:"*" tok:tok right:r];
+            } else if (tok.type == "SLASH") {
+                [self adv];
+                Node r = [self parseUnary];
+                left = [self binop:left op:"/" tok:tok right:r];
+            } else if (tok.type == "PERCENT") {
+                [self adv];
+                Node r = [self parseUnary];
+                left = [self binop:left op:"%" tok:tok right:r];
+            } else {
+                go = false;
+            }
+        }
+        return left;
+    }
+
+    - (Bool) unaryMinusFollows:(String)tt {
+        if (tt == "INTEGER") { return true; }
+        if (tt == "FLOAT") { return true; }
+        if (tt == "IDENTIFIER") { return true; }
+        if (tt == "SELF") { return true; }
+        if (tt == "LPAREN") { return true; }
+        if (tt == "LBRACKET") { return true; }
+        // another prefix operator may follow (`- -1`, `-~x`).
+        if (tt == "MINUS") { return true; }
+        if (tt == "TILDE") { return true; }
+        return false;
+    }
+
+    - (Node) parseUnary {
+        Token tok = [self cur];
+        if (tok.type == "BANG") {
+            [self adv];
+            Node operand = [self parseUnary];
+            Node n = [self nodeAt:"UnaryOp" tok:tok];
+            [n setStr:"op" v:"!"];
+            [n setNode:"operand" v:operand];
+            return n;
+        }
+        if (tok.type == "TILDE") {
+            [self adv];
+            Node operand = [self parseUnary];
+            Node n = [self nodeAt:"UnaryOp" tok:tok];
+            [n setStr:"op" v:"~"];
+            [n setNode:"operand" v:operand];
+            return n;
+        }
+        if (tok.type == "MINUS") {
+            Token nextTok = [self pk:1];
+            if ([self unaryMinusFollows:nextTok.type]) {
+                [self adv];
+                Node operand = [self parseUnary];
+                Node n = [self nodeAt:"UnaryOp" tok:tok];
+                [n setStr:"op" v:"-"];
+                [n setNode:"operand" v:operand];
+                return n;
+            }
+        }
+        return [self parsePostfix];
+    }
+
+    - (Node) parsePostfix {
+        Node expr = [self parsePrimary];
+        Bool go = true;
+        until (go == false) {
+            if ([self chk:"DOT"]) {
+                [self adv];
+                // `.?prop` — a nil-guarded hop (optional); plain `.prop` is not.
+                Bool opt = [self mtch:"QUESTION"];
+                const prop = [self advWord].value;
+                Node d = [self nodeLC:"DotAccess" line:[expr getInt:"line"] col:[expr getInt:"col"]];
+                [d setNode:"receiver" v:expr];
+                [d setStr:"property_name" v:prop];
+                if (opt) { [d setBool:"optional" v:true]; }
+                expr = d;
+            } else if ([self chk:"QUESTION_DOT"]) {
+                // `recv?.prop` is retired — write `recv.?prop`. Still lexed as a
+                // tombstone so a stray `?.` gets a clear message, not a cryptic
+                // ternary error. `yeet migrate` rewrites `?.` → `.?`.
+                [self bail:"'?.' is retired; write '.?' instead (e.g. `recv.?prop`) — run `yeet migrate` to convert"];
+            } else {
+                go = false;
+            }
+        }
+        return expr;
+    }
+
+    - (Node) parsePrimary {
+        Token tok = [self cur];
+        const tt = tok.type;
+
+        if (tt == "INTEGER") {
+            [self adv];
+            Node n = [self nodeAt:"IntLiteral" tok:tok];
+            const parsed = [tok.value toInt];
+            if (parsed == null) {
+                // Past a signed Int64 — only decimal 2^63, allowed solely under unary
+                // minus (-> INT64_MIN). Carry the raw digits; the bridge reconstructs the
+                // value.
+                [n setRaw:"value" v:tok.value];
+            } else {
+                [n setInt:"value" v:(parsed ?? 0)];
+            }
+            return n;
+        }
+        if (tt == "FLOAT") {
+            [self adv];
+            Node n = [self nodeAt:"FloatLiteral" tok:tok];
+            [n setRaw:"value" v:tok.value];
+            return n;
+        }
+        if (tt == "STRING") {
+            [self adv];
+            Node n = [self nodeAt:"StringLiteral" tok:tok];
+            [n setStr:"value" v:tok.value];
+            return n;
+        }
+        if (tt == "FSTRING") {
+            [self adv];
+            // Mirrors parser.py _build_interpolation. Each 'lit' part is a
+            // StringLiteral stamped at the FSTRING's own position; each 'expr'
+            // part is the slot's expression, parsed from the tokens the lexer
+            // already produced (so no re-lexing). parts: ('lit'|'expr', node).
+            Node n = [self nodeAt:"InterpolatedString" tok:tok];
+            Array#NPart nparts = [Array initWithType:NPart];
+            repeat [tok.parts count] as pi {
+                FPart fp = [tok.parts at:pi];
+                if (fp.kind == "lit") {
+                    Node lit = [self nodeLC:"StringLiteral" line:tok.line col:tok.col];
+                    [lit setStr:"value" v:fp.litText];
+                    [nparts append:[NPart initTag:"lit" node:lit]];
+                } else {
+                    Node e = [self parseSlotExpr:fp];
+                    [nparts append:[NPart initTag:"expr" node:e]];
+                }
+            }
+            [n setParts:"parts" v:nparts];
+            return n;
+        }
+        if (tt == "TRUE") {
+            [self adv];
+            Node n = [self nodeAt:"BoolLiteral" tok:tok];
+            [n setBool:"value" v:true];
+            return n;
+        }
+        if (tt == "FALSE") {
+            [self adv];
+            Node n = [self nodeAt:"BoolLiteral" tok:tok];
+            [n setBool:"value" v:false];
+            return n;
+        }
+        if (tt == "NULL") {
+            [self adv];
+            return [self nodeAt:"NullLiteral" tok:tok];
+        }
+        if (tt == "SELF") {
+            [self adv];
+            return [self nodeAt:"SelfExpr" tok:tok];
+        }
+        if (tt == "SUPER") {
+            [self adv];
+            return [self nodeAt:"SuperExpr" tok:tok];
+        }
+        if (tt == "LPAREN") {
+            [self adv];
+            const savedParen = self.enumLiteralOk;
+            self.enumLiteralOk = true;
+            Node expr = [self parseExpression];
+            self.enumLiteralOk = savedParen;
+            [self exp:"RPAREN"];
+            return expr;
+        }
+        if (tt == "LBRACKET") {
+            return [self parseBracketDelimited:false];
+        }
+        if (tt == "IDENTIFIER") {
+            Token p1 = [self pk:1];
+            Token p2 = [self pk:2];
+            Token p3 = [self pk:3];
+            // Enum literal: name '{' name (':' | '}'). The shape is the literal's
+            // alone — except straight after `match` / `repeat`, where a block
+            // follows the expression (parseBlockHeaderExpression).
+            if (self.enumLiteralOk && (p1.type == "LBRACE") && (p2.type == "IDENTIFIER")
+                    && ((p3.type == "COLON") || (p3.type == "RBRACE"))) {
+                return [self parseEnumLiteral];
+            }
+            // Any other bare name: a value or a type — decided by lookup after
+            // parsing (resolve_names.py), not here and not by its first letter.
+            [self adv];
+            Node n = [self nodeAt:"NameExpr" tok:tok];
+            [n setStr:"name" v:tok.value];
+            return n;
+        }
+        if (tt == "AT") {
+            Token nx = [self pk:1];
+            if (nx.type == "LBRACKET") {
+                [self adv];
+                return [self parseBracketDelimited:true];
+            }
+            if (nx.type == "LBRACE") {
+                const savedKeyed = self.enumLiteralOk;
+                self.enumLiteralOk = true;
+                Node kl = [self parseKeyedLiteral];
+                self.enumLiteralOk = savedKeyed;
+                return kl;
+            }
+            throw [PErr initMsg:"'@' here must begin an array (@[...]) or tree/map (@{...}) literal; closures are only valid as message arguments" tok:[self cur]];   // (was bail: + an unreachable `return null`)
+        }
+        throw [PErr initMsg:"Unexpected token in expression" tok:[self cur]];   // (was bail: + an unreachable `return null`)
+    }
+
+    // The subject of `match x {` and the count of `repeat n {`: an expression a
+    // block follows directly. A bare `name {` here is the name, then the block —
+    // never the start of an enum literal `E { case }` (still writable in
+    // parentheses: `match (Shape { point }) {`). The rule is about position
+    // only, so the parser needs to know nothing about which names are enums.
+    // Mirrors parser.py _parse_block_header_expression.
+    - (Node) parseBlockHeaderExpression {
+        const saved = self.enumLiteralOk;
+        self.enumLiteralOk = false;
+        Node e = [self parseExpression];
+        self.enumLiteralOk = saved;
+        return e;
+    }
+
+    // A bracketed expression: inside its own brackets an enum literal is allowed
+    // whatever the enclosing position was. Mirrors parser.py _delimited.
+    - (Node) parseBracketDelimited:(Bool)atPrefixed {
+        const saved = self.enumLiteralOk;
+        self.enumLiteralOk = true;
+        Node e = [self parseBracketExpr:atPrefixed];
+        self.enumLiteralOk = saved;
+        return e;
+    }
+
+    - (Node) parseEnumLiteral {
+        Token tok = [self cur];
+        const typeName = [self expName:"an enum name"].value;
+        [self exp:"LBRACE"];
+        const caseName = [self advWord].value;
+        Array fields = [self nodeList];
+        if ([self chk:"COLON"]) {
+            [self adv];
+            [self exp:"LBRACE"];
+            until (([self chk:"RBRACE"]) || ([self end])) {
+                const fieldName = [self advWord].value;
+                [self exp:"COLON"];
+                Node fieldValue = [self parseExpression];
+                Node ef = [Node initType:"EnumLiteralField"];   // no position
+                [ef setStr:"name" v:fieldName];
+                [ef setNode:"value" v:fieldValue];
+                [fields append:ef];
+                [self mtch:"COMMA"];
+            }
+            [self exp:"RBRACE"];
+        }
+        [self exp:"RBRACE"];
+        Node n = [self nodeAt:"EnumLiteral" tok:tok];
+        [n setStr:"type_name" v:typeName];
+        [n setStr:"case_name" v:caseName];
+        if ([fields count] > 0) { [n setList:"fields" v:fields]; }
+        return n;
+    }
+
+    - (Bool) isArithOp:(String)op {
+        if (op == "+") { return true; }
+        if (op == "-") { return true; }
+        if (op == "*") { return true; }
+        if (op == "/") { return true; }
+        if (op == "%") { return true; }
+        return false;
+    }
+
+    - (Node) parseBracketExpr:(Bool)atPrefixed {
+        Token startTok = [self exp:"LBRACKET"];
+        // `[?recv sel:arg]` — a nil-guarded send; the `?` sits right after `[`
+        // (the one spot that can't be mistaken for the ternary operator).
+        Bool optionalSend = [self mtch:"QUESTION"];
+        const optNotArrayMsg = "`?` marks a nil-guarded message send `[?recv sel]`; it can't precede an array literal";
+        const bareArrayMsg = "array literals are written `@[...]`; a bare `[ ... ]` is parsed as a message send, not an array";
+        const atNotArrayMsg = "`@[...]` is an array literal and cannot contain a message send; remove the `@` to send a message, or give comma-separated array elements";
+
+        // Empty array: []  (array outcome — legal only with @[)
+        if ([self chk:"RBRACKET"]) {
+            if (optionalSend) {
+                throw [PErr initMsg:optNotArrayMsg tok:startTok];
+            }
+            if (atPrefixed == false) {
+                throw [PErr initMsg:bareArrayMsg tok:startTok];
+            }
+            [self adv];
+            return [self nodeAt:"ArrayLiteral" tok:startTok];
+        }
+
+        Node first = [self parseExpression];
+
+        // Comma → array literal  (array outcome — legal only with @[)
+        if ([self chk:"COMMA"]) {
+            if (optionalSend) {
+                throw [PErr initMsg:optNotArrayMsg tok:startTok];
+            }
+            if (atPrefixed == false) {
+                throw [PErr initMsg:bareArrayMsg tok:startTok];
+            }
+            Array elements = [self nodeList];
+            [elements append:first];
+            until ([self mtch:"COMMA"] == false) {
+                if ([self chk:"RBRACKET"]) { break; }
+                [elements append:[self parseExpression]];
+            }
+            [self exp:"RBRACKET"];
+            Node n = [self nodeAt:"ArrayLiteral" tok:startTok];
+            if ([elements count] > 0) { [n setList:"elements" v:elements]; }
+            return n;
+        }
+
+        if ([self chk:"RBRACKET"]) {
+            if (optionalSend) {
+                throw [PErr initMsg:optNotArrayMsg tok:startTok];
+            }
+            if (first.type == "BinaryOp") {
+                const op = [first getStr:"op"];
+                if ([self isArithOp:op]) {
+                    const msg = ("'[a " ++ op ++ " b]' is not valid syntax — arithmetic expressions cannot be message receivers or single-element array literals.  Did you mean '[(a " ++ op ++ " b) message]'?");
+                    throw [PErr initMsg:msg tok:startTok];
+                }
+            }
+            // single-element array outcome — legal only with @[
+            if (atPrefixed == false) {
+                throw [PErr initMsg:bareArrayMsg tok:startTok];
+            }
+            [self adv];
+            Array elements = [self nodeList];
+            [elements append:first];
+            Node n = [self nodeAt:"ArrayLiteral" tok:startTok];
+            [n setList:"elements" v:elements];
+            return n;
+        }
+
+        // Otherwise: message-send outcome — legal only WITHOUT '@'.
+        // An `@[` that reaches here promised an array but holds a message send.
+        if (atPrefixed) {
+            throw [PErr initMsg:atNotArrayMsg tok:startTok];
+        }
+        Array parts = [self parseMessageParts];
+        [self exp:"RBRACKET"];
+        Node n = [self nodeAt:"MessageSend" tok:startTok];
+        [n setNode:"receiver" v:first];
+        if ([parts count] > 0) { [n setList:"parts" v:parts]; }
+        // Emit optional only when true; the bridge defaults it to False, matching
+        // the ast_nodes dataclass default (so unguarded sends stay byte-identical).
+        if (optionalSend) { [n setBool:"optional" v:true]; }
+        return n;
+    }
+
+    - (Node) parseKeyedLiteral {
+        Token startTok = [self exp:"AT"];
+        [self exp:"LBRACE"];
+        Array pairs = [self nodeList];
+        if ([self chk:"RBRACE"]) {
+            [self adv];
+            return [self nodeAt:"DataTreeLiteral" tok:startTok];
+        }
+        until (([self chk:"RBRACE"]) || ([self end])) {
+            Token keyTok = [self exp:"STRING"];
+            Node keyNode = [self nodeAt:"StringLiteral" tok:keyTok];
+            [keyNode setStr:"value" v:keyTok.value];
+            if ([self chk:"COLON"] == false) {
+                [self bail:"expected ':' after key in @{ ... } literal"];
+            }
+            [self adv];
+            Node value = [self parseExpression];
+            Node pair = [self nodeAt:"DataTreePair" tok:keyTok];
+            [pair setNode:"key" v:keyNode];
+            [pair setNode:"value" v:value];
+            [pairs append:pair];
+            if ([self mtch:"COMMA"] == false) { break; }
+        }
+        [self exp:"RBRACE"];
+        Node n = [self nodeAt:"DataTreeLiteral" tok:startTok];
+        if ([pairs count] > 0) { [n setList:"pairs" v:pairs]; }
+        return n;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Message parts + closure assembly
+    // ─────────────────────────────────────────────────────────────────────────
+    - (Bool) isUnarySelectorToken:(String)tt {
+        if (tt == "IDENTIFIER") { return true; }
+        if (tt == "INIT") { return true; }
+        if (tt == "REPEAT") { return true; }
+        return false;
+    }
+
+    // `arg` is nil for a unary selector (no argument), so it is honestly Node?.
+    - (Node) messagePart:(String)sel arg:(Node?)arg {
+        Node p = [Node initType:"MessagePart"];   // no position
+        [p setStr:"selector" v:sel];
+        if (arg != null) { [p setNode:"argument" v:arg]; }
+        return p;
+    }
+
+    - (Array#Node) parseMessageParts {
+        Array parts = [self nodeList];
+
+        Token tok0 = [self cur];
+        Token after0 = [self pk:1];
+        if (([self isUnarySelectorToken:tok0.type]) && (after0.type == "RBRACKET")) {
+            const name = [self advWord].value;
+            [parts append:[self messagePart:name arg:null]];
+            return parts;
+        }
+
+        // (same rule and text as parser.py): the closure this send has
+        // opened and not yet given its body. While one is open, the `do:` / `async:` that
+        // follows is its body and must be a block.
+        Token? openClosureTok = null;
+
+        until (([self chk:"RBRACKET"]) || ([self end])) {
+            Token tok = [self cur];
+
+            if (([self isSelectorToken:tok.type]) || ([self atKeywordSelector])) {
+                const selector = [self advWord].value;
+                [self exp:"COLON"];
+
+                if ((openClosureTok != null) && ((selector == "do") || (selector == "async")) && ([self chk:"LBRACE"] == false)) {
+                    throw [PErr initMsg:$"a closure's body is a block: '{selector}:' must be followed by '{{ ... }}' — write '{selector}:{{ ... }}' with the statements inside (a value is given back with 'return', e.g. '{selector}:{{ return x * 2; }}')" tok:[self cur]];
+                }
+
+                if (([self chk:"AT"]) && (([self pk:1].type == "LPAREN") || ([self pk:1].type == "WITH"))) {
+                    [self adv];
+                    Token c = [self cur];
+                    if (openClosureTok == null) { openClosureTok = tok; }
+                    if (c.type == "WITH") {
+                        Node stub = [self nodeAt:"ClosureExpr" tok:tok];
+                        [parts append:[self messagePart:selector arg:stub]];
+                    } else {
+                        [self exp:"LPAREN"];
+                        Node paramType = [self parseTypeAnnotation];
+                        [self exp:"RPAREN"];
+                        const paramName = [self advWord].value;
+                        Node closure = [self nodeAt:"ClosureExpr" tok:tok];
+                        [closure setStr:"param_name" v:paramName];
+                        [closure setNode:"param_type" v:paramType];
+                        [parts append:[self messagePart:selector arg:closure]];
+                    }
+                } else if (((selector == "compare") || (selector == "ancestors")) && ([self chk:"LPAREN"])) {
+                    [self adv];
+                    Node paramType = [self parseTypeAnnotation];
+                    [self exp:"RPAREN"];
+                    const paramName = [self advWord].value;
+                    Node stub = [self nodeAt:"ClosureExpr" tok:tok];
+                    [stub setStr:"param_name" v:paramName];
+                    [stub setNode:"param_type" v:paramType];
+                    [parts append:[self messagePart:selector arg:stub]];
+                } else if ([self chk:"LBRACE"]) {
+                    // ONLY after the `do:` keyword: a closure
+                    // argument begins with `@`, and the `do:` part belongs to that closure. A bare
+                    // block after any other keyword is a parse error with the fix in the message
+                    // (same text as parser.py).
+                    if ((selector != "do") && (selector != "async")) {
+                        throw [PErr initMsg:$"a bare '{{' after '{selector}:' — a closure argument begins with '@': write '{selector}:@(Type)name do:{{ ... }}' to bind a parameter, or '{selector}:@with:<captures> do:{{ ... }}' when there is nothing to bind (the 'do:'/'async:' belongs to the closure)" tok:tok];
+                    }
+                    [self adv];
+                    Array body = [self parseBlock];
+                    [self exp:"RBRACE"];
+                    Node closure = [self nodeAt:"ClosureExpr" tok:tok];
+                    if ([body count] > 0) { [closure setList:"body" v:body]; }
+                    // `async:{...}` marks a body that runs on another lane; `do:{...}` is synchronous.
+                    if (selector == "async") { [closure setBool:"is_async" v:true]; }
+                    [parts append:[self messagePart:selector arg:closure]];
+                    openClosureTok = null;
+                } else if ([self chk:"LANGLE"]) {
+                    Array captures = [self parseCaptureList];
+                    Node p = [self messagePart:selector arg:null];
+                    [p setList:"withCaptures" v:captures];
+                    [parts append:p];
+                } else {
+                    Node arg = [self parseExpression];
+                    [parts append:[self messagePart:selector arg:arg]];
+                }
+            } else if (tok.type == "COLON") {
+                [self adv];
+                Node arg = [self parseExpression];
+                [parts append:[self messagePart:"" arg:arg]];
+            } else {
+                break;
+            }
+        }
+
+        if (openClosureTok != null) {
+            throw [PErr initMsg:"this closure has no body: a closure argument ends with 'do:{ ... }' (or 'async:{ ... }' for a body that runs on another lane)" tok:openClosureTok];
+        }
+
+        return [self assembleClosureParts:parts];
+    }
+
+    - (Bool) partArgIsClosure:(Node)part {
+        Node? arg = [part getNode:"argument"];
+        if (arg == null) { return false; }
+        return (arg.type == "ClosureExpr");
+    }
+
+    - (Bool) partArgHasParam:(Node)part {
+        Node? arg = [part getNode:"argument"];
+        if (arg == null) { return false; }
+        if (arg.type != "ClosureExpr") { return false; }
+        return [arg strFieldSet:"param_name"];
+    }
+
+    - (Bool) partArgBodyEmpty:(Node)part {
+        Node? arg = [part getNode:"argument"];
+        if (arg == null) { return true; }
+        Array b = [arg getList:"body"];
+        return ([b count] == 0);
+    }
+
+    - (Array#Node) assembleClosureParts:(Array#Node)parts {
+        Int closureIdx = 0 - 1;
+        Int compareIdx = 0 - 1;
+        Int capturesIdx = 0 - 1;
+        Int doIdx = 0 - 1;
+
+        repeat [parts count] as i {
+            Node part = [parts at:i];
+            const sel = [part getStr:"selector"];
+            const isClo = [self partArgIsClosure:part];
+            const hasParam = [self partArgHasParam:part];
+
+            if (((sel == "compare") || (sel == "ancestors")) && isClo && hasParam) {
+                compareIdx = i;
+            } else if (isClo && (hasParam == false) && [self partArgBodyEmpty:part] && (closureIdx < 0)) {
+                // the captureless @with:<> stub: the FIRST closure-shaped part, whatever its
+                // selector (`[OS after:1 do:@with:<flag> do:{ … }]` has it under `do:`)
+                closureIdx = i;
+            } else if (((sel == "do") || (sel == "async")) && isClo && (hasParam == false)) {
+                // the body part — it comes AFTER the closure it belongs to; an empty `do:{ }` has
+                // the stub's shape and was mistaken for one
+                doIdx = i;
+            } else if (isClo && hasParam) {
+                if (closureIdx < 0) { closureIdx = i; }
+            } else if ([part hasKey:"withCaptures"]) {
+                capturesIdx = i;
+            }
+        }
+
+        if (closureIdx < 0) {
+            return parts;
+        }
+
+        Node closurePart = [parts at:closureIdx];
+        Node? closure = [closurePart getNode:"argument"];
+        guard (closure != null);            // closureIdx was chosen because this part's argument IS a closure
+
+        if (compareIdx >= 0) {
+            Node cmpPart = [parts at:compareIdx];
+            Node? cmp = [cmpPart getNode:"argument"];
+            guard (cmp != null);            // compareIdx likewise requires a closure argument
+            [closure setStr:"param2_name" v:[cmp getStr:"param_name"]];
+            Node? p2t = [cmp getNode:"param_type"];   // a KNODE field may be nil; setNode accepts Node?
+            [closure setNode:"param2_type" v:p2t];
+        }
+        if (capturesIdx >= 0) {
+            Node capPart = [parts at:capturesIdx];
+            Array caps = [capPart getList:"withCaptures"];
+            [closure setList:"captures" v:caps];
+        }
+        if (doIdx >= 0) {
+            Node doPart = [parts at:doIdx];
+            Node? doClo = [doPart getNode:"argument"];
+            guard (doClo != null);          // doIdx requires isClo
+            Array dobody = [doClo getList:"body"];
+            [closure setList:"body" v:dobody];
+            // carry which keyword introduced the body: async: → runs on another lane
+            if ([doPart getStr:"selector"] == "async") { [closure setBool:"is_async" v:true]; }
+        }
+
+        // The closure part keeps only its assembled closure; the with:/do:/compare:
+        // entries are folded in, so drop them from the surviving part list.
+        Array kept = [self nodeList];
+        repeat [parts count] as j {
+            Bool drop = false;
+            if (j == compareIdx) { drop = true; }
+            if (j == capturesIdx) { drop = true; }
+            if (j == doIdx) { drop = true; }
+            if (drop == false) {
+                Node keepNode = [parts at:j];
+                [kept append:keepNode];
+            }
+        }
+        return kept;
+    }
+
+    // Capture list; mirrors parser.py
+    // parse_capture_list / _parse_capture_item:
+    //   capture := IDENTIFIER | IDENTIFIER as IDENTIFIER | self as [weak] IDENTIFIER
+    - (Array#Node) parseCaptureList {
+        [self exp:"LANGLE"];
+        Array captures = [self nodeList];
+        until (([self chk:"RANGLE"]) || ([self end])) {
+            [captures append:[self parseCaptureItem]];
+            if ([self mtch:"COMMA"]) {
+                if ([self chk:"RANGLE"]) { [self bail:"trailing ',' in capture list"]; }
+            } else if (![self chk:"RANGLE"]) {
+                [self bail:"expected ',' or '>' after a capture"];
+            }
+        }
+        [self exp:"RANGLE"];
+        return captures;
+    }
+
+    - (Node) parseCaptureItem {
+        Node ci = [Node initType:"CaptureItem"];   // no position
+        // `[weak|copy] name [as alias]` — qualifier binds to the captured thing, so it leads.
+        // `weak` is a keyword; `copy` is the qualifier only when it directly precedes a capture name.
+        Bool isWeak = [self mtch:"WEAK"];
+        Bool isCopy = false;
+        if (!isWeak && [self chkv:"IDENTIFIER" v:"copy"]) {
+            String nt = [self pk:1].type;
+            if (nt == "IDENTIFIER" || nt == "SELF") { [self adv]; isCopy = true; }
+        }
+        Token tok = [self cur];
+        if (tok.type == "SELF") {
+            [self adv];
+            if (![self mtch:"AS"]) {
+                // reported at the `self` token, as parser.py does
+                throw [PErr initMsg:"a closure's `self` is the closure's own object; name the enclosing object instead: with:<self as app>" tok:tok];
+            }
+            if (![self chk:"IDENTIFIER"]) { [self bail:"expected a name after `self as`"]; }
+            const alias = [self advWord].value;
+            [ci setStr:"name" v:"self"];
+            [ci setStr:"alias" v:alias];
+            if (isWeak) { [ci setBool:"weak" v:true]; }
+            if (isCopy) { [ci setBool:"copy" v:true]; }
+            return ci;
+        }
+        if (tok.type != "IDENTIFIER") {
+            [self bail:"a capture is a local's name, `name as alias`, or `self as alias`, optionally led by `weak` or `copy`"];
+        }
+        [self adv];
+        if ([self chk:"EQUALS"]) {
+            [self bail:("'=' is not capture syntax; a capture is named with `as`: with:<self as " ++ tok.value ++ ">")];
+        }
+        [ci setStr:"name" v:tok.value];
+        if ([self mtch:"AS"]) {
+            if (![self chk:"IDENTIFIER"]) { [self bail:"expected a name after `as`"]; }
+            const alias = [self advWord].value;
+            [ci setStr:"alias" v:alias];
+        }
+        if (isWeak) { [ci setBool:"weak" v:true]; }
+        if (isCopy) { [ci setBool:"copy" v:true]; }
+        return ci;
+    }
+}

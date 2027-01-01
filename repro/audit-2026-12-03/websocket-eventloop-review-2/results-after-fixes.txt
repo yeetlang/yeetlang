@@ -1,0 +1,10 @@
+== upgrade requests a server should not accept
+   a POST -> refused: HTTP/1.1 400 Bad Request
+   Sec-WebSocket-Version: 8 (not 13) -> refused: HTTP/1.1 426 Upgrade Req
+   no Sec-WebSocket-Version at all -> refused: HTTP/1.1 426 Upgrade Req
+   no Connection: Upgrade -> refused: HTTP/1.1 400 Bad Request
+   a key that is not 16 bytes of base64 -> refused: HTTP/1.1 400 Bad Request
+   250 headers before the upgrade headers -> refused: 
+== EventLoop: an event for a descriptor that was closed, and its number reused, earlier in the same pass
+   B was fd 7; the new connection is fd 7 (the same number)
+   the new connection's handler was not called: correct, nothing has happened on it

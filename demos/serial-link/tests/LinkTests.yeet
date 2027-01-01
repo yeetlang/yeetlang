@@ -1,0 +1,130 @@
+import Yeet.Foundation.OS: OS;
+import Yeet.Hardware.Serial: SerialPort;
+import SerialLink: Cable, Device, Link;
+
+// Link's framing and the Device's protocol, each end a real tty on a virtual cable (socat).
+// In one process: the test writes on one end, then reads (or lets the Device answer) on the
+// other, so each case checks one thing without a second process's timing in the way. The
+// demo's main runs the same protocol against a device in its own process.
+class LinkTests : YeetTest {
+    + (Link) endAt:(String)path {
+        return [Link initWithPort:[SerialPort open:path baud:115200]];
+    }
+
+    - (void) testALineWrittenInPiecesArrivesWhole {
+        Cable cable = [Cable plugInWithin:3000];
+        Link host = [LinkTests endAt:cable.hostPath];
+        Link device = [LinkTests endAt:cable.devicePath];
+        [host send:"one "];
+        [OS sleepMs:20];
+        [host send:"line\r"];
+        [OS sleepMs:20];
+        [host send:"\nnext\n"];
+        [self assert:([device lineWithin:1000] ?? "") == "one line" message:"pieces joined, \\r\\n stripped"];
+        [self assert:([device lineWithin:1000] ?? "") == "next" message:"... and the next line is kept for later"];
+        [cable unplug];
+    }
+
+    - (void) testNothingArrivingIsNullAfterTheDeadline {
+        Cable cable = [Cable plugInWithin:3000];
+        Link host = [LinkTests endAt:cable.hostPath];
+        Link device = [LinkTests endAt:cable.devicePath];
+        String? line = [device lineWithin:50];
+        [self assert:line == null message:"no line within 50 ms is null, not an empty string"];
+        [cable unplug];
+    }
+
+    - (void) testExactByteCountsAcrossManyReads {
+        Cable cable = [Cable plugInWithin:3000];
+        Link host = [LinkTests endAt:cable.hostPath];
+        Link device = [LinkTests endAt:cable.devicePath];
+        Bytes big = [Bytes empty];
+        repeat 20000 as i { [big appendByte:(i * 31) % 256]; }
+        [host sendBytes:big];
+        [host send:"tail\n"];
+        Bytes? got = [device bytes:20000 within:5000];
+        [self assert:got != null message:"all 20000 bytes arrive"];
+        Bytes g = got ?? [Bytes empty];
+        Int right = 0;
+        repeat [g count] as i { if ([g byteAt:i] == (i * 31) % 256) { right = right + 1; } }
+        [self assert:right == 20000 message:$"every byte in place ({right}/20000)"];
+        [self assert:([device lineWithin:1000] ?? "") == "tail" message:"what follows stays in the buffer"];
+        [cable unplug];
+    }
+
+    - (void) testTheDeviceAnswersEachCommand {
+        Cable cable = [Cable plugInWithin:3000];
+        Link host = [LinkTests endAt:cable.hostPath];
+        Link device = [LinkTests endAt:cable.devicePath];
+        Device d = [Device initWithLink:device];
+        Array#String asks = @["INFO", "PING", "ECHO grüße 🚀", "SUM -5 12", "NOPE", "STATS"];
+        Array#String wants = @["OK yeet-serial-sim/1", "PONG", "grüße 🚀", "7", "ERR unknown command: NOPE", "commands 6"];
+        repeat [asks count] as i {
+            [host send:[asks at:i] ++ "\n"];
+            [d serveWithin:1000];
+            String got = [host lineWithin:1000] ?? "(nothing)";
+            [self assert:got == [wants at:i] message:$"{[asks at:i]} → '{got}', want '{[wants at:i]}'"];
+        }
+        [cable unplug];
+    }
+
+    - (void) testUploadIsChecksummedAndBlobHasEveryByte {
+        Cable cable = [Cable plugInWithin:3000];
+        Link host = [LinkTests endAt:cable.hostPath];
+        Link device = [LinkTests endAt:cable.devicePath];
+        Device d = [Device initWithLink:device];
+        Bytes up = [Bytes empty];
+        Int sum = 0;
+        repeat 3000 as i { [up appendByte:i % 251]; sum = (sum + i % 251) % 65536; }
+        [host send:"UPLOAD 3000\n"];
+        [host sendBytes:up];
+        [d serveWithin:1000];
+        String got = [host lineWithin:1000] ?? "";
+        [self assert:got == $"GOT 3000 {sum}" message:$"upload checksum: '{got}'"];
+        [host send:"BLOB 512\n"];
+        [d serveWithin:1000];
+        [self assert:([host lineWithin:1000] ?? "") == "BLOB 512" message:"the blob's header"];
+        Bytes b = [host bytes:512 within:2000] ?? [Bytes empty];
+        Int right = 0;
+        repeat [b count] as i { if ([b byteAt:i] == i % 256) { right = right + 1; } }
+        [self assert:right == 512 message:$"every byte value, twice ({right}/512)"];
+        [cable unplug];
+    }
+
+    - (void) testQuitStopsTheDevice {
+        Cable cable = [Cable plugInWithin:3000];
+        Link host = [LinkTests endAt:cable.hostPath];
+        Link device = [LinkTests endAt:cable.devicePath];
+        Device d = [Device initWithLink:device];
+        [host send:"QUIT\n"];
+        [d serveWithin:1000];
+        [self assert:([host lineWithin:1000] ?? "") == "BYE" message:"QUIT is answered"];
+        [self assert:!d.running message:"... and the device stops"];
+        [cable unplug];
+    }
+
+    - (void) testPullingTheCableFailsBothEnds {
+        Cable cable = [Cable plugInWithin:3000];
+        Link host = [LinkTests endAt:cable.hostPath];
+        Link device = [LinkTests endAt:cable.devicePath];
+        [cable unplug];
+        Bool hostFailed = [self failsWithin:1000 link:host];
+        Bool deviceFailed = [self failsWithin:1000 link:device];
+        [self assert:hostFailed message:"the host's port fails once the cable is pulled"];
+        [self assert:deviceFailed message:"... and so does the device's"];
+    }
+
+    - (Bool) failsWithin:(Int)ms link:(Link)l {
+        Int waited = 0;
+        until (waited >= ms) {
+            try {
+                [l pump];
+            } catch:(Exception)e {
+                return true;
+            }
+            [OS sleepMs:5];
+            waited = waited + 5;
+        }
+        return false;
+    }
+}

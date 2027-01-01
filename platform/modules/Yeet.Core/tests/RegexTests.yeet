@@ -1,0 +1,158 @@
+// ── RegexTest ─────────────────────────────────────────────────────────────────
+// Tests the regex API: [str matches:"/pattern/flags"] → MatchResult
+//
+// MatchResult properties:
+//   result.count    — Int:   number of matches found
+//   result.isMatch  — Bool:  true if count > 0
+//   result.matches  — Array of Match objects
+//
+// Match properties:
+//   m.value   — String:  the matched text
+//   m.start   — Int:     start byte offset (0-based, inclusive)
+//   m.end     — Int:     end byte offset (exclusive)
+//   m.groups  — Array:   capture groups (0-indexed, group 0 = first capture)
+//
+// Pattern format: "/pattern/" or "/pattern/flags" (slashes required).
+// Supported flags: i (case-insensitive), m (multiline).
+// Global matching is always on — all non-overlapping matches are returned.
+// Invalid patterns throw a catchable Exception.
+
+class RegexTests : YeetTest {
+
+    - (void) testBasicMatchCountAndIsMatch {
+        const r1 = ["abc 123 def 456" matches:"/[0-9]+/"];
+        [self assert:((r1.count) == (2)) message:"digit count"];
+        [self assert:(r1.isMatch) message:"digit isMatch"];
+    }
+
+    - (void) testNoMatchCount0AndIsMatchFalse {
+        const r2 = ["no digits here" matches:"/[0-9]+/"];
+        [self assert:((r2.count) == (0)) message:"no match count"];
+        [self assert:((r2.isMatch) == false) message:"no match isMatch"];
+    }
+
+    - (void) testMatchValues {
+        const r1 = ["abc 123 def 456" matches:"/[0-9]+/"];
+        // Collect matched text via forEach
+        MutableString matched = [MutableString init];
+        [r1.matches forEach:@(Match)m with:<matched> do:{
+            [matched append:m.value];
+            [matched append:","];
+        }];
+        [self assert:(([matched toString]) == ("123,456,")) message:"matched values"];
+    }
+
+    - (void) testStartAndEndPositions {
+        const r3 = ["hello world" matches:"/world/"];
+        [self assert:((r3.count) == (1)) message:"position count"];
+        const m3 = [r3.matches get:0];
+        [self assert:((m3.start) == (6)) message:"start"];
+        [self assert:((m3.end) == (11)) message:"end"];
+        [self assert:((m3.value) == ("world")) message:"value"];
+
+        // ── Flags ─────────────────────────────────────────────────────────
+    }
+
+    - (void) testCaseInsensitiveFlagI {
+        const r4 = ["Hello WORLD hello world" matches:"/hello/i"];
+        // "Hello" and "hello" match; "WORLD" and "world" do not
+        [self assert:((r4.count) == (2)) message:"case-insensitive count"];
+    }
+
+    - (void) testMultilineFlagM {
+        // ^ matches start of each line with /m
+        const r5 = ["alpha\nbeta\ngamma" matches:"/^[a-z]+/m"];
+        [self assert:((r5.count) == (3)) message:"multiline count"];
+        const m5first = [r5.matches get:0];
+        [self assert:((m5first.value) == ("alpha")) message:"multiline first"];
+
+        // ── Capture groups ────────────────────────────────────────────────
+    }
+
+    - (void) testCaptureGroupsDatePattern {
+        const dates = "Today is 2026-03-28 and tomorrow is 2026-03-29";
+        const r6 = [dates matches:"/([0-9]{4})-([0-9]{2})-([0-9]{2})/"];
+        [self assert:((r6.count) == (2)) message:"date match count"];
+
+        const m6 = [r6.matches get:0];
+        [self assert:((m6.value) == ("2026-03-28")) message:"full match value"];
+        [self assert:(([m6.groups get:0]) == ("2026")) message:"year group"];
+        [self assert:(([m6.groups get:1]) == ("03")) message:"month group"];
+        [self assert:(([m6.groups get:2]) == ("28")) message:"day group"];
+
+        const m6b = [r6.matches get:1];
+        [self assert:((m6b.value) == ("2026-03-29")) message:"second match"];
+        [self assert:(([m6b.groups get:2]) == ("29")) message:"second day group"];
+    }
+
+    - (void) testCaptureGroupsCount {
+        const dates = "Today is 2026-03-28 and tomorrow is 2026-03-29";
+        const r6 = [dates matches:"/([0-9]{4})-([0-9]{2})-([0-9]{2})/"];
+        const m6 = [r6.matches get:0];
+        // A match with 3 capture groups should have 3 entries in groups
+        [self assert:(([m6.groups count]) == (3)) message:"group count"];
+    }
+
+    - (void) testNoCaptureGroupsGroupsIsEmpty {
+        const r7 = ["hello" matches:"/hello/"];
+        const m7 = [r7.matches get:0];
+        [self assert:(([m7.groups count]) == (0)) message:"no groups count"];
+
+        // ── Anchors and character classes ─────────────────────────────────
+    }
+
+    - (void) testAnchoredMatchAnd {
+        const r8 = ["hello world" matches:"/^hello/"];
+        [self assert:((r8.count) == (1)) message:"anchored start count"];
+        const r8b = ["hello world" matches:"/^world/"];
+        [self assert:((r8b.count) == (0)) message:"anchored start no match"];
+        const r8c = ["hello world" matches:"/world$/"];
+        [self assert:((r8c.count) == (1)) message:"anchored end count"];
+    }
+
+    - (void) testEmailValidationPattern {
+        const emailPat = "/^[a-zA-Z0-9_.]+@[a-zA-Z0-9_.]+\\.[a-z]{2,}$/";
+        const r9  = ["user@example.com"  matches:emailPat];
+        const r9b = ["not-an-email"      matches:emailPat];
+        const r9c = ["also@bad"          matches:emailPat];
+        [self assert:(r9.isMatch) message:"valid email"];
+        [self assert:((r9b.isMatch) == false) message:"not an email"];
+        [self assert:((r9c.isMatch) == false) message:"no tld"];
+    }
+
+    - (void) testWordBoundariesAndQuantifiers {
+        // One or more digits, greedy
+        const r10 = ["a1 bb22 ccc333" matches:"/[0-9]+/"];
+        [self assert:((r10.count) == (3)) message:"quantifier count"];
+        const m10last = [r10.matches get:2];
+        [self assert:((m10last.value) == ("333")) message:"last match"];
+
+        // ── Empty string and edge inputs ──────────────────────────────────
+    }
+
+    - (void) testEmptyStringNoMatches {
+        const r11 = ["" matches:"/[a-z]/"];
+        [self assert:((r11.count) == (0)) message:"empty string count"];
+        [self assert:((r11.isMatch) == false) message:"empty string isMatch"];
+    }
+
+    - (void) testPatternMatchingEmptyString {
+        // Pattern that matches the empty string at every position
+        const r12 = ["abc" matches:"/a*/"];
+        // Matches "a" at pos 0, "" at pos 1, "" at pos 2, "" at pos 3 — at least 1
+        [self assert:(r12.count > 0) message:"empty pattern has matches"];
+
+        // ── Error handling ────────────────────────────────────────────────
+    }
+
+    - (void) testInvalidPatternThrowsCatchableException {
+        Bool regexErrCaught = false;
+        try {
+            const bad = ["hello" matches:"/[invalid/"];
+        } catch:(Exception)e {
+            regexErrCaught = true;
+        }
+        [self assert:(regexErrCaught) message:"invalid regex caught"];
+    }
+}
+

@@ -1,0 +1,15 @@
+// yeet:allow-multiclass
+// Scorecard fixture — arithmetic.scalar_call_loop. The scalar loop with one class-method
+// call per iteration (ONEVALUE README, tranche 1 session 2c): measures the parameter
+// carrier across a call. Same checksum as scalar_int_loop. @N@ is substituted.
+class Acc {
+    + (Int) step:(Int)sum with:(Int)i { return (sum + (i * 7)) % 1000003; }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int sum = 0; Int i = 0;
+        until (i >= @N@) { sum = [Acc step:sum with:i]; i = i + 1; }
+        [out writeLine:$"loop {sum}"];
+    }
+}

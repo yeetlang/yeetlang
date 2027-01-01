@@ -1,0 +1,18 @@
+// Before AND after: accepted. The same upcast passes as a parameter, as a property
+// store, and as an inline `return [VerticalList init];` - only a typed local that is
+// returned or assigned was refused. The inconsistency is part of the finding.
+import Yeet.Graphics.UI: Label, UIElement, VerticalList;
+class Holder {
+    UIElement el;
+    - init { self.el = [Label init]; }
+}
+class App {
+    + (void) take:(UIElement)e { [e setVisible:true]; }
+    + (UIElement) inline { return [VerticalList init]; }
+    + (void) main {
+        VerticalList v = [VerticalList init];
+        [App take:v];
+        Holder h = [Holder init];
+        UIElement e = [App inline];
+    }
+}

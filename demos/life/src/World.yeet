@@ -1,0 +1,224 @@
+import Yeet.Foundation.ControlBus: Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.Time: Date;
+import Yeet.Foundation.Timer: BackgroundTimer;
+import Life: Rules, Band, Sparse, Ticker;
+
+// World — the grid and the clock, SERIALIZED and homed on main. A generation is ONE Coordinator of
+// `bands` Band units, each handed its slice of the grid (an `Array#Int` value: its rows plus the two
+// wrapped halo rows); the continuation on the Broker's lane void-sends the InvocationResultSet (the
+// bands' rows as text) to `genDone:`, which decodes them into the next grid — on main, in order — and
+// starts the next generation. `--verify` also steps the grid serially and through the sparse engine
+// every generation and compares all three cell for cell.
+class World {
+    Broker bus;
+    Int width = 128;
+    Int height = 128;
+    Int bands = 4;
+    Int gensWanted = 200;
+    Bool verify = false;
+    Array#Int grid;
+    Sparse? sparse;
+    Int gen = 0;
+    Int population = 0;
+    Int checksum = 0;
+    Int genStartUs = 0;
+    Int startUs = 0;
+    Int lastGenUs = 0;
+    Int totalGenUs = 0;
+    Int cellsStepped = 0;
+    Int bytesDecoded = 0;
+    Int usSlicing = 0;        // main: cutting the band slices and registering the units
+    Int usBands = 0;          // execute -> continuation: the pool's compute (plus the join)
+    Int usDecoding = 0;       // main: decoding the bands' text into the next grid
+    Int usStats = 0;          // main: population + checksum (+ --verify)
+    Int bandsStartUs = 0;
+    Int verified = 0;
+    String status = "running";
+    Bool done = false;
+    Bool paced = false;        // when set, a generation starts on the Ticker's tick, not from the continuation
+    Bool genRunning = false;
+    weak {
+        Ticker ticker;
+    }
+    ConsoleStream out;
+
+    - initWithBus:(Broker)b grid:(Array#Int)g width:(Int)w height:(Int)h bands:(Int)n gens:(Int)gens verify:(Bool)v {
+        self.bus = b;
+        self.grid = g;
+        self.width = w;
+        self.height = h;
+        self.bands = n;
+        self.gensWanted = gens;
+        self.verify = v;
+        self.population = [Rules population:g];
+        self.checksum = [Rules checksum:g];
+        if (v) {
+            self.sparse = [Sparse initWithGrid:g width:w height:h];
+        }
+        self.out = [Console stdout];
+    }
+
+    - (void) setTicker:(Ticker)t {
+        self.ticker = t;
+    }
+    - (void) setPaced:(Bool)p {
+        self.paced = p;
+    }
+
+    // The Ticker's tick: when paced, start the next generation (if the last one has finished).
+    - (void) pump {
+        if (self.paced && !self.done && !self.genRunning) {
+            [self startGen];
+        }
+    }
+
+    - (void) start {
+        self.startUs = [Date monotonicMicros];
+        Bool quiet = [?self.ticker isQuiet] ?? true;
+        if (!quiet) {
+            [self.out enterAlternateScreen];
+        }
+        [self startGen];
+    }
+
+    - (void) startGen {
+        self.genRunning = true;
+        self.genStartUs = [Date monotonicMicros];
+        Coordinator c = [Coordinator on:self.bus];
+        Int rowsPer = (self.height + self.bands - 1) / self.bands;
+        Int r0 = 0;
+        until (r0 >= self.height) {
+            Int r1 = [Math min:(r0 + rowsPer) b:self.height];
+            [c register:[Band initWithSlice:[Rules sliceOf:self.grid width:self.width height:self.height from:r0 to:r1] width:self.width from:r0 to:r1]];
+            r0 = r1;
+        }
+        World me = self;
+        Int now = [Date monotonicMicros];
+        self.usSlicing = self.usSlicing + (now - self.genStartUs);
+        self.bandsStartUs = now;
+        [c executeThen:@(InvocationResultSet)results with:<me> do:{
+            [me genDone:results];
+        }];
+    }
+
+    - (void) genDone:(InvocationResultSet)results {
+        Int t0 = [Date monotonicMicros];
+        self.usBands = self.usBands + (t0 - self.bandsStartUs);
+        if ([results failed] > 0 || [results dropped] > 0) {
+            self.status = $"generation {self.gen + 1} failed: {[results resultAt:0].error}";
+            [self finish];
+            return;
+        }
+        // the bands come back in registration order: concatenate their rows
+        Array#Int next = [Array initWithType:Int];
+        Int i = 0;
+        until (i >= [results count]) {
+            String text = [results resultAt:i].value;
+            self.bytesDecoded = self.bytesDecoded + [text length];
+            [next appendAll:[Rules decode:text]];
+            i = i + 1;
+        }
+        Int t1 = [Date monotonicMicros];
+        self.usDecoding = self.usDecoding + (t1 - t0);
+        if ([next count] != [self.grid count]) {
+            self.status = $"generation {self.gen + 1}: the bands returned {[next count]} cells, the grid has {[self.grid count]}";
+            [self finish];
+            return;
+        }
+        if (self.verify) {
+            Array#Int serial = [Rules step:self.grid width:self.width height:self.height];
+            Sparse sp = self.sparse ?? [Sparse initWithGrid:self.grid width:self.width height:self.height];
+            [sp step];
+            Array#Int sparseGrid = [sp grid];
+            if (![next equals:serial]) {
+                self.status = $"generation {self.gen + 1}: the bands disagree with the serial step";
+                [self finish];
+                return;
+            }
+            if (![next equals:sparseGrid]) {
+                self.status = $"generation {self.gen + 1}: the sparse engine disagrees ({[Rules population:sparseGrid]} vs {[Rules population:next]} alive)";
+                [self finish];
+                return;
+            }
+            self.verified = self.verified + 1;
+        }
+        self.grid = next;
+        self.gen = self.gen + 1;
+        self.population = [Rules population:next];
+        self.checksum = [Rules checksum:next];
+        self.cellsStepped = self.cellsStepped + [next count];
+        Int t2 = [Date monotonicMicros];
+        self.usStats = self.usStats + (t2 - t1);
+        Int us = t2 - self.genStartUs;
+        self.lastGenUs = us;
+        self.totalGenUs = self.totalGenUs + us;
+        self.genRunning = false;
+        if (self.gen >= self.gensWanted) {
+            self.status = "done";
+            [self finish];
+            return;
+        }
+        if (!self.paced) {
+            [self startGen];
+        }
+    }
+
+    - (void) finish {
+        self.done = true;
+        [self draw];
+        if (self.ticker != null) {
+            [BackgroundTimer cancel:self.ticker];
+        }
+    }
+
+    // ── the HUD: the top-left of the grid, and the numbers ──
+    - (void) draw {
+        StringBuilder sb = [StringBuilder init];
+        Int ms = ([Date monotonicMicros] - self.startUs) / 1000;
+        Int perGen = (self.gen > 0) ? (self.totalGenUs / self.gen / 1000) : 0;
+        String verifyText = self.verify ? $"   verified {self.verified} (bands == serial == sparse)" : "";
+        [sb appendLine:$"  LIFE   {self.width}x{self.height} torus   gen {self.gen} of {self.gensWanted}   alive {self.population}   checksum {self.checksum}   {self.bands} bands   {perGen} ms/gen   {ms} ms{verifyText}"];
+        [sb appendLine:$"  cells stepped {self.cellsStepped / 1000}k   band text decoded {self.bytesDecoded / 1024} KB   {self.status}"];
+        [sb appendLine:$"  where the time goes (ms): slicing {self.usSlicing / 1000}   bands (pool + join) {self.usBands / 1000}   decoding {self.usDecoding / 1000}   stats {self.usStats / 1000}"];
+        [sb appendLine:""];
+        // the viewport: up to 96x24 cells, centred on the grid (the patterns are seeded at its centre)
+        Int viewH = [Math min:self.height b:24];
+        Int viewW = [Math min:self.width b:96];
+        Int top = (self.height - viewH) / 2;
+        Int left = (self.width - viewW) / 2;
+        Int y = 0;
+        until (y >= viewH) {
+            StringBuilder row = [StringBuilder init];
+            [row append:"  "];
+            Int x = 0;
+            until (x >= viewW) {
+                [row append:(([self.grid at:((top + y) * self.width + left + x)] == 1) ? "#" : ".")];
+                x = x + 1;
+            }
+            [sb appendLine:[row toString]];
+            y = y + 1;
+        }
+        if (viewW < self.width || viewH < self.height) {
+            [sb appendLine:$"  (viewing {viewW}x{viewH} at ({left},{top}))"];
+        }
+        if (self.done) {
+            String ok = (self.status == "done") ? "LIFE OK" : "LIFE FAILED";
+            [sb appendLine:""];
+            [sb appendLine:$"  {ok}   gen {self.gen}   alive {self.population}   checksum {self.checksum}   {ms} ms{verifyText}"];
+            if (self.status != "done") {
+                [sb appendLine:$"  {self.status}"];
+            }
+            // the last frame goes to the normal screen, after the HUD's alternate screen is left
+            [self.out leaveAlternateScreen];
+            [self.out writeText:[sb toString]];
+            [self.out flush];
+            return;
+        }
+        [self.out drawFrame:[sb toString]];   // in place, on the alternate screen (plain text when piped)
+    }
+
+    - (Bool) isDone {
+        return self.done;
+    }
+}

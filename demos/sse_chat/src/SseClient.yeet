@@ -1,0 +1,54 @@
+import Yeet.Net.Sockets: Socket;
+
+// SseClient — one in-process subscriber on the same loop (a loopback connection to the server). It
+// sends `GET /events` and then just reads: its readable handler counts complete SSE frames (each a
+// `data: …\n\n`). It is how the demo checks that every broadcast reached every stream. A real browser
+// EventSource is the same conversation.
+class SseClient {
+    String name = "";
+    Int port = 0;
+    Socket sock;
+    Int frames = 0;
+    String buf = "";
+    Bool up = false;
+
+    - initWithName:(String)n port:(Int)p {
+        self.name = n;
+        self.port = p;
+    }
+
+    - (void) connect {
+        self.sock = [Socket connect:"127.0.0.1" port:self.port timeoutMs:1000];
+        self.up = true;
+        [self.sock writeString:"GET /events HTTP/1.1\r\nHost: localhost\r\n\r\n"];
+        SseClient me = self;
+        [self.sock onReadable:@(Bytes)data with:<me> do:{
+            [me took:[data toString]];
+        }];
+        [self.sock onClose:@with:<me> do:{
+            me.up = false;
+        }];
+    }
+
+    // Count complete frames in the stream. The 200 response head ends in CRLFCRLF (no bare LF LF), so
+    // only `data: …\n\n` frames match "\n\n"; the head is discarded with the first cut.
+    - (void) took:(String)chunk {
+        self.buf = self.buf ++ chunk;
+        until ([self.buf indexOf:"\n\n"] < 0) {
+            Int i = [self.buf indexOf:"\n\n"];
+            self.buf = [self.buf substringFrom:(i + 2) to:[self.buf length]];
+            self.frames = self.frames + 1;
+        }
+    }
+
+    - (Int) frameCount {
+        return self.frames;
+    }
+
+    - (void) disconnect {
+        if (self.up) {
+            [self.sock close];
+            self.up = false;
+        }
+    }
+}

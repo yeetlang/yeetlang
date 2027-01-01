@@ -1,0 +1,389 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.OS: OS;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Yeet TUI Demo — split terminal, two ControlBus panels (cooperative single lane)
+//
+// Left  (cols 1-39):  Prime Finder — slow, irregular. Shows last 14 primes.
+// Right (cols 41-79): Sine Wave    — fast, smooth. Phase-shifted each tick.
+// Bottom bar:         Live message counts per topic.
+//
+// Both panels share mutable state (ps/ws) that main reads while drawing, so they
+// stay on one lane: the subscribers run inline on lane 0 as main publishes. main
+// drives the cadence (wave every frame, the slower prime finder every 3rd); the
+// workers do one step per tick and do NOT self-publish. Subscription handles are
+// held for the whole run — dropping one tears its subscription down immediately.
+// (Shared mutable state is what keeps this single-lane; see lanestorm/fractal for
+// the async, per-lane pattern with value-only captures.)
+// ─────────────────────────────────────────────────────────────────────────────
+
+class PrimeState {
+    Int candidate;
+    Int primeCount;
+    Int msgCount;
+    Int p0;  Int p1;  Int p2;  Int p3;  Int p4;  Int p5;  Int p6;
+    Int p7;  Int p8;  Int p9;  Int p10; Int p11; Int p12; Int p13;
+
+    - init {
+        self.candidate = 3;
+        self.primeCount = 0;
+        self.msgCount = 0;
+        self.p0  = 2; self.p1  = 0; self.p2  = 0; self.p3  = 0;
+        self.p4  = 0; self.p5  = 0; self.p6  = 0; self.p7  = 0;
+        self.p8  = 0; self.p9  = 0; self.p10 = 0; self.p11 = 0;
+        self.p12 = 0; self.p13 = 0;
+    }
+}
+
+class WaveState {
+    Int phase;
+    Int msgCount;
+    Bool running;
+
+    - init {
+        self.phase = 0;
+        self.msgCount = 0;
+        self.running = true;
+    }
+}
+
+class App {
+    + (String) cur:(Int)row col:(Int)col {
+        StringBuilder sb = [StringBuilder init];
+        [sb append:"\033["];
+        [sb append:[row toString]];
+        [sb append:";"];
+        [sb append:[col toString]];
+        [sb append:"H"];
+        return [sb toString];
+    }
+
+    + (String) pad:(Int)n width:(Int)w {
+        String s = [n toString];
+        Int len = [s length];
+        StringBuilder sb = [StringBuilder init];
+        Int spaces = w - len;
+        repeat spaces {
+            [sb append:" "];
+        }
+        [sb append:s];
+        return [sb toString];
+    }
+
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        PrimeState ps = [PrimeState init];
+        WaveState ws = [WaveState init];
+
+        [App drawFrame];
+
+        // ── Display subscriber (handle HELD — a dropped subscription tears down) ──
+        Subscription disp = [ControlBus subscribe:@(ControlBusPacket)message with:<ps, ws> do:{
+            if (message.key == "ui.prime") {
+                ps.msgCount = ps.msgCount + 1;
+                [App drawPrimeColumn:ps];
+                [App drawStats:ps.msgCount waveCount:ws.msgCount];
+            }
+            if (message.key == "ui.wave") {
+                ws.msgCount = ws.msgCount + 1;
+                [App drawWaveColumn:ws];
+                [App drawStats:ps.msgCount waveCount:ws.msgCount];
+            }
+        }];
+
+        // ── Prime finder — one step per "worker.prime" tick (main drives it) ─────
+        Subscription pw = [ControlBus subscribe:@(ControlBusPacket)message with:<ps> do:{
+            if (message.key == "worker.prime") {
+                Bool found = false;
+                Int cand = ps.candidate;
+                repeat 2000 {
+                    if (found == false) {
+                        Bool isPrime = true;
+                        Int d = 2;
+                        repeat 300 {
+                            if (isPrime == true) {
+                                if (d < cand) {
+                                    if ([cand mod:d] == 0) {
+                                        isPrime = false;
+                                    }
+                                    d = d + 1;
+                                }
+                            }
+                        }
+                        if (isPrime == true) {
+                            // Shift the ring buffer manually — no method call
+                            ps.p13 = ps.p12; ps.p12 = ps.p11; ps.p11 = ps.p10;
+                            ps.p10 = ps.p9;  ps.p9  = ps.p8;  ps.p8  = ps.p7;
+                            ps.p7  = ps.p6;  ps.p6  = ps.p5;  ps.p5  = ps.p4;
+                            ps.p4  = ps.p3;  ps.p3  = ps.p2;  ps.p2  = ps.p1;
+                            ps.p1  = ps.p0;  ps.p0  = cand;
+                            ps.primeCount = ps.primeCount + 1;
+                            found = true;
+                        }
+                        cand = cand + 1;
+                    }
+                }
+                ps.candidate = cand;
+                [ControlBus publish:"ui.prime" payload:""];
+            }
+        }];
+
+        // ── Wave — one phase step per "worker.wave" tick ─────────────────────────
+        Subscription ww = [ControlBus subscribe:@(ControlBusPacket)message with:<ws> do:{
+            if (message.key == "worker.wave") {
+                ws.phase = [ws.phase + 1 mod:16];
+                [ControlBus publish:"ui.wave" payload:""];
+            }
+        }];
+
+        // ── main drives the cadence: wave every frame, prime every 3rd frame.
+        //    Each publish runs its subscriber inline on lane 0, then the display
+        //    subscriber, before the next sleep — 150 frames × 80ms ≈ 12s. ─────────
+        Int frame = 0;
+        repeat 150 {
+            [ControlBus publish:"worker.wave" payload:""];
+            if ([frame mod:3] == 0) {
+                [ControlBus publish:"worker.prime" payload:""];
+            }
+            [OS sleepMs:80];
+            frame = frame + 1;
+        }
+
+        [out writeText:"\033[0m"];
+        [out leaveAlternateScreen];
+        [out writeLine:"Demo complete."];
+        [ControlBus shutdown];
+    }
+
+    // ── Static chrome ─────────────────────────────────────────────────────────
+    + (void) drawFrame {
+        ConsoleStream out = [Console stdout];
+        [out enterAlternateScreen];      // cursor hidden; Ctrl-C and exit restore the terminal (TERM-2)
+        [out writeText:"\033[2J\033[H"];
+
+        [out writeText:"\033[1;1H\033[44m\033[97m"];
+        [out writeText:"  Yeet \xe2\x80\x94 ControlBus Concurrency Demo                    two threads / one display subscriber  "];
+        [out writeText:"\033[0m"];
+
+        [out writeText:"\033[2;1H\033[90m"];
+        Int i = 0;
+        repeat 79 {
+            if (i == 39) {
+                [out writeText:"\xe2\x94\xac"];
+            }
+            if (i != 39) {
+                [out writeText:"\xe2\x94\x80"];
+            }
+            i = i + 1;
+        }
+
+        [out writeText:"\033[3;3H\033[1m\033[33m\xe2\x97\x8f PRIME FINDER\033[0m\033[90m  slow \xe2\x80\xa2 irregular"];
+        [out writeText:"\033[3;43H\033[1m\033[36m\xe2\x97\x8f SINE WAVE\033[0m\033[90m  fast \xe2\x80\xa2 smooth\033[0m"];
+
+        [out writeText:"\033[4;1H\033[90m"];
+        Int j = 0;
+        repeat 79 {
+            if (j == 39) {
+                [out writeText:"\xe2\x94\xbc"];
+            }
+            if (j != 39) {
+                [out writeText:"\xe2\x94\x80"];
+            }
+            j = j + 1;
+        }
+
+        Int vrow = 5;
+        repeat 15 {
+            [out writeText:[App cur:vrow col:40]];
+            [out writeText:"\033[90m\xe2\x94\x82\033[0m"];
+            vrow = vrow + 1;
+        }
+
+        [out writeText:"\033[20;1H\033[90m"];
+        Int k = 0;
+        repeat 79 {
+            if (k == 39) {
+                [out writeText:"\xe2\x94\xb4"];
+            }
+            if (k != 39) {
+                [out writeText:"\xe2\x94\x80"];
+            }
+            k = k + 1;
+        }
+
+        [out writeText:"\033[5;3H\033[90m   #       prime   bar\033[0m"];
+        [out writeText:"\033[5;42H\033[90m row  amp  wave\033[0m"];
+        [out writeText:"\033[0m"];
+    }
+
+    + (void) drawPrimeColumn:(PrimeState)ps {
+        [App drawPrimeLine:6  idx:ps.primeCount       val:ps.p0  top:ps.primeCount];
+        [App drawPrimeLine:7  idx:ps.primeCount - 1   val:ps.p1  top:ps.primeCount];
+        [App drawPrimeLine:8  idx:ps.primeCount - 2   val:ps.p2  top:ps.primeCount];
+        [App drawPrimeLine:9  idx:ps.primeCount - 3   val:ps.p3  top:ps.primeCount];
+        [App drawPrimeLine:10 idx:ps.primeCount - 4   val:ps.p4  top:ps.primeCount];
+        [App drawPrimeLine:11 idx:ps.primeCount - 5   val:ps.p5  top:ps.primeCount];
+        [App drawPrimeLine:12 idx:ps.primeCount - 6   val:ps.p6  top:ps.primeCount];
+        [App drawPrimeLine:13 idx:ps.primeCount - 7   val:ps.p7  top:ps.primeCount];
+        [App drawPrimeLine:14 idx:ps.primeCount - 8   val:ps.p8  top:ps.primeCount];
+        [App drawPrimeLine:15 idx:ps.primeCount - 9   val:ps.p9  top:ps.primeCount];
+        [App drawPrimeLine:16 idx:ps.primeCount - 10  val:ps.p10 top:ps.primeCount];
+        [App drawPrimeLine:17 idx:ps.primeCount - 11  val:ps.p11 top:ps.primeCount];
+        [App drawPrimeLine:18 idx:ps.primeCount - 12  val:ps.p12 top:ps.primeCount];
+        [App drawPrimeLine:19 idx:ps.primeCount - 13  val:ps.p13 top:ps.primeCount];
+    }
+
+    + (void) drawPrimeLine:(Int)row idx:(Int)idx val:(Int)val top:(Int)top {
+        ConsoleStream out = [Console stdout];
+        [out writeText:[App cur:row col:3]];
+        if (val == 0) {
+            [out writeText:"                                   \033[0m"];
+        }
+        if (val > 0) {
+            String color = "\033[90m";
+            if (idx >= top - 2) {
+                color = "\033[33m";
+            }
+
+            String idxS = [App pad:idx width:4];
+            String valS = [App pad:val width:9];
+
+            Int barW = [val mod:10];
+            StringBuilder barSb = [StringBuilder init];
+            Int b = 0;
+            repeat 9 {
+                if (b < barW) {
+                    [barSb append:"\xe2\x96\x88"];
+                }
+                if (b >= barW) {
+                    [barSb append:"\xe2\x96\x91"];
+                }
+                b = b + 1;
+            }
+
+            StringBuilder line = [StringBuilder init];
+            [line append:color];
+            [line append:idxS];
+            [line append:"  "];
+            [line append:valS];
+            [line append:"  "];
+            [line append:[barSb toString]];
+            [line append:"\033[0m"];
+            [out writeText:[line toString]];
+        }
+    }
+
+    + (void) drawWaveColumn:(WaveState)ws {
+        Int row = 6;
+        Int s = 0;
+        repeat 14 {
+            [App drawWaveRow:row sampleIdx:s phase:ws.phase];
+            row = row + 1;
+            s = s + 1;
+        }
+    }
+
+    + (void) drawWaveRow:(Int)row sampleIdx:(Int)s phase:(Int)phase {
+        ConsoleStream out = [Console stdout];
+        Int t = [s + phase mod:16];
+
+        Int amp = 0;
+        if (t == 0)  {
+            amp = 0;
+        }
+        if (t == 1)  {
+            amp = 3;
+        }
+        if (t == 2)  {
+            amp = 6;
+        }
+        if (t == 3)  {
+            amp = 9;
+        }
+        if (t == 4)  {
+            amp = 11;
+        }
+        if (t == 5)  {
+            amp = 13;
+        }
+        if (t == 6)  {
+            amp = 14;
+        }
+        if (t == 7)  {
+            amp = 15;
+        }
+        if (t == 8)  {
+            amp = 15;
+        }
+        if (t == 9)  {
+            amp = 14;
+        }
+        if (t == 10) {
+            amp = 13;
+        }
+        if (t == 11) {
+            amp = 11;
+        }
+        if (t == 12) {
+            amp = 9;
+        }
+        if (t == 13) {
+            amp = 6;
+        }
+        if (t == 14) {
+            amp = 3;
+        }
+        if (t == 15) {
+            amp = 0;
+        }
+
+        String color = "\033[90m";
+        if (amp > 4)  {
+            color = "\033[34m";
+        }
+        if (amp > 8)  {
+            color = "\033[36m";
+        }
+        if (amp > 12) {
+            color = "\033[96m\033[1m";
+        }
+
+        Int barW = amp + amp;
+        StringBuilder barSb = [StringBuilder init];
+        Int b = 0;
+        repeat 30 {
+            if (b < barW) {
+                [barSb append:"\xe2\x96\x93"];
+            }
+            b = b + 1;
+        }
+
+        String rowS = [App pad:s + 1 width:2];
+        String ampS = [App pad:amp width:2];
+
+        StringBuilder line = [StringBuilder init];
+        [line append:[App cur:row col:42]];
+        [line append:color];
+        [line append:rowS];
+        [line append:"  "];
+        [line append:ampS];
+        [line append:"  "];
+        [line append:[barSb toString]];
+        [line append:"                              \033[0m"];
+        [out writeText:[line toString]];
+    }
+
+    + (void) drawStats:(Int)primeCount waveCount:(Int)waveCount {
+        ConsoleStream out = [Console stdout];
+        Int total = primeCount + waveCount;
+        StringBuilder sb = [StringBuilder init];
+        [sb append:"\033[21;3H\033[90m prime msgs: \033[33m"];
+        [sb append:[primeCount toString]];
+        [sb append:"\033[90m   wave msgs: \033[36m"];
+        [sb append:[waveCount toString]];
+        [sb append:"\033[90m   total: \033[97m"];
+        [sb append:[total toString]];
+        [sb append:"          \033[0m"];
+        [out writeText:[sb toString]];
+    }
+}

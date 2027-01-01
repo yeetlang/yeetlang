@@ -1,0 +1,44 @@
+import Yeet.Net.Sockets: Socket;
+
+// ── AuditReadLimitsTests (audit finding B3) ───────────────────────────────────
+// readBytes:n validated n AFTER allocating n bytes (a hostile length prefix was a
+// multi-gigabyte allocation); readLine / readUntilNull grew without bound, one
+// recv(2) per byte. They now validate, read in chunks, peek for the terminator
+// and refuse a line past 1 MiB — with the same observable results otherwise.
+
+class AuditReadLimitsTests : YeetTest {
+
+    - (void) testDelimitedReadsConsumeExactlyUpToTheTerminator {
+        Socket server = [Socket listenOnPort:0];
+        Socket client = [Socket connect:"127.0.0.1" port:[server localPort] timeoutMs:2000];
+        Socket acc = [server accept];
+        // everything in one segment: the peek must not swallow past each terminator
+        [client writeString:"hello\r\nworld\n"];
+        [client writeBytes:[Bytes fromString:"abc"]];
+        [client writeBytes:[Bytes fromBase64:"AA=="]];
+        [client writeString:"tail"];
+        [self assert:(([acc readLine]) == "hello") message:"first line, CR stripped"];
+        [self assert:(([acc readLine]) == "world") message:"second line from the same segment"];
+        [self assert:(([[acc readUntilNull] toString]) == "abc") message:"NUL-terminated chunk"];
+        [self assert:(([[acc readBytes:4] toString]) == "tail") message:"exact-count read after the delimited ones"];
+        [client close]; [acc close]; [server close];
+    }
+
+    - (void) testReadBytesRejectsHostileCounts {
+        Socket server = [Socket listenOnPort:0];
+        Socket client = [Socket connect:"127.0.0.1" port:[server localPort] timeoutMs:2000];
+        Socket acc = [server accept];
+        Bool neg = false;
+        try { Bytes b = [acc readBytes:-5]; } catch:(Exception)e { neg = [e.message contains:"negative"]; }
+        [self assert:(neg) message:"a negative count is refused before any allocation"];
+        Bool huge = false;
+        try { Bytes b2 = [acc readBytes:9999999999]; } catch:(Exception)e { huge = [e.message contains:"maximum single read"]; }
+        [self assert:(huge) message:"a count above the cap is refused before any allocation"];
+        [client close]; [acc close]; [server close];
+    }
+
+    // The line-cap case (a 2 MiB unterminated write) lives in tests/cpp/test_socket_opts.cpp:
+    // it needs a writer THREAD. Written here, a blocking writeString: on the same thread that
+    // later reads deadlocks once the loopback buffers fill — which on a stock desktop
+    // (net.core.wmem_max = 212992) is long before 2 MiB.
+}

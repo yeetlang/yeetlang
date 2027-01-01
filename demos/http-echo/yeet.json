@@ -1,0 +1,8 @@
+{
+  "name": "http-echo",
+  "namespace": "HttpEcho",
+  "version": "0.1.0",
+  "targets": {
+    "_": { "input": "main.yeet", "output": "http-echo" }
+  }
+}

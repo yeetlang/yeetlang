@@ -1,0 +1,368 @@
+{
+  "module": "Yeet.Database.SQLite",
+  "path": "Yeet.Database.SQLite",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "DBRow",
+    "DB",
+    "SQLiteException"
+  ],
+  "cpp": {
+    "header": "yeet_database_sqlite.h",
+    "sources": [
+      "yeet_database_sqlite.cpp"
+    ],
+    "lib": "yeet_database_sqlite"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [
+      "sqlite3"
+    ],
+    "system_headers": [
+      "sqlite3.h"
+    ]
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "DBRow": {
+      "cpp": "::std::shared_ptr<::Yeet::Database::SQLite::DBRow>",
+      "form": "ptr",
+      "lane_kind": "record"
+    },
+    "DB": {
+      "cpp": "::std::shared_ptr<::Yeet::Database::SQLite::DB>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "DBRow",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "text:",
+          "call": "{recv}->text({0})",
+          "returns": "String?",
+          "description": "The text value of the named column, or nil if the column is NULL or absent. (On a connection with setNullAsEmptyText: on, a NULL column reads as \"\".)",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "int:",
+          "call": "{recv}->get_int({0})",
+          "returns": "Int?",
+          "description": "The integer value of the named column, or nil if it is absent or not an integer.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "float:",
+          "call": "{recv}->get_float({0})",
+          "returns": "Float?",
+          "description": "The floating-point value of the named column, or nil if it is absent or not a number.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "bool:",
+          "call": "{recv}->get_bool({0})",
+          "returns": "Bool?",
+          "description": "The boolean value of the named column, or nil if it is absent.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "columnNames",
+          "call": "{recv}->columnNames()",
+          "returns": "Array",
+          "description": "The column names, in result-set order."
+        }
+      ]
+    },
+    {
+      "receiver_type": "DB",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "open:",
+          "call": "::Yeet::Database::SQLite::DB::open({0}).shared()",
+          "returns": "DB",
+          "description": "Open the SQLite database at the given path, creating it if it does not exist. Throws SQLiteException if it cannot be opened.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "DB",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setNullAsEmptyText:",
+          "call": "{recv}->setNullAsEmptyText({0})",
+          "returns": "void",
+          "description": "Choose how a NULL column reads through text: on rows this connection returns from now on: false (the default) gives nil, true gives \"\" \u2014 the behaviour before 2026-12, kept for programs written against it. int:, float: and bool: answer nil for NULL either way.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "exec:",
+          "call": "{recv}->exec({0})",
+          "returns": "void",
+          "description": "Execute a statement that returns no rows (DDL or INSERT/UPDATE/DELETE).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "exec:params:",
+          "call": "{recv}->exec_params({0}, {1})",
+          "returns": "void",
+          "description": "Execute a non-query statement with positional ? parameters bound from the array; throws SQLiteException unless the array holds exactly one value per parameter.",
+          "param_types": [
+            "String",
+            "Array"
+          ]
+        },
+        {
+          "selector": "exec:valueParams:",
+          "call": "{recv}->exec_value_params({0}, {1})",
+          "returns": "void",
+          "description": "Execute a non-query statement, binding each positional ? parameter by its value type (Int\u2192INTEGER, Float\u2192REAL, Bool\u2192INTEGER, nil\u2192NULL, String\u2192TEXT) instead of as text.",
+          "param_types": [
+            "String",
+            "Array"
+          ]
+        },
+        {
+          "selector": "query:",
+          "call": "{recv}->query({0})",
+          "returns": "Array",
+          "description": "Run a query and return all matching rows.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "query:params:",
+          "call": "{recv}->query_params({0}, {1})",
+          "returns": "Array",
+          "description": "Run a query with positional ? parameters and return all matching rows; throws SQLiteException unless the array holds exactly one value per parameter.",
+          "param_types": [
+            "String",
+            "Array"
+          ]
+        },
+        {
+          "selector": "query:valueParams:",
+          "call": "{recv}->query_value_params({0}, {1})",
+          "returns": "Array",
+          "description": "Run a query with positional ? parameters bound by value type, and return all matching rows.",
+          "param_types": [
+            "String",
+            "Array"
+          ]
+        },
+        {
+          "selector": "queryOne:",
+          "call": "{recv}->queryOne({0})",
+          "returns": "DBRow?",
+          "description": "Run a query and return its first row, or nil if there are none.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "queryOne:params:",
+          "call": "{recv}->queryOne_params({0}, {1})",
+          "returns": "DBRow?",
+          "description": "Run a query with positional ? parameters and return its first row, or nil.",
+          "param_types": [
+            "String",
+            "Array"
+          ]
+        },
+        {
+          "selector": "queryOne:valueParams:",
+          "call": "{recv}->queryOne_value_params({0}, {1})",
+          "returns": "DBRow?",
+          "description": "Run a query with positional ? parameters bound by value type, and return its first row, or nil.",
+          "param_types": [
+            "String",
+            "Array"
+          ]
+        },
+        {
+          "selector": "lastInsertId",
+          "call": "{recv}->lastInsertId()",
+          "returns": "Int",
+          "description": "The rowid of the most recent successful INSERT on this connection."
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Close the database. Idempotent; afterwards every other operation throws."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "DB": {
+      "methods": {
+        "_require_open": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_run_query": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_run_query_v": [
+          [
+            2,
+            2
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "exec": [
+          [
+            1,
+            1
+          ]
+        ],
+        "exec_params": [
+          [
+            2,
+            2
+          ]
+        ],
+        "exec_value_params": [
+          [
+            2,
+            2
+          ]
+        ],
+        "lastInsertId": [
+          [
+            0,
+            0
+          ]
+        ],
+        "open": [
+          [
+            1,
+            1
+          ]
+        ],
+        "query": [
+          [
+            1,
+            1
+          ]
+        ],
+        "queryOne": [
+          [
+            1,
+            1
+          ]
+        ],
+        "queryOne_params": [
+          [
+            2,
+            2
+          ]
+        ],
+        "queryOne_value_params": [
+          [
+            2,
+            2
+          ]
+        ],
+        "query_params": [
+          [
+            2,
+            2
+          ]
+        ],
+        "query_value_params": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setNullAsEmptyText": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "DBRow": {
+      "methods": {
+        "columnNames": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_bool": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_float": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_int": [
+          [
+            1,
+            1
+          ]
+        ],
+        "text": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "SQLiteException": {
+      "methods": {},
+      "bases": [
+        "Exception"
+      ]
+    }
+  }
+}

@@ -1,0 +1,53 @@
+import Yeet.Foundation.OS: File;
+import Forge: Workspace, Unit;
+
+// LinkUnit — stage 3, one per target: concatenate the target's .obj artifacts (named by the
+// Compile values handed in, in module order) under a header that records each module's hash, and
+// write the .bin. Its input hash is the hash of the obj hashes. Cached when nothing it links changed.
+class LinkUnit : Unit {
+    String root = "";
+    String target = "";
+    Array#String objValues;
+    Map#String previous;
+
+    - initWithRoot:(String)r target:(String)t objs:(Array#String)objs previous:(Map#String)prev {
+        self.root = r;
+        self.target = t;
+        self.objValues = objs;
+        self.previous = prev;
+        [self setLabel:$"link {t}"];
+    }
+
+    - (String) work {
+        StringBuilder hashes = [StringBuilder init];
+        Int i = 0;
+        until (i >= [self.objValues count]) {
+            [hashes append:[Workspace hashIn:[self.objValues at:i]]];
+            i = i + 1;
+        }
+        String inputHash = [Workspace hashOf:[hashes toString]];
+        String out = [Workspace binPath:self.root target:self.target];
+        String key = $"bin:{self.target}";
+        String? record = [self.previous get:key];
+        if (record != null && [File exists:out]) {
+            Array#String parts = [record split:"|"];
+            if ([parts at:0] == inputHash) {
+                return $"cached:{[parts at:1]}";
+            }
+        }
+        StringBuilder sb = [StringBuilder init];
+        [sb appendLine:$"# bin {self.target} input={inputHash} modules={[self.objValues count]}"];
+        i = 0;
+        until (i >= [self.objValues count]) {
+            String v = [Workspace uncached:[self.objValues at:i]];
+            String mod = [Workspace field:v at:1];
+            [sb appendLine:$"# module {mod} {[Workspace field:v at:2]}"];
+            [sb append:[File readAll:[Workspace objPath:self.root module:mod]]];
+            i = i + 1;
+        }
+        String bin = [sb toString];
+        [File createDirectory:[File dirname:out]];
+        [File write:bin toFileAtomically:out];
+        return $"bin:{self.target}:{inputHash}:{[bin length]}";
+    }
+}

@@ -1,0 +1,125 @@
+// ── ComputedPropertyTests ─────────────────────────────────────────────────────
+// Computed properties (§2.5): dot access must route to the generated get_/set_
+// accessors, not a (nonexistent) stored field. Covers a getter-only computed, a
+// get+set computed (write-through to the backing field), access through `self`,
+// a computed access used as a message-send receiver (type inference), an
+// inherited computed reached through a subclass (superclass-chain walk), and
+// `.?` on a computed property and on a no-argument extension method (§2.7): the null-safe access routes like dot access does, and a null
+// receiver short-circuits without running the getter.
+//
+// Regression guard: dot access on a computed property previously emitted a
+// direct field reference ("no member named 'x'") and failed to compile — a whole
+// documented feature that no compile-or-run test exercised.
+
+class CpAnimal {
+    Int birthYear;
+    String nm;
+
+    - initWithBirthYear:(Int)y name:(String)n { self.birthYear = y; self.nm = n; }
+
+    // getter-only computed
+    computed Int age { get { return 2026 - self.birthYear; } }
+
+    // get + set computed; the setter writes through to a stored field
+    computed String displayName {
+        get { return self.nm; }
+        set(value) { self.nm = value; }
+    }
+
+    // reads a computed property through `self`
+    - (Int) ageViaSelf { return self.age; }
+}
+
+// subclass: adds its own computed and inherits CpAnimal's
+class CpPuppy : CpAnimal {
+    - initWithBirthYear:(Int)y name:(String)n { self.birthYear = y; self.nm = n; }
+    computed Int ageInDogYears { get { return self.age * 7; } }
+}
+
+// an extension method reachable in dot form, for the `.?` case
+extend CpAnimal+Probe {
+    - (Int) birthDecade { return (self.birthYear / 10) * 10; }
+}
+
+// a holder whose field is a nullable class, for the chained `.?` case
+class CpKennel {
+    CpAnimal? resident;
+}
+
+class ComputedPropertyTests : YeetTest {
+
+    - (void) testComputedGetterReadsDerivedValue {
+        CpAnimal a = [CpAnimal initWithBirthYear:2000 name:"Rex"];
+        [self assert:(a.age == 26) message:"computed getter returns the derived value via dot access"];
+    }
+
+    - (void) testComputedGetterReachableThroughSelf {
+        CpAnimal a = [CpAnimal initWithBirthYear:2010 name:"Sam"];
+        [self assert:([a ageViaSelf] == 16) message:"computed getter is reachable through self"];
+    }
+
+    - (void) testComputedSetterWritesThrough {
+        CpAnimal a = [CpAnimal initWithBirthYear:2000 name:"Rex"];
+        a.displayName = "Fido";
+        [self assert:(a.displayName == "Fido") message:"computed setter round-trips through the getter"];
+        [self assert:(a.nm == "Fido") message:"computed setter writes through to the backing field"];
+    }
+
+    - (void) testComputedAsMessageSendReceiver {
+        CpAnimal a = [CpAnimal initWithBirthYear:2003 name:"Zed"];
+        // exercises _infer_type: [a.age toString] must treat a.age as Int, not an object
+        String s = [a.age toString];
+        [self assert:(s == "23") message:"computed access resolves its declared type as a message-send receiver"];
+    }
+
+    - (void) testInheritedComputedThroughSubclass {
+        CpPuppy p = [CpPuppy initWithBirthYear:2024 name:"Pip"];
+        [self assert:(p.age == 2) message:"inherited computed is reachable on a subclass (superclass-chain walk)"];
+        [self assert:(p.ageInDogYears == 14) message:"subclass computed composes with an inherited computed"];
+    }
+
+    // `obj.?computed` used to emit a bare member reference to a field that
+    // doesn't exist ("`CpAnimal` has no member named `age`") and fail at g++;
+    // `obj.?extensionMethod` likewise. Both now route under the null guard.
+    - (void) testOptionalChainRoutesComputedAndExtension {
+        CpAnimal? a = [CpAnimal initWithBirthYear:2000 name:"Rex"];
+        CpAnimal? none = null;
+        Int? age = a.?age;
+        [self assert:((age ?? -1) == 26) message:".? on a computed property reads through the getter"];
+        String? dn = a.?displayName;
+        [self assert:((dn ?? "nil") == "Rex") message:".? on a String computed property yields the value"];
+        Int? dec = [?a birthDecade];
+        [self assert:((dec ?? -1) == 2000) message:".? on a no-argument extension method calls it"];
+        Int? by = a.?birthYear;
+        [self assert:((by ?? -1) == 2000) message:".? on a stored field still reads the field"];
+        Int? noAge = none.?age;
+        [self assert:((noAge ?? -1) == -1) message:"a null receiver short-circuits a computed .? to null (the getter never runs)"];
+        Int? noDec = [?none birthDecade];
+        [self assert:((noDec ?? -1) == -1) message:"a null receiver short-circuits an extension .? to null"];
+    }
+
+    - (void) testOptionalChainOnSubclassWalksTheChain {
+        CpPuppy? p = [CpPuppy initWithBirthYear:2024 name:"Pip"];
+        Int? inherited = p.?age;
+        [self assert:((inherited ?? -1) == 2) message:".? on a subclass reaches an inherited computed (superclass-chain walk)"];
+        Int? own = p.?ageInDogYears;
+        [self assert:((own ?? -1) == 14) message:".? on a subclass reaches its own computed"];
+        Int? ext = [?p birthDecade];
+        [self assert:((ext ?? -1) == 2020) message:".? on a subclass reaches an extension declared on the superclass"];
+        CpPuppy? nothing = null;
+        Int? none = nothing.?ageInDogYears;
+        [self assert:((none ?? -1) == -1) message:"a null subclass receiver short-circuits"];
+    }
+
+    - (void) testOptionalChainThroughNullableField {
+        CpKennel k = [CpKennel init];
+        Int? empty = k.resident.?age;
+        [self assert:((empty ?? -1) == -1) message:".? through an unset nullable field yields null"];
+        k.resident = [CpAnimal initWithBirthYear:2016 name:"Ivy"];
+        Int? age = k.resident.?age;
+        [self assert:((age ?? -1) == 10) message:".? through a set nullable field reaches the computed getter"];
+        CpKennel? nk = null;
+        Int? deep = nk.?resident.?age;
+        [self assert:((deep ?? -1) == -1) message:"a chained .? short-circuits at the first null link"];
+    }
+}

@@ -1,0 +1,73 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Graphics.UI: ContextMenu, Divider, Label, Spacer, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Context Menu Demo" width:500 height:380];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:24];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Context Menu Demo"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+        [root addChild:[Spacer fixed:8]];
+
+        Label hint = [Label initWithText:"Right-click anywhere to open the context menu."];
+        [hint applyRole:"label"];
+        [root addChild:hint];
+        [root addChild:[Spacer fixed:4]];
+        Label hint2 = [Label initWithText:"Click outside or press Escape to dismiss."];
+        [hint2 applyRole:"label"];
+        [root addChild:hint2];
+        [root addChild:[Spacer fixed:4]];
+        Label hint3 = [Label initWithText:"Resize the window to auto-dismiss."];
+        [hint3 applyRole:"label"];
+        [root addChild:hint3];
+
+        [root addChild:[Spacer fixed:16]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        Label status = [Label initWithText:"No action yet."];
+        [status applyRole:"statusDisplay"];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        ContextMenu menu = [ContextMenu init];
+        [menu addItem:"Cut"        itemKey:"edit.cut"];
+        [menu addItem:"Copy"       itemKey:"edit.copy"];
+        [menu addItem:"Paste"      itemKey:"edit.paste"];
+        [menu addSeparator];
+        [menu addItem:"Select All" itemKey:"edit.selectAll"];
+        [menu addSeparator];
+        [menu addItem:"Delete"     itemKey:"edit.delete"];
+
+        [win onRightClick:@(UIEvent)event with:<win, menu> do:{
+            [win showContextMenu:menu];
+        }];
+
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<status> do:{
+            if (msg.key == "edit.cut")       {
+                [status setText:"Action: Cut"];
+            }
+            if (msg.key == "edit.copy")      {
+                [status setText:"Action: Copy"];
+            }
+            if (msg.key == "edit.paste")     {
+                [status setText:"Action: Paste"];
+            }
+            if (msg.key == "edit.selectAll") {
+                [status setText:"Action: Select All"];
+            }
+            if (msg.key == "edit.delete")    {
+                [status setText:"Action: Delete"];
+            }
+        }];
+
+        [win run];
+    }
+}

@@ -1,0 +1,234 @@
+{
+  "module": "Yeet.Graphics.Bitmap",
+  "path": "Yeet.Graphics.Bitmap",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "Bitmap"
+  ],
+  "cpp": {
+    "header": "yeet_graphics_bitmap.h",
+    "sources": [
+      "yeet_graphics_bitmap.cpp"
+    ],
+    "lib": "yeet_graphics_bitmap"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "Bitmap": {
+      "cpp": "::std::shared_ptr<::Yeet::Graphics::Bitmap::Bitmap>",
+      "form": "ptr",
+      "lane_kind": "data"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "Bitmap",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "fromFile:",
+          "call": "::Yeet::Graphics::Bitmap::Bitmap::fromFile({0}).shared()",
+          "returns": "Bitmap",
+          "description": "Decode an image file (PNG/JPEG/BMP/GIF/TGA/\u2026), up to 16384 pixels a side. Throws (a Core Exception with the path and the decoder's reason) if the file cannot be read or decoded; the result is never null. Security: decoding uses stb_image, which parses the file in-process; a maliciously crafted image is a memory-safety hazard, so decode input from an untrusted source behind a sandbox (Yeet.System.Sandbox) or in a separate process.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "fromBytes:",
+          "call": "::Yeet::Graphics::Bitmap::Bitmap::fromBytes({0}).shared()",
+          "returns": "Bitmap",
+          "description": "Decode an in-memory image. Throws (with the decoder's reason) for empty or undecodable bytes; the result is never null. Security: decoding uses stb_image, which parses the bytes in-process; bytes from a network or an upload are untrusted, so treat a crafted image as a memory-safety hazard and decode behind a sandbox (Yeet.System.Sandbox) or in a separate process.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "blankWidth:height:",
+          "call": "::Yeet::Graphics::Bitmap::Bitmap::blank({0}, {1}).shared()",
+          "returns": "Bitmap",
+          "description": "A transparent w\u00d7h canvas; for a non-positive width or height the bitmap is empty (isValid is false), never nil. Raises for a size above 1 GiB of pixels (16384\u00d716384).",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Bitmap",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "width",
+          "call": "{recv}->get_width()",
+          "returns": "Int",
+          "query": true,
+          "description": "The image width in pixels."
+        },
+        {
+          "selector": "height",
+          "call": "{recv}->get_height()",
+          "returns": "Int",
+          "query": true,
+          "description": "The image height in pixels."
+        },
+        {
+          "selector": "isValid",
+          "call": "{recv}->get_isValid()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the bitmap holds a valid, correctly-sized pixel buffer."
+        },
+        {
+          "selector": "pixelAt:y:",
+          "call": "{recv}->pixelAt({0}, {1})",
+          "returns": "Int",
+          "description": "The pixel at (x, y) as 0xRRGGBBAA; 0 if out of bounds.",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "setPixel:y:to:",
+          "call": "{recv}->setPixel({0}, {1}, {2})",
+          "returns": "void",
+          "description": "Set the pixel at (x, y) to an 0xRRGGBBAA value; ignored if out of bounds.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "resizeTo:height:",
+          "call": "{recv}->resizeTo({0}, {1}).shared()",
+          "returns": "Bitmap",
+          "description": "A new bitmap resampled to w\u00d7h (high-quality sRGB); the receiver is unchanged. Throws for a non-positive size, a size above 1 GiB of pixels, an invalid (empty) receiver, or a resampling failure; the result is never null.",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "crop:y:width:height:",
+          "call": "{recv}->crop({0}, {1}, {2}, {3}).shared()",
+          "returns": "Bitmap",
+          "description": "A new bitmap cropped to the given rectangle (the part outside the receiver is transparent); the receiver is unchanged. Throws for a non-positive size, a size above 1 GiB of pixels, or an invalid (empty) receiver; the result is never null.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "toBytes:",
+          "call": "{recv}->toBytes({0})",
+          "returns": "Bytes",
+          "description": "Encode to bytes in the given format (\"png\" | \"jpg\"/\"jpeg\" | \"bmp\"); empty for an empty bitmap or a format it cannot write. Raises for a PNG of more than 512 MiB of pixels (about 11585\u00d711585), which the encoder cannot hold.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    }
+  ],
+  "members": {
+    "Bitmap": {
+      "methods": {
+        "_byte_count": [
+          [
+            3,
+            3
+          ]
+        ],
+        "blank": [
+          [
+            2,
+            2
+          ]
+        ],
+        "crop": [
+          [
+            4,
+            4
+          ]
+        ],
+        "fromBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fromFile": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_height": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_isValid": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_width": [
+          [
+            0,
+            0
+          ]
+        ],
+        "pixelAt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "probe": [
+          [
+            4,
+            4
+          ]
+        ],
+        "resizeTo": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setPixel": [
+          [
+            3,
+            3
+          ]
+        ],
+        "toBytes": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    }
+  }
+}

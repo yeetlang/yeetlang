@@ -1,0 +1,208 @@
+// Tactics — the DECIDE half of the tick (BROKER-design §9.10's architecture): pure
+// functions over an immutable snapshot string. Every agent's handler calls these from
+// whatever lane its Broker runs on; nothing here touches shared state, so the decide
+// phase parallelises for free when YEET_LANES raises the lane count.
+//
+// Snapshot format (one string, built by World#snapshot):
+//   line 0:        "<w> <h> <tick>"
+//   lines 1..h:    the grid rows ('#' wall, '.' floor, 'x' corpse)
+//   lines h+1..:   one entity per line: "<id> <kind> <x> <y> <hp>"   kind: Z | S
+//
+// Decisions are strings World#propose: understands:
+//   "move <id> <dx> <dy>"     step (dx,dy each in -1..1)
+//   "bite <id> <targetId>"    a zombie attacks an adjacent survivor
+//   "shoot <id> <targetId>"   a survivor fires at a zombie in range (ammo already taken)
+//   "wait <id>"
+
+class Tactics {
+    // The whole decision for one agent. `wantsAmmo` is what the agent's handler asks the
+    // shared ammo quota for: a survivor who would shoot must first win a round from the
+    // BrokerCounter; if it loses, it calls fleeInstead:.
+    + (String) decide:(Int)id snapshot:(String)snap {
+        Array lines = [snap lines];
+        String headLine = [lines at:0];
+        Array head = [headLine words];
+        Int h = [Tactics intAt:head index:1];
+        Array me = [Tactics entity:id inLines:lines gridHeight:h];
+        if ([me count] == 0) {
+            return $"wait {id}";
+        }
+        String kind = [Tactics strAt:me index:1];
+        Int x = [Tactics intAt:me index:2];
+        Int y = [Tactics intAt:me index:3];
+        if (kind == "Z") {
+            return [Tactics zombieMove:id x:x y:y lines:lines gridHeight:h];
+        }
+        return [Tactics survivorMove:id x:x y:y lines:lines gridHeight:h];
+    }
+
+    // A survivor on 1 hp with a zombie adjacent panics: its handler throws, which the camp
+    // Broker's fault handler receives (the FAULT ROUTING showcase).
+    + (Bool) isPanicking:(Int)id snapshot:(String)snap {
+        Array lines = [snap lines];
+        String headLine = [lines at:0];
+        Array head = [headLine words];
+        Int h = [Tactics intAt:head index:1];
+        Array me = [Tactics entity:id inLines:lines gridHeight:h];
+        if ([me count] == 0) {
+            return false;
+        }
+        if ([Tactics strAt:me index:1] != "S") {
+            return false;
+        }
+        if ([Tactics intAt:me index:4] > 1) {
+            return false;
+        }
+        Int x = [Tactics intAt:me index:2];
+        Int y = [Tactics intAt:me index:3];
+        Array near = [Tactics nearest:"Z" toX:x y:y lines:lines gridHeight:h];
+        if ([near count] == 0) {
+            return false;
+        }
+        return [Tactics chebyshev:x y:y x2:[Tactics intAt:near index:2] y2:[Tactics intAt:near index:3]] <= 1;
+    }
+
+    // Does this decision need a round of ammo? (The handler checks the quota before proposing.)
+    + (Bool) needsAmmo:(String)decision {
+        return [decision startsWith:"shoot "];
+    }
+
+    // The decision a survivor falls back to when the ammo quota refused it: step away from
+    // the nearest zombie.
+    + (String) fleeInstead:(Int)id snapshot:(String)snap {
+        Array lines = [snap lines];
+        String headLine = [lines at:0];
+        Array head = [headLine words];
+        Int h = [Tactics intAt:head index:1];
+        Array me = [Tactics entity:id inLines:lines gridHeight:h];
+        if ([me count] == 0) {
+            return $"wait {id}";
+        }
+        Int x = [Tactics intAt:me index:2];
+        Int y = [Tactics intAt:me index:3];
+        Array near = [Tactics nearest:"Z" toX:x y:y lines:lines gridHeight:h];
+        if ([near count] == 0) {
+            return $"wait {id}";
+        }
+        Int tx = [Tactics intAt:near index:2];
+        Int ty = [Tactics intAt:near index:3];
+        Int dx = 0 - [Tactics sign:(tx - x)];
+        Int dy = 0 - [Tactics sign:(ty - y)];
+        return $"move {id} {dx} {dy}";
+    }
+
+    // ── zombie: shamble toward the nearest survivor; bite when adjacent ──
+    + (String) zombieMove:(Int)id x:(Int)x y:(Int)y lines:(Array)lines gridHeight:(Int)h {
+        Array target = [Tactics nearest:"S" toX:x y:y lines:lines gridHeight:h];
+        if ([target count] == 0) {
+            return [Tactics wander:id];
+        }
+        Int tid = [Tactics intAt:target index:0];
+        Int tx = [Tactics intAt:target index:2];
+        Int ty = [Tactics intAt:target index:3];
+        Int dist = [Tactics chebyshev:x y:y x2:tx y2:ty];
+        if (dist <= 1) {
+            return $"bite {id} {tid}";
+        }
+        // zombies are slow-witted: one step in four goes sideways
+        if ([Math randomIntFrom:0 to:3] == 0) {
+            return [Tactics wander:id];
+        }
+        Int dx = [Tactics sign:(tx - x)];
+        Int dy = [Tactics sign:(ty - y)];
+        return $"move {id} {dx} {dy}";
+    }
+
+    // ── survivor: shoot a zombie within range 3; otherwise keep distance / hold ──
+    + (String) survivorMove:(Int)id x:(Int)x y:(Int)y lines:(Array)lines gridHeight:(Int)h {
+        Array target = [Tactics nearest:"Z" toX:x y:y lines:lines gridHeight:h];
+        if ([target count] == 0) {
+            return $"wait {id}";
+        }
+        Int tid = [Tactics intAt:target index:0];
+        Int tx = [Tactics intAt:target index:2];
+        Int ty = [Tactics intAt:target index:3];
+        Int dist = [Tactics chebyshev:x y:y x2:tx y2:ty];
+        if (dist <= 3) {
+            return $"shoot {id} {tid}";
+        }
+        if (dist <= 5) {
+            Int dx = 0 - [Tactics sign:(tx - x)];
+            Int dy = 0 - [Tactics sign:(ty - y)];
+            return $"move {id} {dx} {dy}";
+        }
+        return $"wait {id}";
+    }
+
+    + (String) wander:(Int)id {
+        Int dx = [Math randomIntFrom:-1 to:1];
+        Int dy = [Math randomIntFrom:-1 to:1];
+        return $"move {id} {dx} {dy}";
+    }
+
+    // ── snapshot queries ──
+
+    // The entity line for `id` as words, or an empty array if it is not in the snapshot.
+    + (Array) entity:(Int)id inLines:(Array)lines gridHeight:(Int)h {
+        Int i = h + 1;
+        until (i >= [lines count]) {
+            String line = [lines at:i];
+            Array w = [line words];
+            if ([w count] >= 5) {
+                if ([Tactics intAt:w index:0] == id) {
+                    return w;
+                }
+            }
+            i = i + 1;
+        }
+        return [Array initWithType:String];
+    }
+
+    // The nearest entity of `kind` to (x,y) as words, or an empty array.
+    + (Array) nearest:(String)kind toX:(Int)x y:(Int)y lines:(Array)lines gridHeight:(Int)h {
+        Array best = [Array initWithType:String];
+        Int bestDist = 1000000;
+        Int i = h + 1;
+        until (i >= [lines count]) {
+            String line = [lines at:i];
+            Array w = [line words];
+            if ([w count] >= 5) {
+                if ([Tactics strAt:w index:1] == kind) {
+                    Int ex = [Tactics intAt:w index:2];
+                    Int ey = [Tactics intAt:w index:3];
+                    Int d = [Tactics chebyshev:x y:y x2:ex y2:ey];
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = w;
+                    }
+                }
+            }
+            i = i + 1;
+        }
+        return best;
+    }
+
+    // Typed reads out of an untyped word array.
+    + (Int) intAt:(Array)a index:(Int)i {
+        String s = [a at:i];
+        return [s toInt] ?? 0;
+    }   // the World's own view lines
+    + (String) strAt:(Array)a index:(Int)i {
+        String s = [a at:i];
+        return s;
+    }
+
+    + (Int) chebyshev:(Int)x y:(Int)y x2:(Int)x2 y2:(Int)y2 {
+        return [Math max:[Math abs:(x - x2)] b:[Math abs:(y - y2)]];
+    }
+
+    + (Int) sign:(Int)v {
+        if (v > 0) {
+            return 1;
+        }
+        if (v < 0) {
+            return -1;
+        }
+        return 0;
+    }
+}

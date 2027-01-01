@@ -1,0 +1,7 @@
+extend String+Extras {
+    private {
+        - (Int) a {
+            return 1;
+        }
+    }
+}

@@ -1,0 +1,11 @@
+// Scorecard fixture — arithmetic.scalar_int_loop. The ONEVALUE scalar loop
+// (platform/bench/onevalue/scalar/b_loop.yeet) with the iteration count as @N@,
+// which the harness substitutes. Checksum: "loop <sum>".
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int sum = 0; Int i = 0;
+        until (i >= @N@) { sum = (sum + (i * 7)) % 1000003; i = i + 1; }
+        [out writeLine:$"loop {sum}"];
+    }
+}

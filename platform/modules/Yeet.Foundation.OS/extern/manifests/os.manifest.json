@@ -1,0 +1,3045 @@
+{
+  "module": "Yeet.Foundation.OS",
+  "path": "Yeet.Foundation.OS",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "FileInfo",
+    "File",
+    "FileLock",
+    "Args",
+    "OS",
+    "ProcessResult",
+    "Stdio",
+    "Process",
+    "Signal",
+    "Path",
+    "InterfaceAddress",
+    "System",
+    "WatchEvent",
+    "FileWatcher",
+    "UnixSocket"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_os.h",
+    "sources": [
+      "yeet_foundation_os.cpp"
+    ],
+    "lib": "yeet_foundation_os"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_eventloop"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "FileInfo": {
+      "cpp": "::Yeet::Foundation::OS::FileInfo",
+      "form": "value"
+    },
+    "File": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::OS::File>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "FileLock": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::OS::FileLock>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "Args": {
+      "cpp": "::Yeet::Foundation::OS::Args",
+      "form": "value"
+    },
+    "ProcessResult": {
+      "cpp": "::Yeet::Foundation::OS::ProcessResult",
+      "form": "value"
+    },
+    "Process": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::OS::Process>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "InterfaceAddress": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::OS::InterfaceAddress>",
+      "form": "ptr",
+      "lane_kind": "record"
+    },
+    "WatchEvent": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::OS::WatchEvent>",
+      "form": "ptr",
+      "lane_kind": "record"
+    },
+    "FileWatcher": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::OS::FileWatcher>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "UnixSocket": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::OS::UnixSocket>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "FileInfo",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "size",
+          "call": "{recv}.size()",
+          "returns": "Int",
+          "description": "The file size in bytes."
+        },
+        {
+          "selector": "modifiedTime",
+          "call": "{recv}.modifiedTime()",
+          "returns": "Int",
+          "description": "Last-modified time, in whole seconds since the Unix epoch."
+        },
+        {
+          "selector": "accessedTime",
+          "call": "{recv}.accessedTime()",
+          "returns": "Int",
+          "description": "Last-access time, in whole seconds since the Unix epoch."
+        },
+        {
+          "selector": "changedTime",
+          "call": "{recv}.changedTime()",
+          "returns": "Int",
+          "description": "Last status-change time, in whole seconds since the Unix epoch."
+        },
+        {
+          "selector": "mode",
+          "call": "{recv}.mode()",
+          "returns": "Int",
+          "description": "The low permission and special-mode bits (e.g. 0o644)."
+        },
+        {
+          "selector": "uid",
+          "call": "{recv}.uid()",
+          "returns": "Int",
+          "description": "The owning user's numeric id."
+        },
+        {
+          "selector": "gid",
+          "call": "{recv}.gid()",
+          "returns": "Int",
+          "description": "The owning group's numeric id."
+        },
+        {
+          "selector": "inode",
+          "call": "{recv}.inode()",
+          "returns": "Int",
+          "description": "The inode number."
+        },
+        {
+          "selector": "isFile",
+          "call": "{recv}.isFile()",
+          "returns": "Bool",
+          "description": "True when the path is a regular file."
+        },
+        {
+          "selector": "isDirectory",
+          "call": "{recv}.isDirectory()",
+          "returns": "Bool",
+          "description": "True when the path is a directory."
+        },
+        {
+          "selector": "isSymlink",
+          "call": "{recv}.isSymlink()",
+          "returns": "Bool",
+          "description": "True when the path is a symbolic link (only ever true from lstat:)."
+        }
+      ]
+    },
+    {
+      "receiver_type": "File",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "readAll:",
+          "call": "::Yeet::Foundation::OS::File::readAll({0})",
+          "returns": "String",
+          "description": "Reads the entire file at a path and returns its contents as a string.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "exists:",
+          "call": "::Yeet::Foundation::OS::File::exists({0})",
+          "returns": "Bool",
+          "description": "True when a file or directory exists at the path.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "modifiedTime:",
+          "call": "::Yeet::Foundation::OS::File::modifiedTime({0})",
+          "returns": "Int",
+          "description": "The file's last-modified time, in whole seconds since the Unix epoch.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "delete:",
+          "call": "::Yeet::Foundation::OS::File::delete_file({0})",
+          "returns": "void",
+          "description": "Deletes the file at the path.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "createDirectory:",
+          "call": "::Yeet::Foundation::OS::File::createDirectory({0})",
+          "returns": "void",
+          "description": "Creates the directory at the path, including any missing parents.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "dirname:",
+          "call": "::Yeet::Foundation::OS::File::dirname({0})",
+          "returns": "String",
+          "description": "The parent-directory part of a path (\".\" when there is none).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "basename:",
+          "call": "::Yeet::Foundation::OS::File::basename({0})",
+          "returns": "String",
+          "description": "The final component of a path.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "extension:",
+          "call": "::Yeet::Foundation::OS::File::extension({0})",
+          "returns": "String",
+          "description": "The file extension of a path, including the leading dot.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "stem:",
+          "call": "::Yeet::Foundation::OS::File::stem({0})",
+          "returns": "String",
+          "description": "The final path component without its extension.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "write:toFile:",
+          "call": "::Yeet::Foundation::OS::File::write_toFile({0}, {1})",
+          "returns": "void",
+          "description": "Writes text to a file, creating or overwriting it.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "list:",
+          "call": "::Yeet::Foundation::OS::File::list({0})",
+          "returns": "Array",
+          "description": "The names of the entries in a directory.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "open:",
+          "call": "::Yeet::Foundation::OS::File::open({0}).shared()",
+          "returns": "File",
+          "description": "Opens a file for reading; throws FileNotFoundException if it cannot be opened.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "openForWriting:",
+          "call": "::Yeet::Foundation::OS::File::openForWriting({0}).shared()",
+          "returns": "File",
+          "description": "Opens a file for writing, creating or truncating it. Throws FilesystemException if it cannot be opened.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "openForAppending:",
+          "call": "::Yeet::Foundation::OS::File::openForAppending({0}).shared()",
+          "returns": "File",
+          "description": "Opens a file for appending, creating it if needed; throws FilesystemException if it cannot be opened.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "stat:",
+          "call": "::Yeet::Foundation::OS::File::stat({0})",
+          "returns": "FileInfo",
+          "description": "Metadata for a path, following symbolic links; raises if it cannot be read.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "lstat:",
+          "call": "::Yeet::Foundation::OS::File::lstat({0})",
+          "returns": "FileInfo",
+          "description": "Metadata for a path without following a symbolic link; raises if it cannot be read.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "chmod:to:",
+          "call": "::Yeet::Foundation::OS::File::setMode({0}, {1})",
+          "returns": "void",
+          "description": "Sets a path's permission bits (the low 12 mode bits); raises on failure.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "chown:uid:gid:",
+          "call": "::Yeet::Foundation::OS::File::setOwner({0}, {1}, {2})",
+          "returns": "void",
+          "description": "Sets a path's owner uid and group gid; pass -1 for either to leave it unchanged.",
+          "param_types": [
+            "String",
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "createSymlink:at:",
+          "call": "::Yeet::Foundation::OS::File::createSymlink({0}, {1})",
+          "returns": "void",
+          "description": "Creates a symbolic link at a path pointing to a target.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "readlink:",
+          "call": "::Yeet::Foundation::OS::File::readSymlink({0})",
+          "returns": "String",
+          "description": "The unresolved target stored in a symbolic link.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "createHardlink:at:",
+          "call": "::Yeet::Foundation::OS::File::createHardlink({0}, {1})",
+          "returns": "void",
+          "description": "Creates a hard link at a path to a target on the same filesystem.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "makeTemp",
+          "call": "::Yeet::Foundation::OS::File::makeTemp()",
+          "returns": "String",
+          "description": "Creates a uniquely-named temporary file (mode 0600) and returns its path."
+        },
+        {
+          "selector": "makeTempDir",
+          "call": "::Yeet::Foundation::OS::File::makeTempDir()",
+          "returns": "String",
+          "description": "Creates a uniquely-named temporary directory (mode 0700) and returns its path."
+        },
+        {
+          "selector": "fsyncPath:",
+          "call": "::Yeet::Foundation::OS::File::fsyncPath({0})",
+          "returns": "void",
+          "description": "Flushes a file or directory at a path to disk, making prior writes durable.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "write:toFileAtomically:",
+          "call": "::Yeet::Foundation::OS::File::write_toFileAtomically({0}, {1})",
+          "returns": "void",
+          "description": "Writes text to a file crash-safely: a reader ever sees the complete old or complete new contents, never a mix.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "writeBytes:toFileAtomically:",
+          "call": "::Yeet::Foundation::OS::File::writeBytes_toFileAtomically({0}, {1})",
+          "returns": "void",
+          "description": "Writes bytes to a file crash-safely: a reader ever sees the complete old or complete new contents, never a mix.",
+          "param_types": [
+            "Bytes",
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "File",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "readLine",
+          "call": "{recv}->readLine()",
+          "returns": "String?",
+          "description": "Reads the next line, or nil at end of file."
+        },
+        {
+          "selector": "readLines",
+          "call": "{recv}->readLines()",
+          "returns": "Array",
+          "description": "Reads all remaining lines."
+        },
+        {
+          "selector": "isOpen",
+          "call": "{recv}->isOpen()",
+          "returns": "Bool",
+          "description": "True while the file handle is open."
+        },
+        {
+          "selector": "readAllBytes",
+          "call": "{recv}->readAllBytes()",
+          "returns": "Bytes",
+          "description": "Reads from the current offset to end of file as a Bytes."
+        },
+        {
+          "selector": "readBytes:",
+          "call": "{recv}->readBytes({0})",
+          "returns": "Bytes",
+          "description": "Reads up to n bytes from the current offset (fewer at end of file); a negative n raises.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "seek:",
+          "call": "{recv}->seek({0})",
+          "returns": "void",
+          "description": "Moves the read/write offset to an absolute byte position from the start.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "seek:whence:",
+          "call": "{recv}->seek_whence({0}, {1})",
+          "returns": "void",
+          "description": "Moves the offset relative to whence (0 start, 1 current, 2 end).",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "tell",
+          "call": "{recv}->tell()",
+          "returns": "Int",
+          "description": "The current byte offset from the start, or -1 if unavailable."
+        },
+        {
+          "selector": "truncate:",
+          "call": "{recv}->truncate({0})",
+          "returns": "void",
+          "description": "Sets the file length in bytes, shrinking it or growing it with zero-fill; the offset is unchanged.",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "FileLock",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "lockExclusive:",
+          "call": "::Yeet::Foundation::OS::FileLock::lockExclusive({0}).shared()",
+          "returns": "FileLock",
+          "description": "Acquires a blocking whole-file exclusive lock on the lock file at a path; returns the held lock or raises.",
+          "param_types": [
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "lockShared:",
+          "call": "::Yeet::Foundation::OS::FileLock::lockShared({0}).shared()",
+          "returns": "FileLock",
+          "description": "Acquires a blocking whole-file shared lock on the lock file at a path; returns the held lock or raises.",
+          "param_types": [
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "tryLockExclusive:",
+          "call": "::Yeet::Foundation::OS::FileLock::tryLockExclusive({0})",
+          "returns": "FileLock?",
+          "description": "Tries to take an exclusive lock without blocking; returns the held lock, or nil if it is contended.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "tryLockShared:",
+          "call": "::Yeet::Foundation::OS::FileLock::tryLockShared({0})",
+          "returns": "FileLock?",
+          "description": "Tries to take a shared lock without blocking; returns the held lock, or nil if it is contended.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "FileLock",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "release",
+          "call": "{recv}->release()",
+          "returns": "void",
+          "description": "Releases the lock (also released when the FileLock is destroyed)."
+        },
+        {
+          "selector": "isHeld",
+          "call": "{recv}->isHeld()",
+          "returns": "Bool",
+          "description": "True while the lock is held."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Args",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "parse:",
+          "call": "::Yeet::Foundation::OS::Args::parse({0})",
+          "returns": "Args",
+          "description": "Parses a raw argument array into an Args.",
+          "param_types": [
+            "Array"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Args",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "flag:",
+          "call": "{recv}.flag({0})",
+          "returns": "Bool",
+          "description": "True when the given value-less flag was present (\"--force\"). An argument that carries a value (\"--db x.db\" or \"--db=x.db\") is an option, not a flag: ask for it with hasOption: or option:.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "hasOption:",
+          "call": "{recv}.hasOption({0})",
+          "returns": "Bool",
+          "description": "True when the given option was given with a value, as \"--db x.db\" or \"--db=x.db\" (also when the value is empty). False for a value-less flag: that is flag:.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "option:",
+          "call": "{recv}.option({0})",
+          "returns": "String",
+          "description": "The value for an option key, given as \"--key value\" or \"--key=value\", or an empty string when it was not given (hasOption: tells \"not given\" from an empty value).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "intOption:or:",
+          "call": "{recv}.intOption({0}, {1})",
+          "returns": "Int",
+          "description": "The option's value parsed as an Int, or the default when it was not given. Throws when it was given but is not an integer.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "at:",
+          "call": "{recv}.at({0})",
+          "returns": "String",
+          "description": "The positional argument at an index, or an empty string when out of range.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "first",
+          "call": "{recv}.first()",
+          "returns": "String",
+          "description": "The first positional argument, or an empty string when there are none."
+        },
+        {
+          "selector": "positionals",
+          "call": "{recv}.positionals()",
+          "returns": "Array",
+          "description": "All positional arguments, in order."
+        },
+        {
+          "selector": "count",
+          "call": "{recv}.get_count()",
+          "returns": "Int",
+          "query": true,
+          "description": "The number of positional arguments."
+        },
+        {
+          "selector": "raw",
+          "call": "{recv}.raw()",
+          "returns": "Array",
+          "description": "Every argument as originally passed (excluding argv[0])."
+        },
+        {
+          "selector": "rawFrom:",
+          "call": "{recv}.rawFrom({0})",
+          "returns": "Array",
+          "description": "The raw arguments from index n onward.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "has:",
+          "call": "{recv}.has({0})",
+          "returns": "Bool",
+          "description": "True when the given value-less flag was present (an alias for flag:). For an argument that carries a value (\"--db x.db\"), use hasOption:.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "OS",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "environment:",
+          "call": "::Yeet::Foundation::OS::OS::environment({0})",
+          "returns": "String?",
+          "description": "The value of an environment variable, or nil when it is not set.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "argsString",
+          "call": "::Yeet::Foundation::OS::OS::argsString()",
+          "returns": "Array",
+          "description": "The process's command-line arguments as a string array."
+        },
+        {
+          "selector": "args",
+          "call": "::Yeet::Foundation::OS::OS::args()",
+          "returns": "Args",
+          "description": "The process's command-line arguments parsed into an Args."
+        },
+        {
+          "selector": "currentDirectory",
+          "call": "::Yeet::Foundation::OS::OS::currentDirectory()",
+          "returns": "String",
+          "description": "The process's current working directory."
+        },
+        {
+          "selector": "setCurrentDirectory:",
+          "call": "::Yeet::Foundation::OS::OS::setCurrentDirectory({0})",
+          "returns": "void",
+          "description": "Changes the process's current working directory.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "homeDir",
+          "call": "::Yeet::Foundation::OS::OS::homeDir()",
+          "returns": "String",
+          "description": "The current user's home directory (\"/\" when HOME is unset)."
+        },
+        {
+          "selector": "executablePath",
+          "call": "::Yeet::Foundation::OS::OS::executablePath()",
+          "returns": "String",
+          "description": "The resolved path of the running executable."
+        },
+        {
+          "selector": "exit:",
+          "call": "::Yeet::Foundation::OS::OS::exit({0})",
+          "returns": "void",
+          "description": "Ends the process with the given exit code.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "shell:",
+          "call": "::Yeet::Foundation::OS::OS::shell({0})",
+          "returns": "Int",
+          "description": "DANGER \u2014 runs a command line through the system shell (`/bin/sh -c`); the whole string is interpreted by the shell, so any metacharacter in untrusted input can inject commands. Prefer `Process` (argv, no shell) for untrusted input. Returns the exit status.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "sleepMs:",
+          "call": "::Yeet::Foundation::OS::OS::sleepMs({0})",
+          "returns": "void",
+          "description": "Pauses the current thread for the given number of milliseconds. On a lane the lane keeps serving the calls that reach it while it sleeps \u2014 a worker's call into one of this thread's objects is answered at once, not when the sleep ends; nothing else runs.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "shellCapture:",
+          "call": "::Yeet::Foundation::OS::OS::shellCapture({0})",
+          "returns": "String",
+          "description": "DANGER \u2014 runs a command line through the system shell and returns its standard output (one trailing newline stripped); the string is interpreted by the shell, so untrusted input can inject commands. Prefer `Process` (argv, no shell) for untrusted input.",
+          "param_types": [
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "after:do:",
+          "call": "::Yeet::Foundation::OS::OS::after_do({0}, {1})",
+          "returns": "void",
+          "description": "Runs a closure once after the given delay in milliseconds, on the main event-loop thread (returns immediately). The closure's captures are copied (it runs later), so it is safe to let the scheduling frame return.",
+          "closure_args": {
+            "1": {
+              "no_payload": true,
+              "lane": "main",
+              "async": false,
+              "owner": "Invocation"
+            }
+          },
+          "param_types": [
+            "Int",
+            null
+          ]
+        },
+        {
+          "selector": "mkdir:",
+          "call": "::Yeet::Foundation::OS::OS::mkdir({0})",
+          "returns": "void",
+          "description": "Creates a directory at the path, including any missing parents; raises on failure.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "listDir:",
+          "call": "::Yeet::Foundation::OS::OS::listDir({0})",
+          "returns": "Array",
+          "description": "The names of the entries in a directory.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "copyFile:to:",
+          "call": "::Yeet::Foundation::OS::OS::copyFile({0}, {1})",
+          "returns": "void",
+          "description": "Copies one file from the source path to the destination path, replacing a file already there; raises for a directory.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "moveFile:to:",
+          "call": "::Yeet::Foundation::OS::OS::moveFile({0}, {1})",
+          "returns": "void",
+          "description": "Moves or renames a file or directory from the source path to the destination path, across filesystems too (then it is copied and the original removed).",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "write:toFile:",
+          "call": "::Yeet::Foundation::OS::OS::write_toFile({0}, {1})",
+          "returns": "void",
+          "description": "Writes text to a file, creating or overwriting it.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "isDirectory:",
+          "call": "::Yeet::Foundation::OS::OS::isDirectory({0})",
+          "returns": "Bool",
+          "description": "True when the path is a directory.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "fileSize:",
+          "call": "::Yeet::Foundation::OS::OS::fileSize({0})",
+          "returns": "Int",
+          "description": "The size of the file at the path, in bytes.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "ProcessResult",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "exitCode",
+          "call": "{recv}.exitCode()",
+          "returns": "Int",
+          "query": true,
+          "description": "The child's exit status, or -1 if it never started."
+        },
+        {
+          "selector": "termSignal",
+          "call": "{recv}.termSignal()",
+          "returns": "Int",
+          "query": true,
+          "description": "The signal number that killed the child, or 0 if it exited normally."
+        },
+        {
+          "selector": "succeeded",
+          "call": "{recv}.succeeded()",
+          "returns": "Bool",
+          "query": true,
+          "description": "True when the child exited with status 0."
+        },
+        {
+          "selector": "stdout",
+          "call": "{recv}.stdoutBytes()",
+          "returns": "Bytes",
+          "query": true,
+          "description": "The child's captured standard output as a Bytes."
+        },
+        {
+          "selector": "stderr",
+          "call": "{recv}.stderrBytes()",
+          "returns": "Bytes",
+          "query": true,
+          "description": "The child's captured standard error as a Bytes."
+        },
+        {
+          "selector": "stdoutText",
+          "call": "{recv}.stdoutText()",
+          "returns": "String",
+          "query": true,
+          "description": "The child's captured standard output as a string."
+        },
+        {
+          "selector": "stderrText",
+          "call": "{recv}.stderrText()",
+          "returns": "String",
+          "query": true,
+          "description": "The child's captured standard error as a string."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Process",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "command:",
+          "call": "::Yeet::Foundation::OS::Process::command({0}).shared()",
+          "returns": "Process",
+          "description": "A program to run, as an argv array (no shell; argv[0] is found on PATH). Nothing runs until execute or spawn. Its standard streams, working directory and environment are inherited from this process unless set with setStdin:/setStdout:/setStderr:, setDirectory: and setEnvironment:to:.",
+          "param_types": [
+            "Array"
+          ]
+        },
+        {
+          "selector": "run:",
+          "call": "::Yeet::Foundation::OS::Process::run({0})",
+          "returns": "ProcessResult",
+          "description": "Runs a program to completion (no shell), capturing its stdout and stderr. Throws FilesystemException if the program cannot be started (not found, not executable).",
+          "param_types": [
+            "Array"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "run:input:",
+          "call": "::Yeet::Foundation::OS::Process::runInput({0}, {1})",
+          "returns": "ProcessResult",
+          "description": "Runs a program to completion with the given bytes fed to its stdin, capturing output.",
+          "param_types": [
+            "Array",
+            "Bytes"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "run:directory:",
+          "call": "::Yeet::Foundation::OS::Process::runInDir({0}, {1})",
+          "returns": "ProcessResult",
+          "description": "Runs a program to completion in the given working directory, capturing output. Throws FilesystemException if the program cannot be started or the directory cannot be entered.",
+          "param_types": [
+            "Array",
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "start:",
+          "call": "::Yeet::Foundation::OS::Process::start({0}).shared()",
+          "returns": "Process",
+          "description": "Spawns a program (no shell) with piped stdin, stdout, and stderr and returns a handle; throws FilesystemException if it cannot be spawned.",
+          "param_types": [
+            "Array"
+          ]
+        },
+        {
+          "selector": "start:directory:",
+          "call": "::Yeet::Foundation::OS::Process::startInDir({0}, {1}).shared()",
+          "returns": "Process",
+          "description": "Spawns a program in the given working directory and returns a handle; throws FilesystemException if it cannot be spawned.",
+          "param_types": [
+            "Array",
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Process",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "setDirectory:",
+          "call": "{recv}->setDirectory({0})",
+          "returns": "void",
+          "description": "The working directory the program starts in (inherited when not set).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setEnvironment:to:",
+          "call": "{recv}->setEnvironment({0}, {1})",
+          "returns": "void",
+          "description": "Sets one environment variable for the program, on top of the inherited environment.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "setStdin:",
+          "call": "{recv}->setStdin({0})",
+          "returns": "void",
+          "description": "Where the program's standard input comes from: Stdio.Inherit (the default), Stdio.Capture (a pipe written with writeStdin:) or Stdio.Discard.",
+          "param_types": [
+            "Stdio"
+          ]
+        },
+        {
+          "selector": "setStdout:",
+          "call": "{recv}->setStdout({0})",
+          "returns": "void",
+          "description": "Where the program's standard output goes: Stdio.Inherit (the default), Stdio.Capture (collected by execute, read by readStdout on a spawned handle) or Stdio.Discard.",
+          "param_types": [
+            "Stdio"
+          ]
+        },
+        {
+          "selector": "setStderr:",
+          "call": "{recv}->setStderr({0})",
+          "returns": "void",
+          "description": "Where the program's standard error goes: Stdio.Inherit (the default), Stdio.Capture or Stdio.Discard.",
+          "param_types": [
+            "Stdio"
+          ]
+        },
+        {
+          "selector": "setTerminalColumns:rows:",
+          "call": "{recv}->setTerminalColumns({0}, {1})",
+          "returns": "void",
+          "description": "Runs the program in a pseudo-terminal of the given size instead of with pipes: its standard input, output and error are one terminal, so it can enter raw mode and sees a real width. Call before spawn (or execute, which then collects all terminal output); drive the running child with writeInput:, readOutputTimeout: and resizeTerminalColumns:rows:. Overrides setStdin:/setStdout:/setStderr:. Columns and rows below 1 are clamped to 1.",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "execute",
+          "call": "{recv}->execute()",
+          "returns": "ProcessResult",
+          "description": "Runs the described program to completion and returns its exit status, with any captured streams in the result (inherited and discarded streams read as empty). Throws FilesystemException if it cannot be started.",
+          "blocking": true
+        },
+        {
+          "selector": "spawn",
+          "call": "{recv}->spawn()",
+          "returns": "void",
+          "description": "Starts the described program and returns, leaving this as the handle (pid, isRunning, readStdout, writeStdin:, wait, terminate, \u2026). Throws FilesystemException if it cannot be started."
+        },
+        {
+          "selector": "writeStdin:",
+          "call": "{recv}->writeStdin({0})",
+          "returns": "void",
+          "description": "Writes bytes to the child's standard input.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "closeStdin",
+          "call": "{recv}->closeStdin()",
+          "returns": "void",
+          "description": "Closes the child's standard input, signalling end of input."
+        },
+        {
+          "selector": "writeInput:",
+          "call": "{recv}->writeInput({0})",
+          "returns": "void",
+          "description": "Writes bytes to the terminal (the child's input). For a terminal child (setTerminalColumns:rows:); a no-op otherwise.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "readOutputTimeout:",
+          "call": "{recv}->readOutputTimeout({0})",
+          "returns": "Bytes",
+          "description": "Reads whatever the terminal child has written, waiting up to ms milliseconds (negative waits indefinitely). An empty Bytes means nothing arrived in time, or the child has exited and closed the terminal \u2014 check isRunning to tell them apart.",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "resizeTerminalColumns:rows:",
+          "call": "{recv}->resizeTerminalColumns({0}, {1})",
+          "returns": "void",
+          "description": "Changes the terminal's size and notifies the child (SIGWINCH). Only for a terminal child (setTerminalColumns:rows:); columns and rows below 1 are clamped to 1.",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "readStdout",
+          "call": "{recv}->readStdout()",
+          "returns": "Bytes",
+          "description": "Reads from the child's standard output (blocking; empty at end of output).",
+          "blocking": true
+        },
+        {
+          "selector": "readStderr",
+          "call": "{recv}->readStderr()",
+          "returns": "Bytes",
+          "description": "Reads from the child's standard error (blocking; empty at end of output).",
+          "blocking": true
+        },
+        {
+          "selector": "pid",
+          "call": "{recv}->pid()",
+          "returns": "Int",
+          "query": true,
+          "description": "The child's process id."
+        },
+        {
+          "selector": "isRunning",
+          "call": "{recv}->isRunning()",
+          "returns": "Bool",
+          "description": "True while the child is still running (reaps it if it just exited)."
+        },
+        {
+          "selector": "wait",
+          "call": "{recv}->wait()",
+          "returns": "Int",
+          "description": "Blocks until the child exits and returns its exit code.",
+          "blocking": true
+        },
+        {
+          "selector": "terminate",
+          "call": "{recv}->terminate()",
+          "returns": "void",
+          "description": "Asks the child to terminate (SIGTERM)."
+        },
+        {
+          "selector": "kill",
+          "call": "{recv}->kill()",
+          "returns": "void",
+          "description": "Forcibly kills the child (SIGKILL)."
+        },
+        {
+          "selector": "signalNumber:",
+          "call": "{recv}->signalNumber({0})",
+          "returns": "void",
+          "description": "Sends an arbitrary signal to the child.",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Signal",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "interrupt",
+          "call": "::Yeet::Foundation::OS::Signal::interrupt()",
+          "returns": "Int",
+          "description": "The interrupt signal (SIGINT, Ctrl-C)."
+        },
+        {
+          "selector": "terminate",
+          "call": "::Yeet::Foundation::OS::Signal::terminate()",
+          "returns": "Int",
+          "description": "The polite-termination signal (SIGTERM)."
+        },
+        {
+          "selector": "hangup",
+          "call": "::Yeet::Foundation::OS::Signal::hangup()",
+          "returns": "Int",
+          "description": "The hang-up signal (SIGHUP), conventionally used to trigger a reload."
+        },
+        {
+          "selector": "quit",
+          "call": "::Yeet::Foundation::OS::Signal::quit()",
+          "returns": "Int",
+          "description": "The quit signal (SIGQUIT)."
+        },
+        {
+          "selector": "user1",
+          "call": "::Yeet::Foundation::OS::Signal::user1()",
+          "returns": "Int",
+          "description": "The first user-defined signal (SIGUSR1)."
+        },
+        {
+          "selector": "user2",
+          "call": "::Yeet::Foundation::OS::Signal::user2()",
+          "returns": "Int",
+          "description": "The second user-defined signal (SIGUSR2)."
+        },
+        {
+          "selector": "kill",
+          "call": "::Yeet::Foundation::OS::Signal::kill()",
+          "returns": "Int",
+          "description": "The kill signal (SIGKILL), which cannot be caught."
+        },
+        {
+          "selector": "stop",
+          "call": "::Yeet::Foundation::OS::Signal::stop()",
+          "returns": "Int",
+          "description": "The stop signal (SIGSTOP), which cannot be caught."
+        },
+        {
+          "selector": "cont",
+          "call": "::Yeet::Foundation::OS::Signal::cont()",
+          "returns": "Int",
+          "description": "The continue signal (SIGCONT)."
+        },
+        {
+          "selector": "windowChange",
+          "call": "::Yeet::Foundation::OS::Signal::windowChange()",
+          "returns": "Int",
+          "description": "The window-size-change signal (SIGWINCH), delivered when the terminal is resized."
+        },
+        {
+          "selector": "terminalStop",
+          "call": "::Yeet::Foundation::OS::Signal::terminalStop()",
+          "returns": "Int",
+          "description": "The terminal-stop signal (SIGTSTP, Ctrl-Z), which suspends the process."
+        },
+        {
+          "selector": "abort",
+          "call": "::Yeet::Foundation::OS::Signal::abort()",
+          "returns": "Int",
+          "description": "The abort signal (SIGABRT)."
+        },
+        {
+          "selector": "alarm",
+          "call": "::Yeet::Foundation::OS::Signal::alarm()",
+          "returns": "Int",
+          "description": "The alarm signal (SIGALRM)."
+        },
+        {
+          "selector": "child",
+          "call": "::Yeet::Foundation::OS::Signal::child()",
+          "returns": "Int",
+          "description": "The child-status-change signal (SIGCHLD)."
+        },
+        {
+          "selector": "pipe",
+          "call": "::Yeet::Foundation::OS::Signal::pipe()",
+          "returns": "Int",
+          "description": "The broken-pipe signal (SIGPIPE)."
+        },
+        {
+          "selector": "sendTo:signal:",
+          "call": "::Yeet::Foundation::OS::Signal::sendTo({0}, {1})",
+          "returns": "Bool",
+          "description": "Sends a signal to a process; true on success.",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "waitForAny:",
+          "call": "::Yeet::Foundation::OS::Signal::waitForAny({0})",
+          "returns": "Int",
+          "description": "Blocks until one of the given signals is delivered and returns its number (-1 on error or an empty set).",
+          "param_types": [
+            "Array"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "waitFor:",
+          "call": "::Yeet::Foundation::OS::Signal::waitFor({0})",
+          "returns": "Int",
+          "description": "Blocks until the given signal is delivered and returns its number.",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "receiver_type": "Path",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "join:with:",
+          "call": "::Yeet::Foundation::OS::Path::join({0}, {1})",
+          "returns": "String",
+          "description": "Joins two path components with the platform separator.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "basename:",
+          "call": "::Yeet::Foundation::OS::Path::basename({0})",
+          "returns": "String",
+          "description": "The final component of a path.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "dirname:",
+          "call": "::Yeet::Foundation::OS::Path::dirname({0})",
+          "returns": "String",
+          "description": "The parent-directory part of a path.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "extension:",
+          "call": "::Yeet::Foundation::OS::Path::extension({0})",
+          "returns": "String",
+          "description": "The file extension of a path, including the leading dot.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "stem:",
+          "call": "::Yeet::Foundation::OS::Path::stem({0})",
+          "returns": "String",
+          "description": "The final path component without its extension.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "normalize:",
+          "call": "::Yeet::Foundation::OS::Path::normalize({0})",
+          "returns": "String",
+          "description": "A canonical form of the path, resolving \".\", \"..\", and any existing symlinked prefix.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "exists:",
+          "call": "::Yeet::Foundation::OS::Path::exists({0})",
+          "returns": "Bool",
+          "description": "True when something exists at the path.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "isFile:",
+          "call": "::Yeet::Foundation::OS::Path::isFile({0})",
+          "returns": "Bool",
+          "description": "True when the path is a regular file.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "isDirectory:",
+          "call": "::Yeet::Foundation::OS::Path::isDirectory({0})",
+          "returns": "Bool",
+          "description": "True when the path is a directory.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "absolute:",
+          "call": "::Yeet::Foundation::OS::Path::absolute({0})",
+          "returns": "String",
+          "description": "The path made absolute against the current directory.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "root:contains:",
+          "call": "::Yeet::Foundation::OS::Path::contains({0}, {1})",
+          "returns": "Bool",
+          "description": "True when `requested`, joined to `root`, stays inside the root once \".\", \"..\" and every symlink on the way are resolved; false for an absolute `requested`, a `..` that escapes, or a link that points outside. A relative root is taken against the current directory.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "InterfaceAddress",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "name",
+          "call": "{recv}->name()",
+          "returns": "String",
+          "query": true,
+          "description": "The interface name (\"eth0\", \"wlan0\", \"lo\")."
+        },
+        {
+          "selector": "ipv4",
+          "call": "{recv}->ipv4()",
+          "returns": "String",
+          "query": true,
+          "description": "The interface's IPv4 address, dotted-quad."
+        },
+        {
+          "selector": "netmask",
+          "call": "{recv}->netmask()",
+          "returns": "String",
+          "query": true,
+          "description": "The address's netmask, dotted-quad (\"255.255.255.0\") \u2014 with ipv4, enough to compute the subnet."
+        },
+        {
+          "selector": "isLoopback",
+          "call": "{recv}->isLoopback()",
+          "returns": "Bool",
+          "query": true,
+          "description": "True for the loopback interface."
+        },
+        {
+          "selector": "isUp",
+          "call": "{recv}->isUp()",
+          "returns": "Bool",
+          "query": true,
+          "description": "True when the interface is up."
+        }
+      ]
+    },
+    {
+      "receiver_type": "System",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "pid",
+          "call": "::Yeet::Foundation::OS::System::pid()",
+          "returns": "Int",
+          "description": "This process's id."
+        },
+        {
+          "selector": "parentPid",
+          "call": "::Yeet::Foundation::OS::System::parentPid()",
+          "returns": "Int",
+          "description": "The parent process's id."
+        },
+        {
+          "selector": "cpuCount",
+          "call": "::Yeet::Foundation::OS::System::cpuCount()",
+          "returns": "Int",
+          "description": "The number of online CPUs."
+        },
+        {
+          "selector": "totalMemory",
+          "call": "::Yeet::Foundation::OS::System::totalMemory()",
+          "returns": "Int",
+          "description": "Total physical memory, in bytes."
+        },
+        {
+          "selector": "freeMemory",
+          "call": "::Yeet::Foundation::OS::System::freeMemory()",
+          "returns": "Int",
+          "description": "Free physical memory, in bytes."
+        },
+        {
+          "selector": "uptimeSeconds",
+          "call": "::Yeet::Foundation::OS::System::uptimeSeconds()",
+          "returns": "Int",
+          "description": "The system uptime, in seconds."
+        },
+        {
+          "selector": "loadAverage1m",
+          "call": "::Yeet::Foundation::OS::System::loadAverage1m()",
+          "returns": "Float",
+          "description": "The 1-minute load average."
+        },
+        {
+          "selector": "userId",
+          "call": "::Yeet::Foundation::OS::System::userId()",
+          "returns": "Int",
+          "description": "The real user id."
+        },
+        {
+          "selector": "groupId",
+          "call": "::Yeet::Foundation::OS::System::groupId()",
+          "returns": "Int",
+          "description": "The real group id."
+        },
+        {
+          "selector": "userName",
+          "call": "::Yeet::Foundation::OS::System::userName()",
+          "returns": "String",
+          "description": "The login name for the real user id (empty if unknown)."
+        },
+        {
+          "selector": "isRoot",
+          "call": "::Yeet::Foundation::OS::System::isRoot()",
+          "returns": "Bool",
+          "description": "True when the effective user id is 0."
+        },
+        {
+          "selector": "hostName",
+          "call": "::Yeet::Foundation::OS::System::hostName()",
+          "returns": "String",
+          "description": "The machine's host name."
+        },
+        {
+          "selector": "localAddresses",
+          "call": "::Yeet::Foundation::OS::System::localAddresses()",
+          "returns": "Array",
+          "description": "This machine's IPv4 interface addresses (getifaddrs), as InterfaceAddress records \u2014 name, ipv4, netmask, isLoopback, isUp. Loopback included (filter with isLoopback); empty on failure. A host shows \"reachable at <ipv4>\" and a discovery sweep derives its subnet from ipv4 + netmask."
+        },
+        {
+          "selector": "processIds",
+          "call": "::Yeet::Foundation::OS::System::processIds()",
+          "returns": "Array",
+          "description": "Every process id currently present, as strings."
+        },
+        {
+          "selector": "processName:",
+          "call": "::Yeet::Foundation::OS::System::processName({0})",
+          "returns": "String",
+          "description": "The command name for a process id (empty if it is gone).",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "WatchEvent",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "name",
+          "call": "{recv}->name()",
+          "returns": "String",
+          "query": true,
+          "description": "The changed entry within a watched directory (empty for the watched path itself)."
+        },
+        {
+          "selector": "kind",
+          "call": "{recv}->kind()",
+          "returns": "String",
+          "description": "What happened: \"created\", \"modified\", \"deleted\", or \"moved\"."
+        },
+        {
+          "selector": "isDirectory",
+          "call": "{recv}->isDirectory()",
+          "returns": "Bool",
+          "description": "True when the changed entry is a directory."
+        }
+      ]
+    },
+    {
+      "receiver_type": "FileWatcher",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "watch:",
+          "call": "::Yeet::Foundation::OS::FileWatcher::watch({0}).shared()",
+          "returns": "FileWatcher",
+          "description": "Starts watching a file or directory for changes. Throws FilesystemException (with the path and OS reason) if inotify cannot be set up or the path cannot be watched; the result is never null.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "FileWatcher",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "next",
+          "call": "{recv}->next()",
+          "returns": "WatchEvent?",
+          "description": "Blocks for the next change event; nil if the watcher was closed or reading it failed.",
+          "blocking": true
+        },
+        {
+          "selector": "nextTimeoutMs:",
+          "call": "{recv}->nextTimeoutMs({0})",
+          "returns": "WatchEvent?",
+          "description": "Waits up to the given milliseconds for the next event; nil if nothing arrived in time.",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Stops watching and releases resources."
+        }
+      ]
+    },
+    {
+      "receiver_type": "UnixSocket",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "connectPath:",
+          "call": "::Yeet::Foundation::OS::UnixSocket::connectPath({0}).shared()",
+          "returns": "UnixSocket",
+          "description": "Connects a stream socket to a filesystem path. Throws UnixSocketException (with the path and OS reason) on failure; the result is never null.",
+          "param_types": [
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "connectAbstract:",
+          "call": "::Yeet::Foundation::OS::UnixSocket::connectAbstract({0}).shared()",
+          "returns": "UnixSocket",
+          "description": "Connects a stream socket to a Linux abstract-namespace name. Throws UnixSocketException (with the name and OS reason) on failure; the result is never null.",
+          "param_types": [
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "listenOnPath:",
+          "call": "::Yeet::Foundation::OS::UnixSocket::listenOnPath({0}).shared()",
+          "returns": "UnixSocket",
+          "description": "Binds and listens on a filesystem path (unlinking any stale socket first). Throws UnixSocketException (with the path and OS reason) on failure; the result is never null.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "listenOnAbstract:",
+          "call": "::Yeet::Foundation::OS::UnixSocket::listenOnAbstract({0}).shared()",
+          "returns": "UnixSocket",
+          "description": "Binds and listens on a Linux abstract-namespace name. Throws UnixSocketException (with the name and OS reason) on failure; the result is never null.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "UnixSocket",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "accept",
+          "call": "{recv}->accept().shared()",
+          "returns": "UnixSocket",
+          "description": "Blocks for the next incoming connection and returns it. Throws UnixSocketException if the accept fails (the listener was closed or interrupted); the result is never null.",
+          "blocking": true
+        },
+        {
+          "selector": "acceptTimeoutMs:",
+          "call": "{recv}->acceptTimeoutMs({0})",
+          "returns": "UnixSocket?",
+          "description": "Waits up to the given milliseconds for a connection; nil if none arrived in time (throws UnixSocketException if the accept itself fails).",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "setReadTimeoutMs:",
+          "call": "{recv}->setReadTimeoutMs({0})",
+          "returns": "void",
+          "description": "Sets how long one read (readBytes:, readLine, receiveFd) may wait for the peer, in milliseconds; a read that gets nothing in that time throws UnixSocketException and the socket stays open. 0, the default, waits without limit. Raises for a negative value.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "readBytes:",
+          "call": "{recv}->readBytes({0})",
+          "returns": "Bytes",
+          "description": "Reads exactly n bytes; raises at end of input, or when the peer sends nothing for longer than setReadTimeoutMs: allows.",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "readLine",
+          "call": "{recv}->readLine()",
+          "returns": "String",
+          "description": "Reads a line from the socket; the line read so far at end of input. Raises when the peer sends nothing for longer than setReadTimeoutMs: allows.",
+          "blocking": true
+        },
+        {
+          "selector": "writeBytes:",
+          "call": "{recv}->writeBytes({0})",
+          "returns": "void",
+          "description": "Writes all of the given bytes to the socket.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "writeString:",
+          "call": "{recv}->writeString({0})",
+          "returns": "void",
+          "description": "Writes a string to the socket.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "sendFd:",
+          "call": "{recv}->sendFd({0})",
+          "returns": "void",
+          "description": "Sends a duplicate of an open file descriptor to the peer (SCM_RIGHTS).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "receiveFd",
+          "call": "{recv}->receiveFd()",
+          "returns": "Int",
+          "description": "Receives a file descriptor from the peer, or -1 if none arrived; the caller owns it. Raises when the peer sends nothing for longer than setReadTimeoutMs: allows.",
+          "blocking": true
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Closes the socket."
+        },
+        {
+          "selector": "isConnected",
+          "call": "{recv}->get_isConnected()",
+          "returns": "Bool",
+          "query": true,
+          "description": "True while the socket is connected."
+        },
+        {
+          "selector": "rawFd",
+          "call": "{recv}->rawFd()",
+          "returns": "Int",
+          "query": true,
+          "description": "The underlying file descriptor."
+        }
+      ]
+    },
+    {
+      "receiver_type": "OS",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "exec:stdout:stderr:",
+          "param_types": [
+            "Array",
+            "Stream",
+            "Stream"
+          ],
+          "call": "::Yeet::Core::_StreamExec::run({0}, {1}, {2})",
+          "returns": "Int",
+          "blocking": true,
+          "description": "Runs a program to completion (no shell), capturing its stdout and stderr. Throws FilesystemException if the program cannot be started (not found, not executable)."
+        }
+      ]
+    },
+    {
+      "receiver_type": "FileLock",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "path",
+          "call": "get_path()",
+          "returns": "String",
+          "description": "True while the lock is held."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "Args": {
+      "methods": {
+        "at": [
+          [
+            1,
+            1
+          ]
+        ],
+        "first": [
+          [
+            0,
+            0
+          ]
+        ],
+        "flag": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_count": [
+          [
+            0,
+            0
+          ]
+        ],
+        "has": [
+          [
+            1,
+            1
+          ]
+        ],
+        "hasOption": [
+          [
+            1,
+            1
+          ]
+        ],
+        "intOption": [
+          [
+            2,
+            2
+          ]
+        ],
+        "option": [
+          [
+            1,
+            1
+          ]
+        ],
+        "parse": [
+          [
+            1,
+            1
+          ]
+        ],
+        "positionals": [
+          [
+            0,
+            0
+          ]
+        ],
+        "raw": [
+          [
+            0,
+            0
+          ]
+        ],
+        "rawFrom": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "File": {
+      "methods": {
+        "_wrote": [
+          [
+            1,
+            1
+          ]
+        ],
+        "append": [
+          [
+            1,
+            1
+          ]
+        ],
+        "appendBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "appendLine": [
+          [
+            1,
+            1
+          ]
+        ],
+        "basename": [
+          [
+            1,
+            1
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "createDirectory": [
+          [
+            1,
+            1
+          ]
+        ],
+        "createHardlink": [
+          [
+            2,
+            2
+          ]
+        ],
+        "createSymlink": [
+          [
+            2,
+            2
+          ]
+        ],
+        "delete_file": [
+          [
+            1,
+            1
+          ]
+        ],
+        "dirname": [
+          [
+            1,
+            1
+          ]
+        ],
+        "exists": [
+          [
+            1,
+            1
+          ]
+        ],
+        "extension": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fsyncPath": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isOpen": [
+          [
+            0,
+            0
+          ]
+        ],
+        "list": [
+          [
+            1,
+            1
+          ]
+        ],
+        "lstat": [
+          [
+            1,
+            1
+          ]
+        ],
+        "makeTemp": [
+          [
+            0,
+            0
+          ]
+        ],
+        "makeTempDir": [
+          [
+            0,
+            0
+          ]
+        ],
+        "modifiedTime": [
+          [
+            1,
+            1
+          ]
+        ],
+        "open": [
+          [
+            1,
+            1
+          ]
+        ],
+        "openForAppending": [
+          [
+            1,
+            1
+          ]
+        ],
+        "openForWriting": [
+          [
+            1,
+            1
+          ]
+        ],
+        "readAll": [
+          [
+            1,
+            1
+          ]
+        ],
+        "readAllBytes": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readAll_inst": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "readLine": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readLines": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readSymlink": [
+          [
+            1,
+            1
+          ]
+        ],
+        "seek": [
+          [
+            1,
+            1
+          ]
+        ],
+        "seek_whence": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setMode": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setOwner": [
+          [
+            3,
+            3
+          ]
+        ],
+        "stat": [
+          [
+            1,
+            1
+          ]
+        ],
+        "stem": [
+          [
+            1,
+            1
+          ]
+        ],
+        "tell": [
+          [
+            0,
+            0
+          ]
+        ],
+        "truncate": [
+          [
+            1,
+            1
+          ]
+        ],
+        "write": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeBytes_toFileAtomically": [
+          [
+            2,
+            2
+          ]
+        ],
+        "writeLine": [
+          [
+            1,
+            1
+          ]
+        ],
+        "write_toFile": [
+          [
+            2,
+            2
+          ]
+        ],
+        "write_toFileAtomically": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "FileInfo": {
+      "methods": {
+        "accessedTime": [
+          [
+            0,
+            0
+          ]
+        ],
+        "changedTime": [
+          [
+            0,
+            0
+          ]
+        ],
+        "gid": [
+          [
+            0,
+            0
+          ]
+        ],
+        "inode": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isDirectory": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isFile": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isSymlink": [
+          [
+            0,
+            0
+          ]
+        ],
+        "mode": [
+          [
+            0,
+            0
+          ]
+        ],
+        "modifiedTime": [
+          [
+            0,
+            0
+          ]
+        ],
+        "size": [
+          [
+            0,
+            0
+          ]
+        ],
+        "uid": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "FileLock": {
+      "methods": {
+        "get_path": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isHeld": [
+          [
+            0,
+            0
+          ]
+        ],
+        "lockExclusive": [
+          [
+            1,
+            1
+          ]
+        ],
+        "lockShared": [
+          [
+            1,
+            1
+          ]
+        ],
+        "release": [
+          [
+            0,
+            0
+          ]
+        ],
+        "tryLockExclusive": [
+          [
+            1,
+            1
+          ]
+        ],
+        "tryLockShared": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "FileWatcher": {
+      "methods": {
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "next": [
+          [
+            0,
+            0
+          ]
+        ],
+        "nextTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "watch": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "InterfaceAddress": {
+      "methods": {
+        "ipv4": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isLoopback": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isUp": [
+          [
+            0,
+            0
+          ]
+        ],
+        "name": [
+          [
+            0,
+            0
+          ]
+        ],
+        "netmask": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "OS": {
+      "methods": {
+        "after_do": [
+          [
+            2,
+            2
+          ]
+        ],
+        "args": [
+          [
+            0,
+            0
+          ]
+        ],
+        "argsString": [
+          [
+            0,
+            0
+          ]
+        ],
+        "copyFile": [
+          [
+            2,
+            2
+          ]
+        ],
+        "currentDirectory": [
+          [
+            0,
+            0
+          ]
+        ],
+        "environment": [
+          [
+            1,
+            1
+          ]
+        ],
+        "executablePath": [
+          [
+            0,
+            0
+          ]
+        ],
+        "exit": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fileSize": [
+          [
+            1,
+            1
+          ]
+        ],
+        "homeDir": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isDirectory": [
+          [
+            1,
+            1
+          ]
+        ],
+        "listDir": [
+          [
+            1,
+            1
+          ]
+        ],
+        "mkdir": [
+          [
+            1,
+            1
+          ]
+        ],
+        "moveFile": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setCurrentDirectory": [
+          [
+            1,
+            1
+          ]
+        ],
+        "shell": [
+          [
+            1,
+            1
+          ]
+        ],
+        "shellCapture": [
+          [
+            1,
+            1
+          ]
+        ],
+        "sleepMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "write_toFile": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Path": {
+      "methods": {
+        "absolute": [
+          [
+            1,
+            1
+          ]
+        ],
+        "basename": [
+          [
+            1,
+            1
+          ]
+        ],
+        "contains": [
+          [
+            2,
+            2
+          ]
+        ],
+        "dirname": [
+          [
+            1,
+            1
+          ]
+        ],
+        "exists": [
+          [
+            1,
+            1
+          ]
+        ],
+        "extension": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isDirectory": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isFile": [
+          [
+            1,
+            1
+          ]
+        ],
+        "join": [
+          [
+            2,
+            2
+          ]
+        ],
+        "normalize": [
+          [
+            1,
+            1
+          ]
+        ],
+        "stem": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Process": {
+      "methods": {
+        "closeStdin": [
+          [
+            0,
+            0
+          ]
+        ],
+        "command": [
+          [
+            1,
+            1
+          ]
+        ],
+        "execute": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isRunning": [
+          [
+            0,
+            0
+          ]
+        ],
+        "kill": [
+          [
+            0,
+            0
+          ]
+        ],
+        "pid": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readOutputTimeout": [
+          [
+            1,
+            1
+          ]
+        ],
+        "readStderr": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readStdout": [
+          [
+            0,
+            0
+          ]
+        ],
+        "resizeTerminalColumns": [
+          [
+            2,
+            2
+          ]
+        ],
+        "run": [
+          [
+            1,
+            1
+          ]
+        ],
+        "runInDir": [
+          [
+            2,
+            2
+          ]
+        ],
+        "runInput": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setDirectory": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setEnvironment": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setStderr": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setStdin": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setStdout": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTerminalColumns": [
+          [
+            2,
+            2
+          ]
+        ],
+        "signalNumber": [
+          [
+            1,
+            1
+          ]
+        ],
+        "spawn": [
+          [
+            0,
+            0
+          ]
+        ],
+        "start": [
+          [
+            1,
+            1
+          ]
+        ],
+        "startInDir": [
+          [
+            2,
+            2
+          ]
+        ],
+        "terminate": [
+          [
+            0,
+            0
+          ]
+        ],
+        "wait": [
+          [
+            0,
+            0
+          ]
+        ],
+        "writeInput": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeStdin": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "enable_shared_from_this",
+        "Homed"
+      ]
+    },
+    "ProcessResult": {
+      "methods": {
+        "exitCode": [
+          [
+            0,
+            0
+          ]
+        ],
+        "stderrBytes": [
+          [
+            0,
+            0
+          ]
+        ],
+        "stderrText": [
+          [
+            0,
+            0
+          ]
+        ],
+        "stdoutBytes": [
+          [
+            0,
+            0
+          ]
+        ],
+        "stdoutText": [
+          [
+            0,
+            0
+          ]
+        ],
+        "succeeded": [
+          [
+            0,
+            0
+          ]
+        ],
+        "termSignal": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Signal": {
+      "methods": {
+        "abort": [
+          [
+            0,
+            0
+          ]
+        ],
+        "alarm": [
+          [
+            0,
+            0
+          ]
+        ],
+        "child": [
+          [
+            0,
+            0
+          ]
+        ],
+        "cont": [
+          [
+            0,
+            0
+          ]
+        ],
+        "hangup": [
+          [
+            0,
+            0
+          ]
+        ],
+        "interrupt": [
+          [
+            0,
+            0
+          ]
+        ],
+        "kill": [
+          [
+            0,
+            0
+          ]
+        ],
+        "pipe": [
+          [
+            0,
+            0
+          ]
+        ],
+        "quit": [
+          [
+            0,
+            0
+          ]
+        ],
+        "sendTo": [
+          [
+            2,
+            2
+          ]
+        ],
+        "stop": [
+          [
+            0,
+            0
+          ]
+        ],
+        "terminalStop": [
+          [
+            0,
+            0
+          ]
+        ],
+        "terminate": [
+          [
+            0,
+            0
+          ]
+        ],
+        "user1": [
+          [
+            0,
+            0
+          ]
+        ],
+        "user2": [
+          [
+            0,
+            0
+          ]
+        ],
+        "waitFor": [
+          [
+            1,
+            1
+          ]
+        ],
+        "waitForAny": [
+          [
+            1,
+            1
+          ]
+        ],
+        "windowChange": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "System": {
+      "methods": {
+        "cpuCount": [
+          [
+            0,
+            0
+          ]
+        ],
+        "freeMemory": [
+          [
+            0,
+            0
+          ]
+        ],
+        "groupId": [
+          [
+            0,
+            0
+          ]
+        ],
+        "hostName": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isRoot": [
+          [
+            0,
+            0
+          ]
+        ],
+        "loadAverage1m": [
+          [
+            0,
+            0
+          ]
+        ],
+        "localAddresses": [
+          [
+            0,
+            0
+          ]
+        ],
+        "parentPid": [
+          [
+            0,
+            0
+          ]
+        ],
+        "pid": [
+          [
+            0,
+            0
+          ]
+        ],
+        "processIds": [
+          [
+            0,
+            0
+          ]
+        ],
+        "processName": [
+          [
+            1,
+            1
+          ]
+        ],
+        "totalMemory": [
+          [
+            0,
+            0
+          ]
+        ],
+        "uptimeSeconds": [
+          [
+            0,
+            0
+          ]
+        ],
+        "userId": [
+          [
+            0,
+            0
+          ]
+        ],
+        "userName": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "UnixSocket": {
+      "methods": {
+        "accept": [
+          [
+            0,
+            0
+          ]
+        ],
+        "acceptTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "connectAbstract": [
+          [
+            1,
+            1
+          ]
+        ],
+        "connectPath": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_isConnected": [
+          [
+            0,
+            0
+          ]
+        ],
+        "listenOnAbstract": [
+          [
+            1,
+            1
+          ]
+        ],
+        "listenOnPath": [
+          [
+            1,
+            1
+          ]
+        ],
+        "rawFd": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "readLine": [
+          [
+            0,
+            0
+          ]
+        ],
+        "receiveFd": [
+          [
+            0,
+            0
+          ]
+        ],
+        "sendFd": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setReadTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeString": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "enable_shared_from_this",
+        "Homed"
+      ]
+    },
+    "UnixSocketException": {
+      "methods": {},
+      "bases": [
+        "Exception"
+      ]
+    },
+    "WatchEvent": {
+      "methods": {
+        "isDirectory": [
+          [
+            0,
+            0
+          ]
+        ],
+        "kind": [
+          [
+            0,
+            0
+          ]
+        ],
+        "name": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    }
+  },
+  "enums": {
+    "Stdio": {
+      "cpp": "::Yeet::Foundation::OS::Stdio",
+      "cases": [
+        {
+          "name": "Inherit",
+          "value": 0,
+          "description": "The parent's own stream, as it is: a terminal stays a terminal, a pipe stays a pipe. The default."
+        },
+        {
+          "name": "Capture",
+          "value": 1,
+          "description": "A pipe to the parent: `execute` collects it into the result; a started handle reads it (readStdout / readStderr) or writes it (writeStdin:)."
+        },
+        {
+          "name": "Discard",
+          "value": 2,
+          "description": "Nowhere (/dev/null)."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,27 @@
+##### 1. native subtype refused by the assignability check
+   n1 return a VerticalList as UIElement
+      check: OK
+      c++:   C++ OK
+   n2 assign a VerticalList to UIElement
+      check: OK
+      c++:   C++ OK
+   n3 return a Button as UIControl
+      check: OK
+      c++:   C++ OK
+   n4 param / property / inline (control)
+      check: OK
+      c++:   C++ OK
+   n5 Label as Button (must stay refused)
+      check: ✖  cannot return 'Label' from a method that returns 'Button'
+##### 2. drawText family leaks a C++ error for a String Value
+   d1 String property into drawText & co.
+      check: OK
+      c++:   C++ OK
+   d2 String parameter into drawText
+      check: OK
+      c++:   C++ OK
+##### 3. other C++ leaks found by the same sweep (not fixed)
+   s1 Array mutated in a UI handler
+      check: ✖  'counts' is an Array captured into a handler that runs later, so the handler holds its own read-only copy — a mutating send to 'counts' there cannot change the out
+   s2 const local used in a with:<> closure
+      check: ✖  'WIDTH' is a local of the enclosing scope that this closure doesn't capture — and a capitalised name reads as a type, so with:<...> cannot list it. Give the local 

@@ -1,0 +1,1184 @@
+{
+  "module": "Yeet.Foundation.ControlBus",
+  "path": "Yeet.Foundation.ControlBus",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "ControlBusPacket",
+    "BrokerOverflow",
+    "BrokerFault",
+    "Subscription",
+    "ControlBus",
+    "BrokerCounter",
+    "BrokerFlag",
+    "BrokerStatus",
+    "Broker",
+    "PacketHandler"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_controlbus.h",
+    "sources": [
+      "yeet_foundation_controlbus.cpp"
+    ],
+    "lib": "yeet_foundation_controlbus"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "ControlBusPacket": {
+      "cpp": "::Yeet::Foundation::ControlBus::ControlBusPacket",
+      "form": "value"
+    },
+    "BrokerFault": {
+      "cpp": "::Yeet::Foundation::ControlBus::BrokerFault",
+      "form": "value"
+    },
+    "Subscription": {
+      "cpp": "::Yeet::Foundation::ControlBus::Subscription",
+      "form": "value"
+    },
+    "BrokerCounter": {
+      "cpp": "::Yeet::Foundation::ControlBus::BrokerCounter",
+      "form": "value"
+    },
+    "BrokerFlag": {
+      "cpp": "::Yeet::Foundation::ControlBus::BrokerFlag",
+      "form": "value"
+    },
+    "BrokerStatus": {
+      "cpp": "::Yeet::Foundation::ControlBus::BrokerStatus",
+      "form": "value"
+    },
+    "Broker": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::ControlBus::Broker>",
+      "form": "ptr",
+      "lane_kind": "service"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "Subscription",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "deactivate",
+          "call": "{recv}.deactivate()",
+          "returns": "void",
+          "description": "End delivery to this subscription early without destroying it. Idempotent; there is no reactivate \u2014 re-subscribe to resume."
+        },
+        {
+          "selector": "active",
+          "call": "{recv}.active()",
+          "returns": "Bool",
+          "description": "Whether this subscription is still delivering."
+        },
+        {
+          "selector": "droppedCount",
+          "call": "{recv}.droppedCount()",
+          "returns": "Int",
+          "description": "Messages this subscription's bounded mailbox has shed under its overflow policy \u2014 the signal a subscriber uses to notice sustained overload. Always 0 for an unbounded (raw-bus) subscription."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ControlBus",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "publish:payload:",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::publish({0}, {1})",
+          "returns": "void",
+          "description": "Publish a payload on a topic to its subscribers.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "drainMainLane",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::drainMainLane()",
+          "returns": "Int",
+          "description": "Pump the main lane: run every action queued onto it (a serialized object's cross-lane void sends \u2014 e.g. a background subscriber appending to a MutableString, a widget update) and return how many ran. A windowed or loop-driven program drains the main lane every turn; a loopless program or a test calls this to apply that queued work before reading a main-lane-homed object (design \u00a712, \"read on the main lane after the pump\"). Runs on the calling thread, which must be the main lane's."
+        },
+        {
+          "selector": "pumpMainLaneMs:",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::pumpMainLaneMs({0})",
+          "returns": "Int",
+          "description": "Run the main lane for `ms` milliseconds: every call a worker makes into a main-homed object, and every queued action, runs here as it arrives; the lane sleeps between arrivals. Returns how many ran. A windowed or loop-driven program does this by itself every turn; a loopless program or a test calls this instead of sleeping, because a plain sleep followed by one drainMainLane lets exactly one waited call through. Runs on the calling thread, which must be the main lane's.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "subscribe:handler:",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::subscribe({0}, {1})",
+          "returns": "void",
+          "description": "Subscribe a handler object to a topic; the handler's owner keeps it alive (the bus holds only a weak reference), so it lives exactly as long as that owner.",
+          "param_types": [
+            "String",
+            "PacketHandler"
+          ]
+        },
+        {
+          "selector": "unsubscribe:handler:",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::unsubscribe({0}, {1})",
+          "returns": "void",
+          "description": "Remove a previously subscribed handler object from a topic.",
+          "param_types": [
+            "String",
+            "PacketHandler"
+          ]
+        },
+        {
+          "selector": "shutdown",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::shutdown()",
+          "returns": "void",
+          "description": "Stop the background lane: the worker pool drains its queued tasks, joins its threads and accepts nothing more; publishes to async subscribers are then dropped. Synchronous delivery is untouched. Terminal until restart."
+        },
+        {
+          "selector": "restart",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::restart()",
+          "returns": "void",
+          "description": "Bring the background lane back after shutdown: the pool respawns its workers and async subscriptions deliver again from the next publish. Messages dropped while shut down are not replayed. Idempotent."
+        },
+        {
+          "selector": "subscriberCount:",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::subscriberCount({0})",
+          "returns": "Int",
+          "description": "The number of live subscribers on a topic, main-lane and background alike (subscribers to every topic, \"*\", are counted under \"*\").",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "logCount",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::logCount()",
+          "returns": "Int",
+          "description": "The number of events recorded in the bus log."
+        },
+        {
+          "selector": "recentLog:",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::recentLog({0})",
+          "returns": "Array",
+          "description": "Up to the n most recent bus log entries, each \"sequence|topic|payload\". A payload longer than the log's payload limit is cut there and followed by \"\u2026(+N more bytes)\".",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setLogPayloadLimit:",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::setLogPayloadLimit({0})",
+          "returns": "void",
+          "description": "Set how many bytes of each payload the event log keeps (256 unless set). The log holds the last 500 events, so this bounds what it can hold. Lowering it trims the entries already logged; raising it applies from the next publish. Raises if negative.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "logPayloadLimit",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::logPayloadLimit()",
+          "returns": "Int",
+          "description": "How many bytes of each payload the event log keeps."
+        },
+        {
+          "selector": "workerCount",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::workerCount()",
+          "returns": "Int",
+          "description": "The number of background worker threads: the live pool's width once it exists, otherwise the width it would start with."
+        }
+      ]
+    },
+    {
+      "receiver_type": "BrokerCounter",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "get",
+          "call": "{recv}.get()",
+          "returns": "Int",
+          "description": "The current value (a copy, read under the cell's lock) \u2014 the sanctioned cross-lane read."
+        },
+        {
+          "selector": "set:",
+          "call": "{recv}.set({0})",
+          "returns": "void",
+          "description": "Replace the value.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "add:",
+          "call": "{recv}.add({0})",
+          "returns": "Int",
+          "description": "Add `n` (negative to subtract) atomically; returns the NEW value. Raises if the result does not fit in an Int (the value is left as it was).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "tryTake:",
+          "call": "{recv}.tryTake({0})",
+          "returns": "Bool",
+          "description": "The quota primitive: if the value is at least `n`, subtract `n` and return true; otherwise leave it and return false \u2014 atomically, so of many lanes racing for the last slots exactly the right number succeed. Raises if `n` is negative (use add: to add).",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "BrokerFlag",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "get",
+          "call": "{recv}.get()",
+          "returns": "Bool",
+          "description": "The current value (a copy, read under the cell's lock) \u2014 the sanctioned cross-lane read."
+        },
+        {
+          "selector": "set:",
+          "call": "{recv}.set({0})",
+          "returns": "void",
+          "description": "Replace the value.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "compareAndSet:to:",
+          "call": "{recv}.compareAndSet({0}, {1})",
+          "returns": "Bool",
+          "description": "If the value equals `expected`, set it to `v` and return true; else return false \u2014 atomically. `[f compareAndSet:false to:true]` is a claim exactly one of many racing lanes wins.",
+          "param_types": [
+            "Bool",
+            "Bool"
+          ]
+        },
+        {
+          "selector": "toggle",
+          "call": "{recv}.toggle()",
+          "returns": "Bool",
+          "description": "Invert the value atomically; returns the NEW value."
+        }
+      ]
+    },
+    {
+      "receiver_type": "BrokerStatus",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "get",
+          "call": "{recv}.get()",
+          "returns": "String",
+          "description": "The current value (a copy, read under the cell's lock) \u2014 the sanctioned cross-lane read."
+        },
+        {
+          "selector": "set:",
+          "call": "{recv}.set({0})",
+          "returns": "void",
+          "description": "Replace the value.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "compareAndSet:to:",
+          "call": "{recv}.compareAndSet({0}, {1})",
+          "returns": "Bool",
+          "description": "If the value equals `expected`, set it to `v` and return true; else return false \u2014 atomically: a guarded state transition (`[phase compareAndSet:\"idle\" to:\"running\"]`).",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Broker",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "publish:payload:",
+          "call": "{recv}->publish({0}, {1})",
+          "returns": "void",
+          "description": "Publish a payload on a topic to THIS Broker's subscribers only \u2014 never another Broker's, nor the global bus. Each message is queued into the subscriber's bounded mailbox (applying its overflow policy when full) and delivered in order on the Broker's lane.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "setMailboxCapacity:",
+          "call": "{recv}->setMailboxCapacity({0})",
+          "returns": "void",
+          "description": "Set the bounded-mailbox capacity (messages) for subscriptions made after this call. Default 2048 (\"low thousands\", \u00a79.6). 0 makes them unbounded, like the raw bus. Clamped to at least 0.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "mailboxCapacity",
+          "call": "{recv}->mailboxCapacity()",
+          "returns": "Int",
+          "description": "The mailbox capacity new subscriptions will get."
+        },
+        {
+          "selector": "setOverflow:",
+          "call": "{recv}->setOverflow({0})",
+          "returns": "void",
+          "description": "Set the overflow policy for subscriptions made after this call (default: DropNewest, \u00a79.6).",
+          "param_types": [
+            "BrokerOverflow"
+          ]
+        },
+        {
+          "selector": "overflow",
+          "call": "{recv}->overflow()",
+          "returns": "BrokerOverflow",
+          "description": "The overflow policy new subscriptions will get."
+        },
+        {
+          "selector": "counter:initial:",
+          "call": "{recv}->counter({0}, {1})",
+          "returns": "BrokerCounter",
+          "description": "The Broker's Int cell named `name`, created with `initial` on first ask; later asks return the same cell (initial ignored). Throws if `name` is a cell of another kind.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "flag:initial:",
+          "call": "{recv}->flag({0}, {1})",
+          "returns": "BrokerFlag",
+          "description": "The Broker's Bool cell named `name`, created with `initial` on first ask; later asks return the same cell (initial ignored). Throws if `name` is a cell of another kind.",
+          "param_types": [
+            "String",
+            "Bool"
+          ]
+        },
+        {
+          "selector": "status:initial:",
+          "call": "{recv}->status({0}, {1})",
+          "returns": "BrokerStatus",
+          "description": "The Broker's String cell named `name`, created with `initial` on first ask; later asks return the same cell (initial ignored). Throws if `name` is a cell of another kind.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "ControlBus",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "subscribe:closureHandler:",
+          "param_types": [
+            "String",
+            null
+          ],
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::subscribeMain({0}, {1})",
+          "closure_args": {
+            "1": {
+              "param_type": "ControlBusPacket",
+              "lane": "main",
+              "async": false,
+              "callback_class": {
+                "base": "::Yeet::Foundation::ControlBus::ClosurePacketHandler",
+                "method": "handlePacket",
+                "self_type": "Subscription",
+                "self_expr": "this->subscription()"
+              }
+            }
+          },
+          "returns": "Subscription",
+          "description": "Subscribes a handler to a topic, delivered on the main thread; returns an owning Subscription."
+        },
+        {
+          "selector": "subscribe:",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::subscribeMain(\"*\", {0})",
+          "closure_args": {
+            "0": {
+              "param_type": "ControlBusPacket",
+              "lane": "main",
+              "async": false,
+              "callback_class": {
+                "base": "::Yeet::Foundation::ControlBus::ClosurePacketHandler",
+                "method": "handlePacket",
+                "self_type": "Subscription",
+                "self_expr": "this->subscription()"
+              }
+            }
+          },
+          "returns": "Subscription",
+          "description": "Subscribes a handler to a topic, delivered on the main thread; returns an owning Subscription."
+        },
+        {
+          "selector": "subscribeAsync:",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::subscribeBackground(\"*\", {0})",
+          "closure_args": {
+            "0": {
+              "param_type": "ControlBusPacket",
+              "lane": "background",
+              "async": true,
+              "callback_class": {
+                "base": "::Yeet::Foundation::ControlBus::ClosurePacketHandler",
+                "method": "handlePacket",
+                "self_type": "Subscription",
+                "self_expr": "this->subscription()"
+              }
+            }
+          },
+          "returns": "Subscription",
+          "description": "Subscribes a handler to a topic, delivered on a background worker pool; returns an owning Subscription. NOTE (security review CB-1): this per-subscription background queue is UNBOUNDED by design \u2014 a publisher that outruns a slow handler grows it without limit (memory-exhaustion risk). Use the raw bus only for trusted, rate-bounded internal fan-out; for any topic driven by untrusted or variable-rate input, use a Broker, whose mailboxes are bounded with an explicit overflow policy."
+        }
+      ]
+    },
+    {
+      "//": "Broker constructors. static-form: the receiver is the Broker type.",
+      "//2": "init = default (log-and-continue) fault policy; initWithErrorHandler: supplies the",
+      "//3": "construction-time fault handler as a std::function closure (no callback_class), like",
+      "//4": "EventHandler's initWithClosure:do:. Both lower to make_shared<Broker>(...).",
+      "receiver_type": "Broker",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "description": "A Broker with the default fault policy: a throwing handler is log-and-continue, like the raw bus. Its subscriptions get bounded mailboxes (default 2048, drop-newest).",
+          "call": "::std::make_shared<::Yeet::Foundation::ControlBus::Broker>()",
+          "returns": "Broker"
+        },
+        {
+          "selector": "initWithErrorHandler:",
+          "description": "A Broker whose subordinate dispatch routes a throwing handler \u2014 and mailbox disconnects \u2014 to this fault handler instead of the global log-and-continue. Supplied once at construction.",
+          "call": "::std::make_shared<::Yeet::Foundation::ControlBus::Broker>({0})",
+          "closure_args": {
+            "0": {
+              "param_type": "BrokerFault",
+              "lane": "background",
+              "async": true,
+              "owner": "Invocation"
+            }
+          },
+          "returns": "Broker"
+        }
+      ]
+    },
+    {
+      "//": "Broker subscribe. instance-form: {recv} is the Broker value. Mirrors the",
+      "//2": "ControlBus subscribe:closureHandler: callback_class pattern (closure -> a local",
+      "//3": "ClosurePacketHandler subclass, self = the Subscription) but routes into the Broker's",
+      "//4": "OWN registry via {recv}->subscribe (\u00a79.9 encapsulation). publish:payload: is generated",
+      "//5": "from the header YEET_API mark (ptr {recv}->publish). receiver_form 'ptr' = a shared_ptr instance method (recv->call); the schema has no 'instance'.",
+      "receiver_type": "Broker",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "subscribe:closureHandler:",
+          "param_types": [
+            "String",
+            null
+          ],
+          "call": "{recv}->subscribe({0}, {1})",
+          "closure_args": {
+            "1": {
+              "param_type": "ControlBusPacket",
+              "lane": "background",
+              "async": true,
+              "callback_class": {
+                "base": "::Yeet::Foundation::ControlBus::ClosurePacketHandler",
+                "method": "handlePacket",
+                "self_type": "Subscription",
+                "self_expr": "this->subscription()"
+              }
+            }
+          },
+          "returns": "Subscription",
+          "description": "Subscribe a handler object to a topic; the handler's owner keeps it alive (the bus holds only a weak reference), so it lives exactly as long as that owner."
+        },
+        {
+          "//": "The per-subscription fault override as a BROKER verb.",
+          "//2": "Its own statement, so one-closure-per-statement holds. The closure is",
+          "//3": "closures as objects: the closure is an object (a ClosureFaultHandler subclass) whose",
+          "//4": "`self` is the Subscription being overridden \u2014 reached through a weak back-reference the Broker",
+          "//5": "sets when it installs the override (strong would be the cycle state -> override -> handler -> state).",
+          "//6": "Throws a Yeet Exception when `s` is not this Broker's subscription (raw bus / another Broker).",
+          "selector": "onError:handler:",
+          "param_types": [
+            "Subscription",
+            null
+          ],
+          "description": "Route the faults of ONE of this Broker's subscriptions \u2014 a throwing handler, a mailbox Disconnect, Block's same-lane drop \u2014 to this handler instead of the Broker's fault handler. Replaces an earlier override for that subscription. Throws if the subscription is not this Broker's: fault routing is a Broker feature, and the raw bus stays bare.",
+          "call": "{recv}->onErrorHandler({0}, {1})",
+          "closure_args": {
+            "1": {
+              "param_type": "BrokerFault",
+              "lane": "background",
+              "async": true,
+              "callback_class": {
+                "base": "::Yeet::Foundation::ControlBus::ClosureFaultHandler",
+                "method": "handleFault",
+                "self_type": "Subscription",
+                "self_expr": "this->subscription()"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "//": "Broker cells: the atomic read-modify-write. The closure is",
+      "//2": "SYNCHRONOUS \u2014 it runs under the cell's lock on the caller's thread and returns the new value",
+      "//3": "(the Array map: shape: a std::function arg, no lane/async, no callback_class). The typed",
+      "//4": "verbs (get/set:/add:/tryTake:/compareAndSet:to:/toggle) come from the header's YEET_API_AS marks.",
+      "receiver_type": "BrokerCounter",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "update:",
+          "description": "Atomic read-modify-write: the body receives the current value and returns the new one, under the cell's lock on the caller's thread; returns the new value. The body may touch only values \u2014 a send or another cell operation inside it throws (\u00a79.4).",
+          "call": "{recv}.update({0})",
+          "closure_args": {
+            "0": {
+              "param_type": "Int",
+              "owner": "BrokerCounter"
+            }
+          },
+          "returns": "Int"
+        }
+      ]
+    },
+    {
+      "receiver_type": "BrokerStatus",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "update:",
+          "description": "Atomic read-modify-write: the body receives the current value and returns the new one, under the cell's lock on the caller's thread; returns the new value. The body may touch only values \u2014 a send or another cell operation inside it throws (\u00a79.4).",
+          "call": "{recv}.update({0})",
+          "closure_args": {
+            "0": {
+              "param_type": "String",
+              "owner": "BrokerStatus"
+            }
+          },
+          "returns": "String"
+        }
+      ]
+    }
+  ],
+  "properties": {
+    "ControlBusPacket": {
+      "key": {
+        "call": "{recv}.key",
+        "returns": "String",
+        "description": "The packet's routing key \u2014 the topic it was published to."
+      },
+      "payload": {
+        "call": "{recv}.payload",
+        "returns": "String",
+        "description": "The packet's string payload."
+      }
+    },
+    "BrokerFault": {
+      "topic": {
+        "call": "{recv}.topic",
+        "returns": "String",
+        "description": "The topic whose handler threw, or whose mailbox raised the fault."
+      },
+      "message": {
+        "call": "{recv}.message",
+        "returns": "String",
+        "description": "The exception message (what(), or \"unknown\" for a non-std exception), or the mailbox fault's reason."
+      }
+    }
+  },
+  "members": {
+    "Broker": {
+      "methods": {
+        "counter": [
+          [
+            2,
+            2
+          ]
+        ],
+        "flag": [
+          [
+            2,
+            2
+          ]
+        ],
+        "lane": [
+          [
+            0,
+            0
+          ]
+        ],
+        "mailboxCapacity": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onError": [
+          [
+            2,
+            2
+          ]
+        ],
+        "onErrorHandler": [
+          [
+            2,
+            2
+          ]
+        ],
+        "overflow": [
+          [
+            0,
+            0
+          ]
+        ],
+        "publish": [
+          [
+            2,
+            2
+          ]
+        ],
+        "registryEntries": [
+          [
+            0,
+            0
+          ]
+        ],
+        "routeFault": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMailboxCapacity": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setOverflow": [
+          [
+            1,
+            1
+          ]
+        ],
+        "status": [
+          [
+            2,
+            2
+          ]
+        ],
+        "subscribe": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "BrokerCounter": {
+      "methods": {
+        "add": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get": [
+          [
+            0,
+            0
+          ]
+        ],
+        "set": [
+          [
+            1,
+            1
+          ]
+        ],
+        "tryTake": [
+          [
+            1,
+            1
+          ]
+        ],
+        "update": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "BrokerCounterState": {
+      "methods": {},
+      "bases": []
+    },
+    "BrokerFault": {
+      "methods": {},
+      "bases": []
+    },
+    "BrokerFlag": {
+      "methods": {
+        "compareAndSet": [
+          [
+            2,
+            2
+          ]
+        ],
+        "get": [
+          [
+            0,
+            0
+          ]
+        ],
+        "set": [
+          [
+            1,
+            1
+          ]
+        ],
+        "toggle": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "BrokerFlagState": {
+      "methods": {},
+      "bases": []
+    },
+    "BrokerStatus": {
+      "methods": {
+        "compareAndSet": [
+          [
+            2,
+            2
+          ]
+        ],
+        "get": [
+          [
+            0,
+            0
+          ]
+        ],
+        "set": [
+          [
+            1,
+            1
+          ]
+        ],
+        "update": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "BrokerStatusState": {
+      "methods": {},
+      "bases": []
+    },
+    "BusEvent": {
+      "methods": {},
+      "bases": []
+    },
+    "ClosureFaultHandler": {
+      "methods": {
+        "handleFault": [
+          [
+            1,
+            1
+          ]
+        ],
+        "subscription": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "ClosurePacketHandler": {
+      "methods": {
+        "handlePacket": [
+          [
+            1,
+            1
+          ]
+        ],
+        "subscription": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "PacketHandler"
+      ]
+    },
+    "ControlBus": {
+      "methods": {
+        "drainMainLane": [
+          [
+            0,
+            0
+          ]
+        ],
+        "logCount": [
+          [
+            0,
+            0
+          ]
+        ],
+        "logPayloadLimit": [
+          [
+            0,
+            0
+          ]
+        ],
+        "offload": [
+          [
+            1,
+            1
+          ]
+        ],
+        "publish": [
+          [
+            2,
+            2
+          ]
+        ],
+        "pumpMainLaneMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "recentLog": [
+          [
+            1,
+            1
+          ]
+        ],
+        "restart": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setLogPayloadLimit": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setWorkers": [
+          [
+            1,
+            1
+          ]
+        ],
+        "shutdown": [
+          [
+            0,
+            0
+          ]
+        ],
+        "subscribe": [
+          [
+            2,
+            2
+          ]
+        ],
+        "subscribeBackground": [
+          [
+            2,
+            2
+          ]
+        ],
+        "subscribeMain": [
+          [
+            2,
+            2
+          ]
+        ],
+        "subscriberCount": [
+          [
+            1,
+            1
+          ]
+        ],
+        "unsubscribe": [
+          [
+            2,
+            2
+          ]
+        ],
+        "workerCount": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "ControlBusImpl": {
+      "methods": {
+        "closeSerialQueue": [
+          [
+            2,
+            2
+          ]
+        ],
+        "instance": [
+          [
+            0,
+            0
+          ]
+        ],
+        "log": [
+          [
+            0,
+            0
+          ]
+        ],
+        "logCount": [
+          [
+            0,
+            0
+          ]
+        ],
+        "logPayloadLimit": [
+          [
+            0,
+            0
+          ]
+        ],
+        "offload": [
+          [
+            1,
+            1
+          ]
+        ],
+        "publish": [
+          [
+            2,
+            2
+          ]
+        ],
+        "registryEntries": [
+          [
+            0,
+            0
+          ]
+        ],
+        "restart": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setLogPayloadLimit": [
+          [
+            1,
+            1
+          ]
+        ],
+        "shutdown": [
+          [
+            0,
+            0
+          ]
+        ],
+        "subscribe": [
+          [
+            2,
+            2
+          ]
+        ],
+        "subscribeBackground": [
+          [
+            2,
+            2
+          ]
+        ],
+        "subscribeMain": [
+          [
+            2,
+            2
+          ]
+        ],
+        "subscriberCount": [
+          [
+            1,
+            1
+          ]
+        ],
+        "unsubscribe": [
+          [
+            2,
+            2
+          ]
+        ],
+        "unsubscribeLane": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "ControlBusPacket": {
+      "methods": {},
+      "bases": []
+    },
+    "LaneSub": {
+      "methods": {},
+      "bases": []
+    },
+    "PacketHandler": {
+      "methods": {
+        "handlePacket": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "PendingDelivery": {
+      "methods": {},
+      "bases": []
+    },
+    "SerialQueue": {
+      "methods": {},
+      "bases": []
+    },
+    "Subscription": {
+      "methods": {
+        "active": [
+          [
+            0,
+            0
+          ]
+        ],
+        "deactivate": [
+          [
+            0,
+            0
+          ]
+        ],
+        "droppedCount": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "SubscriptionState": {
+      "methods": {
+        "deactivate": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "WorkerPool": {
+      "methods": {
+        "instance": [
+          [
+            0,
+            0
+          ]
+        ],
+        "restart": [
+          [
+            0,
+            0
+          ]
+        ],
+        "shutdown": [
+          [
+            0,
+            0
+          ]
+        ],
+        "size": [
+          [
+            0,
+            0
+          ]
+        ],
+        "submit": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    }
+  },
+  "enums": {
+    "BrokerOverflow": {
+      "cpp": "::Yeet::Foundation::ControlBus::BrokerOverflow",
+      "cases": [
+        {
+          "name": "DropNewest",
+          "value": 0,
+          "description": "Drop the INCOMING message when the mailbox is full, keeping what is already queued. The ratified default: it never stalls the publisher. Counted in droppedCount."
+        },
+        {
+          "name": "DropOldest",
+          "value": 1,
+          "description": "Evict the OLDEST queued message to make room for the incoming one. Counted in droppedCount."
+        },
+        {
+          "name": "Block",
+          "value": 2,
+          "description": "Make the PUBLISHER wait until the mailbox has room (opt-in: no message loss, in exchange for the stall risk). A publisher on the Broker's own lane cannot wait \u2014 the drain that would free a slot runs on that very lane \u2014 so there it faults to the Broker's fault handler and drops the message instead."
+        },
+        {
+          "name": "Disconnect",
+          "value": 3,
+          "description": "Shed the SUBSCRIPTION (the slow-network-client policy, B3): close its mailbox, deactivate it, and route a BrokerFault to the Broker's fault handler \u2014 set one to be told. Counted in droppedCount."
+        }
+      ]
+    }
+  }
+}

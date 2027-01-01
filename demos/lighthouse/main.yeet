@@ -1,0 +1,89 @@
+import Yeet.Foundation.ControlBus: ControlBusPacket, Subscription, Broker, BrokerFault, BrokerOverflow;
+import Yeet.Foundation.Timer: BackgroundTimer;
+import Yeet.Foundation.Logging: Logger, LogLevel;
+import Yeet.Foundation.Stream: FileStream;
+import Yeet.Foundation.OS: OS, Args, File;
+import Yeet.Database.SQLite: DB;
+import Lighthouse: Service, Ledger, Round;
+
+// LIGHTHOUSE — a service monitor, as the platform's second demo-as-bug-finder (backlog §4 item 4).
+// Where the zombie demo is a loop-DRIVEN program (a busy tick loop polling isDone), this one is
+// loop-PUMPED: main wires everything up and RETURNS; the generated main's EventLoop drain runs the
+// program — the fake services' listeners, the BackgroundTimer's rounds, each round's Coordinator and
+// its continuation — until the last round stops the timer and the listeners and the loop empties.
+//
+//     yeet run                           # 10 rounds, one every 400 ms
+//     yeet run -- --rounds 20 --every 250 --parallel 3 --deadline 300
+//     YEET_LANES=2 yeet run              # the watch Broker's lane is a worker lane: continuations run there
+//
+// What it exercises, on purpose, in one program:
+//   • Sockets on the loop: five fake services (healthy / slow / flaky / dying) are TCP listeners
+//     whose handlers run on main; `self` in a handler is the socket (I-3).
+//   • Coordinator per round (COORDINATOR-design): Probe / FileProbe units, `setMaxParallel:` (a slow
+//     service hogs a slot — so queued probes may be DROPPED by the round's deadline), and
+//     `executeWithTimeout:then:` with a continuation that only void-sends the InvocationResultSet (a
+//     value) to the serialized Ledger; under YEET_LANES that send crosses a lane.
+//   • SQLite history, a JSON status file written atomically (and probed by the next round!), the
+//     Logging module to a FileStream, Broker cells for the HUD, a bounded alert mailbox (DropNewest,
+//     capacity 2) with its own fault route, Date for timestamps and latencies.
+//   • Typed collections of program classes and of module value types, optionals (`?`/`??`), string
+//     interpolation with escapes, a TimerHandler subclass, a serialized owner read on its home lane.
+
+class Lighthouse {
+    + (void) main {
+        Args args = [OS args];
+        Int rounds = 10;
+        Int every = 400;
+        Int parallel = 2;
+        Int deadline = 450;
+        rounds = [args intOption:"--rounds" or:rounds];
+        every = [args intOption:"--every" or:every];
+        parallel = [args intOption:"--parallel" or:parallel];
+        deadline = [args intOption:"--deadline" or:deadline];
+
+        // ── a scratch directory: the status file, the log, the history ──
+        String dir = [File makeTempDir];
+        String statusPath = dir ++ "/status.json";
+        FileStream logStream = [FileStream openForAppending:(dir ++ "/lighthouse.log")];
+        Logger log = [Logger initWithName:"lighthouse" outputStream:logStream];
+        [log setLevel:LogLevel.Info];
+        DB db = [DB open:(dir ++ "/history.sqlite")];
+
+        // ── the watch: the Broker that vends each round's Coordinator and carries the alerts.
+        //    Its fault handler hears a failed probe ("coordinator:<service>") and logs it. ──
+        Broker watch = [Broker initWithErrorHandler:@(BrokerFault)f with:<log> do:{
+            [log error:$"fault {f.topic}: {f.message}"];
+        }];
+        [watch setMailboxCapacity:2];
+        [watch setOverflow:BrokerOverflow.DropNewest];
+        Subscription alerts = [watch subscribe:"alerts" closureHandler:@(ControlBusPacket)m with:<log> do:{
+            if ([m.payload contains:"status-file"]) {
+                throw [Exception initWithMessage:"the status-file alert is noise"];
+            }
+            [log warn:$"ALERT {m.payload}"];
+        }];
+        [watch onError:alerts handler:@(BrokerFault)f with:<log> do:{
+            [log debug:$"alert handler fault swallowed: {f.message}"];
+        }];
+        [watch setMailboxCapacity:2048];
+
+        Ledger ledger = [Ledger initWithDB:db log:log watch:watch statusPath:statusPath];
+
+        // ── the fleet under watch ──
+        Array#Service services = @[];
+        [services append:[Service initWithName:"api" port:47110 temper:"healthy"]];
+        [services append:[Service initWithName:"db-proxy" port:47111 temper:"healthy"]];
+        [services append:[Service initWithName:"search" port:47112 temper:"slow"]];
+        [services append:[Service initWithName:"cache" port:47113 temper:"flaky"]];
+        [services append:[Service initWithName:"legacy" port:47114 temper:"dying"]];
+        [services forEach:@(Service)svc do:{
+            [svc start];
+        }];
+        [log info:$"watching {[services count]} services; {rounds} rounds every {every} ms; status at {statusPath}"];
+
+        // ── the heartbeat; then main returns and the loop runs the show ──
+        Round round = [Round initWithServices:services ledger:ledger watch:watch statusPath:statusPath rounds:rounds parallel:parallel deadline:deadline];
+        [BackgroundTimer register:round withInterval:every];
+        [BackgroundTimer start:round];      // register: only records the handler; start: arms it
+    }
+}

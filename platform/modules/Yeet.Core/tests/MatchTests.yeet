@@ -1,0 +1,211 @@
+// match_test.yeet — exhaustiveness and match stress test
+
+enum MatchDirection {
+    north
+    south
+    east
+    west
+}
+
+enum Shape {
+    circle: {
+        Float radius;
+    }
+    rectangle: {
+        Float width;
+        Float height;
+    }
+    triangle: {
+        Float a;
+        Float b;
+        Float c;
+    }
+    point
+}
+
+enum ParseResult {
+    ok: {
+        Int value;
+    }
+    error: {
+        String message;
+    }
+    empty
+}
+
+class ShapeCalc {
+
+    - (Float) area:(Shape)s {
+        match s {
+            Shape.circle c : {
+                return Math.pi * c.radius * c.radius;
+            }
+            Shape.rectangle r : {
+                return r.width * r.height;
+            }
+            Shape.triangle t : {
+                const semi = (t.a + t.b + t.c) / 2.0;
+                const product = semi * (semi - t.a) * (semi - t.b) * (semi - t.c);
+                return [Math sqrt:product];
+            }
+            Shape.point : {
+                return 0.0;
+            }
+        }
+    }
+
+    - (String) describe:(Shape)s {
+        match s {
+            Shape.circle    _ : { return "circle"; }
+            Shape.rectangle _ : { return "rectangle"; }
+            Shape.triangle  _ : { return "triangle"; }
+            Shape.point       : { return "point"; }
+        }
+    }
+}
+
+class MatchTests : YeetTest {
+
+    - (void) testMain {
+        ConsoleStream out = [Console stdout];
+        // ── Test 1: Simple enum — all four cases ──────────────────────
+        [out writeLine:"=== Test 1: Direction match ==="];
+
+        const d1 = MatchDirection.north;
+
+        const d2 = MatchDirection.south;
+
+        const d3 = MatchDirection.east;
+
+        match d1 {
+            MatchDirection.north : [out writeLine:"north"];
+            MatchDirection.south : [out writeLine:"south"];
+            MatchDirection.east  : [out writeLine:"east"];
+            MatchDirection.west  : [out writeLine:"west"];
+        }
+
+        match d3 {
+            MatchDirection.north : [out writeLine:"north"];
+            MatchDirection.south : [out writeLine:"south"];
+            MatchDirection.east  : [out writeLine:"east"];
+            MatchDirection.west  : [out writeLine:"west"];
+        }
+
+        // ── Test 2: Enum with associated values — area calculation ────
+        [out writeLine:"=== Test 2: Shape area ==="];
+
+        const calc = [ShapeCalc init];
+
+        const rect = Shape { rectangle: { width: 4.0, height: 3.0 } }
+        ;
+
+        const pt   = Shape.point;
+
+        const circ = Shape { circle: { radius: 5.0 } }
+        ;
+
+        const tri  = Shape { triangle: { a: 3.0, b: 4.0, c: 5.0 } }
+        ;
+
+        const rArea = [calc area:rect];
+
+        const pArea = [calc area:pt];
+
+        const cArea = [calc area:circ];
+
+        const tArea = [calc area:tri];
+        [self assert:(rArea == 12.0) message:"rectangle 4x3 = 12"];
+        [self assert:(pArea == 0.0) message:"point area = 0"];
+
+        // ── Test 3: match returning a value from a method ─────────────
+        [out writeLine:"=== Test 3: describe ==="];
+
+        // ── Test 4: Wildcard arm ──────────────────────────────────────
+        [out writeLine:"=== Test 4: Wildcard ==="];
+
+        match d3 {
+            MatchDirection.north : [out writeLine:"going north"];
+            _ : [out writeLine:"not north"];
+        }
+
+        // ── Test 5: match on assoc-value enum with binding ────────────
+        [out writeLine:"=== Test 5: ParseResult ==="];
+
+        const r1 = ParseResult { ok: { value: 42 } }
+        ;
+
+        const r2 = ParseResult { error: { message: "bad input" } }
+        ;
+
+        const r3 = ParseResult.empty;
+
+        match r1 {
+            ParseResult.ok v    : {
+            ConsoleStream out = [Console stdout]; [out writeLine:["ok: " cat:[v.value toString]]]; }
+            ParseResult.error e : {
+            ConsoleStream out = [Console stdout]; [out writeLine:("err: " ++ e.message)]; }
+            ParseResult.empty   : {
+        ConsoleStream out = [Console stdout]; [out writeLine:"empty"]; }
+        }
+
+        match r2 {
+            ParseResult.ok v    : {
+            ConsoleStream out = [Console stdout]; [out writeLine:["ok: " cat:[v.value toString]]]; }
+            ParseResult.error e : {
+            ConsoleStream out = [Console stdout]; [out writeLine:("err: " ++ e.message)]; }
+            ParseResult.empty   : {
+        ConsoleStream out = [Console stdout]; [out writeLine:"empty"]; }
+        }
+
+        match r3 {
+            ParseResult.ok v    : {
+            ConsoleStream out = [Console stdout]; [out writeLine:["ok: " cat:[v.value toString]]]; }
+            ParseResult.error e : {
+            ConsoleStream out = [Console stdout]; [out writeLine:("err: " ++ e.message)]; }
+            ParseResult.empty   : {
+        ConsoleStream out = [Console stdout]; [out writeLine:"empty"]; }
+        }
+
+        // ── Test 6: Nested match ──────────────────────────────────────
+        [out writeLine:"=== Test 6: Nested match ==="];
+
+        match r1 {
+            ParseResult.ok v : {
+                ConsoleStream out = [Console stdout];
+                match d2 {
+                    MatchDirection.north : [out writeLine:"ok+north"];
+                    MatchDirection.south : [out writeLine:"ok+south"];
+                    MatchDirection.east  : [out writeLine:"ok+east"];
+                    MatchDirection.west  : [out writeLine:"ok+west"];
+                }
+            }
+            ParseResult.error e : {
+            ConsoleStream out = [Console stdout]; [out writeLine:("error: " ++ e.message)]; }
+            ParseResult.empty   : {
+        ConsoleStream out = [Console stdout]; [out writeLine:"empty"]; }
+        }
+
+        // ── Test 7: match on Int literals in a loop ───────────────────
+        [out writeLine:"=== Test 7: match in loop ==="];
+
+        MutableString log = [MutableString init];
+
+        Int i = 0;
+
+        until (i >= 4) {
+
+            const score = i * 25;
+
+            match score {
+                0   : { [log append:"zero "]; }
+                25  : { [log append:"low "]; }
+                50  : { [log append:"mid "]; }
+                75  : { [log append:"high "]; }
+                _   : { [log append:"? "]; }
+            }
+
+            i = i + 1;
+        }
+    }
+}
+

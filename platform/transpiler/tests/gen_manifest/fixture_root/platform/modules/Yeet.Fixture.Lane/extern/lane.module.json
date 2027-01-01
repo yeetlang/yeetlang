@@ -1,0 +1,18 @@
+{
+  "//": "Homelane fixture: the `/// @lane` directive on a class and the",
+  "//2": "`service` override on a member, harvested to types.<T>.lane_kind and the selector/property entry;",
+  "//3": "a sugar-only class (Ledger, like Core's Invocation) is materialized into `types` because it is marked.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_fixture_lane.h", "sources": ["yeet_fixture_lane.cpp"], "lib": "yeet_fixture_lane" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "Port": "ptr", "Snapshot": "ptr", "Ledger": "ptr", "Note": "ptr", "Pair": "value" },
+  "sugar": [
+    { "receiver_type": "Ledger", "receiver_form": "ptr", "selectors": [
+      { "selector": "total", "call": "{recv}->total()", "returns": "Int" },
+      { "selector": "isSealed", "call": "{recv}->isSealed()", "returns": "Bool", "lane_kind": "service" }
+    ] }
+  ],
+  "derive_ptr_nullability": true
+}

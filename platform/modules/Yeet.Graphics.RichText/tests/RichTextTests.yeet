@@ -1,0 +1,71 @@
+import Yeet.Graphics.RichText: RichText;
+
+
+// ── RichTextTests ─────────────────────────────────────────────────────────────
+// RichText attributed-text model bindings (import RichText). The model is
+// renderer-free, so this runs without Blend2D; the C++ suite (test_richtext.cpp)
+// pins the same behaviour directly. Display/layout is the RichTextView widget
+// (UI module), verified separately.
+
+class RichTextTests : YeetTest {
+
+    - (void) testBuildAndQuery {
+        RichText rt = [RichText create];
+        [rt append:"Hello "];
+        [rt appendBold:"world"];
+        [rt appendColored:"!" color:"#ff0000"];
+
+        [self assert:(([rt count]) == 3) message:"three runs"];
+        [self assert:(([rt plainText]) == "Hello world!") message:"plain text concatenation"];
+        [self assert:([rt boldAt:1]) message:"run 1 is bold"];
+        [self assert:(([rt boldAt:0]) == false) message:"run 0 is not bold"];
+        [self assert:(([rt colorAt:2]) == "#ff0000") message:"run 2 carries the color"];
+        [self assert:(([rt textAt:0]) == "Hello ") message:"run 0 text"];
+    }
+
+    - (void) testFullRunAttributes {
+        RichText rt = [RichText create];
+        [rt appendRun:"x" bold:true italic:true underline:true strike:false color:"#00ff00" background:"#0000ff"];
+        [self assert:([rt italicAt:0]) message:"italic set"];
+        [self assert:([rt underlineAt:0]) message:"underline set"];
+        [self assert:(([rt strikeAt:0]) == false) message:"strike not set"];
+        [self assert:(([rt backgroundAt:0]) == "#0000ff") message:"background color set"];
+    }
+
+    - (void) testInlineSizeAndFont {
+        RichText rt = [RichText create];
+        [rt append:"big"];
+        [rt setLastSize:28];
+        [rt setLastFont:"/fonts/Custom.ttf"];
+        [self assert:(([rt sizeAt:0]) == 28) message:"inline size on last run"];
+        [self assert:(([rt fontAt:0]) == "/fonts/Custom.ttf") message:"inline font on last run"];
+    }
+
+    - (void) testEmptyAndClear {
+        RichText rt = [RichText create];
+        [self assert:([rt isEmpty]) message:"empty initially"];
+        [rt append:"a"];
+        [self assert:(([rt isEmpty]) == false) message:"not empty after append"];
+        [self assert:(([rt length]) == 1) message:"length 1"];
+        [rt clear];
+        [self assert:([rt isEmpty]) message:"empty after clear"];
+    }
+
+    // Owner's decision : an index that names no run raises, like `Array at:`;
+    // so do setLastSize: / setLastFont: when there is no run, and a negative size.
+    - (void) testOutOfRangeRaises {
+        RichText rt = [RichText create];
+        Int raised = 0;
+        try { String t = [rt textAt:0]; } catch:(Exception)e { raised = raised + 1; }
+        try { [rt setLastSize:12]; } catch:(Exception)e { raised = raised + 1; }
+        try { [rt setLastFont:"/f.ttf"]; } catch:(Exception)e { raised = raised + 1; }
+        [rt appendBold:"a"];
+        String said = "";
+        try { Bool b = [rt boldAt:1]; } catch:(Exception)e { raised = raised + 1; said = e.message; }
+        try { Int n = [rt sizeAt:-1]; } catch:(Exception)e { raised = raised + 1; }
+        try { [rt setLastSize:-5]; } catch:(Exception)e { raised = raised + 1; }
+        [self assert:(raised == 6) message:"each out-of-range read and each setter with nothing to set raises"];
+        [self assert:(said == "RichText boldAt: index 1 is out of range (the text has 1 run)") message:"the message names the selector, the index and the count"];
+        [self assert:[rt boldAt:0] message:"an index in range reads as before"];
+    }
+}

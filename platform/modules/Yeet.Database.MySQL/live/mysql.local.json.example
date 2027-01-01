@@ -1,0 +1,10 @@
+{
+  "_comment": "Copy this file to mysql.local.json (same folder) and fill in a LOCAL test server. The build gate runs the live MySQL test only when mysql.local.json exists. Rails enforced by the test: host must be loopback (localhost / 127.0.0.1 / 127.* / ::1) or a unix socket path (leading '/'); user must not be root/admin/mysql/sa; the user needs CREATE/DROP DATABASE on a scratch database 'yeet_live_test'.",
+  "_comment_ssl_mode": "Optional transport. 'DISABLED' (default) is plaintext; 'REQUIRED' is encrypt-only TLS (encrypted, but the server certificate is NOT verified). MySQL 8 ships TLS on by default with a self-signed cert, so 'REQUIRED' needs no cert setup. Whatever you set here, the live test ALSO always runs one explicit 'REQUIRED' connection, so TLS is exercised on your server regardless. 'VERIFY_CA'/'VERIFY_IDENTITY'/'PREFERRED' are rejected (not supported in this build).",
+  "host": "127.0.0.1",
+  "port": "3306",
+  "user": "yeet_test",
+  "password": "change-me",
+  "database": "",
+  "ssl_mode": "DISABLED"
+}

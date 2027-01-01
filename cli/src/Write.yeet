@@ -1,0 +1,12 @@
+// yeet CLI — Write
+import Yeet.Foundation.OS: File;
+
+class Write {
+    + (void) fileIfMissing:(String)path contents:(String)contents {
+        if (![File exists:path]) {
+            [File write:contents toFile:path];
+        }
+    }
+}
+
+// ── Core delegation ───────────────────────────────────────────────────────────

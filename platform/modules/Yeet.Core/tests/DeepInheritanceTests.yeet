@@ -1,0 +1,217 @@
+// deep_inheritance_test.yeet — 4-level inheritance chains, override, inherited props
+
+// Level 1: base
+class DeepAnimal {
+    String name;
+    Int age;
+
+    - init {
+        self.name = "unknown";
+        self.age = 0;
+    }
+
+    - (String) speak {
+        return "...";
+    }
+
+    - (String) describe {
+        return ["Animal: " cat:[self.name cat:[" age=" cat:[self.age toString]]]];
+    }
+
+    - (Int) legs {
+        return 0;
+    }
+
+    - (String) kingdom {
+        return "Animalia";
+    }
+}
+
+// Level 2: subclass
+class Mammal : DeepAnimal {
+    Bool warm;
+
+    - init {
+        self.name = "mammal";
+        self.age = 1;
+        self.warm = true;
+    }
+
+    - (String) speak {
+        return "grunt";
+    }
+
+    - (String) describe {
+        const base = [super describe];
+        return (base ++ " (mammal)");
+    }
+
+    - (Int) legs {
+        return 4;
+    }
+
+    - (String) bloodType {
+        return "warm-blooded";
+    }
+}
+
+// Level 3: subclass of subclass
+class DeepDog : Mammal {
+    String breed;
+
+    - init {
+        self.name = "dog";
+        self.age = 3;
+        self.warm = true;
+        self.breed = "mutt";
+    }
+
+    - (String) speak {
+        return "woof";
+    }
+
+    - (String) describe {
+        const base = [super describe];
+        return [base cat:(" breed=" ++ self.breed)];
+    }
+
+    - (String) fetch:(String)item {
+        return ("fetches " ++ item);
+    }
+}
+
+// Level 4: deepest subclass
+class GoldenRetriever : DeepDog {
+    Int friendlinessScore;
+
+    - init {
+        self.name = "golden";
+        self.age = 2;
+        self.warm = true;
+        self.breed = "Golden Retriever";
+        self.friendlinessScore = 100;
+    }
+
+    - (String) speak {
+        return "woof woof!";
+    }
+
+    - (String) describe {
+        const base = [super describe];
+        return [base cat:[" friendly=" cat:[self.friendlinessScore toString]]];
+    }
+
+    - (String) greet:(String)person {
+        return ["Hello " cat:(person ++ "! *tail wag*")];
+    }
+}
+
+class DeepInheritanceTests : YeetTest {
+
+    - (void) testTest1DirectInstantiationOverrideAtEachLevel {
+        const a = [DeepAnimal init];
+
+        const m = [Mammal init];
+
+        const d = [DeepDog init];
+
+        const g = [GoldenRetriever init];
+
+        const aSpeak = [a speak];
+
+        const mSpeak = [m speak];
+
+        const dSpeak = [d speak];
+
+        const gSpeak = [g speak];
+        [self assert:(aSpeak == "...") message:"Animal.speak"];
+        [self assert:(mSpeak == "grunt") message:"Mammal.speak"];
+        [self assert:(dSpeak == "woof") message:"Dog.speak"];
+        [self assert:(gSpeak == "woof woof!") message:"GoldenRetriever.speak"];
+    }
+
+    - (void) testTest2InheritedPropertiesAccessibleAtEachLevel {
+        const g = [GoldenRetriever init];
+        // GoldenRetriever inherits name/age from DeepAnimal, warm from Mammal, breed from DeepDog
+        const gName = g.name;
+
+        const gAge  = g.age;
+
+        const gBreed = g.breed;
+        [self assert:(gName == "golden") message:"g.name"];
+        [self assert:(gAge == 2) message:"g.age"];
+        [self assert:(gBreed == "Golden Retriever") message:"g.breed"];
+    }
+
+    - (void) testTest3SuperChainDescribeThrough4Levels {
+        ConsoleStream out = [Console stdout];
+        const g = [GoldenRetriever init];
+        // GoldenRetriever.describe → DeepDog.describe → Mammal.describe → DeepAnimal.describe
+        const gDesc = [g describe];
+
+        // Should contain all 4 layers of annotation
+        if ([gDesc contains:"Animal:"]) { [out writeLine:"PASS — contains 'Animal:'"]; }
+        [self assert:([gDesc contains:"(mammal)"]) message:"contains '(mammal)'"];
+        [self assert:([gDesc contains:"breed="]) message:"contains 'breed='"];
+        [self assert:([gDesc contains:"friendly="]) message:"contains 'friendly='"];
+    }
+
+    - (void) testTest4MethodInheritedAcrossLevelsNotOverridden {
+        const d = [DeepDog init];
+        const g = [GoldenRetriever init];
+        // kingdom() defined only in DeepAnimal, must work from GoldenRetriever
+        const gKingdom = [g kingdom];
+        [self assert:(gKingdom == "Animalia") message:"g.kingdom"];
+
+        // bloodType() defined only in Mammal, must work from DeepDog and GoldenRetriever
+        const dBlood = [d bloodType];
+
+        const gBlood = [g bloodType];
+        [self assert:(dBlood == "warm-blooded") message:"d.bloodType"];
+        [self assert:(gBlood == "warm-blooded") message:"g.bloodType"];
+
+        // legs() overridden at Mammal level, DeepDog and GoldenRetriever inherit Mammal's version
+        const dLegs = [d legs];
+
+        const gLegs = [g legs];
+        [self assert:(dLegs == 4) message:"d.legs"];
+        [self assert:(gLegs == 4) message:"g.legs"];
+    }
+
+    - (void) testTest5DeepLevelOwnMethods {
+        const d = [DeepDog init];
+        const g = [GoldenRetriever init];
+        const fetchResult = [d fetch:"ball"];
+        [self assert:(fetchResult == "fetches ball") message:"Dog.fetch"];
+
+        const greetResult = [g greet:"Alice"];
+        [self assert:(greetResult == "Hello Alice! *tail wag*") message:"GoldenRetriever.greet"];
+    }
+
+    - (void) testTest6FriendlinessScoreFromDeepestLevel {
+        const g = [GoldenRetriever init];
+        const score = g.friendlinessScore;
+        [self assert:(score == 100) message:"friendlinessScore = 100"];
+    }
+
+    // Overrides must dispatch through the static type a caller usually has: a
+    // base-typed variable, parameter or array, and [self speak] inside an
+    // inherited method. Every test above called through the most-derived type,
+    // which is why non-virtual methods went unnoticed (handoff issue 2.31).
+    - (void) testOverrideThroughBaseTypedReferences {
+        DeepAnimal a = [GoldenRetriever init];
+        [self assert:([a speak] == "woof woof!") message:"through a base-typed variable"];
+        [self assert:([self speakOf:a] == "woof woof!") message:"through a base-typed parameter"];
+        Array#DeepAnimal all = [Array initWithType:DeepAnimal];
+        [all append:[DeepDog init]];
+        [all append:[Mammal init]];
+        [self assert:([[all at:0] speak] == "woof") message:"through an Array of the base type"];
+        [self assert:([[all at:1] speak] == "grunt") message:"... each element its own override"];
+        Mammal m = [DeepDog init];
+        [self assert:([m speak] == "woof") message:"through an intermediate base type"];
+    }
+
+    - (String) speakOf:(DeepAnimal)a {
+        return [a speak];
+    }
+}

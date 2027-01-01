@@ -1,0 +1,5 @@
+[
+    { "caption": "-", "id": "yeet" },
+    { "command": "yeet_format", "caption": "Yeet: Format File" },
+    { "command": "yeet_goto_sdk_definition", "caption": "Yeet: Go to SDK Definition" }
+]

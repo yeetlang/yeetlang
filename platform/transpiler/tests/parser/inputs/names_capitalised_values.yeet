@@ -1,0 +1,21 @@
+class M {
+    - (Int) run:(Int)N scale:(Float)SCALE {
+        const WIDTH = 78;
+        Int ID = 7;
+        Int? MAYBE = null;
+        Int LATER;
+        TOTAL = WIDTH + ID;
+        TOTAL = TOTAL - N;
+        Int neg = -WIDTH;
+        String s = [WIDTH toString];
+        Bool b = [xs contains:ID];
+        [xs forEach:@(Int)X with:<WIDTH, TOTAL as T, weak HOLDER, copy CFG, self as ME> do:{ T = T + X + WIDTH; }];
+        repeat WIDTH as I { TOTAL = TOTAL + I; }
+        try { [self go]; } catch:(Exception)E { return E.code; }
+        match kind {
+            .big Parts: { return Parts.size; }
+            _: { return TOTAL; }
+        }
+        return ID > WIDTH ? ID : WIDTH;
+    }
+}

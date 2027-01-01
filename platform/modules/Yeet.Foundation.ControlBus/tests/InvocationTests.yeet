@@ -1,0 +1,117 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription, Broker, BrokerFault;
+import Yeet.Foundation.EventLoop: EventLoop;
+import Yeet.Foundation.OS: OS;
+
+// ── InvocationTests ───────────────────────────────────────────────────────────
+// Closures as objects, :
+// EVERY closure body belongs to an owner object and `self` inside it IS that object.
+// Where the API has a natural object of its own (a subscribe: body → its Subscription)
+// that is the owner; where it has none the owner is an INVOCATION — the general owner
+// type — and this suite proves it at runtime for each such slot:
+//   • a bare Do block value ([handler invoke:])      → an Invocation (in-frame: captures by reference)
+//   • [Coordinator register:usingInvocation:do:]      → an Invocation (deferred: captures copied)
+//   • [OS after:do:]                                  → an Invocation (deferred)
+//   • [Broker initWithErrorHandler:do:]               → an Invocation (deferred)
+// through the owner's surface: `label` (defaults to "<Class>::<method> closure"),
+// `setLabel:`, `isCancelled` (false until an owner cancels — the Coordinator's, later).
+// The enclosing object is never `self` in a closure: it is reached as `with:<self as me>`.
+
+// Deliveries from other threads land here (serialized: void sends queue to the home lane).
+class LabelSeen {
+    String last = "";
+    Int n = 0;
+    - (void) note:(String)s { self.last = s; self.n = self.n + 1; }
+    - (String) lastLabel { return self.last; }
+    - (Int) count { return self.n; }
+}
+
+// Runs a Do block synchronously, in-frame: the one legitimate use of a Do parameter.
+class Runner {
+    - (void) each:(Int)count action:(Int Do)handler {
+        repeat count as i { [handler invoke:i]; }
+    }
+}
+
+class InvocationTests : YeetTest {
+
+    // A Do VALUE: self is the Invocation; its default label names the enclosing method.
+    - (void) testDoValueIsOwnedByAnInvocationWithTheEnclosingMethodsLabel {
+        String got = "";
+        Runner r = [Runner init];
+        [r each:1 action:@(Int)i with:<got> do:{ got = [self label]; }];
+        [self assert:(got == "InvocationTests::testDoValueIsOwnedByAnInvocationWithTheEnclosingMethodsLabel closure")
+              message:"self inside a Do block is its Invocation, labelled after the enclosing method"];
+    }
+
+    // In-frame: the owner object holds captures BY REFERENCE — a reassignment reaches the outer local.
+    - (void) testDoValueOwnerKeepsByReferenceCaptures {
+        Int total = 0;
+        String seenLabel = "";
+        Runner r = [Runner init];
+        [r each:4 action:@(Int)i with:<total, seenLabel> do:{
+            total = total + i;
+            seenLabel = [self label];
+        }];
+        [self assert:(total == 6) message:"the captured local was updated through the owner object's reference field"];
+        [self assert:([seenLabel contains:"closure"]) message:"...while self was the Invocation"];
+    }
+
+    // setLabel: names the work; isCancelled is false with no owner cancelling.
+    - (void) testLabelIsSettableAndNothingIsCancelled {
+        String got = "";
+        Bool cancelled = true;
+        Runner r = [Runner init];
+        [r each:1 action:@(Int)i with:<got, cancelled> do:{
+            [self setLabel:"renamed"];
+            got = [self label];
+            cancelled = [self isCancelled];
+        }];
+        [self assert:(got == "renamed") message:"setLabel: renamed the invocation"];
+        [self assert:(cancelled == false) message:"no owner has cancelled it"];
+    }
+
+    // A Do block that never names self still runs (the plain-lambda optimisation is invisible).
+    - (void) testDoValueWithoutSelfStillRuns {
+        Int total = 0;
+        Runner r = [Runner init];
+        [r each:3 action:@(Int)i with:<total> do:{ total = total + i; }];
+        [self assert:(total == 3) message:"0+1+2"];
+    }
+
+    // (The offload: body test was retired with the demotion, : offload: is gone;
+    // an Invocation-owned pool body is now the Coordinator's unit — see CoordinatorTests.)
+
+    // after:do: — deferred, on the loop: self is the Invocation.
+    - (void) testAfterDoBodyIsOwnedByAnInvocation {
+        LabelSeen seen = [LabelSeen init];
+        EventLoop loop = [EventLoop shared];
+        [OS after:1 do:@with:<seen> do:{ [seen note:[self label]]; }];
+        repeat 20 { [loop runOnce:10]; [ControlBus drainMainLane]; }
+        [self assert:([seen count] == 1) message:"the after:do: body ran"];
+        [self assert:(([seen lastLabel]) == "InvocationTests::testAfterDoBodyIsOwnedByAnInvocation closure")
+              message:"self inside after:do: is its Invocation, labelled after the enclosing method"];
+    }
+
+    // A Broker's construction-time fault handler — written before the Broker exists — is Invocation-owned.
+    - (void) testBrokerFaultHandlerIsOwnedByAnInvocation {
+        LabelSeen seen = [LabelSeen init];
+        Broker b = [Broker initWithErrorHandler:@(BrokerFault)f with:<seen> do:{
+            [seen note:([self label] ++ " / " ++ f.message)];
+        }];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m do:{ throw [Exception initWithMessage:"boom"]; }];
+        [b publish:"t" payload:"x"];
+        [ControlBus drainMainLane];
+        [self assert:([seen count] == 1) message:"the fault handler ran once"];
+        [self assert:([[seen lastLabel] contains:"testBrokerFaultHandlerIsOwnedByAnInvocation closure / boom"])
+              message:"self inside the fault handler is its Invocation; the fault came through"];
+    }
+
+    // The enclosing object is never `self` in a closure: it is `me`.
+    Int tally = 0;
+    - (void) bump { self.tally = self.tally + 1; }
+    - (void) testEnclosingObjectIsReachedAsMe {
+        Runner r = [Runner init];
+        [r each:3 action:@(Int)i with:<self as me> do:{ [me bump]; }];
+        [self assert:(self.tally == 3) message:"the enclosing object was reached under its name"];
+    }
+}

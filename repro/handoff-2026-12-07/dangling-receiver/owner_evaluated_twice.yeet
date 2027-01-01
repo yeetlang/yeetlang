@@ -1,0 +1,18 @@
+// yeet:allow-multiclass
+class Box { Array#Int items; - init { self.items = @[1, 2, 3]; } }
+class Sink { - (Int) take:(Array#Int)xs { return [xs count]; } }
+class App {
+    Int made = 0;
+    Int total = 0;
+    - (Box) makeBox { self.made = self.made + 1; return [Box init]; }
+    - (void) run {
+        ConsoleStream out = [Console stdout];
+        [[self makeBox].items forEach:@(Int)x with:<self as me> do:{ me.total = me.total + x; }];
+        [out writeLine:$"forEach over [self makeBox].items: makeBox ran {self.made} time(s), total {self.total}"];
+        self.made = 0;
+        Sink s = [Sink init];
+        Int n = [s take:[self makeBox].items];
+        [out writeLine:$"[s take:[self makeBox].items]: makeBox ran {self.made} time(s), count {n}"];
+    }
+    + (void) main { App a = [App init]; [a run]; }
+}

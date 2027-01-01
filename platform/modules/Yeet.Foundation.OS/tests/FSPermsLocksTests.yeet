@@ -1,0 +1,60 @@
+import Yeet.Foundation.OS: File, FileLock;
+
+
+// ── FSPermsLocksTests ─────────────────────────────────────────────────────────
+// FS-4 (chmod/chown/symlink/readlink/hardlink) and FS-5 (advisory file locks)
+// through the OS module. Modes are decimal here: 420 == 0o644, 493 == 0o755.
+
+class FSPermsLocksTests : YeetTest {
+
+    - (void) testChmod {
+        const path = "/tmp/yeet_fs45y_mode.txt";
+        [File write:"x" toFile:path];
+        [File chmod:path to:420];
+        const info = [File stat:path];
+        [self assert:(([info mode]) == (420)) message:"chmod 0644"];
+        [File chmod:path to:493];
+        const info2 = [File stat:path];
+        [self assert:(([info2 mode]) == (493)) message:"chmod 0755"];
+        [File delete:path];
+    }
+
+    - (void) testSymlink {
+        const target = "/tmp/yeet_fs45y_target.txt";
+        const link = "/tmp/yeet_fs45y_link";
+        [File write:"hello" toFile:target];
+        [File createSymlink:target at:link];
+        [self assert:(([File readlink:link]) == (target)) message:"readlink returns target"];
+        const li = [File lstat:link];
+        [self assert:([li isSymlink]) message:"lstat reports a symlink"];
+        [self assert:(([File readAll:link]) == ("hello")) message:"read through the link"];
+        [File delete:link];
+        [File delete:target];
+    }
+
+    - (void) testHardlink {
+        const target = "/tmp/yeet_fs45y_h_target.txt";
+        const link = "/tmp/yeet_fs45y_h_link.txt";
+        [File write:"shared" toFile:target];
+        [File createHardlink:target at:link];
+        const a = [File stat:target];
+        const b = [File stat:link];
+        [self assert:(([a inode]) == ([b inode])) message:"hardlink shares inode"];
+        [File delete:link];
+        [File delete:target];
+    }
+
+    - (void) testLocking {
+        const p = "/tmp/yeet_fs45y.lock";
+        const lock = [FileLock lockExclusive:p];
+        [self assert:([lock isHeld]) message:"exclusive lock held"];
+        [self assert:(([lock path]) == (p)) message:"lock reports its path"];
+        // (contention -> nil return is covered rigorously in the C++ test)
+        [lock release];
+        [self assert:(([lock isHeld]) == (false)) message:"released"];
+        const reacquired = [FileLock tryLockExclusive:p];
+        [self assert:([?reacquired isHeld] ?? false) message:"reacquire after release"];
+        [?reacquired release];
+        [File delete:p];
+    }
+}

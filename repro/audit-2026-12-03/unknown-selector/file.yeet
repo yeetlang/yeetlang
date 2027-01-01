@@ -1,0 +1,10 @@
+import Yeet.Foundation.OS: File;
+
+class Main {
+    + (void) main {
+        File f = [File openForWriting:"/tmp/n3demo.txt"];
+        [f writeLine:"hello"];
+        [f flushAndSync];
+        [f close];
+    }
+}

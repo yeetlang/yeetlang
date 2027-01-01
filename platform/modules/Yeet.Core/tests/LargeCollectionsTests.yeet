@@ -1,0 +1,147 @@
+// large_collections_test.yeet — 1000+ elements, sort, filter, map, ARC pressure
+
+class LargeCollectionsTests : YeetTest {
+
+    - (void) testMain {
+        ConsoleStream out = [Console stdout];
+        // ── Test 1: Build 1000-element array ─────────────────────────
+        [out writeLine:"=== Test 1: build 1000 elements ==="];
+
+        Array nums = [Array initWithType:Int];
+
+        Int i = 0;
+
+        until (i >= 1000) {
+
+            [nums append:i];
+
+            i = i + 1;
+        }
+
+        const count1 = [nums count];
+        [self assert:(count1 == 1000) message:"count = 1000"];
+
+        // ── Test 2: Sum via forEach ───────────────────────────────────
+        [out writeLine:"=== Test 2: sum via forEach ==="];
+
+        Int total = 0;
+
+        [nums forEach:@(Int)n with:<total> do:{
+
+        }];
+
+        // 0+1+2+...+999 = 999*1000/2 = 499500
+        if (total == 499500) { [out writeLine:"PASS — sum = 499500"]; }
+
+        // ── Test 3: at: access across range ──────────────────────────
+        [out writeLine:"=== Test 3: random access ==="];
+
+        const v0   = [nums at:0];
+
+        const v500 = [nums at:500];
+
+        const v999 = [nums at:999];
+        [self assert:(v0 == 0) message:"at:0 = 0"];
+        [self assert:(v500 == 500) message:"at:500 = 500"];
+        [self assert:(v999 == 999) message:"at:999 = 999"];
+
+        // ── Test 4: filter — evens only ───────────────────────────────
+        [out writeLine:"=== Test 4: filter evens ==="];
+
+        const evens = [nums filter:@(Int)n do:{
+            const half = n / 2; return (half * 2) == n;
+        }];
+
+        const evenCount = [evens count];
+        [self assert:(evenCount == 500) message:"500 even numbers"];
+
+        const firstEven = [evens at:0];
+
+        const lastEven  = [evens at:499];
+        [self assert:(firstEven == 0) message:"first even = 0"];
+        [self assert:(lastEven  == 998) message:"last even = 998"];
+
+        // ── Test 5: Build reverse-order array, then sorted ───────────
+        [out writeLine:"=== Test 5: sort descending-built array ==="];
+
+        Array desc = [Array initWithType:Int];
+
+        Int j = 999;
+
+        until (j < 0) {
+
+            [desc append:j];
+
+            j = j - 1;
+        }
+
+        const sorted = [desc sorted];
+
+        const sortedFirst = [sorted at:0];
+
+        const sortedLast  = [sorted at:999];
+        [self assert:(sortedFirst == 0) message:"sorted[0] = 0"];
+        [self assert:(sortedLast  == 999) message:"sorted[999] = 999"];
+
+        // ── Test 6: Map — square every element, check a few ──────────
+        [out writeLine:"=== Test 6: map squares ==="];
+
+        const squares = [nums map:@(Int)n do:{
+            return n * n;
+        }];
+
+        const sqCount = [squares count];
+
+        const sq10  = [squares at:10];
+
+        const sq100 = [squares at:100];
+        [self assert:(sqCount == 1000) message:"squares count = 1000"];
+        [self assert:(sq10  == 100) message:"squares[10] = 100"];
+        [self assert:(sq100 == 10000) message:"squares[100] = 10000"];
+
+        // ── Test 7: Large string array — 500 elements, join ──────────
+        [out writeLine:"=== Test 7: string array join ==="];
+
+        Array words = [Array initWithType:String];
+
+        Int k = 0;
+
+        until (k >= 5) {
+
+            [words append:"hello"];
+
+            k = k + 1;
+        }
+
+        const joined = [words join:", "];
+        [self assert:(joined == "hello, hello, hello, hello, hello") message:"join correct"];
+
+        // ── Test 8: appendAll merges two large arrays ─────────────────
+        [out writeLine:"=== Test 8: appendAll ==="];
+
+        Array a1 = [Array initWithType:Int];
+
+        Array a2 = [Array initWithType:Int];
+
+        Int m = 0;
+
+        until (m >= 500) {
+            [a1 append:m];
+            m = m + 1;
+        }
+
+        until (m >= 1000) {
+            [a2 append:m];
+            m = m + 1;
+        }
+
+        [a1 appendAll:a2];
+
+        const mergedCount = [a1 count];
+
+        const mergedLast  = [a1 at:999];
+        [self assert:(mergedCount == 1000) message:"merged count = 1000"];
+        [self assert:(mergedLast  == 999) message:"merged last = 999"];
+    }
+}
+

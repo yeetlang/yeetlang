@@ -1,0 +1,16 @@
+class ArrayOpsTests : YeetTest {
+
+    - (void) testArrayIndexOfReturns1OnMiss {
+        const haystack = @[10, 20, 30, 40, 50];
+
+        const idx = [haystack indexOf:20];
+        [self assert:(idx == 1) message:"array indexOf found at 1"];
+
+        const miss = [haystack indexOf:99];
+        [self assert:(miss == -1) message:"array indexOf not found = -1"];
+
+        const first = [haystack indexOf:10];
+        [self assert:(first == 0) message:"array indexOf at position 0"];
+    }
+}
+

@@ -1,0 +1,105 @@
+// yeet CLI — CmdRun  (`yeet run [file | target] [--release|--debug] [-- args…]`)
+//
+// Build through the driver, then run the binary OURSELVES (PROC-4, 2026-10-28): the
+// program inherits this process's stdin/stdout/stderr — the developer's terminal, so
+// `isTerminal`, the window size, raw mode and the alternate screen all work — and
+// Ctrl-C ends the program (and us) cleanly, with no Python in between. The driver's
+// own `run` was retired the same day; a built binary is simply run.
+//
+// A .yeet file (or an existing file path) is built to a temporary directory and the
+// binary is removed afterwards; otherwise the argument is a target of the project's
+// yeet.json (default "_"), built to the target's own output — exactly what `yeet build`
+// makes — and run from there. The program runs with the source's directory as its
+// working directory, as the driver did, so relative paths in Yeet code resolve
+// against the source.
+import Yeet.Foundation.OS: Args, File, Process, ProcessResult;
+import Yeet.CLI: Fetcher, Project, ProjectFile, Transpiler;
+
+class CmdRun {
+
+    + (Int) run:(Args)argv {
+        // split at `--`: before it, ours and the driver's; after it, the program's
+        Array raw = [argv rawFrom:1];
+        Array buildArgs = [Array initWithType:String];
+        Array progArgs = [Array initWithType:String];
+        Bool past = false;
+        Int i = 0;
+        until (i >= [raw count]) {
+            String a = [raw at:i];
+            if (past) { [progArgs append:a]; }
+            else if (a == "--") { past = true; }
+            else { [buildArgs append:a]; }
+            i = i + 1;
+        }
+        // the input (the first non-flag) and the mode flags the driver takes
+        String input = "";
+        Array flags = [Array initWithType:String];
+        i = 0;
+        until (i >= [buildArgs count]) {
+            String a = [buildArgs at:i];
+            if ([a startsWith:"-"]) { [flags append:a]; }
+            else if ([input isEmpty]) { input = a; }
+            else {
+                ConsoleStream err = [Console stderr];
+                [err writeLine:$"yeet run: unexpected argument '{a}' (program arguments go after `--`)"];
+                return 2;
+            }
+            i = i + 1;
+        }
+
+        String source = "";
+        String binary = "";
+        String tempDir = "";
+        if (![input isEmpty] && ([input endsWith:".yeet"] || [File exists:input])) {
+            // file mode: a disposable build
+            source = input;
+            tempDir = [File makeTempDir];
+            binary = $"{tempDir}/{[File stem:input]}";
+        } else {
+            // project mode: the target's own output
+            String projFile = [Project findFile];
+            if ([projFile length] == 0) {
+                ConsoleStream err = [Console stderr];
+                [err writeLine:"yeet run: no .yeet file given and no yeet.json found here or above"];
+                return 1;
+            }
+            String root = [File dirname:projFile];
+            ProjectFile pf = [ProjectFile load:projFile];
+            String target = [input isEmpty] ? "_" : input;
+            if (![pf hasTarget:target]) {
+                ConsoleStream err = [Console stderr];
+                [err writeLine:$"yeet run: target '{target}' is not in {projFile}"];
+                return 1;
+            }
+            String inPath = [pf targetInput:target];
+            String out = [pf targetOutput:target];
+            source = [inPath startsWith:"/"] ? inPath : $"{root}/{inPath}";
+            binary = [out startsWith:"/"] ? out : $"{root}/{out}";
+        }
+
+        // build (the driver), to the binary's path
+        Array build = [Array initWithType:String];
+        [build append:"build"];
+        if (![input isEmpty]) { [build append:input]; }
+        [build appendAll:flags];
+        [build append:"-o"];
+        [build append:binary];
+        Int rc = [Transpiler invoke:build];
+        if (rc != 0) { [CmdRun cleanup:tempDir]; return rc; }
+
+        // run it: inherited streams, the source's directory as cwd
+        Array cmd = [Array initWithType:String];
+        [cmd append:binary];
+        [cmd appendAll:progArgs];
+        Process p = [Process command:cmd];
+        [p setDirectory:[File dirname:source]];
+        ProcessResult r = [p execute];
+        [CmdRun cleanup:tempDir];
+        if ([r termSignal] != 0) { return 128 + [r termSignal]; }
+        return [r exitCode];
+    }
+
+    + (void) cleanup:(String)tempDir {
+        if (![tempDir isEmpty]) { [Fetcher removeTree:tempDir]; }
+    }
+}

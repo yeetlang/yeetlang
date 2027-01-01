@@ -1,0 +1,199 @@
+{
+  "module": "Yeet.System.Sandbox",
+  "path": "Yeet.System.Sandbox",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "Sandbox"
+  ],
+  "cpp": {
+    "header": "yeet_system_sandbox.h",
+    "sources": [
+      "yeet_system_sandbox.cpp"
+    ],
+    "lib": "yeet_system_sandbox"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "routing": [
+    {
+      "receiver_type": "Sandbox",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "noNewPrivs",
+          "call": "::Yeet::System::Sandbox::Sandbox::noNewPrivs()",
+          "returns": "void",
+          "description": "Permanently block privilege gain through setuid/setcap executables, on every thread of the process (existing worker threads included); also the precondition for installing a syscall filter unprivileged. One-way, and cheap to call unconditionally at start-up. Raises if the kernel refused it (the hardening was NOT applied)."
+        },
+        {
+          "selector": "limitOpenFiles:",
+          "call": "::Yeet::System::Sandbox::Sandbox::limitOpenFiles({0})",
+          "returns": "void",
+          "description": "Cap how many file descriptors the process may keep open; the soft and hard limits are set together, so it can never be raised again. Raises if the kernel refused it.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "limitMemoryBytes:",
+          "call": "::Yeet::System::Sandbox::Sandbox::limitMemoryBytes({0})",
+          "returns": "void",
+          "description": "Cap the process's address space (virtual memory), soft and hard together; irreversible. Raises if the kernel refused it.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "limitCpuSeconds:",
+          "call": "::Yeet::System::Sandbox::Sandbox::limitCpuSeconds({0})",
+          "returns": "void",
+          "description": "Cap total CPU time; the kernel signals the process at the soft limit and kills it at the hard limit. Irreversible. Raises if the kernel refused it.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "limitFileSizeBytes:",
+          "call": "::Yeet::System::Sandbox::Sandbox::limitFileSizeBytes({0})",
+          "returns": "void",
+          "description": "Cap the size of any single file the process can write; irreversible. Raises if the kernel refused it.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "limitProcesses:",
+          "call": "::Yeet::System::Sandbox::Sandbox::limitProcesses({0})",
+          "returns": "void",
+          "description": "Cap how many processes the user may create \u2014 a fork-bomb guard; irreversible. Raises if the kernel refused it.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "denySyscalls:",
+          "call": "::Yeet::System::Sandbox::Sandbox::denySyscalls({0})",
+          "returns": "void",
+          "description": "Install a seccomp filter that makes the named syscalls fail with EPERM while allowing everything else, on every thread of the process (existing worker threads included); implies no-new-privs and is irreversible. Raises if the kernel refused it, a thread could not be synchronised, or a name is not a recognised syscall \u2014 so a failure to sandbox is never silent.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "killSyscalls:",
+          "call": "::Yeet::System::Sandbox::Sandbox::killSyscalls({0})",
+          "returns": "void",
+          "description": "Install a seccomp filter that kills the process the instant any of its threads attempts any of the named syscalls; implies no-new-privs and is irreversible. Raises if the kernel refused it, a thread could not be synchronised, or a name is not a recognised syscall.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "allowSyscalls:",
+          "call": "::Yeet::System::Sandbox::Sandbox::allowSyscalls({0})",
+          "returns": "void",
+          "description": "Install a default-DENY seccomp filter: ONLY the named syscalls are allowed; every other syscall (including ones added in a future kernel) fails with EPERM, on every thread of the process. This is the allowlist model \u2014 the one that can contain code you do not trust, unlike denySyscalls/killSyscalls which only harden. There is no hidden baseline: you must name every syscall the process will make after this call, the Yeet runtime's own included (memory, futex, time, exit, I/O on already-open fds, \u2026); capture that set with strace on the real workload. Implies no-new-privs and is irreversible. Raises if the kernel refused it, a thread could not be synchronised, or a name is not a recognised syscall \u2014 so you can never run on past a sandbox that did not take.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "dropAllCapabilities",
+          "call": "::Yeet::System::Sandbox::Sandbox::dropAllCapabilities()",
+          "returns": "void",
+          "description": "Drop every Linux capability on every thread of the process, including the ambient set and (when the process may change it) the bounding set, so even a process that started privileged loses all capability-gated powers. Irreversible; a no-op if none are held. Raises if the kernel refused the drop."
+        },
+        {
+          "selector": "restrictFilesystem:",
+          "call": "::Yeet::System::Sandbox::Sandbox::restrictFilesystem({0})",
+          "returns": "void",
+          "description": "Confine the filesystem access of every thread of this process (existing worker threads included) to the named path trees (Linux Landlock). Call it last: once confined, the process may be unable to read /proc, which noNewPrivs and dropAllCapabilities need. Paths, each with an access mode: r = read files and list directories, w = create/write/delete/rename-within, x = execute. Access is granted on each path and everything beneath it; everything outside the listed trees becomes inaccessible. Only FUTURE opens are affected, so open the files and sockets you need FIRST, then call this. Repeatable: each call further restricts (access can only shrink), and it is irreversible. Strict fail-closed: if the kernel has no Landlock or it is disabled at boot, or any listed path cannot be opened, the call RAISES rather than leaving the process unconfined \u2014 a caller that reaches the next line knows the confinement took. On a kernel below Landlock ABI 3, in-place truncation via ftruncate of an already-reachable file is not separately restricted; the path open rules still apply. Spec grammar: comma-separated \"path:modes\", e.g. \"/etc:r, /var/app:rw, /usr/bin:rx\".",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    }
+  ],
+  "members": {
+    "Sandbox": {
+      "methods": {
+        "allowSyscalls": [
+          [
+            1,
+            1
+          ]
+        ],
+        "denySyscalls": [
+          [
+            1,
+            1
+          ]
+        ],
+        "dropAllCapabilities": [
+          [
+            0,
+            0
+          ]
+        ],
+        "killSyscalls": [
+          [
+            1,
+            1
+          ]
+        ],
+        "limitCpuSeconds": [
+          [
+            1,
+            1
+          ]
+        ],
+        "limitFileSizeBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "limitMemoryBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "limitOpenFiles": [
+          [
+            1,
+            1
+          ]
+        ],
+        "limitProcesses": [
+          [
+            1,
+            1
+          ]
+        ],
+        "noNewPrivs": [
+          [
+            0,
+            0
+          ]
+        ],
+        "restrictFilesystem": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

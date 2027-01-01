@@ -1,0 +1,48 @@
+import Yeet.Foundation.Crypto: Certificate;
+
+
+// ── CryptoCertificateTests ────────────────────────────────────────────────────
+// CRYPTO-4 X.509 bindings. The full matrix (field parsing, SAN extraction,
+// verifyAgainstCA accept/reject, expiry, DER round-trip, malformed input) is
+// covered hermetically in C++ (test_crypto.cpp). These drive the Yeet-level
+// bindings against a fixed, long-lived self-signed test certificate
+// (CN=yeet-test.example, valid through 2051).
+
+class CryptoCertificateTests : YeetTest {
+
+    - (String) certPEM {
+        return "-----BEGIN CERTIFICATE-----\nMIIDeDCCAmCgAwIBAgIUQFt1a7GO58pJauydOd+g/hMQblkwDQYJKoZIhvcNAQEL\nBQAwMTEaMBgGA1UEAwwReWVldC10ZXN0LmV4YW1wbGUxEzARBgNVBAoMClllZXRT\ndGRsaWIwIBcNMjYwNjI1MTUzNDM3WhgPMjA1MTAyMTQxNTM0MzdaMDExGjAYBgNV\nBAMMEXllZXQtdGVzdC5leGFtcGxlMRMwEQYDVQQKDApZZWV0U3RkbGliMIIBIjAN\nBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAneToSnw+5tr26cm1Fuq8B1niDnyG\nwSeiVf0EduJpQQtimho+KlMHk0wl/V99CVmhKXVSVE+LX9exgmWRl3z8GFf2ZC7c\nZbjGdnlvEC4ChqQK98aOreL0PazkVjp309oJdcykTqDpIdhOdbiP9PZAzc9QNIIv\nWfZUI7hpEWl+fcbc2tyMC+vC/5DyIHKFl9Z+ss/w4RW+RqfGfkU+TJhpVc06bdvk\nmGhBc2nHqTe8USFhA+7GjrqnY4nudcZJ78EYiDFUfQwYfkfhUXS4Mp9rbgs92aLJ\nLUaBzjxGTPa5ckvPHTBKq3E1mbxemeBsrrzqVn3PLcPSebOsyhOJE7Qq5wIDAQAB\no4GFMIGCMB0GA1UdDgQWBBRkbhqRDHf8NCG/4WF5lU+pRUwg5DAfBgNVHSMEGDAW\ngBRkbhqRDHf8NCG/4WF5lU+pRUwg5DAPBgNVHRMBAf8EBTADAQH/MC8GA1UdEQQo\nMCaCEXllZXQtdGVzdC5leGFtcGxlggthbHQuZXhhbXBsZYcEfwAAATANBgkqhkiG\n9w0BAQsFAAOCAQEAXToB9uRjmzf/PKyswcRUNI+Px0shgkC8FOUmZi8B7whjiWiT\nVerh9YXdPWxz6qtMWmunjKsfnX+HzrHp8E/RcXyH888qWg1tuMgnxR7oGE1tPsfs\nxtzetP/h0aH/9kqSnKXplJN76j1d7NpncEzJZTwsBGqxvbFCf+We5FFkkZuH0LPr\nls0XcOJrqLBjm3FhwfORQTsuoWwB4EFMwNGyehllKakcTOt5RdDByeKNDIDsm71g\nFV/bDLeUcDi7gD6MawA7qLUt6VWfZbbs8hVd2ZvuW9RDOch7ZkzCoW0nFvqthjXK\nRMLglEjfo06jtiSVo6Ni0DoOIEidJHsBz0MQHw==\n-----END CERTIFICATE-----";
+    }
+
+    - (void) testParseFields {
+        Certificate c = [Certificate fromPEM:[self certPEM]];
+        String subj = [c subject];
+        [self assert:([subj contains:"CN=yeet-test.example"]) message:"subject CN"];
+        [self assert:(([c publicKeyBits]) == 2048) message:"RSA-2048 public key"];
+        [self assert:(([c version]) == 3) message:"X.509 v3"];
+        [self assert:(([[c fingerprintSHA256] length]) == 64) message:"SHA-256 fingerprint is 64 hex chars"];
+        [self assert:(([c fingerprintSHA256]) == "8aeb4c87fdfc5c4eeafb3780b6da955efb0c13e9d89f656e3ad188fc23485449") message:"SHA-256 fingerprint matches the known value"];
+    }
+
+    - (void) testSelfSignedCAFlags {
+        Certificate c = [Certificate fromPEM:[self certPEM]];
+        [self assert:(([c isSelfSigned])) message:"test cert is self-signed"];
+        [self assert:(([c isCA])) message:"test cert has CA:TRUE"];
+        [self assert:(([c isValidNow])) message:"test cert is currently valid"];
+        [self assert:(([c isExpired]) == false) message:"test cert is not expired"];
+    }
+
+    - (void) testSubjectAltNames {
+        Certificate c = [Certificate fromPEM:[self certPEM]];
+        [self assert:(([[c subjectAltNames] count]) >= 2) message:"SAN list has the DNS/IP entries"];
+    }
+
+    - (void) testMalformedThrows {
+        // null-safety follow-up 5: an undecodable certificate is a failure -> throws
+        Bool threw = [self didThrow:@with:<> do:{
+            Certificate bad = [Certificate fromPEM:"not a certificate"];
+            String s = [bad subject];   // unreachable: the parse must throw first
+        }];
+        [self assert:threw message:"malformed PEM throws"];
+    }
+}

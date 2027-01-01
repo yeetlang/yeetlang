@@ -1,0 +1,10 @@
+# Scorecard fixture — python.rss_list. The Python twin of memory/rss_array: a list of @N@ ints
+# held at exit; at 0 it is the interpreter's floor. @N@ is substituted.
+def main():
+    xs = []
+    for i in range(@N@):
+        xs.append(i)
+    print(f"loop {len(xs)}")
+
+
+main()

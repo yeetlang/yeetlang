@@ -1,0 +1,72 @@
+import Yeet.Foundation.Timer: BackgroundTimer;
+import Yeet.Foundation.OS: OS, Args;
+import Relay: Hub, Server, Client, Ticker;
+
+// RELAY — a chat relay with a slow reader, the platform's fourth demo-as-bug-finder (backlog §4).
+// A TCP server on the loop fans every line out to every member; N chatty clients in the same
+// process say a padded line every tick; ONE client joins and never reads. Its buffers fill in a few
+// ticks, and the server's next write to it asks the socket layer the backpressure question B3's
+// network half is about: block the loop? throw? drop? shed the client? The README records what it
+// did, and what it should do.
+//
+//     yeet run                                   # 8 clients + 1 slow, 8 KB lines, a tick every 25 ms, 120 ticks:
+//                                                #   ~7.7 MB to the slow peer — its buffers fill around tick 60 and
+//                                                #   the HUD shows the server's queue for it climbing (unbounded default)
+//     yeet run -- --clients 4 --size 2048 --ticks 40    # a light run: nothing fills, nothing to see
+//     yeet run -- --slow 0                       # no slow reader: a plain fan-out
+//     yeet run -- --limit 262144 --policy disconnect     # B3: bound each peer's outbound buffer to 256 KB; shed a slow one
+//     yeet run -- --limit 262144 --policy drop-oldest    # ...or let the slow one lose old lines instead
+//     yeet run -- --policy disconnect --leave-at 10     # Homelane: half the chatty clients hang up at tick 10, mid-broadcast
+//     YEET_LANES=2 yeet run
+class Relay {
+    + (void) main {
+        Args args = [OS args];
+        Int clients = 8;
+        Int slow = 1;
+        Int ticks = 120;
+        Int every = 25;
+        Int size = 8192;
+        Int port = 47200;
+        Int limit = 0;
+        String policy = "none";
+        String o8 = [args option:"--policy"];
+        clients = [args intOption:"--clients" or:clients];
+        slow = [args intOption:"--slow" or:slow];
+        ticks = [args intOption:"--ticks" or:ticks];
+        every = [args intOption:"--every" or:every];
+        size = [args intOption:"--size" or:size];
+        port = [args intOption:"--port" or:port];
+        limit = [args intOption:"--limit" or:limit];
+        Int leaveAt = [args intOption:"--leave-at" or:0];
+        if (![o8 isEmpty]) {
+            policy = o8;
+        }
+
+        Hub hub = [Hub init];
+        [hub setLimit:limit policy:policy];
+        Server server = [Server initWithPort:port hub:hub];
+        [server start];
+
+        Array#Client all = @[];
+        Int i = 0;
+        until (i >= clients) {
+            Client c = [Client initWithName:$"c{i}" port:port slow:false];
+            [c connect];
+            [all append:c];
+            i = i + 1;
+        }
+        Int s = 0;
+        until (s >= slow) {
+            Client c = [Client initWithName:$"slow{s}" port:port slow:true];
+            [c connect];
+            [all append:c];
+            s = s + 1;
+        }
+
+        Ticker ticker = [Ticker initWithHub:hub server:server clients:all ticks:ticks size:size];
+        ticker.leaveAt = leaveAt;
+        [BackgroundTimer register:ticker withInterval:every];
+        [BackgroundTimer start:ticker];
+        // main returns; the loop accepts, relays and ticks until the Ticker cancels itself
+    }
+}

@@ -1,0 +1,6 @@
+// a closure argument ends with its do:{ } body.
+class Bad {
+    - (void) f:(Array#Int)xs {
+        [xs forEach:@(Int)x];
+    }
+}

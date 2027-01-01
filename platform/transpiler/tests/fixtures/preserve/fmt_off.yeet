@@ -1,0 +1,8 @@
+class Matrix {
+    - (void) load {
+        // fmt: off
+        Int a = 1;   Int b = 2;   Int c = 3;
+        Int d = 4;   Int e = 5;   Int f = 6;
+        // fmt: on
+    }
+}

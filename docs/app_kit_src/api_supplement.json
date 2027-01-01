@@ -1,0 +1,91 @@
+{
+  "_comment": "Hand-written supplement to the generated API pages (see load_supplement in platform/transpiler/tools/gen_app_kit.py): the surface that is native to the code generator and therefore in no manifest. Every entry here is exercised by platform/modules/Yeet.Core/tests/KitSupplementTests.yeet; keep the two in step.",
+  "Yeet.Core": {
+    "Map": {
+      "properties": {
+        "count": {
+          "description": "The number of entries.",
+          "returns": "Int"
+        },
+        "isEmpty": {
+          "description": "True when the map has no entries.",
+          "returns": "Bool"
+        },
+        "keys": {
+          "description": "The keys, in insertion order.",
+          "returns": "Array"
+        },
+        "values": {
+          "description": "The values, in the order of their keys.",
+          "returns": "Array"
+        },
+        "entries": {
+          "description": "The entries, in insertion order, as an Array of Entry (each has `key` and `value`). Iterate with `[m.entries forEach:@(Entry)e do:{ … }]`.",
+          "returns": "Array"
+        }
+      },
+      "selectors": [
+        {
+          "selector": "get:",
+          "description": "The value for the key, or null when the map has no entry for it. The result is optional (`V?`): guard it with `??` or a null check."
+        },
+        {
+          "selector": "getOrDefault:default:",
+          "description": "The value for the key, or the given default when the map has no entry for it."
+        },
+        {
+          "selector": "set:to:",
+          "returns": "void",
+          "description": "Inserts the entry, or replaces the value when the key is already present (the key keeps its place in the order)."
+        },
+        {
+          "selector": "remove:",
+          "description": "Removes the entry for the key and returns its value, or null when there was none."
+        },
+        {
+          "selector": "removeAll",
+          "returns": "void",
+          "description": "Removes every entry."
+        },
+        {
+          "selector": "merge:",
+          "returns": "void",
+          "param_types": [
+            "Map"
+          ],
+          "description": "Copies every entry of the other map into this one; where both have a key, the other map's value replaces this one's."
+        }
+      ]
+    },
+    "Set": {
+      "properties": {
+        "count": {
+          "description": "The number of elements.",
+          "returns": "Int"
+        },
+        "isEmpty": {
+          "description": "True when the set has no elements.",
+          "returns": "Bool"
+        }
+      }
+    },
+    "String": {
+      "properties": {
+        "length": {
+          "description": "The length in UTF-8 bytes (not characters): \"héllo\".length is 6.",
+          "returns": "Int"
+        }
+      }
+    },
+    "Entry": {
+      "properties": {
+        "key": {
+          "description": "The entry's key."
+        },
+        "value": {
+          "description": "The entry's value."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,138 @@
+// yeet CLI — CmdPublish  (`yeet publish`)
+//
+// Turn the current project into a synced git repository: gate it, then
+// init / commit / tag / first-push to a remote the developer names. It is a
+// project-level command (an app or a wad), and the write side of the wad
+// story — `wad promote` lifts a local wad into its own folder and then runs
+// this on it.
+//
+// Deliberately INTERACTIVE and parameter-free. Publishing reaches out to a
+// third-party remote and is hard to take back, so the command forces the
+// developer to be present: it prompts for the remote URL (no fat-fingered
+// copy-paste slips by unseen), shows exactly what it will do, and requires an
+// explicit `y` before it pushes. With no human to answer — no terminal, input
+// closed — the required prompts come back empty and the command simply aborts,
+// which is the point: there is no non-interactive bypass.
+//
+// The gate is two-tiered. Project STRUCTURE is non-negotiable (a real yeet.json
+// with name / namespace / an A.B.C version, plus a configured git identity) —
+// you cannot push a folder that isn't a publishable Yeet project. CODE
+// CORRECTNESS (the test suite) is run and shown, but a failure only warns: the
+// developer may knowingly publish over it by confirming. All the actual git
+// work lives in Publisher; this file is the prompt-and-orchestrate shell.
+import Yeet.CLI: Project, ProjectFile, Publisher, Transpiler, Validator;
+import Yeet.Foundation.OS: Args, File, OS;
+
+class CmdPublish {
+
+    // Is the answer an explicit yes? Empty / anything else is treated as no,
+    // so EOF (a closed input) and a bare Enter both decline — publishing never
+    // happens without a deliberate 'y'.
+    + (Bool) isYes:(String)ans {
+        String a = [ans trimmed];
+        return (a == "y" || a == "Y" || a == "yes" || a == "YES");
+    }
+
+    + (Int) run:(Args)args {
+        ConsoleStream out = [Console stdout];
+        ConsoleInputStream input = [Console stdin];
+
+        if ([args count] > 1) {
+            [out writeLine:"  'yeet publish' is interactive and takes no arguments — just run it and follow the prompts."];
+            return 1;
+        }
+
+        // ── Locate the project ────────────────────────────────────────────
+        String projFile = [Project findFile];
+        if ([projFile length] == 0) {
+            [out writeLine:"  Error: no yeet.json found. Run this from inside a Yeet project."];
+            return 1;
+        }
+        String root = [File dirname:projFile];
+        ProjectFile pf = [ProjectFile load:projFile];
+        String name = [pf name];
+        String ns   = [pf namespace];
+        String ver  = [pf version];
+
+        // ── Tier 1: structure (non-negotiable) ────────────────────────────
+        if ([name length] == 0 || [ns length] == 0 || [ver length] == 0) {
+            [out writeLine:"  Error: yeet.json needs name, namespace and version before it can be published."];
+            return 1;
+        }
+        if (![Validator isVersion:ver]) {
+            [out writeAll:@["  Error: version '", ver, "' must be A.B.C (three integers) — the tag is derived from it.\n"]];
+            return 1;
+        }
+        String gitEmail = [[OS shellCapture:"git config user.email 2>/dev/null"] trimmed];
+        if ([gitEmail length] == 0) {
+            [out writeLines:@[
+                "  Error: git has no committer identity configured. Set one first, e.g.:",
+                "    git config --global user.name  \"Your Name\"",
+                "    git config --global user.email  you@example.com"
+            ]];
+            return 1;
+        }
+
+        [out writeAll:@["\n  Publishing ", ns, " ", ver, " to a git repository.\n"]];
+        [out writeAll:@["    project: ", root, "\n\n"]];
+
+        // ── Tier 2: correctness (runs, but a failure only warns) ──────────
+        [out writeLine:"  Running tests..."];
+        Int testRc = [Transpiler invoke:@["test"]];
+        Bool warnings = (testRc != 0);
+        if (warnings) {
+            [out writeLine:""];
+            [out writeLine:"  ⚠ Tests did not pass."];
+            String ta = [input prompt:"  Publish anyway, despite failing tests? [y/N]: "];
+            if (![CmdPublish isYes:ta]) {
+                [out writeLine:"  Aborted — nothing was pushed."];
+                return 1;
+            }
+        } else {
+            [out writeLine:"  ✓ Tests passed."];
+        }
+
+        // ── Remote URL (required; the deliberate moment) ──────────────────
+        String url = [[input prompt:"\n  Remote git URL to publish to: "] trimmed];
+        if ([url length] == 0) {
+            [out writeLine:"  Aborted — no remote URL given."];
+            return 1;
+        }
+
+        // First publish only: refuse a remote that already has history.
+        if ([Publisher remoteHasRefs:url]) {
+            [out writeAll:@["  Error: ", [Publisher redact:url],
+                            " already has commits. Publish targets an empty repository.\n"]];
+            return 1;
+        }
+
+        // ── Tag (defaults to v<version>) ──────────────────────────────────
+        String defTag = ("v" ++ ver);
+        String tagIn  = [[input prompt:$"  Tag [{defTag}]: "] trimmed];
+        String tag    = [tagIn length] == 0 ? defTag : tagIn;
+
+        // ── Final summary + explicit confirmation ─────────────────────────
+        [out writeLine:""];
+        [out writeLine:"  About to:"];
+        [out writeAll:@["    • push ", ns, " ", ver, " to ", [Publisher redact:url], "\n"]];
+        [out writeAll:@["    • create tag ", tag, "\n"]];
+        if (warnings) { [out writeLine:"    • note: the test suite did not pass"]; }
+        String go = [input prompt:"  Proceed? Type 'y' to publish: "];
+        if (![CmdPublish isYes:go]) {
+            [out writeLine:"  Aborted — nothing was pushed."];
+            return 1;
+        }
+
+        // ── Do it ─────────────────────────────────────────────────────────
+        String msg = (ns ++ (" " ++ ver));
+        Int rc = [Publisher publishDir:root to:url tag:tag message:msg];
+        if (rc != 0) {
+            [out writeLine:"  ✗ Publish failed during the git steps — the remote may be partially updated; check it before retrying."];
+            return rc;
+        }
+        [out writeLine:""];
+        [out writeAll:@["  ✓ Published ", ns, " ", ver, " → ", [Publisher redact:url], "  (tag ", tag, ")\n"]];
+        [out writeLine:"    Consumers can add it with:  yeet wad load <url> <tag>"];
+        return 0;
+    }
+}

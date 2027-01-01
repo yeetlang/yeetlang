@@ -1,0 +1,13 @@
+// Scorecard fixture — strings.regex_scan_miss. One iteration scans a 220 KB subject for a
+// pattern that never matches: the regex engine's raw scan rate. The subject is the shape
+// RegexAdversarialTests uses. Checksum: "loop <N>" (each scan adds its match count, 0, plus 1).
+// @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        String subject = ["0123456789 " repeat:20000];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { total = total + ([subject matches:"/x/"]).count + 1; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

@@ -1,0 +1,72 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Cap' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          body:
+            VarDecl name='total' is_const=False @L3:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L3:9
+              value: IntLiteral value=0 @L3:21
+            ExprStatement @L4:9
+              expression: MessageSend optional=False @L4:9
+                receiver: NameExpr name='r' @L4:10
+                parts:
+                  MessagePart selector='each'
+                    argument: ClosureExpr param_name='i' param2_name=None param2_type=None is_async=False @L4:12
+                      param_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L4:19
+                      captures:
+                        CaptureItem name='total' alias=None weak=False copy=False
+                        CaptureItem name='self' alias='app' weak=False copy=False
+                        CaptureItem name='limit' alias='max' weak=False copy=False
+                      body:
+                        ExprStatement @L5:13
+                          expression: MessageSend optional=False @L5:13
+                            receiver: NameExpr name='app' @L5:14
+                            parts:
+                              MessagePart selector='note'
+                                argument: NameExpr name='i' @L5:23
+            ExprStatement @L7:9
+              expression: MessageSend optional=False @L7:9
+                receiver: NameExpr name='bus' @L7:10
+                parts:
+                  MessagePart selector='subscribeAsync'
+                    argument: ClosureExpr param_name='m' param2_name=None param2_type=None is_async=False @L7:14
+                      param_type: TypeAnnotation name='Packet' nullable=False is_do=False element_type='' @L7:31
+                      captures:
+                        CaptureItem name='self' alias='app' weak=True copy=False
+                      body:
+                        ExprStatement @L8:13
+                          expression: MessageSend optional=False @L8:13
+                            receiver: NameExpr name='app' @L8:14
+                            parts:
+                              MessagePart selector='handle'
+                                argument: NameExpr name='m' @L8:25
+            ExprStatement @L10:9
+              expression: MessageSend optional=False @L10:9
+                receiver: NameExpr name='svc' @L10:10
+                parts:
+                  MessagePart selector='run'
+                    argument: ClosureExpr param_name=None param_type=None param2_name=None param2_type=None is_async=False @L10:14
+                      captures:
+                        CaptureItem name='cfg' alias=None weak=False copy=True
+                        CaptureItem name='node' alias='n' weak=True copy=False
+                        CaptureItem name='snap' alias='s' weak=False copy=True
+                      body:
+                        ExprStatement @L11:13
+                          expression: MessageSend optional=False @L11:13
+                            receiver: NameExpr name='cfg' @L11:14
+                            parts:
+                              MessagePart selector='use'
+                                argument: NameExpr name='n' @L11:22
+            ExprStatement @L13:9
+              expression: MessageSend optional=False @L13:9
+                receiver: NameExpr name='arr' @L13:10
+                parts:
+                  MessagePart selector='forEach'
+                    argument: ClosureExpr param_name=None param_type=None param2_name=None param2_type=None captures=[] is_async=False @L13:14
+                      body:
+                        VarDecl name='total' type_annotation=None is_const=False @L14:13
+                          value: IntLiteral value=1 @L14:21
+            ReturnStatement @L16:9
+              value: NameExpr name='total' @L16:16

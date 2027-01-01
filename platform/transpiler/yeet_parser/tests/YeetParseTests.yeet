@@ -1,0 +1,169 @@
+// Tests for YeetParse, the grammar: token records in, a Node tree (and its JSON) out,
+// or a PErr carrying the offending token.
+//
+// `prog:` builds the token text from alternating TYPE, value pairs — every token on
+// line 1, at column = its index + 1 — and appends EOF.
+import Yeet.Parser: Node, PErr, YeetParse;
+
+class YeetParseTests : YeetTest {
+
+    - (String) records:(Array#String)pairs {
+        StringBuilder b = [StringBuilder init];
+        Int i = 0;
+        Int n = 1;
+        until (i >= [pairs count]) {
+            [b append:([pairs at:i] ++ "\t1\t" ++ [n toString] ++ "\t" ++ [pairs at:(i + 1)] ++ "\n")];
+            i = i + 2;
+            n = n + 1;
+        }
+        [b append:("EOF\t1\t" ++ [n toString] ++ "\t\n")];
+        return [b toString];
+    }
+
+    - (Node) prog:(Array#String)pairs {
+        return [[YeetParse initFromText:[self records:pairs]] parse];
+    }
+
+    // The error a token text produces, as "message @ TYPE value col", or "" if it parsed.
+    - (String) error:(Array#String)pairs {
+        try {
+            [self prog:pairs];
+        } catch:(PErr)e {
+            return (e.msg ++ " @ " ++ e.tok.type ++ " " ++ e.tok.value ++ " " ++ [e.tok.col toString]);
+        }
+        return "";
+    }
+
+    // A node-valued field, or a node of type "<missing>" so a test fails on its
+    // assertion instead of on a null.
+    - (Node) kid:(Node)n key:(String)k {
+        return [n getNode:k] ?? [Node initType:"<missing>"];
+    }
+
+    - (Array#String) methodF:(Array#String)body {
+        Array#String p = @["CLASS", "class", "IDENTIFIER", "A", "LBRACE", "{",
+                           "MINUS", "-", "LPAREN", "(", "VOID", "void", "RPAREN", ")", "IDENTIFIER", "f", "LBRACE", "{"];
+        repeat [body count] as i { [p append:[body at:i]]; }
+        [p append:"RBRACE"]; [p append:"}"]; [p append:"RBRACE"]; [p append:"}"];
+        return p;
+    }
+
+    // The first statement of `class A { - (void) f { <body> } }`.
+    - (Node) firstStatement:(Array#String)body {
+        Node p = [self prog:[self methodF:body]];
+        Node m = [[[[p getList:"declarations"] at:0] getList:"members"] at:0];
+        return [[m getList:"body"] at:0];
+    }
+
+    - (void) testEmptyProgram {
+        Node p = [self prog:@[]];
+        [self assert:([p toJson] == "{\"node\":\"Program\"}") message:"no tokens but EOF is an empty Program"];
+    }
+
+    - (void) testClassWithAProperty {
+        Node p = [self prog:@["CLASS", "class", "IDENTIFIER", "A", "LBRACE", "{",
+                              "IDENTIFIER", "Int", "IDENTIFIER", "x", "SEMICOLON", ";", "RBRACE", "}"]];
+        String want = "{\"node\":\"Program\",\"declarations\":[{\"node\":\"ClassDecl\",\"line\":1,\"col\":1,\"name\":\"A\","
+                   ++ "\"members\":[{\"node\":\"PropertyDecl\",\"line\":1,\"col\":4,\"name\":\"x\","
+                   ++ "\"type_annotation\":{\"node\":\"TypeAnnotation\",\"line\":1,\"col\":4,\"name\":\"Int\"}}]}]}";
+        [self assert:([p toJson] == want) message:"`class A { Int x; }` serialises to the ClassDecl the bridge expects"];
+    }
+
+    - (void) testSuperclass {
+        Node p = [self prog:@["CLASS", "class", "IDENTIFIER", "A", "COLON", ":", "IDENTIFIER", "B", "LBRACE", "{", "RBRACE", "}"]];
+        Node c = [[p getList:"declarations"] at:0];
+        [self assert:(c.type == "ClassDecl" && [c getStr:"name"] == "A" && [c getStr:"superclass"] == "B") message:"`class A : B` records the superclass"];
+    }
+
+    - (void) testMethodWithKeywordParameters {
+        Node p = [self prog:@["CLASS", "class", "IDENTIFIER", "A", "LBRACE", "{",
+                              "MINUS", "-", "LPAREN", "(", "IDENTIFIER", "Int", "RPAREN", ")",
+                              "IDENTIFIER", "add", "COLON", ":", "LPAREN", "(", "IDENTIFIER", "Int", "RPAREN", ")", "IDENTIFIER", "a",
+                              "IDENTIFIER", "to", "COLON", ":", "LPAREN", "(", "IDENTIFIER", "Int", "RPAREN", ")", "IDENTIFIER", "b",
+                              "LBRACE", "{", "RETURN", "return", "IDENTIFIER", "a", "SEMICOLON", ";", "RBRACE", "}", "RBRACE", "}"]];
+        Node m = [[[[p getList:"declarations"] at:0] getList:"members"] at:0];
+        [self assert:(m.type == "MethodDecl") message:"the member is a MethodDecl"];
+        [self assert:[[m toJson] contains:"\"selector_parts\":[\"add\",\"to\"]"] message:"both selector parts, in order"];
+        Array#Node ps = [m getList:"params"];
+        [self assert:([ps count] == 2 && [[ps at:0] getStr:"name"] == "a" && [[ps at:1] getStr:"keyword"] == "to") message:"each parameter has its keyword and name"];
+        [self assert:([[self kid:m key:"return_type"] getStr:"name"] == "Int") message:"the return type"];
+        [self assert:([[m getList:"body"] at:0].type == "ReturnStatement") message:"the body's statement"];
+    }
+
+    - (void) testMultiplicationBindsTighterThanAddition {
+        // return a + b * 2;
+        Node r = [self firstStatement:@["RETURN", "return", "IDENTIFIER", "a", "PLUS", "+", "IDENTIFIER", "b", "STAR", "*", "INTEGER", "2", "SEMICOLON", ";"]];
+        Node sum = [self kid:r key:"value"];
+        [self assert:(sum.type == "BinaryOp" && [sum getStr:"op"] == "+") message:"the root of a + b * 2 is +"];
+        [self assert:([[self kid:sum key:"left"] getStr:"name"] == "a") message:"its left is a"];
+        Node prod = [self kid:sum key:"right"];
+        [self assert:(prod.type == "BinaryOp" && [prod getStr:"op"] == "*") message:"its right is the product"];
+    }
+
+    - (void) testAndBindsTighterThanOr {
+        // if (a && b || c) { }
+        Node s = [self firstStatement:@["IF", "if", "LPAREN", "(", "IDENTIFIER", "a", "AND", "&&", "IDENTIFIER", "b", "BOOL_OR", "||", "IDENTIFIER", "c", "RPAREN", ")", "LBRACE", "{", "RBRACE", "}"]];
+        Node cond = [self kid:s key:"condition"];
+        [self assert:(s.type == "IfStatement" && [cond getStr:"op"] == "||") message:"the root of a && b || c is ||"];
+        [self assert:([[self kid:cond key:"left"] getStr:"op"] == "&&") message:"… over the && on its left"];
+    }
+
+    - (void) testEnum {
+        Node p = [self prog:@["ENUM", "enum", "IDENTIFIER", "Color", "LBRACE", "{", "IDENTIFIER", "red", "IDENTIFIER", "green", "RBRACE", "}"]];
+        Node e = [[p getList:"declarations"] at:0];
+        Array#Node cases = [e getList:"cases"];
+        [self assert:(e.type == "EnumDecl" && [e getStr:"name"] == "Color") message:"an EnumDecl with its name"];
+        [self assert:([cases count] == 2 && [[cases at:0] getStr:"name"] == "red" && [[cases at:1] getStr:"name"] == "green") message:"its cases, in order"];
+    }
+
+    - (void) testImportWithNames {
+        Node p = [self prog:@["IMPORT", "import", "IDENTIFIER", "Yeet", "DOT", ".", "IDENTIFIER", "Foundation", "DOT", ".", "IDENTIFIER", "OS",
+                              "COLON", ":", "IDENTIFIER", "File", "COMMA", ",", "IDENTIFIER", "OS", "SEMICOLON", ";"]];
+        Node im = [[p getList:"imports"] at:0];
+        [self assert:(im.type == "ImportDecl" && [im getStr:"module"] == "Yeet.Foundation.OS") message:"the dotted module path is joined"];
+        Array#Node names = [im getList:"names"];
+        [self assert:([names count] == 2 && [[names at:0] getStr:"name"] == "File" && [[names at:1] getStr:"name"] == "OS") message:"the imported names"];
+        [self assert:([p hasKey:"declarations"] == false) message:"a program of imports alone has no declarations field"];
+    }
+
+    - (void) testInterpolatedString {
+        // String s = $"hi {n}!";   — the FSTRING group, as the bridge writes it
+        String head = [self records:@["CLASS", "class", "IDENTIFIER", "A", "LBRACE", "{",
+                                      "MINUS", "-", "LPAREN", "(", "VOID", "void", "RPAREN", ")", "IDENTIFIER", "f", "LBRACE", "{",
+                                      "IDENTIFIER", "String", "IDENTIFIER", "s", "EQUALS", "="]];
+        head = [head substringFrom:0 to:[head indexOf:"EOF\t"]];
+        String text = head
+            ++ "FSTRING\t1\t13\t\nFLIT\t0\t0\thi \nFEXPR\t1\t19\tn\nIDENTIFIER\t1\t1\tn\nEOF\t1\t2\t\nFEND\t0\t0\t\nFLIT\t0\t0\t!\nFDONE\t0\t0\t\n"
+            ++ "SEMICOLON\t1\t14\t;\nRBRACE\t1\t15\t}\nRBRACE\t1\t16\t}\nEOF\t1\t17\t\n";
+        Node p = [[YeetParse initFromText:text] parse];
+        String json = [p toJson];
+        [self assert:[json contains:"\"node\":\"InterpolatedString\",\"line\":1,\"col\":13"] message:"an InterpolatedString at the FSTRING's position"];
+        [self assert:[json contains:"[\"lit\",{\"node\":\"StringLiteral\",\"line\":1,\"col\":13,\"value\":\"hi \"}]"] message:"a literal part is a [\"lit\", StringLiteral] pair"];
+        [self assert:[json contains:"[\"expr\",{\"node\":\"NameExpr\",\"line\":1,\"col\":19,\"name\":\"n\"}]"] message:"a slot is parsed from its own tokens, at the slot's position"];
+    }
+
+    - (void) testMissingSemicolon {
+        String e = [self error:@["CLASS", "class", "IDENTIFIER", "A", "LBRACE", "{", "IDENTIFIER", "Int", "IDENTIFIER", "x", "RBRACE", "}"]];
+        [self assert:(e == "Expected SEMICOLON @ RBRACE } 6") message:"a property without `;` reports the token found instead"];
+    }
+
+    - (void) testTopLevelJunk {
+        String e = [self error:@["IDENTIFIER", "banana"]];
+        [self assert:(e == "Expected top-level declaration (class, enum, protocol, extend, import) @ IDENTIFIER banana 1") message:"a stray word at the top level"];
+    }
+
+    - (void) testIncludeIsRemoved {
+        String e = [self error:@["IDENTIFIER", "include", "STRING", "x.yeet", "SEMICOLON", ";"]];
+        [self assert:[e startsWith:"`include` was removed in v0.14"] message:"`include` gets its own message pointing at `import`"];
+    }
+
+    - (void) testSerializedClassIsRemoved {
+        String e = [self error:@["IDENTIFIER", "serialized", "CLASS", "class", "IDENTIFIER", "A", "LBRACE", "{", "RBRACE", "}"]];
+        [self assert:[e startsWith:"`serialized` is no longer a keyword"] message:"`serialized class` gets its own message"];
+    }
+
+    - (void) testUnclosedClass {
+        String e = [self error:@["CLASS", "class", "IDENTIFIER", "A", "LBRACE", "{"]];
+        [self assert:([e contains:"@ EOF"]) message:"a class left open fails at EOF, not past it"];
+    }
+}

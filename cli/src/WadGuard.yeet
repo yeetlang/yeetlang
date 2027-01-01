@@ -1,0 +1,171 @@
+// yeet CLI — WadGuard  (build-time pre-flight gate)
+//
+// Run by the CLI before it delegates a compiling command to yeetc.py. This is
+// where trust lives — yeetc.py stays a dumb resolver. The gate refuses the
+// build if:
+//   • a namespace is present in BOTH vendor/remote and vendor/local (collision)
+//   • a vendor/remote wad has no lock entry (unrecorded — not CLI-installed)
+//   • a vendor/remote wad sits at a nested legacy slot (vendor/remote/Alice/
+//     Charts) instead of its flat dotted one (vendor/remote/Alice.Charts;
+//     imports design v0.14 M10) — `yeet wad load` re-materialises it
+//   • (full builds only) a vendor/remote wad's hash != the lock (tampered): its
+//     src/ and, since imports step 3-12b, extern/ (its native modules)
+//
+// A wad's namespace is what its own yeet.json declares (M4); the slot's name
+// is where the tool put it and is never read as an identity.
+//
+// Structural checks (collision, unrecorded, legacy slot) are cheap and always
+// run; the hash verification is reserved for binary-producing builds
+// (run/build/test).
+import Yeet.CLI: Fetcher, LockFile, Package;
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File, OS, Process, ProcessResult;
+
+class WadGuard {
+    // The yeet.json files of the wads under a vendor lane, one per line: a flat
+    // slot's (depth 1) or a legacy nested slot's (depth 2), sorted.
+    + (Array) projectFilesUnder:(String)root {
+        Array result = [Array initWithType:String];
+        if (![OS isDirectory:root]) { return result; }
+        // argv Process — no shell (audit 2026-11-25 #5). `root` is one argument
+        // whatever it contains, so an apostrophe or ';' in the project path can
+        // neither inject a command nor silently blind the guard. A failed
+        // listing is a guard failure, never read as "no wads" — the previous
+        // shell form discarded find's stderr and treated a broken path as empty.
+        ProcessResult r = [Process run:@["find", root, "-mindepth", "2", "-maxdepth", "3", "-name", "yeet.json"]];
+        if ([r exitCode] != 0) {
+            [[Console stderr] writeAll:@["  wad error: could not list ", root, " — ", [[r stderrText] trimmed], "\n"]];
+            [[Console stderr] writeLine:"  Build halted: the wad guard could not read vendor/remote."];
+            [OS exit:1];
+        }
+        Array lines = [[[r stdoutText] split:"\n"] sorted];
+        [lines forEach:@(String)ln with:<result> do:{
+            String p = [ln trimmed];
+            if ([p length] > 0) { [result append:p]; }
+        }];
+        return result;
+    }
+
+    // The root namespace a wad's yeet.json declares; "" when it can't be read.
+    + (String) namespaceOf:(String)projectFile {
+        if (![File exists:projectFile]) { return ""; }
+        DataTree t = [JSON parse:[File readAll:projectFile]];
+        return [?[t at:"namespace"] stringValue] ?? "";
+    }
+
+    // Discover the wad namespaces under a vendor lane: each wad's declared root
+    // (its yeet.json `namespace`, M4), falling back to the slot's name when the
+    // file doesn't say.
+    + (Array) namespacesUnder:(String)root {
+        Array result = [Array initWithType:String];
+        Array files = [WadGuard projectFilesUnder:root];
+        [files forEach:@(String)p with:<root, result> do:{
+            String ns = [WadGuard namespaceOf:p];
+            if ([ns length] == 0) {
+                String d   = [File dirname:p];
+                String rel = [d substringFrom:([root length] + 1) to:[d length]];
+                ns = [rel replaceAll:"/" with:"."];
+            }
+            if (![WadGuard arrayContains:result value:ns]) { [result append:ns]; }
+        }];
+        return result;
+    }
+
+    // The wads under a lane that are not at their flat dotted slot: "<ns> <dir>"
+    // per line (the nested vendor/remote/Author/Package layout that preceded
+    // v0.14, or a slot named otherwise than the wad's declared root).
+    + (Array) misplacedUnder:(String)root {
+        Array result = [Array initWithType:String];
+        Array files = [WadGuard projectFilesUnder:root];
+        [files forEach:@(String)p with:<root, result> do:{
+            String ns = [WadGuard namespaceOf:p];
+            String d  = [File dirname:p];
+            if ([ns length] > 0 && d != [Package slotOf:ns under:[File dirname:[File dirname:root]] lane:[File basename:root]]) {
+                [result append:(ns ++ (" " ++ d))];
+            }
+        }];
+        return result;
+    }
+
+    + (Bool) arrayContains:(Array)arr value:(String)v {
+        Bool hit = false;
+        [arr forEach:@(String)x with:<v, hit> do:{ if (x == v) { hit = true; } }];
+        return hit;
+    }
+
+    // How to restore a wad whose content doesn't match the lock: fetch it again,
+    // which also records its hash. A wad with native modules locked before
+    // imports step 3-12b (when the hash covered src/ only) needs this once.
+    + (void) refetchHint:(String)ns {
+        ConsoleStream out = [Console stdout];
+        [out writeAll:@["    → to fetch it again and refresh the lock: remove vendor/remote/", ns,
+                           " and run 'yeet wad load'\n"]];
+        [out writeLine:"      (a wad with native code locked before its extern/ was hashed needs this once)"];
+    }
+
+    + (Int) verify:(String)projRoot full:(Bool)full {
+        ConsoleStream out = [Console stdout];
+        String remoteRoot = (projRoot ++ "/vendor/remote");
+        String localRoot  = (projRoot ++ "/vendor/local");
+        Array nsRemote = [WadGuard namespacesUnder:remoteRoot];
+        Array nsLocal  = [WadGuard namespacesUnder:localRoot];
+
+        Int problems = 0;
+
+        // 1. collision — same namespace in both lanes
+        [nsRemote forEach:@(String)ns with:<nsLocal, problems> do:{
+            ConsoleStream out = [Console stdout];
+            if ([WadGuard arrayContains:nsLocal value:ns]) {
+                [out writeAll:@["  wad error: '", ns, "' is in BOTH vendor/remote and vendor/local — resolve the collision.\n"]];
+                problems = problems + 1;
+            }
+        }];
+
+        // 2. legacy or misnamed slot — a managed wad not at vendor/remote/<Namespace>
+        Array misplaced = [WadGuard misplacedUnder:remoteRoot];
+        [misplaced forEach:@(String)entry with:<problems> do:{
+            ConsoleStream out = [Console stdout];
+            Array parts = [entry split:" "];
+            String ns = [parts at:0];
+            String dir = [parts at:1];
+            [out writeAll:@["  wad error: '", ns, "' sits at ", dir, " instead of its flat slot vendor/remote/", ns,
+                            " (wads park at one dotted folder each since imports v0.14).\n"]];
+            [out writeLine:"    → remove vendor/remote and run 'yeet wad load' to re-materialise every wad at its slot"];
+            problems = problems + 1;
+        }];
+
+        LockFile lf = [LockFile loadOrCreate:(projRoot ++ "/yeet.lock")];
+
+        // 3. unrecorded — remote wad with no lock entry
+        [nsRemote forEach:@(String)ns with:<lf, problems> do:{
+            ConsoleStream out = [Console stdout];
+            if (![lf hasNamespace:ns]) {
+                [out writeAll:@["  wad error: '", ns, "' is in vendor/remote with no lock entry (unrecorded).\n"]];
+                problems = problems + 1;
+            }
+        }];
+
+        // 4. integrity — recompute hash and compare to the lock
+        if (full) {
+            [nsRemote forEach:@(String)ns with:<lf, projRoot, problems> do:{
+                ConsoleStream out = [Console stdout];
+                if ([lf hasNamespace:ns]) {
+                    String dir      = [Package slotOf:ns under:projRoot lane:"remote"];
+                    String expected = [lf sha256For:ns];
+                    String actual   = [Fetcher contentHash:dir];
+                    if (expected != actual) {
+                        [out writeAll:@["  wad error: '", ns, "' content hash mismatch — vendor/remote does not match the lock.\n"]];
+                        [WadGuard refetchHint:ns];
+                        problems = problems + 1;
+                    }
+                }
+            }];
+        }
+
+        if (problems > 0) {
+            [out writeLine:"  Build halted by wad pre-flight checks."];
+            return 1;
+        }
+        return 0;
+    }
+}

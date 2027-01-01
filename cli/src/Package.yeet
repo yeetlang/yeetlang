@@ -1,0 +1,68 @@
+// yeet CLI — Package
+//
+// A dependency identified by its (dotted) namespace — the root namespace its
+// own yeet.json declares (imports design v0.14 M4). Carries where it came
+// from, the constraint the requirer wrote (a SemVer `range`, or an exact `ref`;
+// M11), the version it resolved to, the resolved git commit and the content
+// hash of its src/ and extern/ trees.
+//
+// Decentralised vendor model (M10): every wad of a build — direct or
+// transitive — sits in the app's single vendor/, at a flat, dotted slot named
+// after its root namespace: managed wads under vendor/remote/<Namespace>/,
+// hand-placed ones under vendor/local/<Namespace>/. Wads are never nested in
+// one another, and the slot's name is a convenience, not an identity: the
+// compiler reads a wad's root from its yeet.json. There is no global cache.
+import Yeet.Foundation.Data: DataTree;
+
+class Package {
+    String ns;        // dotted root namespace, e.g. "Alice.Charts"
+    String source;    // "git+https://..."  (managed deps are git-only)
+    String ref;       // exact tag / branch / commit requested ("" = none)
+    String range;     // SemVer range requested ("^1.2", "~0.4.1", "1.0.0"; "" = none)
+    String version;   // the version it resolved to (a vX.Y.Z tag, or the wad's yeet.json version)
+    String commit;    // resolved 40-char SHA
+    String sha256;    // content hash of the wad's src/ and extern/ trees
+
+    - initWithNs:(String)ns source:(String)source ref:(String)ref {
+        self.ns      = ns;
+        self.source  = source;
+        self.ref     = ref;
+        self.range   = "";
+        self.version = "0.0.0";
+        self.commit  = "";
+        self.sha256  = "";
+    }
+
+    // Lock + dependency entries are keyed by the dotted namespace, written via
+    // the literal-key DataTree API (setChild:/childKey:) so the dots survive.
+    - (String) lockKey { return self.ns; }
+
+    // The vendor slot a wad parks at: its dotted namespace, as one folder
+    // ("Alice.Charts" -> "Alice.Charts"; M10 — flat, never Alice/Charts).
+    - (String) slot { return self.ns; }
+
+    // Project-relative vendor paths.
+    - (String) remoteRelPath { return ("vendor/remote/" ++ [self slot]); }
+    - (String) localRelPath  { return ("vendor/local/"  ++ [self slot]); }
+
+    // What the requirer asked for, as the lock records it under requiredBy:
+    // the range when there is one, else the ref ("" = the default branch).
+    - (String) constraint { return [self.range length] > 0 ? self.range : self.ref; }
+
+    - (String) display { return (self.ns ++ ("@" ++ self.version)); }
+
+    // Build a Package from a yeet.json dependency node ({source, version | ref}).
+    + (Package) fromSpec:(String)ns spec:(DataTree)spec {
+        String source = [?[spec childKey:"source"]  stringValue] ?? "";
+        String ref    = [?[spec childKey:"ref"]     stringValue] ?? "";
+        String range  = [?[spec childKey:"version"] stringValue] ?? "";
+        Package p = [Package initWithNs:ns source:source ref:ref];
+        p.range = range;
+        return p;
+    }
+
+    // The slot dir of a namespace under a project: <projRoot>/vendor/<lane>/<Namespace>.
+    + (String) slotOf:(String)ns under:(String)projRoot lane:(String)lane {
+        return (projRoot ++ ("/vendor/" ++ (lane ++ ("/" ++ ns))));
+    }
+}

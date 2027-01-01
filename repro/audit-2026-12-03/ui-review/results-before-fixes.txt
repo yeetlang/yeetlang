@@ -1,0 +1,185 @@
+##### fuzz1  (150 seeds; every sanitizer report is counted, none stops the run)
+   seeds that ended badly: 9
+   distinct source lines with undefined behaviour: 43
+   memory errors: 9 (negative-size-param) 
+      in Yeet::Graphics::UI::NumberInput::_formatted
+      in Yeet::Graphics::UI::NumberInput::render
+      in Yeet::Graphics::UI::RenderContext
+##### undo1
+== TextInput: start with "hello"
+   type a                                       text is "helloa"
+   undo                                         text is "hello"
+   redo                  (want "helloa")        text is "hello"
+   type a, pause, b, pause, c                   text is "helloabc"
+   undo once             (want "helloab")       text is "helloa"
+   undo twice            (want "helloa")        text is "hello"
+   redo                  (want "helloab")       text is "helloa"
+   redo                  (want "helloabc")      text is "helloab"
+== MultiLineTextInput: start with "hello"
+   type a, pause, b                             text is "helloab"
+   undo once             (want "helloa")        text is "hello"
+   redo                  (want "helloab")       text is "helloa"
+##### perf2
+== one frame of a field holding one long line
+   MultiLineTextInput, a line of   25000 characters           -> 4 ms
+   MultiLineTextInput, a line of  100000 characters           -> 116 ms
+   MultiLineTextInput, a line of  400000 characters           -> 1868 ms
+   TextInput,   25000 characters                              -> 4 ms
+   TextInput,  100000 characters                              -> 116 ms
+   TextInput,  400000 characters                              -> 1945 ms
+== where the caret is drawn: the width measured for the text before it
+   "abcd" at size 14: caret 34 px from the start of the text
+   "éééé" at size 14: caret 67 px from the start of the text
+   "日本" at size 14: caret 50 px from the start of the text
+##### fd1
+== listing
+   open the dialog on a directory of 2000 files               -> 2001 entries listed in 4 ms; a frame takes 0 ms
+   open the dialog on a directory of 50000 files              -> 50001 entries listed in 75 ms; a frame takes 0 ms
+   a directory of odd names (255 bytes, newline, bad UTF-8, fifo, loops) -> 9 entries; rendered every row; Return on the last gave a result of 28 bytes
+== starting points
+   start in "/nonexistent/dir"                                -> opens on "/nonexistent/dir" with 1 entries
+   start in "/etc/passwd"                                     -> opens on "/etc/passwd" with 1 entries
+   start in ""                                                -> opens on "/root" with 1 entries
+   start in "relative/dir"                                    -> opens on "relative/dir" with 1 entries
+   start in "xxxxxxxxxxxx… (5000 bytes)"                    -> opens on "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" with 0 entries
+   start in "/tmp\0…"                                       -> opens on "/tmp
+   start in "/proc/self/fd"                                   -> opens on "/proc/self/fd" with 5 entries
+== saving
+   save: type a name over an existing file, Return            -> the result is "/save/exists.txt" at once
+   save: the name is "café", Backspace once                  -> the name is now 63 61 66 C3 (half a character is left)
+   save: type 100,000 characters into the name                -> the name is 100000 bytes long
+== random keys and clicks on the dialog (20 rounds)
+   0 of 20 rounds failed
+##### png1
+   a PNG header and nothing else, 33 bytes            -> CRASH (SIGSEGV)
+   a PNG header and nothing else, 40 bytes            -> CRASH (SIGSEGV)
+   a PNG header and nothing else, 57 bytes            -> the frame is drawn
+   a PNG header and nothing else, 100 bytes           -> the frame is drawn
+   a PNG header and nothing else, 4096 bytes          -> the frame is drawn
+##### misc1
+== a window with no display (title ""), then the size hints
+   [win setMinSize:200 height:100]                                -> CRASH (SIGSEGV)
+   [win setFixedSize:200 height:100]                              -> CRASH (SIGSEGV)
+== Image
+   the file is a FIFO nobody writes to                            -> HANGS (stopped by the probe)
+   the file is /dev/zero                                          -> the frame is drawn
+   an 11000 x 11000 PNG                                           -> file is 4580 KB on disk; showing it once adds 464 MB to the process
+   200 different 1000 x 1000 images shown one after another       -> the process grew by 765 MB
+   the file changes on disk after it was shown                    -> first ff0000, after the file changed ff0000 (the old picture)
+##### x1
+== a Dropdown in each kind of container: open it, click its second row
+   in a ZStack at (0,0)           -> opens; a click on row "two" picks it; clicking elsewhere LEAVES IT OPEN
+   in a VerticalList              -> opens; a click on row "two" picks it; clicking elsewhere closes it
+   in a TabView panel             -> opens; a click on row "two" picks it; clicking elsewhere LEAVES IT OPEN
+   in a ScrollView                -> opens; a click on row "two" picks it; clicking elsewhere LEAVES IT OPEN
+   in a ZStack                    -> opens; a click on row "two" picks it; clicking elsewhere LEAVES IT OPEN
+   in a Splitter's first pane     -> opens; a click on row "two" picks it; clicking elsewhere LEAVES IT OPEN
+   in a Splitter's second pane    -> opens; a click on row "two" picks it; clicking elsewhere LEAVES IT OPEN
+== copy / cut in a TextInput (Ctrl+C is keycode 54 with Control, Ctrl+X 53)
+   directly in the window         -> after Ctrl+X the text is ""; clipboard "hello"; TextChanged fired 0 time(s); Ctrl+Z gives ""
+   in a VerticalList              -> after Ctrl+X the text is ""; clipboard "hello"; TextChanged fired 0 time(s); Ctrl+Z gives ""
+   in a TabView panel             -> after Ctrl+X the text is "hello"; clipboard ""; TextChanged fired 0 time(s); Ctrl+Z gives "hello"
+##### kb1
+== layout "us"
+   the key right of Tab                   -> "q"
+   the sixth letter key of the top row    -> "y"
+   the key right of left Shift            -> "z"
+   the first key of the home row          -> "a"
+   the key right of L                     -> ";"
+   the 1 key                              -> "1"
+   Shift + the 1 key                      -> "!"
+   AltGr + the 2 key                      -> "2"
+   AltGr + the third letter key           -> "e"
+   Ctrl + the C position                  -> (taken by the window: its copy shortcut)
+   Shift + Left                           -> "Shift+Left"
+   the space bar                          -> "Space"
+   Return                                 -> "Return"
+   Shift + Tab                            -> "Shift+Tab"
+   keypad Enter                           -> "#104"
+   second layout + the key right of Tab   -> "q"
+   second layout + Ctrl + the C position  -> (taken by the window: its copy shortcut)
+   CapsLock on + the key right of Tab     -> "Q"
+   typing those three keys into a field   -> the field holds "yz;"
+== layout "de"
+   the key right of Tab                   -> "q"
+   the sixth letter key of the top row    -> "y"
+   the key right of left Shift            -> "z"
+   the first key of the home row          -> "a"
+   the key right of L                     -> ";"
+   the 1 key                              -> "1"
+   Shift + the 1 key                      -> "!"
+   AltGr + the 2 key                      -> "2"
+   AltGr + the third letter key           -> "e"
+   Ctrl + the C position                  -> (taken by the window: its copy shortcut)
+   Shift + Left                           -> "Shift+Left"
+   the space bar                          -> "Space"
+   Return                                 -> "Return"
+   Shift + Tab                            -> "Shift+Tab"
+   keypad Enter                           -> "#104"
+   second layout + the key right of Tab   -> "q"
+   second layout + Ctrl + the C position  -> (taken by the window: its copy shortcut)
+   CapsLock on + the key right of Tab     -> "Q"
+   typing those three keys into a field   -> the field holds "yz;"
+== layout "fr"
+   the key right of Tab                   -> "q"
+   the sixth letter key of the top row    -> "y"
+   the key right of left Shift            -> "z"
+   the first key of the home row          -> "a"
+   the key right of L                     -> ";"
+   the 1 key                              -> "1"
+   Shift + the 1 key                      -> "!"
+   AltGr + the 2 key                      -> "2"
+   AltGr + the third letter key           -> "e"
+   Ctrl + the C position                  -> (taken by the window: its copy shortcut)
+   Shift + Left                           -> "Shift+Left"
+   the space bar                          -> "Space"
+   Return                                 -> "Return"
+   Shift + Tab                            -> "Shift+Tab"
+   keypad Enter                           -> "#104"
+   second layout + the key right of Tab   -> "q"
+   second layout + Ctrl + the C position  -> (taken by the window: its copy shortcut)
+   CapsLock on + the key right of Tab     -> "Q"
+   typing those three keys into a field   -> the field holds "yz;"
+== layout "us -variant intl"
+   the key right of Tab                   -> "q"
+   the sixth letter key of the top row    -> "y"
+   the key right of left Shift            -> "z"
+   the first key of the home row          -> "a"
+   the key right of L                     -> ";"
+   the 1 key                              -> "1"
+   Shift + the 1 key                      -> "!"
+   AltGr + the 2 key                      -> "2"
+   AltGr + the third letter key           -> "e"
+   Ctrl + the C position                  -> (taken by the window: its copy shortcut)
+   Shift + Left                           -> "Shift+Left"
+   the space bar                          -> "Space"
+   Return                                 -> "Return"
+   Shift + Tab                            -> "Shift+Tab"
+   keypad Enter                           -> "#104"
+   second layout + the key right of Tab   -> "q"
+   second layout + Ctrl + the C position  -> (taken by the window: its copy shortcut)
+   CapsLock on + the key right of Tab     -> "Q"
+   a dead accent, then the E position     -> the field holds "'" after the dead key, "'e" after the letter
+   typing those three keys into a field   -> the field holds "yz;"
+== layout "us,ru"
+   the key right of Tab                   -> "q"
+   the sixth letter key of the top row    -> "y"
+   the key right of left Shift            -> "z"
+   the first key of the home row          -> "a"
+   the key right of L                     -> ";"
+   the 1 key                              -> "1"
+   Shift + the 1 key                      -> "!"
+   AltGr + the 2 key                      -> "2"
+   AltGr + the third letter key           -> "e"
+   Ctrl + the C position                  -> (taken by the window: its copy shortcut)
+   Shift + Left                           -> "Shift+Left"
+   the space bar                          -> "Space"
+   Return                                 -> "Return"
+   Shift + Tab                            -> "Shift+Tab"
+   keypad Enter                           -> "#104"
+   second layout + the key right of Tab   -> "q"
+   second layout + Ctrl + the C position  -> (taken by the window: its copy shortcut)
+   CapsLock on + the key right of Tab     -> "Q"
+   typing those three keys into a field   -> the field holds "yz;"
+##### xfuzz  (12 seeds)
+0 bad of 12

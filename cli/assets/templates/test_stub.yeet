@@ -1,0 +1,7 @@
+class {{ns}}Tests : YeetTest {
+
+    - (void) testPlaceholder {
+        [self assert:(1 == 1)];
+    }
+
+}

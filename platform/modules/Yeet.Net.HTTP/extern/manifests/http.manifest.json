@@ -1,0 +1,1401 @@
+{
+  "module": "Yeet.Net.HTTP",
+  "path": "Yeet.Net.HTTP",
+  "version": "0.2.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "NetworkException",
+    "TimeoutException",
+    "ConnectionException",
+    "DNSException",
+    "TLSException",
+    "CancelledException",
+    "CancelToken",
+    "HTTPOptions",
+    "HTTPResponse",
+    "HTTP",
+    "URL",
+    "AsyncRequest",
+    "AsyncHTTP",
+    "StreamHandler",
+    "StreamSink"
+  ],
+  "cpp": {
+    "header": "yeet_net_http.h",
+    "sources": [
+      "yeet_net_http.cpp"
+    ],
+    "lib": "yeet_net_http"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_eventloop"
+    ],
+    "system_libraries": [
+      "curl"
+    ],
+    "system_headers": [
+      "curl/curl.h"
+    ]
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "NetworkException": {
+      "cpp": "::Yeet::Net::HTTP::NetworkException",
+      "form": "value"
+    },
+    "CancelToken": {
+      "cpp": "::std::shared_ptr<::Yeet::Net::HTTP::CancelToken>",
+      "form": "ptr",
+      "lane_kind": "service"
+    },
+    "HTTPOptions": {
+      "cpp": "::std::shared_ptr<::Yeet::Net::HTTP::HTTPOptions>",
+      "form": "ptr",
+      "lane_kind": "data"
+    },
+    "HTTPResponse": {
+      "cpp": "::Yeet::Net::HTTP::HTTPResponse",
+      "form": "value"
+    },
+    "AsyncRequest": {
+      "cpp": "::std::shared_ptr<::Yeet::Net::HTTP::AsyncRequest>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "TimeoutException": {
+      "cpp": "::Yeet::Net::HTTP::TimeoutException",
+      "form": "value"
+    },
+    "ConnectionException": {
+      "cpp": "::Yeet::Net::HTTP::ConnectionException",
+      "form": "value"
+    },
+    "DNSException": {
+      "cpp": "::Yeet::Net::HTTP::DNSException",
+      "form": "value"
+    },
+    "TLSException": {
+      "cpp": "::Yeet::Net::HTTP::TLSException",
+      "form": "value"
+    },
+    "CancelledException": {
+      "cpp": "::Yeet::Net::HTTP::CancelledException",
+      "form": "value"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "NetworkException",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithUrl:message:status:",
+          "call": "::Yeet::Net::HTTP::NetworkException({0}, {1}, {2})",
+          "returns": "NetworkException",
+          "param_types": [
+            "String",
+            "String",
+            "Int"
+          ],
+          "description": "Creates a network exception for the given URL, carrying the given message and HTTP status."
+        }
+      ]
+    },
+    {
+      "receiver_type": "TimeoutException",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithUrl:message:status:",
+          "call": "::Yeet::Net::HTTP::TimeoutException({0}, {1}, {2})",
+          "returns": "TimeoutException",
+          "param_types": [
+            "String",
+            "String",
+            "Int"
+          ],
+          "description": "Creates a request-timeout exception for the given URL, carrying the given message and HTTP status."
+        }
+      ]
+    },
+    {
+      "receiver_type": "ConnectionException",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithUrl:message:status:",
+          "call": "::Yeet::Net::HTTP::ConnectionException({0}, {1}, {2})",
+          "returns": "ConnectionException",
+          "param_types": [
+            "String",
+            "String",
+            "Int"
+          ],
+          "description": "Creates a connection-failure exception (refused or reset) for the given URL, with the given message and HTTP status."
+        }
+      ]
+    },
+    {
+      "receiver_type": "DNSException",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithUrl:message:status:",
+          "call": "::Yeet::Net::HTTP::DNSException({0}, {1}, {2})",
+          "returns": "DNSException",
+          "param_types": [
+            "String",
+            "String",
+            "Int"
+          ],
+          "description": "Creates a name-resolution (DNS/proxy) exception for the given URL, with the given message and HTTP status."
+        }
+      ]
+    },
+    {
+      "receiver_type": "TLSException",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithUrl:message:status:",
+          "call": "::Yeet::Net::HTTP::TLSException({0}, {1}, {2})",
+          "returns": "TLSException",
+          "param_types": [
+            "String",
+            "String",
+            "Int"
+          ],
+          "description": "Creates a TLS handshake/verification exception for the given URL, with the given message and HTTP status."
+        }
+      ]
+    },
+    {
+      "receiver_type": "CancelledException",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithUrl:message:status:",
+          "call": "::Yeet::Net::HTTP::CancelledException({0}, {1}, {2})",
+          "returns": "CancelledException",
+          "param_types": [
+            "String",
+            "String",
+            "Int"
+          ],
+          "description": "Creates a cancellation exception for an aborted request to the given URL, with the given message and HTTP status."
+        }
+      ]
+    },
+    {
+      "receiver_type": "CancelToken",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "create",
+          "call": "::Yeet::Net::HTTP::CancelToken::create().shared()",
+          "returns": "CancelToken",
+          "description": "Create a fresh cancel/progress token to share with a request via HTTPOptions."
+        }
+      ]
+    },
+    {
+      "receiver_type": "CancelToken",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "cancel",
+          "call": "{recv}->cancel()",
+          "returns": "void",
+          "description": "Abort the in-flight request from any thread; the blocked call unwinds with a CancelledException."
+        },
+        {
+          "selector": "cancelled",
+          "call": "{recv}->get_cancelled()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the request has been cancelled."
+        },
+        {
+          "selector": "downloadedBytes",
+          "call": "{recv}->get_downloadedBytes()",
+          "returns": "Int",
+          "query": true,
+          "description": "Bytes downloaded so far."
+        },
+        {
+          "selector": "totalBytes",
+          "call": "{recv}->get_totalBytes()",
+          "returns": "Int",
+          "query": true,
+          "description": "Total bytes expected to download, when known (else 0)."
+        },
+        {
+          "selector": "uploadedBytes",
+          "call": "{recv}->get_uploadedBytes()",
+          "returns": "Int",
+          "query": true,
+          "description": "Bytes uploaded so far."
+        }
+      ]
+    },
+    {
+      "receiver_type": "HTTPOptions",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "create",
+          "call": "::Yeet::Net::HTTP::HTTPOptions::create().shared()",
+          "returns": "HTTPOptions",
+          "description": "Create a per-request options object with default settings."
+        }
+      ]
+    },
+    {
+      "receiver_type": "HTTPOptions",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "timeoutMs:",
+          "call": "{recv}->setTimeoutMs({0})",
+          "returns": "void",
+          "description": "Set the timeout for each attempt, in milliseconds (0 = unlimited). It bounds one attempt, not the whole call: with retries, every attempt gets this long, and the waits between attempts are extra.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "stallTimeoutMs:",
+          "call": "{recv}->setStallTimeoutMs({0})",
+          "returns": "void",
+          "description": "Set how long a transfer may go without a byte moving before it is aborted with a TimeoutException, in milliseconds (default 60000; 0 = never). The limit is coarse: it is rounded up to whole seconds, and the abort can come about five seconds after it, because the speed is measured over a short window. Use 0 for a stream that is legitimately quiet for long stretches, such as a chat feed with no new messages; a peer that has gone away is still detected, by TCP keep-alive.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "connectTimeoutMs:",
+          "call": "{recv}->setConnectTimeoutMs({0})",
+          "returns": "void",
+          "description": "Set the connect-phase timeout in milliseconds (0 = libcurl default).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "followRedirects:",
+          "call": "{recv}->setFollowRedirects({0})",
+          "returns": "void",
+          "description": "Set whether 3xx redirects are followed. Request headers you supply go on only to the same site on the same port \u2014 the same host, or a parent or subdomain of it; a redirect to another site or another port is still followed, but without them (http on port 80 to https on port 443 counts as the same port). A 303 is followed with GET, and a request that began on https is never sent on to http.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "maxRedirects:",
+          "call": "{recv}->setMaxRedirects({0})",
+          "returns": "void",
+          "description": "Cap the number of redirect hops (-1 = the default cap of 10).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "compression:",
+          "call": "{recv}->setCompression({0})",
+          "returns": "void",
+          "description": "Set whether to send Accept-Encoding and auto-decode gzip/deflate responses.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "proxy:",
+          "call": "{recv}->setProxy({0})",
+          "returns": "void",
+          "description": "Set the proxy URL (\"\" = none).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "caPath:",
+          "call": "{recv}->setCaPath({0})",
+          "returns": "void",
+          "description": "Set a custom CA bundle file for certificate verification.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "verifyPeer:",
+          "call": "{recv}->setVerifyPeer({0})",
+          "returns": "void",
+          "description": "Set whether to verify the server certificate chain.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "verifyHost:",
+          "call": "{recv}->setVerifyHost({0})",
+          "returns": "void",
+          "description": "Set whether to verify the certificate's host name.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "maxResponseBytes:",
+          "call": "{recv}->setMaxResponseBytes({0})",
+          "returns": "void",
+          "description": "Cap the response body size in bytes (0 = unlimited).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "retries:",
+          "call": "{recv}->setRetries({0})",
+          "returns": "void",
+          "description": "Set the number of extra attempts on a transient failure (blocking, async and download requests alike; a stream is retried only while nothing of it has reached the sink). Only idempotent methods (GET, HEAD, PUT, DELETE, OPTIONS) are retried: a POST or PATCH is never re-sent automatically, because a transient failure may have already reached the server and a second send would duplicate the operation \u2014 retry those yourself when the endpoint is safe to repeat. A retry otherwise re-sends the request exactly as it was.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "retryBackoffMs:",
+          "call": "{recv}->setRetryBackoffMs({0})",
+          "returns": "void",
+          "description": "Set the base backoff between retries in milliseconds (doubles each attempt).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "cookieJar:",
+          "call": "{recv}->setCookieJar({0})",
+          "returns": "void",
+          "description": "Set a file path to read and write cookies (\"\" = no cookie store).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "cancelToken:",
+          "call": "{recv}->setCancelToken({0})",
+          "returns": "void",
+          "description": "Attach a CancelToken so the request can be cancelled and report progress.",
+          "param_types": [
+            "CancelToken"
+          ]
+        },
+        {
+          "selector": "blockPrivateHosts:",
+          "call": "{recv}->setBlockPrivateHosts({0})",
+          "returns": "void",
+          "description": "Set whether to refuse connecting to private, loopback or link-local addresses (default false). When true, a request whose host resolves to a loopback (127.0.0.0/8, ::1), private (10/8, 172.16/12, 192.168/16, fc00::/7), link-local (169.254.0.0/16 \u2014 including the cloud metadata address \u2014 and fe80::/10), carrier-grade NAT, multicast or reserved address is refused before any data is sent (the request fails with a connection error), and the same check runs on every redirect hop. Turn it on for any request whose URL comes from an untrusted source, to prevent server-side request forgery. It inspects the address actually connected to, so it has no effect when a proxy is used \u2014 the proxy, not this client, resolves and connects to the target.",
+          "param_types": [
+            "Bool"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "HTTPResponse",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "status",
+          "call": "{recv}.get_status()",
+          "returns": "Int",
+          "query": true,
+          "description": "The HTTP status code."
+        },
+        {
+          "selector": "body",
+          "call": "{recv}.get_body()",
+          "returns": "String",
+          "query": true,
+          "description": "The response body."
+        },
+        {
+          "selector": "ok",
+          "call": "{recv}.get_ok()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the status is in the 2xx success range."
+        },
+        {
+          "selector": "headers",
+          "call": "{recv}.get_headers()",
+          "returns": "Array",
+          "query": true,
+          "element_type": "String",
+          "description": "The final response's header lines, each as the raw \"Name: value\" string, in the order the server sent them (a redirect's own headers are not included)."
+        },
+        {
+          "selector": "header:",
+          "call": "{recv}.header({0})",
+          "returns": "String",
+          "description": "Case-insensitive lookup of a single response header's value, or \"\" if absent.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "HTTP",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "get:",
+          "call": "::Yeet::Net::HTTP::HTTP::get({0})",
+          "returns": "HTTPResponse",
+          "description": "Blocking GET; returns the response.",
+          "param_types": [
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "get:headers:",
+          "call": "::Yeet::Net::HTTP::HTTP::get({0}, {1})",
+          "returns": "HTTPResponse",
+          "description": "Blocking GET with extra request headers.",
+          "param_types": [
+            "String",
+            "Array"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "delete:",
+          "call": "::Yeet::Net::HTTP::HTTP::del({0})",
+          "returns": "HTTPResponse",
+          "description": "Blocking DELETE.",
+          "param_types": [
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "delete:headers:",
+          "call": "::Yeet::Net::HTTP::HTTP::del({0}, {1})",
+          "returns": "HTTPResponse",
+          "description": "Blocking DELETE with extra request headers.",
+          "param_types": [
+            "String",
+            "Array"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "post:body:",
+          "call": "::Yeet::Net::HTTP::HTTP::post({0}, {1})",
+          "returns": "HTTPResponse",
+          "description": "Blocking POST of a string body.",
+          "param_types": [
+            "String",
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "post:body:headers:",
+          "call": "::Yeet::Net::HTTP::HTTP::post({0}, {1}, {2})",
+          "returns": "HTTPResponse",
+          "description": "Blocking POST of a string body with extra request headers.",
+          "param_types": [
+            "String",
+            "String",
+            "Array"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "put:body:",
+          "call": "::Yeet::Net::HTTP::HTTP::put({0}, {1})",
+          "returns": "HTTPResponse",
+          "description": "Blocking PUT of a string body.",
+          "param_types": [
+            "String",
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "put:body:headers:",
+          "call": "::Yeet::Net::HTTP::HTTP::put({0}, {1}, {2})",
+          "returns": "HTTPResponse",
+          "description": "Blocking PUT of a string body with extra request headers.",
+          "param_types": [
+            "String",
+            "String",
+            "Array"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "patch:body:",
+          "call": "::Yeet::Net::HTTP::HTTP::patch({0}, {1})",
+          "returns": "HTTPResponse",
+          "description": "Blocking PATCH of a string body.",
+          "param_types": [
+            "String",
+            "String"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "patch:body:headers:",
+          "call": "::Yeet::Net::HTTP::HTTP::patch({0}, {1}, {2})",
+          "returns": "HTTPResponse",
+          "description": "Blocking PATCH of a string body with extra request headers.",
+          "param_types": [
+            "String",
+            "String",
+            "Array"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "get:options:",
+          "call": "::Yeet::Net::HTTP::HTTP::getWithOptions({0}, {1})",
+          "returns": "HTTPResponse",
+          "description": "Blocking GET with per-request options.",
+          "param_types": [
+            "String",
+            "HTTPOptions"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "post:body:options:",
+          "call": "::Yeet::Net::HTTP::HTTP::postWithOptions({0}, {1}, {2})",
+          "returns": "HTTPResponse",
+          "description": "Blocking POST with per-request options.",
+          "param_types": [
+            "String",
+            "String",
+            "HTTPOptions"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "request:url:body:headers:options:",
+          "call": "::Yeet::Net::HTTP::HTTP::requestWithOptions({0}, {1}, {2}, {3}, {4})",
+          "returns": "HTTPResponse",
+          "description": "Blocking request with any method, body, headers and options \u2014 the general escape hatch.",
+          "param_types": [
+            "String",
+            "String",
+            "String",
+            "Array",
+            "HTTPOptions"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "post:bytes:",
+          "call": "::Yeet::Net::HTTP::HTTP::postBytes({0}, {1})",
+          "returns": "HTTPResponse",
+          "description": "Blocking POST of a binary (Bytes) body, sent intact by length.",
+          "param_types": [
+            "String",
+            "Bytes"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "request:url:bytes:headers:options:",
+          "call": "::Yeet::Net::HTTP::HTTP::requestBytesWithOptions({0}, {1}, {2}, {3}, {4})",
+          "returns": "HTTPResponse",
+          "description": "Blocking request with a binary (Bytes) body, headers and options.",
+          "param_types": [
+            "String",
+            "String",
+            "Bytes",
+            "Array",
+            "HTTPOptions"
+          ],
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "receiver_type": "URL",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "encode:",
+          "call": "::Yeet::Net::HTTP::URL::encode({0})",
+          "returns": "String",
+          "description": "Percent-encode one URL component (RFC 3986).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "decode:",
+          "call": "::Yeet::Net::HTTP::URL::decode({0})",
+          "returns": "String",
+          "description": "Percent-decode one URL component ('+' is accepted as space).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "query:values:",
+          "call": "::Yeet::Net::HTTP::URL::query({0}, {1})",
+          "returns": "String",
+          "description": "Build a \"k=v&k2=v2\" query string from parallel keys and values arrays, both sides encoded.",
+          "param_types": [
+            "Array",
+            "Array"
+          ]
+        },
+        {
+          "selector": "withQuery:keys:values:",
+          "call": "::Yeet::Net::HTTP::URL::withQuery({0}, {1}, {2})",
+          "returns": "String",
+          "description": "Append an encoded query string to a URL, choosing \"?\" or \"&\" as needed.",
+          "param_types": [
+            "String",
+            "Array",
+            "Array"
+          ]
+        },
+        {
+          "selector": "formBody:values:",
+          "call": "::Yeet::Net::HTTP::URL::formBody({0}, {1})",
+          "returns": "String",
+          "description": "Build an application/x-www-form-urlencoded body from parallel keys and values arrays.",
+          "param_types": [
+            "Array",
+            "Array"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "AsyncRequest",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "done",
+          "call": "{recv}->get_done()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the request has finished."
+        },
+        {
+          "selector": "failed",
+          "call": "{recv}->get_failed()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the request finished with a transport failure."
+        },
+        {
+          "selector": "status",
+          "call": "{recv}->get_status()",
+          "returns": "Int",
+          "query": true,
+          "description": "The HTTP status code, once available."
+        },
+        {
+          "selector": "body",
+          "call": "{recv}->get_body()",
+          "returns": "String",
+          "query": true,
+          "description": "The response body, once available."
+        },
+        {
+          "selector": "error",
+          "call": "{recv}->get_error()",
+          "returns": "String",
+          "query": true,
+          "description": "The error message when the request failed."
+        },
+        {
+          "selector": "response",
+          "call": "{recv}->response()",
+          "returns": "HTTPResponse",
+          "description": "Snapshot the completed request as an HTTPResponse."
+        }
+      ]
+    },
+    {
+      "receiver_type": "AsyncHTTP",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "get:",
+          "call": "::Yeet::Net::HTTP::AsyncHTTP::get({0}).shared()",
+          "returns": "AsyncRequest",
+          "description": "Start an async GET on the shared event loop; read the result off the handle once done.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "post:body:",
+          "call": "::Yeet::Net::HTTP::AsyncHTTP::post({0}, {1}).shared()",
+          "returns": "AsyncRequest",
+          "description": "Start an async POST of a string body on the shared event loop.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "request:url:body:headers:options:",
+          "call": "::Yeet::Net::HTTP::AsyncHTTP::request({0}, {1}, {2}, {3}, {4}).shared()",
+          "returns": "AsyncRequest",
+          "description": "Start an async request with any method, body, headers and options.",
+          "param_types": [
+            "String",
+            "String",
+            "String",
+            "Array",
+            "HTTPOptions"
+          ]
+        },
+        {
+          "selector": "poll:",
+          "call": "::Yeet::Net::HTTP::AsyncHTTP::poll({0})",
+          "returns": "Int",
+          "description": "Service the shared event loop once, waiting up to timeoutMs; returns the number of fds serviced.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "runUntilDone:",
+          "call": "::Yeet::Net::HTTP::AsyncHTTP::runUntilDone({0})",
+          "returns": "void",
+          "description": "Pump the shared event loop until the given request finishes.",
+          "param_types": [
+            "AsyncRequest"
+          ],
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "receiver_type": "HTTP",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "stream:body:headers:handler:",
+          "param_types": [
+            "String",
+            "String",
+            "Array",
+            "StreamHandler"
+          ],
+          "call": "::Yeet::Net::HTTP::HTTPStream::stream({0}, {1}, {2}, {3})",
+          "blocking": true,
+          "description": "Send a streaming POST, dispatching each content delta to the handler and onDone when the stream ends. Throws a NetworkException carrying the status on an HTTP error response."
+        },
+        {
+          "selector": "streamRequest:url:body:headers:options:sink:",
+          "param_types": [
+            "String",
+            "String",
+            "String",
+            "Array",
+            "HTTPOptions",
+            "StreamSink"
+          ],
+          "call": "::Yeet::Net::HTTP::HTTPStream::streamRequest({0}, {1}, {2}, {3}, {4}, {5})",
+          "blocking": true,
+          "description": "Generic streaming request: status and headers go to the sink, then raw body chunks as they arrive; options honoured. A transport failure throws; an HTTP error status arrives through onStatus. With no options (nil) a stream has no total timeout, no stall limit and no size cap; with options it has theirs \u2014 set timeoutMs:0, stallTimeoutMs:0 and maxResponseBytes:0 on them to keep a long-lived, quiet stream open."
+        },
+        {
+          "selector": "download:toFile:options:",
+          "param_types": [
+            "String",
+            "String",
+            "HTTPOptions"
+          ],
+          "call": "::Yeet::Net::HTTP::HTTPStream::downloadToFile({0}, {1}, {2})",
+          "returns": "HTTPResponse",
+          "blocking": true,
+          "description": "Stream a GET response straight to a file without buffering it in memory; returns the status and headers with an empty body. The file is replaced only by a complete 2xx download: an error response or a failed transfer leaves it as it was. With no options (nil) there is no total timeout and no size cap; with options, theirs apply."
+        }
+      ]
+    }
+  ],
+  "properties": {
+    "NetworkException": {
+      "url": {
+        "call": "{recv}.url",
+        "returns": "String",
+        "description": "The URL the request was for, exactly as given (the message shows it without its credentials and query); empty when the error is not about a URL (a bad method)."
+      },
+      "status": {
+        "call": "{recv}.status",
+        "returns": "Int",
+        "description": "The HTTP status the server answered with, when an error answer is the failure (a 401 or a 500 to [HTTP stream:\u2026]); 0 when the request got no HTTP answer (a timeout, a refusal)."
+      }
+    }
+  },
+  "members": {
+    "AsyncHTTP": {
+      "methods": {
+        "get": [
+          [
+            1,
+            1
+          ]
+        ],
+        "poll": [
+          [
+            1,
+            1
+          ]
+        ],
+        "post": [
+          [
+            2,
+            2
+          ]
+        ],
+        "request": [
+          [
+            5,
+            5
+          ]
+        ],
+        "runUntilDone": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "AsyncRequest": {
+      "methods": {
+        "get_body": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_done": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_error": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_failed": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_status": [
+          [
+            0,
+            0
+          ]
+        ],
+        "response": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "CancelToken": {
+      "methods": {
+        "cancel": [
+          [
+            0,
+            0
+          ]
+        ],
+        "create": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_cancelled": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_downloadedBytes": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_totalBytes": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_uploadedBytes": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "CancelledException": {
+      "methods": {},
+      "bases": [
+        "NetworkException"
+      ]
+    },
+    "ConnectionException": {
+      "methods": {},
+      "bases": [
+        "NetworkException"
+      ]
+    },
+    "CurlHelper": {
+      "methods": {
+        "header_cb": [
+          [
+            4,
+            4
+          ]
+        ],
+        "write_cb": [
+          [
+            4,
+            4
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "DNSException": {
+      "methods": {},
+      "bases": [
+        "NetworkException"
+      ]
+    },
+    "HTTP": {
+      "methods": {
+        "del": [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ]
+        ],
+        "get": [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ]
+        ],
+        "getWithOptions": [
+          [
+            2,
+            2
+          ]
+        ],
+        "patch": [
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ]
+        ],
+        "post": [
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ]
+        ],
+        "postBytes": [
+          [
+            2,
+            2
+          ]
+        ],
+        "postWithOptions": [
+          [
+            3,
+            3
+          ]
+        ],
+        "put": [
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            3
+          ]
+        ],
+        "requestBytesWithOptions": [
+          [
+            5,
+            5
+          ]
+        ],
+        "requestWithOptions": [
+          [
+            5,
+            5
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "HTTPImpl": {
+      "methods": {
+        "request": [
+          [
+            2,
+            5
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "HTTPOptions": {
+      "methods": {
+        "create": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setBlockPrivateHosts": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setCaPath": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setCancelToken": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setCompression": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setConnectTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setCookieJar": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setFollowRedirects": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMaxRedirects": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMaxResponseBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setProxy": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setRetries": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setRetryBackoffMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setStallTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setVerifyHost": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setVerifyPeer": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "HTTPResponse": {
+      "methods": {
+        "get_body": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_headers": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_ok": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_status": [
+          [
+            0,
+            0
+          ]
+        ],
+        "header": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "HTTPStream": {
+      "methods": {
+        "downloadToFile": [
+          [
+            3,
+            3
+          ]
+        ],
+        "stream": [
+          [
+            4,
+            4
+          ]
+        ],
+        "streamRequest": [
+          [
+            6,
+            6
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "NetworkException": {
+      "methods": {
+        "redactedUrl": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Exception"
+      ]
+    },
+    "SSEParser": {
+      "methods": {
+        "extract_content": [
+          [
+            1,
+            1
+          ]
+        ],
+        "finish": [
+          [
+            0,
+            0
+          ]
+        ],
+        "process_line": [
+          [
+            1,
+            1
+          ]
+        ],
+        "stream_cb": [
+          [
+            4,
+            4
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "StreamHandler": {
+      "methods": {
+        "onChunk": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDone": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "StreamSink": {
+      "methods": {
+        "onChunk": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onDone": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onHeader": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onStatus": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "TLSException": {
+      "methods": {},
+      "bases": [
+        "NetworkException"
+      ]
+    },
+    "TimeoutException": {
+      "methods": {},
+      "bases": [
+        "NetworkException"
+      ]
+    },
+    "URL": {
+      "methods": {
+        "decode": [
+          [
+            1,
+            1
+          ]
+        ],
+        "encode": [
+          [
+            1,
+            1
+          ]
+        ],
+        "formBody": [
+          [
+            2,
+            2
+          ]
+        ],
+        "query": [
+          [
+            2,
+            2
+          ]
+        ],
+        "withQuery": [
+          [
+            3,
+            3
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

@@ -1,0 +1,23 @@
+// yeet:allow-multiclass
+// The program the handoff started from, and the ones the makes legal.
+// Before : `const WIDTH` used in the closure was a C++ error (then, from,
+// a Yeet error saying a capitalised name could not be captured); `class thing` and
+// `Int ID = 7;` were parse errors. Now it builds and prints 86, 7 and 14.
+class thing {
+    Int n = 7;
+    - (Int) twice { return self.n * 2; }
+}
+
+class Main {
+    + (Int) main {
+        ConsoleStream out = [Console stdout];
+        const WIDTH = 78;
+        Int ID = 7;
+        Array#Int xs = @[1];
+        [xs forEach:@(Int)x with:<WIDTH, ID, out> do:{ [out writeLine:[(x + WIDTH + ID) toString]]; }];
+        thing thing = [thing init];           // a local with its type's spelling
+        [out writeLine:[thing.n toString]];
+        [out writeLine:[[thing twice] toString]];
+        return 0;
+    }
+}

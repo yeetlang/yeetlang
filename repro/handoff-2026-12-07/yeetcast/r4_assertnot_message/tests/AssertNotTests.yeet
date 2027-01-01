@@ -1,0 +1,7 @@
+// Repro 4: `assertNot:message:` is accepted by the Yeet front end but YeetTest has no
+// such member in C++ ("no member named 'assertNot_message'"). Run with `yeet test`.
+class AssertNotTests : YeetTest {
+    - (void) testAssertNotWithMessage {
+        [self assertNot:false message:"false is not true"];
+    }
+}

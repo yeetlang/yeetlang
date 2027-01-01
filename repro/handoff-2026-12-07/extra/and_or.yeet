@@ -1,0 +1,3 @@
+class A {
+ + (void) main { Bool a = true; Bool b = a || a; if (a && b) { } if (a or b) { } }
+}

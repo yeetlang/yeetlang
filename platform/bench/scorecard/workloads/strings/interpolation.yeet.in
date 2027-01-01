@@ -1,0 +1,11 @@
+// Scorecard fixture — strings.interpolation. One iteration builds a short interpolated string
+// from two Ints and reads its length. Checksum: "loop <sum of the lengths>".
+// @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { String s = $"{i}-{i}"; total = total + [s length]; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

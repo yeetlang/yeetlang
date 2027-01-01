@@ -1,0 +1,52 @@
+// ── StringBuilderTest ─────────────────────────────────────────────────────────
+
+class StringBuilderTests : YeetTest {
+
+    - (void) testAppendToString {
+        StringBuilder sb = [StringBuilder init];
+        [sb append:"hello"];
+        [sb append:" "];
+        [sb append:"world"];
+        [self assert:(([sb toString]) == ("hello world")) message:"append strings"];
+    }
+
+    - (void) testAppendLine {
+        StringBuilder sb2 = [StringBuilder init];
+        [sb2 appendLine:"line1"];
+        [sb2 appendLine:"line2"];
+        [self assert:(([sb2 toString]) == ("line1\nline2\n")) message:"appendLine"];
+    }
+
+    - (void) testAppendAll {
+        StringBuilder sb3 = [StringBuilder init];
+        Array parts = @["a", "b", "c"];
+        [sb3 appendAll:parts];
+        [self assert:(([sb3 toString]) == ("abc")) message:"appendAll"];
+    }
+
+    - (void) testAppendLines {
+        StringBuilder sb4 = [StringBuilder init];
+        Array lines = @["x", "y", "z"];
+        [sb4 appendLines:lines];
+        [self assert:(([sb4 toString]) == ("x\ny\nz\n")) message:"appendLines"];
+    }
+
+    - (void) testAppendMixedTypes {
+        StringBuilder sb5 = [StringBuilder init];
+        [sb5 append:"n="];
+        [sb5 append:42];
+        [sb5 append:" f="];
+        [sb5 append:3.14];
+        [sb5 append:" b="];
+        [sb5 append:true];
+        [self assert:(([sb5 toString]) == ("n=42 f=3.14 b=true")) message:"mixed types"];
+    }
+
+    - (void) testClear {
+        StringBuilder sb6 = [StringBuilder init];
+        [sb6 append:"something"];
+        [sb6 clear];
+        [self assert:(([sb6 toString]) == ("")) message:"clear"];
+    }
+}
+

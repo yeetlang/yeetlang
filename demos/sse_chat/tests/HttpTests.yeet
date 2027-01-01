@@ -1,0 +1,26 @@
+import SseChat: Http;
+
+// The request head is parsed by hand (no HTTP server module), so the parsing is pure and every
+// expectation is exact.
+class HttpTests : YeetTest {
+    - (void) testRequestLine {
+        String get = "GET /events HTTP/1.1\r\nHost: x";
+        [self assert:([Http method:get] == "GET") message:"GET method"];
+        [self assert:([Http path:get] == "/events") message:"GET path"];
+        String post = "POST /say HTTP/1.1\r\nHost: x\r\nContent-Length: 5";
+        [self assert:([Http method:post] == "POST") message:"POST method"];
+        [self assert:([Http path:post] == "/say") message:"POST path"];
+    }
+
+    - (void) testContentLength {
+        [self assert:([Http contentLength:"POST /say HTTP/1.1\r\nContent-Length: 42"] == 42) message:"content-length read"];
+        [self assert:([Http contentLength:"POST /say HTTP/1.1\r\ncontent-length: 7"] == 7) message:"case-insensitive"];
+        [self assert:([Http contentLength:"GET /events HTTP/1.1\r\nHost: x"] == 0) message:"absent is 0"];
+    }
+
+    - (void) testMalformed {
+        [self assert:([Http method:""] == "") message:"empty head: no method"];
+        [self assert:([Http path:"GARBAGE"] == "") message:"no target: empty path"];
+        [self assert:([Http contentLength:"Content-Length: notanumber"] == 0) message:"junk length is 0"];
+    }
+}

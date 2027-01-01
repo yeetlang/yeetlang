@@ -1,0 +1,133 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.OS: OS;
+
+
+// ── ClosureCaptureTests ───────────────────────────────────────────────────────
+// Pins the capture contract docs/BEHAVIORAL_NOTES.md states ("An `Array`
+// captured by an escaping closure is a copy"):
+//   • a closure that runs DURING the call (forEach:) captures by reference —
+//     an Array capture accumulates, a MutableString too;
+//   • a closure that runs LATER (subscribeAsync:) captures by value — an Array
+//     capture is a private copy taken at subscription time (appends inside it
+//     never reach the outer Array, and it never sees later outer appends),
+//     while a serialized MutableString's contents are still shared via its home
+//     lane. (A plain object may no longer cross into an async body at all — that
+//     is a strict-lane error, pinned in test_codegen.py C.4 — so this suite no
+//     longer asserts cross-lane object sharing.)
+// The escaping UI-handler case lives in HeadlessUITests (needs Blend2D).
+// Also pins the capture-list grammar settled : the enclosing object is captured under a name of its own,
+// `with:<self as name>`, on the sync and the async path alike, and the body
+// sends to that name. (A bare `with:<self>` is a parse error — tests/parser.)
+// Because the async path crosses a lane, `self as name` there requires the
+// enclosing class be serialized (§3.4) — hence `serialized class
+// ClosureCaptureTests` below.
+
+class CaptureBox {
+    Int n = 0;
+}
+
+// An extension body's enclosing object is its receiver: `self as me` captures it
+// (a shared_ptr for a class, a value for a native type).
+extend CaptureBox+Tally {
+    - (Int) addAll:(Array#Int)xs {
+        [xs forEach:@(Int)x with:<self as me> do:{ me.n = me.n + x; }];
+        return self.n;
+    }
+}
+
+extend String+Repeat {
+    - (String) repeatedFor:(Array#Int)xs {
+        MutableString out = [MutableString init];
+        [xs forEach:@(Int)x with:<self as s, out> do:{ [out append:s]; }];
+        return [out toString];
+    }
+}
+
+class ClosureCaptureTests : YeetTest {
+
+    Int tallied = 0;
+
+    - (void) tally:(Int)k { self.tallied = self.tallied + k; }
+
+    - (void) testEnclosingObjectCapturedUnderANameSync {
+        self.tallied = 0;
+        Array xs = @[1, 2, 3];
+        [xs forEach:@(Int)x with:<self as test> do:{
+            [test tally:x];
+        }];
+        [self assert:(self.tallied == 6) message:"a forEach: body reaches the enclosing object through `self as test`"];
+    }
+
+    - (void) testEnclosingObjectAliasPassedToANestedClosure {
+        self.tallied = 0;
+        Array outer = @[10, 20];
+        Array inner = @[1, 2];
+        [outer forEach:@(Int)o with:<self as test, inner> do:{
+            [inner forEach:@(Int)i with:<test> do:{
+                [test tally:i];
+            }];
+        }];
+        [self assert:(self.tallied == 6) message:"an inner closure captures the outer closure's `test` alias like any local"];
+    }
+
+    - (void) testEnclosingObjectCapturedUnderANameInExtensionBodies {
+        CaptureBox box = [CaptureBox init];
+        [self assert:(([box addAll:@[1, 2, 3]]) == 6) message:"in a class extension `self as me` is the receiver object"];
+        [self assert:((["ab" repeatedFor:@[1, 2]]) == "abab") message:"in a native-type extension `self as s` is the receiver value"];
+    }
+
+    - (void) testEnclosingObjectCapturedUnderANameAsync {
+        self.tallied = 0;
+        Subscription r = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<self as test> do:{
+            if (msg.key == "capture.alias") {
+                [test tally:[msg.payload length]];
+            }
+        }];
+        [OS sleepMs:30];
+        [ControlBus publish:"capture.alias" payload:"abcd"];
+        [OS sleepMs:250];
+        [self assert:(self.tallied == 4) message:"a subscribeAsync: body reaches the enclosing object through `self as test` (a shared owner, not a raw this)"];
+        [r deactivate];
+    }
+
+    - (void) testSynchronousClosureCapturesByReference {
+        Array collected = [Array initWithType:String];
+        MutableString joined = [MutableString init];
+        CaptureBox box = [CaptureBox init];
+        Array xs = @["a", "b", "c"];
+        [xs forEach:@(String)s with:<collected, joined, box> do:{
+            [collected append:s];
+            [joined append:s];
+            box.n = box.n + 1;
+        }];
+        [self assert:([collected count] == 3) message:"a forEach: closure appends to the outer Array (by reference)"];
+        [self assert:(([joined toString]) == "abc") message:"a forEach: closure appends to the outer MutableString"];
+        [self assert:(box.n == 3) message:"a forEach: closure mutates the outer object"];
+    }
+
+    - (void) testAsyncClosureCapturesArrayByValue {
+        Array copied = [Array initWithType:String];
+        [copied append:"before"];
+        MutableString shared = [MutableString init];
+        MutableString seenCount = [MutableString init];
+        Subscription r = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<copied, shared, seenCount> do:{
+            if (msg.key == "capture.async") {
+                [copied append:msg.payload];
+                [seenCount setTo:[[copied count] toString]];
+                [shared append:msg.payload];
+            }
+        }];
+        [OS sleepMs:30];
+        [copied append:"outside"];
+        [ControlBus publish:"capture.async" payload:"x"];
+        // shared/seenCount are serialized MutableStrings (C.6): the background body's setTo/append
+        // are calls into the main lane that the body waits for; main pumps meanwhile (the
+        // captured-by-value sharing contract still holds — the mutation reaches the shared object,
+        // via the lane rather than a raw cross-thread write).
+        [ControlBus pumpMainLaneMs:250];
+        [self assert:([copied count] == 2) message:"the outer Array only has what was appended outside (the closure appended to its own copy)"];
+        [self assert:(([seenCount toString]) == "2") message:"the closure's copy was taken at subscription time (1 element) and grew by its own append"];
+        [self assert:(([shared toString]) == "x") message:"a MutableString captured by value still shares its contents"];
+        [r deactivate];
+    }
+}

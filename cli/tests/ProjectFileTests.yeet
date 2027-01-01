@@ -1,0 +1,74 @@
+// Tests for ProjectFile — the typed yeet.json wrapper: create, accessors,
+// dependency mutation, and a save/reload round-trip.
+import Yeet.CLI: ProjectFile;
+import Yeet.Foundation.Data: DataTree;
+import Yeet.Foundation.OS: File;
+
+class ProjectFileTests : YeetTest {
+
+    - (ProjectFile) _pf {
+        return [ProjectFile create:"/tmp/yeet_pftest.json" name:"demo" ns:"Demo.App" entry:true];
+    }
+
+    - (void) testCreatePopulatesFields {
+        ProjectFile pf = [self _pf];
+        [self assert:([pf name]      == "demo")                  message:"name"];
+        // NOTE: [pf namespace] is intentionally not exercised — calling a method
+        // named after a C++ keyword currently miscompiles (call site not mangled).
+        [self assert:([pf version]   == "0.1.0")                 message:"version default"];
+        [self assert:([pf src]       == "src")                   message:"src default"];
+        [self assert:([pf tests]     == "tests")                 message:"tests default"];
+        [self assert:([pf entry]     == "src/main.yeet")         message:"entry when hasEntry"];
+        [self assert:([pf path]      == "/tmp/yeet_pftest.json") message:"path"];
+    }
+
+    // `yeet run` resolves what to execute from the targets (CmdRun, 2026-10-28): the same
+    // rules as the driver's build — targets.<name>.input/output, the legacy entry, the stem.
+    - (void) testTargetsResolveLikeTheDriver {
+        String path = [File makeTemp];
+        [File write:"{ \"name\": \"demo\", \"namespace\": \"Demo\", \"targets\": { \"_\": { \"input\": \"main.yeet\", \"output\": \"demo\" }, \"tool\": { \"input\": \"src/Tool.yeet\" } } }" toFile:path];
+        ProjectFile pf = [ProjectFile load:path];
+        [self assert:([pf hasTarget:"_"]) message:"default target"];
+        [self assert:([pf hasTarget:"tool"]) message:"named target"];
+        [self assert:(![pf hasTarget:"nope"]) message:"unknown target"];
+        [self assert:([pf targetInput:"_"] == "main.yeet") message:"default input"];
+        [self assert:([pf targetOutput:"_"] == "demo") message:"declared output"];
+        [self assert:([pf targetInput:"tool"] == "src/Tool.yeet") message:"named input"];
+        [self assert:([pf targetOutput:"tool"] == "Tool") message:"an undeclared output is the input's stem"];
+    }
+
+    - (void) testLegacyEntryIsTheDefaultTarget {
+        ProjectFile pf = [self _pf];
+        [self assert:([pf hasTarget:"_"]) message:"an entry makes a default target"];
+        [self assert:([pf targetInput:"_"] == "src/main.yeet") message:"its input is the entry"];
+        [self assert:([pf targetOutput:"_"] == "main") message:"its output is the stem"];
+        [self assert:(![pf hasTarget:"other"]) message:"no named targets"];
+    }
+
+    - (void) testCreateWithoutEntry {
+        ProjectFile pf = [ProjectFile create:"/tmp/yeet_pftest2.json" name:"x" ns:"X.Y" entry:false];
+        [self assert:([pf entry] == "") message:"no entry => empty"];
+    }
+
+    - (void) testDependencyLifecycle {
+        ProjectFile pf = [self _pf];
+        [self assert:(![pf hasDep:"Alice.Charts"]) message:"no dep initially"];
+        [pf addDep:"Alice.Charts" source:"git+x" ref:"v1"];
+        [self assert:[pf hasDep:"Alice.Charts"] message:"dep present after addDep"];
+        DataTree d = [pf deps];
+        [self assert:[d hasKey:"Alice.Charts"] message:"deps tree exposes the entry"];
+        [pf removeDep:"Alice.Charts"];
+        [self assert:(![pf hasDep:"Alice.Charts"]) message:"dep gone after removeDep"];
+    }
+
+    - (void) testSaveAndReload {
+        String path = "/tmp/yeet_pftest_rt.json";
+        if ([File exists:path]) { [File delete:path]; }
+        ProjectFile pf = [ProjectFile create:path name:"rt" ns:"Round.Trip" entry:false];
+        [pf addDep:"Dep.One" source:"git+a" ref:"r1"];
+        [pf save];
+        ProjectFile back = [ProjectFile load:path];
+        [self assert:([back name] == "rt")        message:"name survives round-trip"];
+        [self assert:[back hasDep:"Dep.One"]      message:"dep survives round-trip"];
+    }
+}

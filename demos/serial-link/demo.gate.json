@@ -1,0 +1,5 @@
+{
+  "//": "Yeet.Hardware.Serial on real ttys: socat joins two pseudo-terminals into a virtual null-modem cable; the demo opens one end as the host and starts itself on the other as the device, then runs 17 checks (requests, binary both ways, pipelining, a second device, the cable pulled, a closed port). Needs socat, Serial's system dependency.",
+  "runs": [ { "args": [], "lanes": [1, 2], "timeout": 120, "expect": "serial-link: 17/17 checks ok" } ],
+  "tsan": { "lanes": [1, 2], "timeout": 600 }
+}

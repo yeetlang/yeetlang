@@ -1,0 +1,22 @@
+import Yeet.Foundation.Timer: TimerHandler;
+import Forge: Pipeline;
+
+// Ticker — redraws the HUD while the build runs, and is the program's ROOT: the timer registry
+// owns the Ticker, the Ticker owns the Pipeline (the YeetCoin lesson: a loop-pumped program needs
+// an owner that outlives main, or the serialized Pipeline's cross-lane sends find it released).
+class Ticker : TimerHandler {
+    Pipeline pipeline;
+    Bool quiet = false;
+    - initWithPipeline:(Pipeline)p quiet:(Bool)q {
+        self.pipeline = p;
+        self.quiet = q;
+    }
+    - (Bool) isQuiet {
+        return self.quiet;
+    }
+    - (void) onTick {
+        if (!self.quiet && ![self.pipeline isDone]) {
+            [self.pipeline draw];
+        }
+    }
+}

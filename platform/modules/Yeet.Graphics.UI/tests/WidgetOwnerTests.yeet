@@ -1,0 +1,134 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, Checkbox, EventHandler, TextInput, UIEvent, Window;
+
+// ── WidgetOwnerTests ──────────────────────────────────────────────────────────
+// Closures as objects, : the
+// REFERENCE owners of the UI. Inside a widget's stored handler — `onClick:`, `onChange:`,
+// `onToggle:`, … — `self` IS the widget the handler was registered on; inside a Window's
+// `onKey:` / `onRightClick:` / `onMenuSelect:` / dialog completion it is the Window; inside
+// `[EventHandler initWithClosure:…]` it is the handler itself. A widget handler holds a
+// WEAK back-reference to its widget (the widget owns the handler; a strong reference would
+// be the cycle widget → handler → widget) and copies its captures. Every slot is declared
+// in ui.manifest (`stored`, `owner`), so `[btn onClick:…]` renders through the manifest.
+// Headless: fireClick:y: / fireKey: deliver the events.
+
+class WidgetOwnerTests : YeetTest {
+
+    - (String) themeJson {
+        return "{\"primaryButton\":{\"backgroundColor\":\"#3060c0\",\"textColor\":\"#ffffff\"},\"input\":{\"backgroundColor\":\"#222222\"},\"checkbox\":{\"backgroundColor\":\"#333333\"}}";
+    }
+
+    // onClick: — self is the button; it can change its own state, no capture needed.
+    - (void) testSelfInsideOnClickIsTheButton {
+        Window win = [Window headlessWidth:200 height:60];
+        [ThemeRegistry loadFromString:[self themeJson]];
+        Button btn = [Button initWithRole:"primaryButton"];
+        [btn setLabel:"Go"];
+        [win addChild:btn atX:0 y:0 width:200 height:60];
+        MutableString log = [MutableString init];
+        [btn onClick:@(UIEvent)e with:<log> do:{
+            [log append:"clicked;"];
+            [self setActive:true];
+            [self setLabel:"Done"];
+        }];
+        [win fireClick:100 y:30];
+        [win drainQueue];
+        [self assert:(([log toString]) == "clicked;") message:"the handler ran"];
+        [self assert:([btn isActive]) message:"[self setActive:] inside onClick: changed the button itself"];
+    }
+
+    // onChange: — self is the input; [self getText] reads the text as typed.
+    - (void) testSelfInsideOnChangeIsTheInput {
+        Window win = [Window headlessWidth:240 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+        TextInput input = [TextInput initWithRole:"input"];
+        [win addChild:input atX:0 y:0 width:240 height:40];
+        MutableString seen = [MutableString init];
+        [input onChange:@(UIEvent)e with:<seen> do:{ [seen setTo:[self getText]]; }];
+        [input focus];
+        [win fireKey:"h"];
+        [win fireKey:"i"];
+        [win drainQueue];
+        [self assert:(([seen toString]) == "hi") message:"self inside onChange: is the input — its text after the last keystroke"];
+    }
+
+    // onToggle: — self is the checkbox.
+    - (void) testSelfInsideOnToggleIsTheCheckbox {
+        Window win = [Window headlessWidth:200 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+        Checkbox box = [Checkbox initWithRole:"checkbox"];
+        [win addChild:box atX:0 y:0 width:200 height:40];
+        MutableString log = [MutableString init];
+        [box onToggle:@(UIEvent)e with:<log> do:{ [log append:"toggled;"]; [self setLabel:"seen"]; }];
+        [win fireClick:20 y:20];
+        [win drainQueue];
+        [self assert:(([log toString]) == "toggled;") message:"the toggle handler ran with self as the checkbox"];
+    }
+
+    // onKey: — self is the Window; a handler can drop the window's key handlers itself.
+    - (void) testSelfInsideOnKeyIsTheWindow {
+        Window win = [Window headlessWidth:200 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+        MutableString keys = [MutableString init];
+        [win onKey:@(UIEvent)ev with:<keys> do:{
+            [keys append:ev.stringValue];
+            [self onKey:null];                         // self: the window — clears its key handlers
+        }];
+        [win fireKey:"a"];
+        [win fireKey:"b"];
+        [win drainQueue];
+        [self assert:(([keys toString]) == "a") message:"after [self onKey:null] inside the handler, the second key reached no handler"];
+    }
+
+    // onKey: with a String-typed handler (adapted to the key name) — self is still the Window.
+    - (void) testStringKeyHandlerSelfIsTheWindow {
+        Window win = [Window headlessWidth:200 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+        MutableString keys = [MutableString init];
+        [win onKey:@(String)k with:<keys> do:{ [keys append:k]; [self onKey:null]; }];
+        [win fireKey:"x"];
+        [win fireKey:"y"];
+        [win drainQueue];
+        [self assert:(([keys toString]) == "x") message:"the String form sees the key name, and self was the window"];
+    }
+
+    // A shared EventHandler is the closure's own object; it serves a window's keys as before.
+    - (void) testSharedEventHandlerIsItsOwnObject {
+        Window win = [Window headlessWidth:200 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+        MutableString keys = [MutableString init];
+        EventHandler h = [EventHandler initWithClosure:@(UIEvent)e with:<keys> do:{ [keys append:e.stringValue]; }];
+        [win onKey:h];
+        [win fireKey:"k"];
+        [win drainQueue];
+        [self assert:(([keys toString]) == "k") message:"the handler object fired"];
+    }
+
+    // The enclosing object is never self: it is `me`, beside `self` (the widget).
+    Int tally = 0;
+    - (void) bump { self.tally = self.tally + 1; }
+    - (void) testEnclosingObjectIsMeBesideSelf {
+        Window win = [Window headlessWidth:200 height:60];
+        [ThemeRegistry loadFromString:[self themeJson]];
+        Button btn = [Button initWithRole:"primaryButton"];
+        [win addChild:btn atX:0 y:0 width:200 height:60];
+        [btn onClick:@(UIEvent)e with:<self as me> do:{ [me bump]; [self setActive:true]; }];
+        [win fireClick:100 y:30];
+        [win drainQueue];
+        [self assert:(self.tally == 1) message:"me reached the test object"];
+        [self assert:([btn isActive]) message:"...while self was the button"];
+    }
+
+    // A handler that never names self still runs (the plain-lambda optimisation is invisible).
+    - (void) testHandlerWithoutSelfStillRuns {
+        Window win = [Window headlessWidth:200 height:60];
+        [ThemeRegistry loadFromString:[self themeJson]];
+        Button btn = [Button initWithRole:"primaryButton"];
+        [win addChild:btn atX:0 y:0 width:200 height:60];
+        MutableString log = [MutableString init];
+        [btn onClick:@(UIEvent)e with:<log> do:{ [log append:"ok"]; }];
+        [win fireClick:100 y:30];
+        [win drainQueue];
+        [self assert:(([log toString]) == "ok") message:"ran"];
+    }
+}

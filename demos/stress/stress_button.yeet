@@ -1,0 +1,732 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, Divider, GridContainer, HorizontalList, Label, ScrollView, Spacer, Splitter, TabView,
+    UIEvent, VerticalList, Window, ZStack;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// stress_button.yeet — Button Stress Test
+//
+// One tab per container type:
+//   Tab 1 — Roles & State     : all roles, disabled, tooltips, click counters
+//   Tab 2 — HorizontalList    : gaps, mixed roles, dividers, trailing spacer
+//   Tab 3 — VerticalList      : column layout, full-width stretch
+//   Tab 4 — GridContainer     : 2-col, 4-col, 6-col grids
+//   Tab 5 — ZStack            : absolute flex placement at corners + centre
+//   Tab 6 — Splitter          : buttons in left/right panes
+//   Tab 7 — ScrollView        : 30 scrollable buttons
+// ─────────────────────────────────────────────────────────────────────────────
+
+// A handler that runs later holds a read-only copy of an Array it captures, so state a
+// handler changes lives in a small object instead (objects are shared, not copied).
+class IntCell {
+    Int v = 0;
+}
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Button Stress Test — Yeet" width:900 height:700];
+        [win setMinSize:700 height:520];
+        [ThemeRegistry loadFromFile:"stress_theme.json"];
+
+        TabView tabs = [TabView init];
+        [tabs applyRole:"tabView"];
+        [tabs setTabHeight:36];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 1 — Roles & State
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p1 = [VerticalList init];
+        [p1 applyRole:"panel"];
+        [p1 setPadding:20];
+        [p1 setGap:0];
+
+        Label p1h = [Label initWithText:"Roles & State"];
+        [p1h applyRole:"heading"];
+        [p1 addChild:p1h];
+        [p1 addChild:[Spacer fixed:4]];
+        Label p1sub = [Label initWithText:"All button roles, disabled state, tooltip on hover, click counters that update labels."];
+        [p1sub applyRole:"label"];
+        [p1 addChild:p1sub];
+        [p1 addChild:[Spacer fixed:14]];
+        [p1 addChild:[Divider init]];
+        [p1 addChild:[Spacer fixed:14]];
+
+        Label roleLbl = [Label initWithText:"Roles:"];
+        [roleLbl applyRole:"label"];
+        [p1 addChild:roleLbl];
+        [p1 addChild:[Spacer fixed:6]];
+
+        HorizontalList roleRow = [HorizontalList init];
+        [roleRow setGap:10];
+
+        Label p1status = [Label initWithText:"Ready"];
+        [p1status applyRole:"label"];
+
+        Button prim = [Button initWithRole:"primaryButton"];
+        [prim setLabel:"Primary"];
+        [prim setTooltip:"Primary action — highest visual prominence"];
+        [prim onClick:@(UIEvent)ev with:<p1status> do:{
+            [p1status setText:"Role: Primary"];
+        }];
+        [roleRow addChild:prim];
+
+        Button sec = [Button initWithRole:"secondaryButton"];
+        [sec setLabel:"Secondary"];
+        [sec setTooltip:"Secondary action — lower prominence"];
+        [sec onClick:@(UIEvent)ev with:<p1status> do:{
+            [p1status setText:"Role: Secondary"];
+        }];
+        [roleRow addChild:sec];
+
+        Button tbt = [Button initWithRole:"toolbarButton"];
+        [tbt setLabel:"Toolbar"];
+        [tbt setTooltip:"Toolbar style — compact, no border"];
+        [tbt onClick:@(UIEvent)ev with:<p1status> do:{
+            [p1status setText:"Role: Toolbar"];
+        }];
+        [roleRow addChild:tbt];
+
+        Button dis1 = [Button initWithRole:"primaryButton"];
+        [dis1 setLabel:"Disabled Primary"];
+        [dis1 setEnabled:false];
+        [dis1 setTooltip:"Cannot interact — setEnabled:false"];
+        [roleRow addChild:dis1];
+
+        Button dis2 = [Button initWithRole:"secondaryButton"];
+        [dis2 setLabel:"Disabled Secondary"];
+        [dis2 setEnabled:false];
+        [roleRow addChild:dis2];
+
+        Button dis3 = [Button initWithRole:"toolbarButton"];
+        [dis3 setLabel:"Disabled Toolbar"];
+        [dis3 setEnabled:false];
+        [roleRow addChild:dis3];
+
+        [p1 addChild:roleRow];
+        [p1 addChild:[Spacer fixed:14]];
+        [p1 addChild:[Divider init]];
+        [p1 addChild:[Spacer fixed:14]];
+
+        Label cntLbl = [Label initWithText:"Click counters — labels update on each click, reset button clears all:"];
+        [cntLbl applyRole:"label"];
+        [p1 addChild:cntLbl];
+        [p1 addChild:[Spacer fixed:8]];
+
+        HorizontalList cntRow = [HorizontalList init];
+        [cntRow setGap:10];
+
+        IntCell cntAlpha = [IntCell init];
+        IntCell cntBeta = [IntCell init];
+        IntCell cntGamma = [IntCell init];
+        IntCell cntDelta = [IntCell init];
+
+        Button ca = [Button initWithRole:"primaryButton"];
+        [ca setLabel:"Alpha (0)"];
+        [ca setTooltip:"Increments Alpha counter"];
+        [ca onClick:@(UIEvent)ev with:<ca, cntAlpha, p1status> do:{
+            Int n = cntAlpha.v; n = n + 1; cntAlpha.v = n;
+            [ca setLabel:("Alpha (" ++ [n toString] ++ ")")];
+            [p1status setText:("Alpha: " ++ [n toString])];
+        }];
+        [cntRow addChild:ca];
+
+        Button cb = [Button initWithRole:"primaryButton"];
+        [cb setLabel:"Beta (0)"];
+        [cb setTooltip:"Increments Beta counter"];
+        [cb onClick:@(UIEvent)ev with:<cb, cntBeta, p1status> do:{
+            Int n = cntBeta.v; n = n + 1; cntBeta.v = n;
+            [cb setLabel:("Beta (" ++ [n toString] ++ ")")];
+            [p1status setText:("Beta: " ++ [n toString])];
+        }];
+        [cntRow addChild:cb];
+
+        Button cc = [Button initWithRole:"primaryButton"];
+        [cc setLabel:"Gamma (0)"];
+        [cc setTooltip:"Increments Gamma counter"];
+        [cc onClick:@(UIEvent)ev with:<cc, cntGamma, p1status> do:{
+            Int n = cntGamma.v; n = n + 1; cntGamma.v = n;
+            [cc setLabel:("Gamma (" ++ [n toString] ++ ")")];
+            [p1status setText:("Gamma: " ++ [n toString])];
+        }];
+        [cntRow addChild:cc];
+
+        Button cd = [Button initWithRole:"primaryButton"];
+        [cd setLabel:"Delta (0)"];
+        [cd setTooltip:"Increments Delta counter"];
+        [cd onClick:@(UIEvent)ev with:<cd, cntDelta, p1status> do:{
+            Int n = cntDelta.v; n = n + 1; cntDelta.v = n;
+            [cd setLabel:("Delta (" ++ [n toString] ++ ")")];
+            [p1status setText:("Delta: " ++ [n toString])];
+        }];
+        [cntRow addChild:cd];
+
+        Button resetBtn = [Button initWithRole:"secondaryButton"];
+        [resetBtn setLabel:"Reset All"];
+        [resetBtn setTooltip:"Zero all counters"];
+        [resetBtn onClick:@(UIEvent)ev with:<ca, cb, cc, cd, cntAlpha, cntBeta, cntGamma, cntDelta, p1status> do:{
+            cntAlpha.v = 0; cntBeta.v = 0;
+            cntGamma.v = 0; cntDelta.v = 0;
+            [ca setLabel:"Alpha (0)"]; [cb setLabel:"Beta (0)"];
+            [cc setLabel:"Gamma (0)"]; [cd setLabel:"Delta (0)"];
+            [p1status setText:"All counters reset"];
+        }];
+        [cntRow addChild:resetBtn];
+
+        [p1 addChild:cntRow];
+        [p1 addChild:[Spacer init]];
+        [p1 addChild:[Divider init]];
+        [p1 addChild:[Spacer fixed:8]];
+        [p1 addChild:p1status];
+
+        [tabs addTab:"Roles & State" panel:p1];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 2 — HorizontalList
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p2 = [VerticalList init];
+        [p2 applyRole:"panel"];
+        [p2 setPadding:20];
+        [p2 setGap:0];
+
+        Label p2h = [Label initWithText:"HorizontalList"];
+        [p2h applyRole:"heading"];
+        [p2 addChild:p2h];
+        [p2 addChild:[Spacer fixed:4]];
+        Label p2sub = [Label initWithText:"Buttons in horizontal rows with different gap sizes and role mixes."];
+        [p2sub applyRole:"label"];
+        [p2 addChild:p2sub];
+        [p2 addChild:[Spacer fixed:14]];
+        [p2 addChild:[Divider init]];
+        [p2 addChild:[Spacer fixed:12]];
+
+        Label p2status = [Label initWithText:"Ready"];
+        [p2status applyRole:"label"];
+
+        // gap=0 flush
+        Label p2l1 = [Label initWithText:"gap=0 (flush, toolbar style):"];
+        [p2l1 applyRole:"label"];
+        [p2 addChild:p2l1];
+        [p2 addChild:[Spacer fixed:6]];
+        HorizontalList hl0 = [HorizontalList init];
+        [hl0 setGap:0];
+        Button h0a = [Button initWithRole:"toolbarButton"]; [h0a setLabel:"File"];   [h0a onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: File"];
+        }];   [hl0 addChild:h0a];
+        Button h0b = [Button initWithRole:"toolbarButton"]; [h0b setLabel:"Edit"];   [h0b onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Edit"];
+        }];   [hl0 addChild:h0b];
+        Button h0c = [Button initWithRole:"toolbarButton"]; [h0c setLabel:"View"];   [h0c onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: View"];
+        }];   [hl0 addChild:h0c];
+        Button h0d = [Button initWithRole:"toolbarButton"]; [h0d setLabel:"Format"]; [h0d onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Format"];
+        }]; [hl0 addChild:h0d];
+        Button h0e = [Button initWithRole:"toolbarButton"]; [h0e setLabel:"Tools"];  [h0e onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Tools"];
+        }];  [hl0 addChild:h0e];
+        Button h0f = [Button initWithRole:"toolbarButton"]; [h0f setLabel:"Window"]; [h0f onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Window"];
+        }]; [hl0 addChild:h0f];
+        Button h0g = [Button initWithRole:"toolbarButton"]; [h0g setLabel:"Help"];   [h0g onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Help"];
+        }];   [hl0 addChild:h0g];
+        [p2 addChild:hl0];
+        [p2 addChild:[Spacer fixed:14]];
+
+        // gap=6 mixed roles
+        Label p2l2 = [Label initWithText:"gap=6 (standard spacing, mixed roles):"];
+        [p2l2 applyRole:"label"];
+        [p2 addChild:p2l2];
+        [p2 addChild:[Spacer fixed:6]];
+        HorizontalList hl6 = [HorizontalList init];
+        [hl6 setGap:6];
+        Button h6a = [Button initWithRole:"primaryButton"];   [h6a setLabel:"Save"];    [h6a onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Save"];
+        }];    [hl6 addChild:h6a];
+        Button h6b = [Button initWithRole:"primaryButton"];   [h6b setLabel:"Publish"]; [h6b onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Publish"];
+        }]; [hl6 addChild:h6b];
+        Button h6c = [Button initWithRole:"secondaryButton"]; [h6c setLabel:"Preview"]; [h6c onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Preview"];
+        }]; [hl6 addChild:h6c];
+        Button h6d = [Button initWithRole:"secondaryButton"]; [h6d setLabel:"Revert"];  [h6d onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Revert"];
+        }];  [hl6 addChild:h6d];
+        Button h6e = [Button initWithRole:"secondaryButton"]; [h6e setLabel:"Discard"]; [h6e onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Discard"];
+        }]; [hl6 addChild:h6e];
+        [p2 addChild:hl6];
+        [p2 addChild:[Spacer fixed:14]];
+
+        // gap=16 right-aligned dialog
+        Label p2l3 = [Label initWithText:"gap=16 (dialog style) + leading Spacer pushes right:"];
+        [p2l3 applyRole:"label"];
+        [p2 addChild:p2l3];
+        [p2 addChild:[Spacer fixed:6]];
+        HorizontalList hl16 = [HorizontalList init];
+        [hl16 setGap:16];
+        [hl16 addChild:[Spacer init]];
+        Button h16a = [Button initWithRole:"primaryButton"];   [h16a setLabel:"OK"];     [h16a onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: OK"];
+        }];     [hl16 addChild:h16a];
+        Button h16b = [Button initWithRole:"secondaryButton"]; [h16b setLabel:"Cancel"]; [h16b onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Cancel"];
+        }]; [hl16 addChild:h16b];
+        Button h16c = [Button initWithRole:"secondaryButton"]; [h16c setLabel:"Apply"];  [h16c onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Apply"];
+        }];  [hl16 addChild:h16c];
+        [p2 addChild:hl16];
+        [p2 addChild:[Spacer fixed:14]];
+
+        // Vertical Dividers between groups
+        Label p2l4 = [Label initWithText:"Vertical Dividers as group separators:"];
+        [p2l4 applyRole:"label"];
+        [p2 addChild:p2l4];
+        [p2 addChild:[Spacer fixed:6]];
+        HorizontalList hldiv = [HorizontalList init];
+        [hldiv setGap:0];
+        Button hda = [Button initWithRole:"toolbarButton"]; [hda setLabel:"New"];    [hda onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: New"];
+        }];    [hldiv addChild:hda];
+        Button hdb = [Button initWithRole:"toolbarButton"]; [hdb setLabel:"Open"];   [hdb onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Open"];
+        }];   [hldiv addChild:hdb];
+        Button hdc = [Button initWithRole:"toolbarButton"]; [hdc setLabel:"Save"];   [hdc onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Save (div)"];
+        }]; [hldiv addChild:hdc];
+        [hldiv addChild:[Divider initVertical]];
+        Button hdd = [Button initWithRole:"toolbarButton"]; [hdd setLabel:"Cut"];    [hdd onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Cut"];
+        }];    [hldiv addChild:hdd];
+        Button hde = [Button initWithRole:"toolbarButton"]; [hde setLabel:"Copy"];   [hde onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Copy"];
+        }];   [hldiv addChild:hde];
+        Button hdf = [Button initWithRole:"toolbarButton"]; [hdf setLabel:"Paste"];  [hdf onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Paste"];
+        }];  [hldiv addChild:hdf];
+        [hldiv addChild:[Divider initVertical]];
+        Button hdg = [Button initWithRole:"toolbarButton"]; [hdg setLabel:"Undo"];   [hdg onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Undo"];
+        }];   [hldiv addChild:hdg];
+        Button hdh = [Button initWithRole:"toolbarButton"]; [hdh setLabel:"Redo"];   [hdh onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Redo"];
+        }];   [hldiv addChild:hdh];
+        [hldiv addChild:[Spacer init]];
+        Button hdi = [Button initWithRole:"toolbarButton"]; [hdi setLabel:"Search"]; [hdi onClick:@(UIEvent)ev with:<p2status> do:{
+            [p2status setText:"HL: Search"];
+        }]; [hldiv addChild:hdi];
+        [p2 addChild:hldiv];
+
+        [p2 addChild:[Spacer init]];
+        [p2 addChild:[Divider init]];
+        [p2 addChild:[Spacer fixed:8]];
+        [p2 addChild:p2status];
+
+        [tabs addTab:"HorizontalList" panel:p2];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 3 — VerticalList
+        // ══════════════════════════════════════════════════════════════════
+        HorizontalList p3 = [HorizontalList init];
+        [p3 applyRole:"panel"];
+        [p3 setPadding:20];
+        [p3 setGap:20];
+
+        // Left: full-width primary buttons
+        VerticalList vl1 = [VerticalList init];
+        [vl1 setGap:6];
+        Label vl1h = [Label initWithText:"Full-width, gap=6:"];
+        [vl1h applyRole:"label"];
+        [vl1 addChild:vl1h];
+        [vl1 addChild:[Spacer fixed:4]];
+        Button v1a = [Button initWithRole:"primaryButton"];   [v1a setLabel:"New File"];       [vl1 addChild:v1a];
+        Button v1b = [Button initWithRole:"primaryButton"];   [v1b setLabel:"Open File..."];   [vl1 addChild:v1b];
+        Button v1c = [Button initWithRole:"primaryButton"];   [v1c setLabel:"Save"];           [vl1 addChild:v1c];
+        Button v1d = [Button initWithRole:"primaryButton"];   [v1d setLabel:"Save As..."];     [vl1 addChild:v1d];
+        [vl1 addChild:[Divider init]];
+        Button v1e = [Button initWithRole:"secondaryButton"]; [v1e setLabel:"Cut"];            [vl1 addChild:v1e];
+        Button v1f = [Button initWithRole:"secondaryButton"]; [v1f setLabel:"Copy"];           [vl1 addChild:v1f];
+        Button v1g = [Button initWithRole:"secondaryButton"]; [v1g setLabel:"Paste"];          [vl1 addChild:v1g];
+        [vl1 addChild:[Divider init]];
+        Button v1h = [Button initWithRole:"secondaryButton"]; [v1h setLabel:"Preferences..."]; [vl1 addChild:v1h];
+        Button v1i = [Button initWithRole:"secondaryButton"]; [v1i setLabel:"Quit"];           [vl1 addChild:v1i];
+        [vl1 addChild:[Spacer init]];
+        [p3 addChild:vl1];
+
+        // Middle: mixed disabled, gap=12
+        VerticalList vl2 = [VerticalList init];
+        [vl2 setGap:12];
+        Label vl2h = [Label initWithText:"Mixed disabled, gap=12:"];
+        [vl2h applyRole:"label"];
+        [vl2 addChild:vl2h];
+        [vl2 addChild:[Spacer fixed:4]];
+        Button v2a = [Button initWithRole:"primaryButton"];   [v2a setLabel:"Run"];     [vl2 addChild:v2a];
+        Button v2b = [Button initWithRole:"primaryButton"];   [v2b setLabel:"Debug"];   [vl2 addChild:v2b];
+        Button v2c = [Button initWithRole:"primaryButton"];   [v2c setLabel:"Build"];   [vl2 addChild:v2c];
+        Button v2d = [Button initWithRole:"secondaryButton"]; [v2d setLabel:"Test"];    [vl2 addChild:v2d];
+        Button v2e = [Button initWithRole:"secondaryButton"]; [v2e setLabel:"Profile"]; [v2e setEnabled:false]; [vl2 addChild:v2e];
+        Button v2f = [Button initWithRole:"secondaryButton"]; [v2f setLabel:"Deploy"];  [v2f setEnabled:false]; [vl2 addChild:v2f];
+        Button v2g = [Button initWithRole:"secondaryButton"]; [v2g setLabel:"Publish"]; [v2g setEnabled:false]; [vl2 addChild:v2g];
+        [vl2 addChild:[Spacer init]];
+        [p3 addChild:vl2];
+
+        // Right: toolbar buttons stacked, gap=2
+        VerticalList vl3 = [VerticalList init];
+        [vl3 setGap:2];
+        Label vl3h = [Label initWithText:"Toolbar role, gap=2:"];
+        [vl3h applyRole:"label"];
+        [vl3 addChild:vl3h];
+        [vl3 addChild:[Spacer fixed:4]];
+        Button v3a = [Button initWithRole:"toolbarButton"]; [v3a setLabel:"^ Move Up"];   [vl3 addChild:v3a];
+        Button v3b = [Button initWithRole:"toolbarButton"]; [v3b setLabel:"v Move Down"]; [vl3 addChild:v3b];
+        Button v3c = [Button initWithRole:"toolbarButton"]; [v3c setLabel:"+ Add"];        [vl3 addChild:v3c];
+        Button v3d = [Button initWithRole:"toolbarButton"]; [v3d setLabel:"- Remove"];     [vl3 addChild:v3d];
+        Button v3e = [Button initWithRole:"toolbarButton"]; [v3e setLabel:"Duplicate"];    [vl3 addChild:v3e];
+        Button v3f = [Button initWithRole:"toolbarButton"]; [v3f setLabel:"Rename"];       [vl3 addChild:v3f];
+        Button v3g = [Button initWithRole:"toolbarButton"]; [v3g setLabel:"Refresh"];      [vl3 addChild:v3g];
+        [vl3 addChild:[Spacer init]];
+        [p3 addChild:vl3];
+
+        [tabs addTab:"VerticalList" panel:p3];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 4 — GridContainer
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p4 = [VerticalList init];
+        [p4 applyRole:"panel"];
+        [p4 setPadding:20];
+        [p4 setGap:0];
+
+        Label p4h = [Label initWithText:"GridContainer"];
+        [p4h applyRole:"heading"];
+        [p4 addChild:p4h];
+        [p4 addChild:[Spacer fixed:4]];
+        Label p4sub = [Label initWithText:"Same buttons laid out with different column counts — cells resize proportionally."];
+        [p4sub applyRole:"label"];
+        [p4 addChild:p4sub];
+        [p4 addChild:[Spacer fixed:14]];
+        [p4 addChild:[Divider init]];
+        [p4 addChild:[Spacer fixed:12]];
+
+        Label p4status = [Label initWithText:"Ready"];
+        [p4status applyRole:"label"];
+
+        // 2-column
+        Label p4l1 = [Label initWithText:"2 columns, gap=8:"];
+        [p4l1 applyRole:"label"];
+        [p4 addChild:p4l1];
+        [p4 addChild:[Spacer fixed:6]];
+        GridContainer g2 = [GridContainer initWithColumns:2 gap:8];
+        Button g2a = [Button initWithRole:"primaryButton"];   [g2a setLabel:"Connect"];    [g2a onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Connect"];
+        }];    [g2 addChild:g2a];
+        Button g2b = [Button initWithRole:"primaryButton"];   [g2b setLabel:"Disconnect"]; [g2b onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Disconnect"];
+        }]; [g2 addChild:g2b];
+        Button g2c = [Button initWithRole:"secondaryButton"]; [g2c setLabel:"Settings"];   [g2c onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Settings"];
+        }];   [g2 addChild:g2c];
+        Button g2d = [Button initWithRole:"secondaryButton"]; [g2d setLabel:"Help"];       [g2d onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Help"];
+        }];       [g2 addChild:g2d];
+        [p4 addChild:g2];
+        [p4 addChild:[Spacer fixed:14]];
+
+        // 4-column
+        Label p4l2 = [Label initWithText:"4 columns, gap=6:"];
+        [p4l2 applyRole:"label"];
+        [p4 addChild:p4l2];
+        [p4 addChild:[Spacer fixed:6]];
+        GridContainer g4 = [GridContainer initWithColumns:4 gap:6];
+        Button g4a = [Button initWithRole:"primaryButton"];   [g4a setLabel:"New"];     [g4a onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: New"];
+        }];     [g4 addChild:g4a];
+        Button g4b = [Button initWithRole:"primaryButton"];   [g4b setLabel:"Open"];    [g4b onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Open"];
+        }];    [g4 addChild:g4b];
+        Button g4c = [Button initWithRole:"primaryButton"];   [g4c setLabel:"Save"];    [g4c onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Save"];
+        }];    [g4 addChild:g4c];
+        Button g4d = [Button initWithRole:"primaryButton"];   [g4d setLabel:"Close"];   [g4d onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Close"];
+        }];   [g4 addChild:g4d];
+        Button g4e = [Button initWithRole:"secondaryButton"]; [g4e setLabel:"Cut"];     [g4e onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Cut"];
+        }];     [g4 addChild:g4e];
+        Button g4f = [Button initWithRole:"secondaryButton"]; [g4f setLabel:"Copy"];    [g4f onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Copy"];
+        }];    [g4 addChild:g4f];
+        Button g4g = [Button initWithRole:"secondaryButton"]; [g4g setLabel:"Paste"];   [g4g onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Paste"];
+        }];   [g4 addChild:g4g];
+        Button g4h = [Button initWithRole:"secondaryButton"]; [g4h setLabel:"Delete"];  [g4h onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Delete"];
+        }];  [g4 addChild:g4h];
+        Button g4i = [Button initWithRole:"toolbarButton"];   [g4i setLabel:"Undo"];    [g4i onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Undo"];
+        }];    [g4 addChild:g4i];
+        Button g4j = [Button initWithRole:"toolbarButton"];   [g4j setLabel:"Redo"];    [g4j onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Redo"];
+        }];    [g4 addChild:g4j];
+        Button g4k = [Button initWithRole:"toolbarButton"];   [g4k setLabel:"Find"];    [g4k onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Find"];
+        }];    [g4 addChild:g4k];
+        Button g4l = [Button initWithRole:"toolbarButton"];   [g4l setLabel:"Replace"]; [g4l onClick:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:"Grid: Replace"];
+        }]; [g4 addChild:g4l];
+        [p4 addChild:g4];
+        [p4 addChild:[Spacer fixed:14]];
+
+        // 6-column compact numpad (loop — generic status, avoids loop-local capture)
+        Label p4l3 = [Label initWithText:"6 columns, gap=4 (compact numpad-style):"];
+        [p4l3 applyRole:"label"];
+        [p4 addChild:p4l3];
+        [p4 addChild:[Spacer fixed:6]];
+        GridContainer g6 = [GridContainer initWithColumns:6 gap:4];
+        repeat 12 as ni {
+            Button gni = [Button initWithRole:"toolbarButton"];
+            Int num = ni + 1;
+            [gni setLabel:[num toString]];
+            [gni onClick:@(UIEvent)ev with:<p4status> do:{
+                [p4status setText:"Grid: numpad"];
+            }];
+            [g6 addChild:gni];
+        }
+        [p4 addChild:g6];
+
+        [p4 addChild:[Spacer init]];
+        [p4 addChild:[Divider init]];
+        [p4 addChild:[Spacer fixed:8]];
+        [p4 addChild:p4status];
+
+        [tabs addTab:"GridContainer" panel:p4];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 5 — ZStack
+        // ══════════════════════════════════════════════════════════════════
+        ZStack p5 = [ZStack init];
+        [p5 applyRole:"panel"];
+
+        Label p5hint = [Label initWithText:"Buttons at absolute flex positions — resize the window and watch them reflow."];
+        [p5hint applyRole:"label"];
+        [p5 addChild:p5hint flexX:0.02 flexY:0.02 flexW:0.96 flexH:0.06];
+
+        Label p5status = [Label initWithText:"Click any button"];
+        [p5status applyRole:"label"];
+
+        Button zTL = [Button initWithRole:"primaryButton"];
+        [zTL setLabel:"Top-Left"];
+        [zTL setTooltip:"flexX:0.01 flexY:0.10"];
+        [zTL onClick:@(UIEvent)ev with:<p5status> do:{
+            [p5status setText:"ZStack: Top-Left"];
+        }];
+        [p5 addChild:zTL flexX:0.01 flexY:0.10 flexW:0.18 flexH:0.08];
+
+        Button zTR = [Button initWithRole:"primaryButton"];
+        [zTR setLabel:"Top-Right"];
+        [zTR setTooltip:"flexX:0.81 flexY:0.10"];
+        [zTR onClick:@(UIEvent)ev with:<p5status> do:{
+            [p5status setText:"ZStack: Top-Right"];
+        }];
+        [p5 addChild:zTR flexX:0.81 flexY:0.10 flexW:0.18 flexH:0.08];
+
+        Button zBL = [Button initWithRole:"primaryButton"];
+        [zBL setLabel:"Bot-Left"];
+        [zBL setTooltip:"flexX:0.01 flexY:0.82"];
+        [zBL onClick:@(UIEvent)ev with:<p5status> do:{
+            [p5status setText:"ZStack: Bottom-Left"];
+        }];
+        [p5 addChild:zBL flexX:0.01 flexY:0.82 flexW:0.18 flexH:0.08];
+
+        Button zBR = [Button initWithRole:"primaryButton"];
+        [zBR setLabel:"Bot-Right"];
+        [zBR setTooltip:"flexX:0.81 flexY:0.82"];
+        [zBR onClick:@(UIEvent)ev with:<p5status> do:{
+            [p5status setText:"ZStack: Bottom-Right"];
+        }];
+        [p5 addChild:zBR flexX:0.81 flexY:0.82 flexW:0.18 flexH:0.08];
+
+        // D-pad cluster in centre
+        Button zC = [Button initWithRole:"secondaryButton"];
+        [zC setLabel:"Centre"];
+        [zC onClick:@(UIEvent)ev with:<p5status> do:{
+            [p5status setText:"ZStack: Centre"];
+        }];
+        [p5 addChild:zC flexX:0.38 flexY:0.44 flexW:0.24 flexH:0.08];
+
+        Button zCU = [Button initWithRole:"toolbarButton"];
+        [zCU setLabel:"Up"];
+        [zCU onClick:@(UIEvent)ev with:<p5status> do:{
+            [p5status setText:"ZStack: Up"];
+        }];
+        [p5 addChild:zCU flexX:0.44 flexY:0.34 flexW:0.12 flexH:0.08];
+
+        Button zCD = [Button initWithRole:"toolbarButton"];
+        [zCD setLabel:"Down"];
+        [zCD onClick:@(UIEvent)ev with:<p5status> do:{
+            [p5status setText:"ZStack: Down"];
+        }];
+        [p5 addChild:zCD flexX:0.44 flexY:0.54 flexW:0.12 flexH:0.08];
+
+        Button zCL = [Button initWithRole:"toolbarButton"];
+        [zCL setLabel:"Left"];
+        [zCL onClick:@(UIEvent)ev with:<p5status> do:{
+            [p5status setText:"ZStack: Left"];
+        }];
+        [p5 addChild:zCL flexX:0.30 flexY:0.44 flexW:0.10 flexH:0.08];
+
+        Button zCR = [Button initWithRole:"toolbarButton"];
+        [zCR setLabel:"Right"];
+        [zCR onClick:@(UIEvent)ev with:<p5status> do:{
+            [p5status setText:"ZStack: Right"];
+        }];
+        [p5 addChild:zCR flexX:0.60 flexY:0.44 flexW:0.10 flexH:0.08];
+
+        [p5 addChild:p5status flexX:0.01 flexY:0.92 flexW:0.98 flexH:0.06];
+
+        [tabs addTab:"ZStack" panel:p5];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 6 — Splitter
+        // ══════════════════════════════════════════════════════════════════
+        ZStack p6 = [ZStack init];
+
+        Splitter sp = [Splitter initHorizontal];
+        [sp setSplitRatio:0.5];
+        [sp setMinFirst:200];
+        [sp setMinSecond:200];
+        [sp setDividerWidth:6];
+
+        Label p6statusL = [Label initWithText:"—"];
+        [p6statusL applyRole:"label"];
+        Label p6statusR = [Label initWithText:"—"];
+        [p6statusR applyRole:"label"];
+
+        // Left pane
+        VerticalList spLeft = [VerticalList init];
+        [spLeft applyRole:"panel"];
+        [spLeft setPadding:16];
+        [spLeft setGap:8];
+        Label spLh = [Label initWithText:"Primary buttons (left pane)"];
+        [spLh applyRole:"heading"];
+        [spLeft addChild:spLh];
+        [spLeft addChild:[Spacer fixed:4]];
+        Label spLsub = [Label initWithText:"Drag the divider to resize."];
+        [spLsub applyRole:"label"];
+        [spLeft addChild:spLsub];
+        [spLeft addChild:[Spacer fixed:8]];
+        Button sp1 = [Button initWithRole:"primaryButton"]; [sp1 setLabel:"Action One"];   [sp1 onClick:@(UIEvent)ev with:<p6statusL> do:{
+            [p6statusL setText:"Left: Action One"];
+        }];   [spLeft addChild:sp1];
+        Button sp2 = [Button initWithRole:"primaryButton"]; [sp2 setLabel:"Action Two"];   [sp2 onClick:@(UIEvent)ev with:<p6statusL> do:{
+            [p6statusL setText:"Left: Action Two"];
+        }];   [spLeft addChild:sp2];
+        Button sp3 = [Button initWithRole:"primaryButton"]; [sp3 setLabel:"Action Three"]; [sp3 onClick:@(UIEvent)ev with:<p6statusL> do:{
+            [p6statusL setText:"Left: Action Three"];
+        }]; [spLeft addChild:sp3];
+        Button sp4 = [Button initWithRole:"primaryButton"]; [sp4 setLabel:"Action Four"];  [sp4 onClick:@(UIEvent)ev with:<p6statusL> do:{
+            [p6statusL setText:"Left: Action Four"];
+        }];  [spLeft addChild:sp4];
+        Button sp5 = [Button initWithRole:"primaryButton"]; [sp5 setLabel:"Action Five"];  [sp5 onClick:@(UIEvent)ev with:<p6statusL> do:{
+            [p6statusL setText:"Left: Action Five"];
+        }];  [spLeft addChild:sp5];
+        [spLeft addChild:[Spacer init]];
+        [spLeft addChild:p6statusL];
+        [sp setFirst:spLeft];
+
+        // Right pane: secondary + grid
+        VerticalList spRight = [VerticalList init];
+        [spRight applyRole:"panel"];
+        [spRight setPadding:16];
+        [spRight setGap:8];
+        Label spRh = [Label initWithText:"Secondary + 3-col Grid (right pane)"];
+        [spRh applyRole:"heading"];
+        [spRight addChild:spRh];
+        [spRight addChild:[Spacer fixed:8]];
+        GridContainer spGrid = [GridContainer initWithColumns:3 gap:6];
+        Button spg1 = [Button initWithRole:"secondaryButton"]; [spg1 setLabel:"Alpha"];   [spg1 onClick:@(UIEvent)ev with:<p6statusR> do:{
+            [p6statusR setText:"Grid: Alpha"];
+        }];   [spGrid addChild:spg1];
+        Button spg2 = [Button initWithRole:"secondaryButton"]; [spg2 setLabel:"Beta"];    [spg2 onClick:@(UIEvent)ev with:<p6statusR> do:{
+            [p6statusR setText:"Grid: Beta"];
+        }];    [spGrid addChild:spg2];
+        Button spg3 = [Button initWithRole:"secondaryButton"]; [spg3 setLabel:"Gamma"];   [spg3 onClick:@(UIEvent)ev with:<p6statusR> do:{
+            [p6statusR setText:"Grid: Gamma"];
+        }];   [spGrid addChild:spg3];
+        Button spg4 = [Button initWithRole:"secondaryButton"]; [spg4 setLabel:"Delta"];   [spg4 onClick:@(UIEvent)ev with:<p6statusR> do:{
+            [p6statusR setText:"Grid: Delta"];
+        }];   [spGrid addChild:spg4];
+        Button spg5 = [Button initWithRole:"secondaryButton"]; [spg5 setLabel:"Epsilon"]; [spg5 onClick:@(UIEvent)ev with:<p6statusR> do:{
+            [p6statusR setText:"Grid: Epsilon"];
+        }]; [spGrid addChild:spg5];
+        Button spg6 = [Button initWithRole:"secondaryButton"]; [spg6 setLabel:"Zeta"];    [spg6 onClick:@(UIEvent)ev with:<p6statusR> do:{
+            [p6statusR setText:"Grid: Zeta"];
+        }];    [spGrid addChild:spg6];
+        [spRight addChild:spGrid];
+        [spRight addChild:[Spacer init]];
+        [spRight addChild:p6statusR];
+        [sp setSecond:spRight];
+
+        [p6 addChild:sp flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+        [tabs addTab:"Splitter" panel:p6];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 7 — ScrollView
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p7 = [VerticalList init];
+        [p7 applyRole:"panel"];
+        [p7 setPadding:16];
+        [p7 setGap:0];
+
+        Label p7h = [Label initWithText:"ScrollView"];
+        [p7h applyRole:"heading"];
+        [p7 addChild:p7h];
+        [p7 addChild:[Spacer fixed:4]];
+        Label p7sub = [Label initWithText:"30 buttons in a vertical scroll area — mouse wheel to scroll, click any button."];
+        [p7sub applyRole:"label"];
+        [p7 addChild:p7sub];
+        [p7 addChild:[Spacer fixed:10]];
+
+        Int btnH = 34;
+        Int btnCount = 30;
+        ScrollView sv = [ScrollView initWithContentHeight:(btnH * btnCount + 8)];
+        [sv setStep:btnH];
+        [sv setScrollbarWidth:10];
+
+        VerticalList svContent = [VerticalList init];
+        [svContent applyRole:"panel"];
+        [svContent setPadding:4];
+        [svContent setGap:4];
+
+        Label p7status = [Label initWithText:"Scroll with mouse wheel · click any button"];
+        [p7status applyRole:"label"];
+
+        // Loop buttons — only capture outer-scope status label (safe)
+        repeat btnCount as bi {
+            Button sb = [Button initWithRole:"primaryButton"];
+            Int bnum = bi + 1;
+            [sb setLabel:("Button " ++ [bnum toString])];
+            [sb onClick:@(UIEvent)ev with:<p7status> do:{
+                [p7status setText:"ScrollView: button clicked"];
+            }];
+            [svContent addChild:sb];
+        }
+
+        [sv setChild:svContent];
+        [p7 addChild:sv];
+        [p7 addChild:[Spacer fixed:8]];
+        [p7 addChild:p7status];
+
+        [tabs addTab:"ScrollView" panel:p7];
+
+        // ── Assemble ──────────────────────────────────────────────────────
+        [win addChild:tabs flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        [win onKey:@(String)key with:<win> do:{
+            if (key == "Escape" || key == "Ctrl+Q" || key == "Ctrl+q") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

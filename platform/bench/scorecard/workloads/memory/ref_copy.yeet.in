@@ -1,0 +1,16 @@
+// yeet:allow-multiclass
+// Scorecard fixture — memory.ref_copy. One iteration stores two object references into a property (two retain/release pairs).
+// Checksum: "loop <3 * N>". @N@ is substituted.
+class Node { Int v = 0; }
+class Holder { Node ref = [Node init]; }
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Node a = [Node init]; a.v = 1;
+        Node b = [Node init]; b.v = 2;
+        Holder h = [Holder init];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { h.ref = a; total = total + h.ref.v; h.ref = b; total = total + h.ref.v; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

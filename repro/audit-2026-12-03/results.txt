@@ -1,0 +1,85 @@
+
+######## Yeet.Foundation.Crypto (optimised build)
+== C1 PBKDF2 speed: module vs OpenSSL (200000 iterations, 32 bytes)
+   module : 823.039 ms
+   openssl: 80.0984 ms
+   same output: 1   slowdown: 10.2753x
+   AES.encrypt: 762.49 ms, AES.decrypt: 731.859 ms
+== C2 iteration count truncated to 32 bits
+   pbkdf2(iterations=4294967297) == pbkdf2(iterations=1): 1
+   Password.hash:iterations:4294967297 took 0.007493 ms -> pbkdf2-sha256$4294967297$41a...
+   Password.verify of that hash with the right password: 0
+== C3 JWT.claimsActive on malformed / shadowed exp (1 = treated as active)
+   0  {"exp":1}
+   1  {"exp":"1"}
+   1  {"exp":null}
+   1  {"exp":99999999999999999999}
+   1  {"meta":{"exp":9999999999},"exp":1}
+   1  {"exp":9999999999,"exp":1}
+   (next line triggers signed overflow if UBSan is on)
+   1  {"nbf":INT64_MIN}
+   0  {"exp":INT64_MAX}
+== C4 Base64 / token malleability
+   decode("QUJD")           = 'ABC'
+   decode("QUJD=!!garbage!!") = 'ABC'
+   decode("QUI=")='AB' decode("QUJ=")='AB'
+   ES256 verify original            : 1
+   ES256 verify token + "=junk"     : 1
+   ES256 verify with whitespace in sig: 1
+   HS256 sign+verify with EMPTY key : 1
+== C5 OpenSSL error queue left dirty after a failed operation
+   verifyES256(wrong key) = 0, queue non-empty: 0
+   verifyRS256(bad PEM)   = 0, queue non-empty: 1
+   verifyRS256(wrong key) = 0, queue non-empty: 1
+   KeyPair.verify(RSA, wrong key) = 0, queue non-empty: 1
+   KeyPair.fromPrivatePEM(garbage) threw, queue non-empty: 1
+== C6 minted certificate and signature encoding
+   subject = /CN=evil.example\/O=Trusted Corp\/OU=Payments
+   minted cert SANs: 0
+   KeyPair.sign output (doc says base64): MEYCIQCrxV2JhgQYUf1H2gMJDuNDqqcDIBR9iHGR...
+
+######## Yeet.Foundation.Crypto (UBSan)
+platform/modules/Yeet.Foundation.Crypto/extern/yeet_foundation_crypto.cpp:892:61: runtime error: signed integer overflow: 9223372036854775807 + 60 cannot be represented in type 'long long int'
+platform/modules/Yeet.Foundation.Crypto/extern/yeet_foundation_crypto.cpp:1020:25: runtime error: signed integer overflow: 200000000000000 * 86400 cannot be represented in type 'long int'
+   threw: Certificate.selfSignedWith: notAfter: not a valid X.509 certificate
+
+######## Crypto -> TLS error-queue interaction
+   read after clean close, no crypto call in between : clean EOF (empty read)
+   same, after one failed JWT.verifyRS256 on the thread: EXCEPTION: TLSStream.readSome: TLS protocol error: error:1E08010C:DECODER routines::unsupported
+
+######## Yeet.Net.HTTP (optimised build)
+== H1 async POST body lifetime
+   sent 4096 x 'A'; server received 4096 bytes: 0 x 'A', 4096 x 'S' (other allocation), 0 other
+== H3 response headers after a redirect
+   sync : status 200, 12 header lines, first = 'HTTP/1.1 302 Found', header(Content-Type) = 'text/hop', header(X-Hop) = 'first'
+   async: status 200, 4 header lines, first = 'Server: BaseHTTP/0.6 Python/3.13.18', header(Content-Type) = 'text/final', header(X-Hop) = ''
+== H4 downloadToFile failure handling
+   200 KB to a full disk (/dev/full): returned normally, status 200
+   404 response: returned status 404, file now contains: '<html>404 not found</html>'
+   connection refused: threw, existing file now 0 bytes
+== H5 exception thrown by a StreamSink handler
+   propagated out through libcurl's C frames: handler failed on purpose
+== H7 HTTP.stream against an error response
+   401 response: returned normally, chunks=0, onDone called=0
+== H8 retries re-send a POST
+   final status 200 'charged', server saw 2 POSTs
+== H9 URL.withQuery and a fragment
+   http://h/page#section?k=v
+== H10 DELETE with a body
+
+######## Yeet.Net.HTTP (ASan / LSan / UBSan)
+==611==ERROR: AddressSanitizer: heap-use-after-free on address 0x521000005100 at pc 0x7f6ca36fb42e bp 0x7ffec876f170 sp 0x7ffec876e918
+READ of size 4096 at 0x521000005100 thread T0
+    #5 0x7f6ca3de76e6 in curl_multi_socket_action (/lib/x86_64-linux-gnu/libcurl.so.4+0x5f6e6) (BuildId: edc9dd4d52be73e2f229c1a1fe83ae7c7c465dab)
+SUMMARY: AddressSanitizer: 554050 byte(s) leaked in 700 allocation(s).
+SUMMARY: AddressSanitizer: 32706 byte(s) leaked in 57 allocation(s).
+platform/modules/Yeet.Net.HTTP/extern/yeet_net_http.cpp:445:85: runtime error: signed integer overflow: 9223372036854775807 * 1000 cannot be represented in type 'long int'
+   final status 200
+optimised build, same Retry-After input (caller timeout is the 30 s default):
+real	9m13.515s
+   (stopped by hand after 9 minutes: the process was inside clock_nanosleep with about
+    9,223,370,916 seconds — roughly 292 years — left to sleep; read with gdb. The sanitizer
+    build, given the same header, returned in 0.08 s.)
+
+Environment: g++ 13.3.0, x86-64, OpenSSL 3.0.13, libcurl 8.5.0, Python 3.13. libargon2 headers
+were not installed, so the argon2id paths were not built or exercised.

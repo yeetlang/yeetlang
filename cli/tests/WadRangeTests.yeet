@@ -1,0 +1,131 @@
+// Tests for version resolution against real (local) git repositories with
+// vX.Y.Z tags (imports design v0.14 M10/M11): `yeet wad load` picks the highest
+// published version satisfying a range, parks the wad at its flat dotted slot,
+// records the version and each requirer's constraint in the lock, re-resolves
+// a wad when a later requirer's range isn't met, and fails when no version
+// satisfies every requirer. No network: the repositories live under /tmp.
+import Yeet.CLI: CmdWad, Fetcher, LockFile, WadConflict, WadInfo, WadResolver;
+import Yeet.Foundation.OS: File, OS, Process;
+
+class WadRangeTests : YeetTest {
+
+    // A git repository of a wad `ns` with one commit per version in `versionsCsv`
+    // (each tagged vX.Y.Z); the yeet.json at each tag declares that version and
+    // the dependencies in `depsJson` ("" for none). Returns the repo path.
+    - (String) _repo:(String)tag ns:(String)ns versionsCsv:(String)versionsCsv depsJson:(String)depsJson {
+        String dir = ("/tmp/yeet_range_repo_" ++ tag);
+        [Fetcher removeTree:dir];
+        [Fetcher mkdirParents:(dir ++ "/src")];
+        [File write:"class Thing {\n}\n" toFile:(dir ++ "/src/Thing.yeet")];
+        [Process run:@["git", "init", "-q", "-b", "main"] directory:dir];
+        Array versions = [versionsCsv split:","];
+        repeat [versions count] as i {
+            String v = [versions at:i];
+            String wad = [depsJson length] > 0 ? (",\"wad\":{\"dependencies\":" ++ (depsJson ++ "}")) : "";
+            [File write:$"{{\"name\":\"w\",\"namespace\":\"{ns}\",\"version\":\"{v}\"{wad}}}\n"
+                  toFile:(dir ++ "/yeet.json")];
+            [Process run:@["git", "add", "-A"] directory:dir];
+            [Process run:@["git", "-c", "user.email=a@b.c", "-c", "user.name=t", "commit", "-qm", ("v" ++ v)] directory:dir];
+            [Process run:@["git", "tag", ("v" ++ v)] directory:dir];
+        }
+        return dir;
+    }
+
+    - (String) _project:(String)tag {
+        String root = ("/tmp/yeet_range_proj_" ++ tag);
+        [Fetcher removeTree:root];
+        [Fetcher mkdirParents:root];
+        [File write:"{\"name\":\"p\",\"namespace\":\"Proj\",\"version\":\"0.1.0\"}\n" toFile:(root ++ "/yeet.json")];
+        return root;
+    }
+
+    // ^1.0 against tags v1.0.0, v1.2.0, v2.0.0 picks 1.2.0 and parks the wad flat.
+    - (void) testRangePicksHighestSatisfyingAndParksFlat {
+        String repo = [self _repo:"pick" ns:"Test.Tagged" versionsCsv:"1.0.0,1.2.0,2.0.0" depsJson:""];
+        String root = [self _project:"pick"];
+        WadInfo info = [CmdWad fetch:repo ref:"" range:"^1.0" projRoot:root];
+        [self assert:info.ok message:("fetch by range succeeds: " ++ info.error)];
+        [self assert:(info.version == "1.2.0") message:("highest satisfying ^1.0 is 1.2.0, got " ++ info.version)];
+        [self assert:(info.ns == "Test.Tagged") message:"the root comes from the wad's yeet.json"];
+        [self assert:[OS isDirectory:(root ++ "/vendor/remote/Test.Tagged")] message:"parked at the flat dotted slot (M10)"];
+        [self assert:(![OS isDirectory:(root ++ "/vendor/remote/Test")]) message:"not nested as Test/Tagged"];
+        [self assert:[File exists:(root ++ "/vendor/remote/Test.Tagged/yeet.json")] message:"the wad's yeet.json is in the slot"];
+        [Fetcher removeTree:root];
+        [Fetcher removeTree:repo];
+    }
+
+    // No tag satisfies the range: a failure naming the tags.
+    - (void) testRangeWithNoCandidateFails {
+        String repo = [self _repo:"none" ns:"Test.Tagged" versionsCsv:"1.0.0,1.2.0" depsJson:""];
+        String root = [self _project:"none"];
+        WadInfo info = [CmdWad fetch:repo ref:"" range:"^3" projRoot:root];
+        [self assert:(!info.ok) message:"^3 has no candidate"];
+        [self assert:[info.error contains:"no published version"] message:("error names the problem: " ++ info.error)];
+        [self assert:[info.error contains:"1.2.0"] message:"error lists the published versions"];
+        [self assert:(![OS isDirectory:(root ++ "/vendor/remote/Test.Tagged")]) message:"nothing vendored on failure"];
+        [Fetcher removeTree:root];
+        [Fetcher removeTree:repo];
+    }
+
+    // A diamond: the project wants A ^1.0 (→ 1.2.0 vendored); a later requirer
+    // wants ~1.0 → A is re-resolved to 1.0.0, the highest satisfying both, and
+    // the lock records both constraints and the new version.
+    - (void) testLaterRequirerReResolvesToHighestSatisfyingAll {
+        String repo = [self _repo:"diamond" ns:"Test.Tagged" versionsCsv:"1.0.0,1.2.0,2.0.0" depsJson:""];
+        String root = [self _project:"diamond"];
+        LockFile lf = [LockFile loadOrCreate:(root ++ "/yeet.lock")];
+        WadResolver st = [WadResolver init];
+        Int rc = [CmdWad ensureDep:"Test.Tagged" source:repo version:"^1.0" ref:"" requiredBy:[LockFile rootRequirer]
+                         projRoot:root lock:lf state:st];
+        [self assert:(rc == 0) message:"first requirer resolves"];
+        [self assert:([lf versionFor:"Test.Tagged"] == "1.2.0") message:"^1.0 alone gives 1.2.0"];
+
+        rc = [CmdWad ensureDep:"Test.Tagged" source:repo version:"~1.0" ref:"" requiredBy:"Test.Other"
+                   projRoot:root lock:lf state:st];
+        [self assert:(rc == 0) message:"a second, tighter requirer reconciles"];
+        [self assert:([lf versionFor:"Test.Tagged"] == "1.0.0") message:("re-resolved to 1.0.0, got " ++ [lf versionFor:"Test.Tagged"])];
+        [self assert:([lf constraintFor:"Test.Tagged" by:[LockFile rootRequirer]] == "^1.0") message:"the project's constraint is kept"];
+        [self assert:([lf constraintFor:"Test.Tagged" by:"Test.Other"] == "~1.0") message:"the second requirer's constraint is recorded"];
+        [self assert:([lf requirerCount:"Test.Tagged"] == 2) message:"two requirers"];
+        String vendored = [File readAll:(root ++ "/vendor/remote/Test.Tagged/yeet.json")];
+        [self assert:[vendored contains:"\"version\":\"1.0.0\""] message:"the slot holds the re-resolved version"];
+
+        // ^2 can't hold together with ^1.0 and ~1.0: a hard error, nothing changed.
+        rc = [CmdWad ensureDep:"Test.Tagged" source:repo version:"^2" ref:"" requiredBy:"Test.Third"
+                   projRoot:root lock:lf state:st];
+        [self assert:(rc == 1) message:"incompatible majors are a hard error (M11)"];
+        // C01.1 Tier 2: the failure also records a structured conflict naming every requirer.
+        WadConflict? cf = st.conflict;
+        [self assert:(cf != null) message:"a structured conflict was recorded on the resolver state"];
+        [self assert:((cf.?kind ?? "") == "Unsatisfiable") message:"conflict kind is Unsatisfiable"];
+        String cj = [?cf json] ?? "";
+        [self assert:[cj contains:"Test.Third"] message:"conflict JSON names the failing requirer"];
+        [self assert:[cj contains:"\"kind\":\"Unsatisfiable\""] message:"conflict JSON is machine-readable"];
+        [self assert:([lf versionFor:"Test.Tagged"] == "1.0.0") message:"the lock is untouched by the failed requirer"];
+        [Fetcher removeTree:root];
+        [Fetcher removeTree:repo];
+    }
+
+    // A transitive dependency sits beside its requirer in the one vendor/ (flat,
+    // M10), and the lock records who requires what.
+    - (void) testTransitiveDependencyIsFlat {
+        String leaf = [self _repo:"leaf" ns:"Test.Leaf" versionsCsv:"0.4.0,0.4.1" depsJson:""];
+        String deps = ("{\"Test.Leaf\":{\"source\":\"" ++ (leaf ++ "\",\"version\":\"~0.4\"}}"));
+        String top  = [self _repo:"top" ns:"Test.Top" versionsCsv:"1.0.0" depsJson:deps];
+        String root = [self _project:"flat"];
+        LockFile lf = [LockFile loadOrCreate:(root ++ "/yeet.lock")];
+        WadResolver st = [WadResolver init];
+        Int rc = [CmdWad ensureDep:"Test.Top" source:top version:"^1" ref:"" requiredBy:[LockFile rootRequirer]
+                         projRoot:root lock:lf state:st];
+        [self assert:(rc == 0) message:"the closure resolves"];
+        [self assert:[OS isDirectory:(root ++ "/vendor/remote/Test.Top")] message:"Test.Top at its slot"];
+        [self assert:[OS isDirectory:(root ++ "/vendor/remote/Test.Leaf")] message:"Test.Leaf beside it, not nested"];
+        [self assert:(![OS isDirectory:(root ++ "/vendor/remote/Test.Top/vendor")]) message:"no nested vendor/"];
+        [self assert:([lf versionFor:"Test.Leaf"] == "0.4.1") message:"~0.4 picks 0.4.1"];
+        [self assert:([lf constraintFor:"Test.Leaf" by:"Test.Top"] == "~0.4") message:"the requirer edge carries its constraint"];
+        [self assert:([lf pathFor:"Test.Leaf"] == "vendor/remote/Test.Leaf") message:"the lock records the flat slot"];
+        [Fetcher removeTree:root];
+        [Fetcher removeTree:top];
+        [Fetcher removeTree:leaf];
+    }
+}

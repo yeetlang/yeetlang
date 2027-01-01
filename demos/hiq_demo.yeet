@@ -1,0 +1,95 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Divider, Label, ScrollView, Spacer, TextInput, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"High-Impact Features Demo" width:600 height:520];
+        [win setMinSize:480 height:400];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:24];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"High-Impact Features"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        [root addChild:[Spacer fixed:16]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:12]];
+
+        // ── TextInput with working cursor ─────────────────────────────────
+        Label inputLabel = [Label initWithText:"TextInput — arrow keys, Home, End, Delete, Esc to close:"];
+        [inputLabel applyRole:"label"];
+        [root addChild:inputLabel];
+        [root addChild:[Spacer fixed:6]];
+
+        TextInput input = [TextInput initWithRole:"textInput"];
+        [input setPlaceholder:"Type here — use arrow keys, Home, End, Delete"];
+        [input onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"input.submitted" payload:ev.stringValue];
+        }];
+        [root addChild:input];
+
+        [root addChild:[Spacer fixed:16]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:12]];
+
+        // ── ScrollView with visible scrollbar ─────────────────────────────
+        Label scrollLabel = [Label initWithText:"ScrollView — scroll wheel or drag window to see all items:"];
+        [scrollLabel applyRole:"label"];
+        [root addChild:scrollLabel];
+        [root addChild:[Spacer fixed:6]];
+
+        ScrollView sv = [ScrollView init];
+        // Content height: 10 labels × 29px + 9 gaps × 4px + 16px padding = 342px
+        [sv setContentHeight:600];
+
+        VerticalList scrollContent = [VerticalList init];
+        [scrollContent applyRole:"panel"];
+        [scrollContent setGap:4];
+        [scrollContent setPadding:8];
+        [scrollContent addChild:[Label initWithText:"Item 1 — scroll down to see more"]];
+        [scrollContent addChild:[Label initWithText:"Item 2"]];
+        [scrollContent addChild:[Label initWithText:"Item 3"]];
+        [scrollContent addChild:[Label initWithText:"Item 4"]];
+        [scrollContent addChild:[Label initWithText:"Item 5"]];
+        [scrollContent addChild:[Label initWithText:"Item 6"]];
+        [scrollContent addChild:[Label initWithText:"Item 7"]];
+        [scrollContent addChild:[Label initWithText:"Item 8"]];
+        [scrollContent addChild:[Label initWithText:"Item 9"]];
+        [scrollContent addChild:[Label initWithText:"Item 10 — bottom"]];
+        [sv setChild:scrollContent];
+
+        // Give ScrollView a fixed height so it doesn't collapse
+        [root addChild:sv];
+
+        [root addChild:[Spacer fixed:12]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:10]];
+
+        // ── Status ────────────────────────────────────────────────────────
+        Label status = [Label initWithText:"Submitted: (none)  —  Press Esc to close"];
+        [status applyRole:"label"];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        // Key handler: pass to TextInput, but also handle Escape to close
+        [win onKey:@(UIEvent)event with:<win, input> do:{
+            if (event.stringValue == "Escape") {
+                [win close];
+            }
+            [input handleKey:event.stringValue];
+        }];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<status> do:{
+            if (msg.key == "input.submitted") {
+                [status setText:("Submitted: " ++ msg.payload)];
+            }
+        }];
+
+        [win run];
+    }
+}

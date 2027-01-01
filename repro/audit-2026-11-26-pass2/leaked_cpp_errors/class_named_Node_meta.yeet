@@ -1,0 +1,13 @@
+// yeet:allow-multiclass
+class Value { Int v; }
+class Std { Int v; }
+class Lane { Int v; }
+class Exception2 { Int v; }
+class Node_meta { Int v; }
+class Node { Int v; }
+class Main {
+    + (void) main {
+        Value v = [Value init]; Node n = [Node init]; Node_meta m = [Node_meta init];
+        [[Console stdout] writeLine:$"{v.v} {n.v} {m.v}"];
+    }
+}

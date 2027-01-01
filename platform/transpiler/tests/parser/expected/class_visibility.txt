@@ -1,0 +1,30 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Node' protocols=[] superclass=None @L1:1
+      members:
+        PropertyDecl name='value' is_const=False is_readonly=False default_value=None is_class_const=False @L2:5
+          type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:5
+        VisibilityBlock visibility='private' @L4:5
+          members:
+            PropertyDecl name='_secret' is_const=False is_readonly=False default_value=None is_class_const=False @L5:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L5:9
+        VisibilityBlock visibility='protected' @L8:5
+          members:
+            PropertyDecl name='_shared' is_const=False is_readonly=False default_value=None is_class_const=False @L9:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L9:9
+        WeakBlock @L12:5
+          members:
+            PropertyDecl name='parent' is_const=False is_readonly=False default_value=None is_class_const=False @L13:9
+              type_annotation: TypeAnnotation name='Node' nullable=False is_do=False element_type='' @L13:9
+        StrongBlock @L16:5
+          members:
+            PropertyDecl name='child' is_const=False is_readonly=False default_value=None is_class_const=False @L17:9
+              type_annotation: TypeAnnotation name='Node' nullable=False is_do=False element_type='' @L17:9
+        ComputedPropertyDecl name='doubled' setter_param='v' @L20:5
+          type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L20:14
+          getter:
+            ReturnStatement @L21:15
+              value: NameExpr name='value' @L21:22
+          setter:
+            VarDecl name='value' type_annotation=None is_const=False @L22:18
+              value: NameExpr name='v' @L22:26

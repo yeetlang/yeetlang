@@ -1,0 +1,6 @@
+class App {
+    + (void) main {
+        const Int k;
+        k = 1;
+    }
+}

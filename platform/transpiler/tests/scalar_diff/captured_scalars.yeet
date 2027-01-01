@@ -1,0 +1,65 @@
+// yeet:allow-multiclass
+// scalar_diff corpus — captured scalars.
+//
+// A scalar local or parameter that a closure captures under its own name (`with:<total>`) is
+// carried raw : the closure holds a reference to it when it runs in the creating
+// frame, a copy when it outlives it. Before, "captured" always meant a Value. This program reads
+// and writes captured Ints, Floats and Bools through every in-frame closure shape — a plain
+// lambda, a value-returning one, a nested one, one whose body names the receiver as `self`, a
+// captured parameter, a captured repeat index, checked overflow on a captured Int — and must
+// print the same thing in both carriers.
+class Probe {
+    + (Int) scaled:(Int)factor over:(Array#Int)xs {
+        Int total = 0;
+        [xs forEach:@(Int)v with:<total, factor> do:{ total = total + v * factor; }];
+        return total;
+    }
+    + (Float) mean:(Array#Int)xs scale:(Float)k {
+        Float sum = 0.0; Int n = 0;
+        [xs forEach:@(Int)v with:<sum, n, k> do:{ sum = sum + v * k; n = n + 1; }];
+        return sum / n;
+    }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Array#Int xs = @[1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        Int total = 0; Float acc = 0.0; Bool sawBig = false; Int hits = 0;
+        [xs forEach:@(Int)v with:<total, acc, sawBig, hits> do:{
+            total = total + v;
+            acc = acc + v * 0.5;
+            if (v > 8) { sawBig = true; hits = hits + 1; }
+        }];
+        [out writeLine:$"accumulate total={total} acc={acc} sawBig={sawBig} hits={hits}"];
+        Int limit = 6; Int bump = 100; Float half = 0.5;
+        Array#Int big = [xs filter:@(Int)v with:<limit> do:{ return v > limit; }];
+        Array#Int more = [xs map:@(Int)v with:<bump> do:{ return v + bump; }];
+        [out writeLine:$"read-only big={[big count]} more0={[more at:0]} more9={[more at:9]} half={half}"];
+        [out writeLine:$"parameters scaled={[Probe scaled:3 over:xs]} mean={[Probe mean:xs scale:half]}"];
+        Int grid = 0;
+        repeat 3 as r {
+            [xs forEach:@(Int)v with:<grid, r> do:{
+                Int inner = 0;
+                Array#Int two = @[1, 2];
+                [two forEach:@(Int)w with:<inner, v> do:{ inner = inner + w * v; }];
+                grid = grid + inner * (r + 1);
+            }];
+        }
+        [out writeLine:$"nested grid={grid}"];
+        Int withSelf = 0;
+        [xs forEach:@(Int)v with:<withSelf> do:{ withSelf = withSelf + v + [self count]; }];
+        [out writeLine:$"owner withSelf={withSelf}"];
+        Int huge = 9223372036854775800;
+        Bool caught = false;
+        try { [xs forEach:@(Int)v with:<huge> do:{ huge = huge + v; }]; } catch:(Exception)e { caught = true; }
+        [out writeLine:$"overflow caught={caught} huge={huge}"];
+        Int exact = 9007199254740993;                    // 2^53 + 1: an Int a double cannot hold
+        [xs forEach:@(Int)v with:<exact> do:{ exact = exact + 2; }];
+        [out writeLine:$"exact={exact} rem={exact % 10}"];
+        Int twice = 0;                                   // captured by two closures, read between them
+        [xs forEach:@(Int)v with:<twice> do:{ twice = twice + v; }];
+        Int between = twice * 2;
+        [xs forEach:@(Int)v with:<twice, between> do:{ twice = twice + between; }];
+        [out writeLine:$"twice={twice} between={between}"];
+    }
+}

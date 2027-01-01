@@ -1,0 +1,30 @@
+##### db1
+== a message that arrives in two pieces, either side of a timeout
+   waitSignal:100, then waitSignal:2000 twice                 -> nothing; nothing; nothing
+== a big-endian message (the format allows either byte order), then a little-endian one
+   waitSignal:2000 twice                                      -> nothing; nothing
+== hostile bodies
+   an array of empty structs, signature a(), 8 bytes          -> OUT OF MEMORY (std::bad_alloc under a 4 GiB limit)
+   an array of 32 MiB of bytes, signature ay                  -> OUT OF MEMORY (std::bad_alloc under a 4 GiB limit)
+   signature ss, but the body holds one string                -> delivered with 2 argument(s): "only", ""
+   a header that is not a D-Bus message at all                -> nothing; isConnected=true
+== timeouts
+   waitSignal:0 on a quiet connection                         -> nothing after 6000 ms
+   waitSignal:300 while replies to nobody keep arriving       -> nothing after 3006 ms
+   connecting to a socket that accepts and says nothing       -> HANGS (stopped by the probe after 8 s)
+== the peer goes away
+   emitSignal … send after the bus has closed the connection -> PROCESS KILLED
+##### db2
+== arguments the bus does not accept
+   addString: text with a NUL byte in it              -> reply: org.yeet.Timeout; then the NEXT call on the connection fails (org.yeet.Timeout), isConnected=true
+   addString: bytes that are not UTF-8                -> reply: org.yeet.Timeout; then the NEXT call on the connection fails (org.yeet.Timeout), isConnected=true
+   addObjectPath: "not a path"                        -> reply: org.yeet.Timeout; then the NEXT call on the connection fails (org.yeet.Timeout), isConnected=true
+   call … member "Bad Member!"                      -> reply: org.yeet.Timeout; then the NEXT call on the connection fails (org.yeet.Timeout), isConnected=true
+   emitSignal on interface "nodots"                   -> sent; then the NEXT call on the connection fails (org.yeet.Timeout), isConnected=true
+   addByte:300, addInt32:5000000000                   -> accepted (they go out as 44 and 705032704)
+   addMatch: "this is not a rule"                     -> returned normally
+== a call that arrives while its target is waiting for something else
+   B calls A while A is in waitSignal:, then A nextCall: -> A never sees the call; B's call FAILS with org.yeet.Timeout after 5200 ms
+##### dbfuzz
+==2803==ERROR: AddressSanitizer: out of memory: allocator is trying to allocate 0x2c0000000 bytes
+   exit status 1

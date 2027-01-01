@@ -1,0 +1,11 @@
+# Scorecard fixture — python.list_sum. The same pass as python.list_foreach written with the
+# built-in sum(), which runs the loop in C. @N@ is substituted.
+def main():
+    xs = list(range(1024))
+    total = 0
+    for _ in range(@N@):
+        total += sum(xs)
+    print(f"loop {total}")
+
+
+main()

@@ -1,0 +1,3 @@
+test_observe.cpp                   35 test cases, 0 failed; 2195 assertions
+test_observe_trace.cpp             23 test cases, 0 failed; 40141 assertions
+test_logging.cpp                   6 test cases, 0 failed; 25 assertions

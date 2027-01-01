@@ -1,0 +1,6 @@
+{
+  "name": "package_test",
+  "namespace": "PackageTest",
+  "version": "0.1.0",
+  "targets": { "_": { "input": "main.yeet", "output": "package_test" } }
+}

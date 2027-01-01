@@ -1,0 +1,6 @@
+// a closure's body is a block.
+class Bad {
+    - (void) f:(Array#Int)xs {
+        [xs forEach:@(Int)x do:5];
+    }
+}

@@ -1,0 +1,65 @@
+// FileInfoTests — FS-3 file metadata via stat/lstat: size, isFile/isDirectory,
+// mode bits, modified/changed times, symlink flag, and directory metadata.
+// Migrated from platform/tests/fileinfo_test.yeet (app-style -> YeetTest).
+
+import Yeet.Foundation.OS: File, FileInfo;
+
+class FileInfoTests : YeetTest {
+
+    // stat size matches bytes written, and type flags are correct for a file
+    - (void) testStatSizeAndType {
+        String p = "/tmp/yeet_fs3_meta.txt";
+        File w = [File openForWriting:p];
+        [w write:"hello"];   // 5 bytes
+        [w close];
+        FileInfo info = [File stat:p];
+        [self assert:([info size] == 5) message:"stat size matches bytes written"];
+        [self assert:([info isFile] == true) message:"regular file reports isFile"];
+        [self assert:([info isDirectory] == false) message:"regular file is not a directory"];
+        [File delete:p];
+    }
+
+    // mode bits and timestamps are populated
+    - (void) testStatModeAndTimes {
+        String p = "/tmp/yeet_fs3_modes.txt";
+        File w = [File openForWriting:p];
+        [w write:"hello"];
+        [w close];
+        FileInfo info = [File stat:p];
+        [self assert:([info mode] > 0) message:"mode bits are populated"];
+        [self assert:([info modifiedTime] > 0) message:"mtime is populated"];
+        [self assert:([info changedTime] > 0) message:"ctime is populated"];
+        [File delete:p];
+    }
+
+    // [File modifiedTime:] is a Unix timestamp and agrees with FileInfo's.
+    // (It used to read std::filesystem's clock, ~6.4e9 s off under libstdc++.)
+    - (void) testModifiedTimeMatchesStat {
+        String p = "/tmp/yeet_fs_mtime_match.txt";
+        [File write:"x" toFile:p];
+        const a = [File modifiedTime:p];
+        const b = [[File stat:p] modifiedTime];
+        [self assert:(a == b) message:"File modifiedTime: agrees with FileInfo modifiedTime"];
+        [self assert:(a > 1600000000) message:"modifiedTime: is a Unix timestamp (after 2020)"];
+        [File delete:p];
+    }
+
+    // lstat on a regular file: not a symlink, still a file
+    - (void) testLstatRegularFile {
+        String p = "/tmp/yeet_fs3_lstat.txt";
+        File w = [File openForWriting:p];
+        [w write:"hello"];
+        [w close];
+        FileInfo li = [File lstat:p];
+        [self assert:([li isSymlink] == false) message:"lstat on a regular file is not a symlink"];
+        [self assert:([li isFile] == true) message:"lstat on a regular file reports isFile"];
+        [File delete:p];
+    }
+
+    // directory metadata
+    - (void) testDirectoryMetadata {
+        FileInfo d = [File stat:"/tmp"];
+        [self assert:([d isDirectory] == true) message:"directory reports isDirectory"];
+        [self assert:([d isFile] == false) message:"directory is not a regular file"];
+    }
+}

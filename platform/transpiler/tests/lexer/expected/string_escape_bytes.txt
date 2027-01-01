@@ -1,0 +1,5 @@
+Token(STRING, 'high\udcff\udc80bytes', L1:1)
+Token(NEWLINE, '\\n', L1:20)
+Token(STRING, 'octal\udcff\udc80', L2:1)
+Token(NEWLINE, '\\n', L2:16)
+Token(EOF, '', L3:1)

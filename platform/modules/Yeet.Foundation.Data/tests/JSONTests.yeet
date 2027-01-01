@@ -1,0 +1,342 @@
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File;
+import Yeet.Core: Exception;
+
+
+// ── JSONTest ──────────────────────────────────────────────────────────────────
+
+class JSONTests : YeetTest {
+
+    // ADV-§5: \uXXXX escapes now decode to UTF-8 (previously became '?').
+    - (void) testUnicodeEscapes {
+        const o = [JSON parse:"{\"s\":\"caf\\u00e9\"}"];
+        [self assert:(([?[o at:"s"] stringValue] ?? "") == ("café")) message:"\\u00e9 decodes to é"];
+        // UTF-16 surrogate pair 😀 = U+1F600 😀
+        const e = [JSON parse:"{\"e\":\"\\uD83D\\uDE00\"}"];
+        [self assert:(([?[e at:"e"] stringValue] ?? "") == ("😀")) message:"surrogate pair decodes"];
+    }
+
+    // ADV-§5: a lone '-' with no digits is now rejected instead of stored as a bogus number.
+    - (void) testMalformedNumberRejected {
+        Bool threw = false;
+        try {
+            const bad = [JSON parse:"{\"n\":-}"];
+        } catch:(Exception)ex {
+            threw = true;
+        }
+        [self assert:threw message:"lone '-' is rejected"];
+    }
+
+    - (void) testJSON {
+        // ── parse — scalar values ──
+        const obj = [JSON parse:"{\"name\":\"yeet\",\"version\":2,\"stable\":true,\"ratio\":3.14}"];
+        [self assert:(([?[obj at:"name"]    stringValue] ?? "") == ("yeet")) message:"stringValue"];
+        [self assert:(([?[obj at:"version"] intValue]    ?? 0) == (2)) message:"intValue"];
+        [self assert:([?[obj at:"stable"] boolValue]  ?? false) message:"boolValue"];
+        Float __ef0 = ([?[obj at:"ratio"]   floatValue]  ?? 0.0) - (3.14);
+        [self assert:([__ef0 abs] < 0.0001) message:"floatValue"];
+
+        // ── parse — nested object ──
+        const nested = [JSON parse:"{\"user\":{\"name\":\"alice\",\"age\":30}}"];
+        const user   = [nested at:"user"];
+        [self assert:(([?[?user at:"name"] stringValue] ?? "") == ("alice")) message:"nested string"];
+        [self assert:(([?[?user at:"age"]  intValue]    ?? 0) == (30)) message:"nested int"];
+
+        // ── parse — array ──
+        const withArr = [JSON parse:"{\"tags\":[\"fast\",\"typed\",\"fun\"]}"];
+        const tags = [withArr childrenAt:"tags"];
+        [self assert:(([tags count]) == (3)) message:"array children count"];
+
+        // ── has / hasKey / at (missing) ──
+        [self assert:([obj has:"name"]) message:"has — exists"];
+        [self assert:(([obj has:"nope"]) == false) message:"has — missing"];
+        [self assert:([obj hasKey:"version"]) message:"hasKey — exists"];
+        [self assert:(([obj hasKey:"nope"]) == false) message:"hasKey — missing"];
+
+        // ── keys / count ──
+        const keys = [obj keys];
+        [self assert:(([keys count]) == (4)) message:"keys count"];
+        [self assert:(([obj count]) == (4)) message:"count"];
+
+        // ── stringify ──
+        const simple = [JSON parse:"{\"x\":1}"];
+        const back   = [JSON stringify:simple];
+        [self assert:([back contains:"\"x\""]) message:"stringify contains x"];
+        [self assert:([back contains:"1"]) message:"stringify contains 1"];
+
+        // ── stringify with indent ──
+        const pretty = [JSON stringify:simple indent:2];
+        [self assert:([pretty contains:"\n"]) message:"pretty has newline"];
+
+        // ── DataTree.init ──
+        const dt = [DataTree init];
+        [dt set:"greeting" to:"hello"];
+        [self assert:(([?[dt at:"greeting"] stringValue] ?? "") == ("hello")) message:"set/get round trip"];
+
+        // ── countAt / keysAt ──
+        const multi = [JSON parse:"{\"a\":1,\"b\":2,\"c\":3}"];
+        [self assert:(([multi countAt:""]) == (3)) message:"countAt root"];
+
+        // ── DataTree set:to: / remove: ──
+        const dt2 = [DataTree init];
+        [dt2 set:"x" to:"hello"];
+        [dt2 set:"y" to:"world"];
+        [self assert:(([?[dt2 at:"x"] stringValue] ?? "") == ("hello")) message:"set and get"];
+        [self assert:(([dt2 count]) == (2)) message:"count after 2 sets"];
+        [dt2 remove:"x"];
+        [self assert:([dt2 at:"x"] == null) message:"after remove — x gone"];
+        [self assert:(([dt2 count]) == (1)) message:"count after remove"];
+
+        // ── children / childrenAt ──
+        const arr2 = [JSON parse:"{\"items\":[1,2,3]}"];
+        const ch   = [arr2 childrenAt:"items"];
+        [self assert:(([ch count]) == (3)) message:"childrenAt count"];
+
+        // ── describe ──
+        const desc = [obj describe];
+        [self assert:([desc length] > 0) message:"describe not empty"];
+
+        // ── traverse:ancestors:do: ──
+        const tree2 = [JSON parse:"{\"a\":{\"b\":1,\"c\":2}}"];
+        Int visitCount = 0;
+        [tree2 traverse:@(DataTree)node ancestors:(Array)ancestors with:<visitCount> do:{
+            visitCount = visitCount + 1;
+            return true;
+        }];
+        [self assert:(visitCount > 0) message:"traverse visited nodes"];
+
+        // ── parse — array of objects ──
+        const usersJson = "{\"users\":[{\"name\":\"alice\",\"age\":30},{\"name\":\"bob\",\"age\":25}]}";
+        const usersDoc  = [JSON parse:usersJson];
+        const userArr   = [usersDoc childrenAt:"users"];
+        [self assert:(([userArr count]) == (2)) message:"array of objects count"];
+        const alice = [userArr at:0];
+        const aliceName = [[alice at:"name"] stringValue] ?? "";
+        const aliceAge  = [[alice at:"age"]  intValue]    ?? 0;
+        [self assert:((aliceName) == ("alice")) message:"first object name"];
+        [self assert:((aliceAge) == (30)) message:"first object age"];
+        const bob = [userArr at:1];
+        [self assert:(([[bob at:"name"] stringValue] ?? "") == ("bob")) message:"second object name"];
+        [self assert:(([[bob at:"age"]  intValue]    ?? 0) == (25)) message:"second object age"];
+
+        // ── parse — null value ──
+        const withNull = [JSON parse:"{\"x\":null,\"y\":42}"];
+        // JSON null: the key EXISTS — at: returns a DataTree node, not null itself.
+        // It's the typed accessors (stringValue, intValue, etc.) that return null.
+        const xNode = [withNull at:"x"];
+        [self assert:((xNode == null) == false) message:"null JSON — key is present"];
+        // Typed accessors on a null node return null — ?? fallback fires
+        const xStr = [?[withNull at:"x"] stringValue] ?? "was-null";
+        [self assert:((xStr) == ("was-null")) message:"null value stringValue → null"];
+        const xInt = [?[withNull at:"x"] intValue] ?? -99;
+        [self assert:((xInt) == (-99)) message:"null value intValue → null"];
+        // Non-null key beside the null key works normally
+        [self assert:(([?[withNull at:"y"] intValue] ?? 0) == (42)) message:"non-null beside null"];
+
+        // ── parse/stringify round-trip ──
+        const rtDoc   = [JSON parse:"{\"name\":\"yeet\",\"version\":2}"];
+        const rtStr   = [JSON stringify:rtDoc];
+        const rtDoc2  = [JSON parse:rtStr];
+        [self assert:(([?[rtDoc2 at:"name"]    stringValue] ?? "") == ("yeet")) message:"round-trip string value"];
+        [self assert:(([?[rtDoc2 at:"version"] intValue]    ?? 0) == (2)) message:"round-trip int value"];
+
+        // ── parse — invalid JSON ──
+        Bool parseCaught = false;
+        try {
+            const bad = [JSON parse:"{ invalid json }"];
+        } catch:(ParseException)e {
+            parseCaught = true;
+        } catch:(Exception)e {
+            parseCaught = true;
+        }
+        [self assert:(parseCaught) message:"invalid JSON throws"];
+
+        // ── Zoology hierarchy — dot-path, deep nesting, mixed types ──────
+
+        const zoo = [JSON parse:[File readAll:"zoology.json"]];
+
+        // ── zoology — top-level scalars ──
+        [self assert:(([?[zoo at:"kingdom"] stringValue] ?? "") == ("Animalia")) message:"kingdom"];
+        [self assert:(([?[zoo at:"estimated_species"] intValue] ?? 0) == (8700000)) message:"estimated_species"];
+        [self assert:([?[zoo at:"peer_reviewed"] boolValue] ?? false) message:"peer_reviewed"];
+        [self assert:([zoo has:"phyla"]) message:"has phyla"];
+        [self assert:(([zoo has:"genus"]) == false) message:"no spurious key"];
+
+        // ── zoology — dot-path 2 levels (vertebrate flag) ──
+        const chordVert  = [?[zoo at:"phyla.chordata.vertebrate"]   boolValue] ?? false;
+        const arthroVert = [?[zoo at:"phyla.arthropoda.vertebrate"] boolValue] ?? true;
+        const mollVert   = [?[zoo at:"phyla.mollusca.vertebrate"]   boolValue] ?? true;
+        [self assert:(chordVert) message:"chordata vertebrate"];
+        [self assert:((arthroVert) == false) message:"arthropoda not vertebrate"];
+        [self assert:((mollVert) == false) message:"mollusca not vertebrate"];
+
+        // ── zoology — dot-path 3 levels (class data) ──
+        const mamName  = [?[zoo at:"phyla.chordata.mammalia.common_name"]    stringValue] ?? "";
+        const mamCount = [?[zoo at:"phyla.chordata.mammalia.approx_species"] intValue]   ?? 0;
+        const mamMass  = [?[zoo at:"phyla.chordata.mammalia.avg_mass_kg"]    floatValue] ?? 0.0;
+        const mamWarm  = [?[zoo at:"phyla.chordata.mammalia.warm_blooded"]   boolValue]  ?? false;
+        [self assert:((mamName) == ("Mammals")) message:"mammalia name"];
+        [self assert:((mamCount) == (5500)) message:"mammalia species"];
+        Float __ef1 = (mamMass) - (40.5);
+        [self assert:([__ef1 abs] < 0.0001) message:"mammalia mass"];
+        [self assert:(mamWarm) message:"mammalia warm"];
+
+        const insCount = [?[zoo at:"phyla.arthropoda.insecta.approx_species"] intValue] ?? 0;
+        const insWarm  = [?[zoo at:"phyla.arthropoda.insecta.warm_blooded"]   boolValue] ?? true;
+        [self assert:((insCount) == (1000000)) message:"insecta species"];
+        [self assert:((insWarm) == false) message:"insecta cold-blooded"];
+        [self assert:(insCount > mamCount) message:"insects >> mammals"];
+
+        // ── zoology — class_count per phylum ──
+        const chordCls  = [?[zoo at:"phyla.chordata.class_count"]    intValue] ?? 0;
+        const arthroCls = [?[zoo at:"phyla.arthropoda.class_count"]  intValue] ?? 0;
+        const mollCls   = [?[zoo at:"phyla.mollusca.class_count"]    intValue] ?? 0;
+        [self assert:((chordCls) == (5)) message:"chordata classes"];
+        [self assert:((arthroCls) == (4)) message:"arthropoda classes"];
+        [self assert:((mollCls) == (8)) message:"mollusca classes"];
+        [self assert:(mollCls > chordCls) message:"mollusca most"];
+
+        // ── zoology — array-element dot-path (featured.N.field) ──
+        const wolfName = [?[zoo at:"featured.0.name"]      stringValue] ?? "";
+        const wolfMass = [?[zoo at:"featured.0.mass_kg"]   floatValue]  ?? 0.0;
+        const wolfEnd  = [?[zoo at:"featured.0.endangered"] boolValue]  ?? true;
+        [self assert:((wolfName) == ("Gray Wolf")) message:"featured.0 name"];
+        Float __ef2 = (wolfMass) - (40.0);
+        [self assert:([__ef2 abs] < 0.0001) message:"featured.0 mass"];
+        [self assert:((wolfEnd) == false) message:"featured.0 not endangered"];
+        const komodoEnd  = [?[zoo at:"featured.2.endangered"] boolValue] ?? false;
+        const komodoMass = [?[zoo at:"featured.2.mass_kg"]    floatValue] ?? 0.0;
+        [self assert:(komodoEnd) message:"featured.2 endangered"];
+        Float __ef3 = (komodoMass) - (70.0);
+        [self assert:([__ef3 abs] < 0.0001) message:"featured.2 mass"];
+
+        // ── zoology — forEach over childrenAt with captures ──
+        const featured = [zoo childrenAt:"featured"];
+        [self assert:(([featured count]) == (5)) message:"featured count"];
+        Int endangeredCount = 0;
+        [featured forEach:@(DataTree)animal with:<endangeredCount> do:{
+            const isEnd = [?[animal at:"endangered"] boolValue] ?? false;
+            if (isEnd) { endangeredCount = endangeredCount + 1; }
+        }];
+        [self assert:((endangeredCount) == (1)) message:"endangered count"];
+        MutableString nameLog = [MutableString init];
+        [featured forEach:@(DataTree)animal with:<nameLog> do:{
+            [nameLog append:[?[animal at:"name"] stringValue] ?? "?"];
+            [nameLog append:";"];
+        }];
+        const names = [nameLog toString];
+        [self assert:([names contains:"Gray Wolf"]) message:"names has Wolf"];
+        [self assert:([names contains:"Giant Squid"]) message:"names has Squid"];
+
+        // ── zoology — IUCN string array ──
+        const iucn = [zoo childrenAt:"iucn_categories"];
+        [self assert:(([iucn count]) == (7)) message:"iucn count"];
+        [self assert:(([[iucn at:0] stringValue] ?? "") == ("LC")) message:"first category (LC)"];
+        [self assert:(([[iucn at:6] stringValue] ?? "") == ("EX")) message:"last category (EX)"];
+
+        // ── zoology — empty object and null value ──
+        const unclass = [zoo at:"unclassified"];
+        [self assert:((unclass == null) == false) message:"empty node present"];
+        [self assert:(([?unclass count]) == (0)) message:"empty node count 0"];
+        const discNode = [zoo at:"discovery_year"];
+        [self assert:((discNode == null) == false) message:"null-value node present"];
+        const discStr = [?[zoo at:"discovery_year"] stringValue] ?? "unknown";
+        [self assert:((discStr) == ("unknown")) message:"null value → fallback"];
+
+        // ── zoology — dot-path missing intermediate node ──
+        // When an intermediate key doesn't exist the result is null — not a crash.
+        const missingPhylum = [zoo at:"phyla.nematoda.approx_species"];
+        [self assert:(missingPhylum == null) message:"missing intermediate → null"];
+        // Two levels missing — equally safe
+        const deepMissing = [zoo at:"phyla.nematoda.nematoda_class.common_name"];
+        [self assert:(deepMissing == null) message:"deep missing → null"];
+        // Missing path → null node; under loud-fail the node is checked before a value
+        // accessor is sent to it, and the fallback stands when it is null.
+        const approxNode = [zoo at:"phyla.nematoda.approx_species"];
+        Int safeMiss = -1;
+        if (approxNode != null) { safeMiss = [approxNode intValue] ?? -1; }
+        [self assert:((safeMiss) == (-1)) message:"missing path ?? fallback"];
+
+        // ── zoology — empty JSON structures ──
+        // Empty object parsed at root level
+        const emptyObj = [JSON parse:"{}"];
+        [self assert:(([emptyObj count]) == (0)) message:"empty object count"];
+        [self assert:(([emptyObj has:"x"]) == false) message:"empty object has"];
+        // Empty array parsed at root level
+        const emptyArr = [JSON parse:"[]"];
+        const emptyChildren = [emptyArr children];
+        [self assert:(([emptyChildren count]) == (0)) message:"empty array children"];
+        // Nested empty object (already in zoo as "unclassified") — verify count
+        [self assert:(([?[zoo at:"unclassified"] count]) == (0)) message:"nested empty count"];
+
+        // ── zoology — dot-path mutation on parsed tree ──
+        [zoo set:"phyla.tardigrada.common_name" to:"Water Bears"];
+        [zoo set:"phyla.tardigrada.approx_species" to:"1300"];
+        [self assert:(([?[zoo at:"phyla.tardigrada.common_name"]    stringValue] ?? "") == ("Water Bears")) message:"tardigrada name"];
+        [self assert:(([?[zoo at:"phyla.tardigrada.approx_species"] intValue]    ?? 0) == (1300)) message:"tardigrada species"];
+        [self assert:(([?[zoo at:"phyla.chordata.mammalia.common_name"] stringValue] ?? "") == ("Mammals")) message:"existing node unaffected"];
+
+        // ── zoology — stringify round-trip with deep paths ──
+        const zooStr   = [JSON stringify:zoo];
+        const reparsed = [JSON parse:zooStr];
+        [self assert:(([?[reparsed at:"kingdom"] stringValue] ?? "") == ("Animalia")) message:"kingdom round-trip"];
+        [self assert:(([?[reparsed at:"phyla.chordata.mammalia.common_name"] stringValue] ?? "") == ("Mammals")) message:"mammalia round-trip"];
+        [self assert:(([?[reparsed at:"phyla.arthropoda.insecta.approx_species"] intValue] ?? 0) == (1000000)) message:"insecta round-trip"];
+        [self assert:(([?[reparsed at:"phyla.tardigrada.common_name"] stringValue] ?? "") == ("Water Bears")) message:"tardigrada round-trip"];
+    }
+}
+
+
+// ── AdvBatch2Tests ────────────────────────────────────────────────────────────
+// Behavioral changes from the batch: at: exact-key-first (ADV-§3),
+// float serialization via to_chars + NaN/Inf → null (ADV-§2), and the parse
+// child-count cap being transparent to ordinary input (ADV-§1).
+class AdvBatch2Tests : YeetTest {
+
+    // ADV-§3: an exact literal child key wins over dotted-path interpretation, so
+    // an injected literal "a.b" can no longer shadow a program's at:"a.b" lookup.
+    - (void) testAtExactKeyWinsOverPath {
+        DataTree t = [JSON parse:"{\"a.b\": 1, \"a\": {\"b\": 2}}"];
+        [self assert:(([?[t at:"a.b"] intValue] ?? 0) == 1) message:"exact literal key a.b wins (=1)"];
+        [self assert:(([?[t childKey:"a.b"] intValue] ?? 0) == 1) message:"childKey literal a.b is 1"];
+    }
+
+    // ADV-§3: with no literal "a.b", at: still falls back to path navigation.
+    - (void) testAtFallsBackToPath {
+        DataTree t = [JSON parse:"{\"a\": {\"b\": 2}}"];
+        [self assert:(([?[t at:"a.b"] intValue] ?? 0) == 2) message:"no literal a.b → path a→b (=2)"];
+    }
+
+    // ADV-§2: a fractional Float keeps full precision through setFloat/stringify
+    // (the old %g path truncated to 6 significant digits).
+    - (void) testFloatPrecisionPreserved {
+        DataTree d = [DataTree init];
+        [d setFloat:"x" to:0.123456789012345];
+        [self assert:(([JSON stringify:d]) == "{\"x\":0.123456789012345}") message:"no 6-sig-fig truncation"];
+    }
+
+    // ADV-§2: the JSON-number whole-value convention is unchanged (5.0 → "5").
+    - (void) testWholeFloatConventionUnchanged {
+        DataTree d = [DataTree init];
+        [d setFloat:"pi" to:3.5];
+        [d setFloat:"whole" to:5.0];
+        [self assert:(([JSON stringify:d]) == "{\"pi\":3.5,\"whole\":5}") message:"whole float drops decimal"];
+    }
+
+    // ADV-§2: non-finite floats serialize as JSON null, never the invalid tokens
+    // inf / nan.
+    - (void) testNonFiniteFloatBecomesNull {
+        DataTree d = [DataTree init];
+        Float inf = 1.0 / 0.0;
+        [d setFloat:"v" to:inf];
+        [self assert:(([JSON stringify:d]) == "{\"v\":null}") message:"inf → null"];
+    }
+
+    // ADV-§1: ordinary (non-pathological) input is unaffected by the child cap —
+    // a normal object round-trips with all its keys.
+    - (void) testNormalObjectUnaffectedByCap {
+        DataTree t = [JSON parse:"{\"a\":1,\"b\":2,\"c\":3}"];
+        [self assert:(([?[t at:"a"] intValue] ?? 0) == 1) message:"key a"];
+        [self assert:(([?[t at:"c"] intValue] ?? 0) == 3) message:"key c"];
+    }
+}

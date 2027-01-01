@@ -1,0 +1,4 @@
+class enum protocol extend const readonly computed private protected weak strong init self super
+if else match guard try catch throw return break continue
+in repeat until as do with include import void
+true false null

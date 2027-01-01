@@ -1,0 +1,56 @@
+import Yeet.Foundation.Geometry: Mat4, Quat, Vec3;
+
+
+// ── GeometryTests ─────────────────────────────────────────────────────────────
+// GFX-2 tier 1. Exercises the value-type routing end-to-end: static construction,
+// dot-access properties, methods that take another value type as an argument
+// (cross:, dot:, multiply:, transformPoint:), and chaining. Integer-input results
+// are exact; normalize/rotation use a small tolerance. (Locals are lowercase —
+// uppercase-leading identifiers lex as type names.)
+
+class GeometryTests : YeetTest {
+
+    - (void) testVec3BasicsAndProperties {
+        Vec3 v = [Vec3 x:3 y:4 z:0];
+        [self assert:(v.x == 3) message:"Vec3.x"];
+        [self assert:(v.y == 4) message:"Vec3.y"];
+        [self assert:(v.z == 0) message:"Vec3.z"];
+        Float len = [v length];
+        [self assert:(len == 5) message:"length of (3,4,0) is 5"];
+    }
+
+    - (void) testVec3CrossDotChaining {
+        Vec3 c = [[Vec3 x:1 y:0 z:0] cross:[Vec3 x:0 y:1 z:0]];
+        [self assert:(c.x == 0 && c.y == 0 && c.z == 1) message:"x cross y = z"];
+        Float d = [[Vec3 x:1 y:2 z:3] dot:[Vec3 x:4 y:5 z:6]];
+        [self assert:(d == 32) message:"dot product = 32"];
+    }
+
+    - (void) testVec3Normalized {
+        Vec3 n = [[Vec3 x:3 y:4 z:0] normalized];
+        [self assert:(n.x > 0.5999 && n.x < 0.6001) message:"normalized x ~ 0.6"];
+        [self assert:(n.y > 0.7999 && n.y < 0.8001) message:"normalized y ~ 0.8"];
+    }
+
+    - (void) testMat4IdentityAndTranslation {
+        Mat4 ident = [Mat4 identity];
+        [self assert:([ident at:0] == 1 && [ident at:5] == 1 && [ident at:10] == 1 && [ident at:15] == 1) message:"identity diagonal"];
+        Mat4 tr = [Mat4 translation:[Vec3 x:1 y:2 z:3]];
+        Vec3 p = [tr transformPoint:[Vec3 x:0 y:0 z:0]];
+        [self assert:(p.x == 1 && p.y == 2 && p.z == 3) message:"translate origin -> (1,2,3)"];
+    }
+
+    - (void) testMat4Multiply {
+        Mat4 ident = [Mat4 identity];
+        Mat4 tr = [Mat4 translation:[Vec3 x:1 y:2 z:3]];
+        Mat4 prod = [ident multiply:tr];
+        [self assert:([prod at:12] == 1 && [prod at:13] == 2 && [prod at:14] == 3) message:"identity * T = T"];
+    }
+
+    - (void) testQuatRotation {
+        Quat q = [Quat axis:[Vec3 x:0 y:0 z:1] angle:1.5707963267948966];
+        Vec3 r = [q rotateVector:[Vec3 x:1 y:0 z:0]];
+        [self assert:(r.x > -0.0001 && r.x < 0.0001) message:"rotated x ~ 0"];
+        [self assert:(r.y > 0.9999 && r.y < 1.0001) message:"rotated y ~ 1"];
+    }
+}

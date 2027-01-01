@@ -1,0 +1,36 @@
+// Tranche 2 surfaces: Float/Int returns through a protocol and an override, raw properties,
+// computed properties, extension methods, typed collections, closures.
+// yeet:allow-multiclass
+protocol Shape { - (Float) area  - (Int) sides }
+class Sq <Shape> { Float s; - initWithS:(Float)s { self.s = s; } - (Float) area { return self.s * self.s; } - (Int) sides { return 4; } }
+class Base { Int n; Float f; - (Float) val { return 1; } - (Int) cnt { return self.n; } - (Float) ratio:(Int)a to:(Int)b { return a / b; } }
+class Kid : Base { - (Float) val { return 3; } - (Int) cnt { return self.n * 2; } }
+class Temp { Float c; computed Float fahr { get { return self.c * 9 / 5 + 32; } set(v) { self.c = (v - 32) * 5 / 9; } } computed Int whole { get { return [self.c toInt]; } } }
+extend Int+Half { - (Float) half { return self / 2; } - (Int) twice { return self * 2; } }
+extend Float+Sq { - (Float) sq { return self * self; } - (Int) trunc2 { return [self toInt]; } }
+class Main {
+    + (Float) three { return 3; }
+    + (Float) third { return 1 / 3; }
+    + (Int) big { return 9007199254740993; }
+    + (Float) asF:(Int)n { return n; }
+    + (Bool) pos:(Int)n { return n > 0; }
+    + (Float) pick:(Bool)c { if (c) { return 1; } return 2.5; }
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Shape s = [Sq initWithS:3];
+        Base b = [Kid init]; b.n = 7; b.f = 2; b.f = b.f / 4;
+        [o writeLine:$"{[s area]} {[s sides]} {[b val]} {[b cnt]} {b.f} {[b ratio:7 to:2]} {[b val] / 2}"];
+        Temp t = [Temp init]; t.c = 100; t.fahr = 32;
+        [o writeLine:$"{t.c} {t.fahr} {t.whole} {t.fahr / 5}"];
+        [o writeLine:$"{[5 half]} {[5 twice]} {[1.5 sq]} {[2.9 trunc2]} {[5 half]}"];
+        [o writeLine:$"{[Main three]} {[Main three] / 2} {[Main third]} {[Main big]} {[Main asF:[Main big]]} {[Main pos:-1]} {[Main pick:true]} {[Main pick:true] / 2}"];
+        Array#Float fs = @[]; [fs append:[Main three]]; [fs append:3]; [fs append:[Main big]];
+        Array any = @[]; [any append:[Main three]]; [any append:b.f]; [any append:[5 half]]; [any append:[b val]];
+        Map#Float mf = [Map initWithKeys:String withValues:Float]; [mf set:"a" to:1]; [mf set:"b" to:[Main three]];
+        [o writeLine:$"{[fs join:","]} | {[any join:","]} | {[mf get:"a"] ?? -1.0} {[mf get:"b"] ?? -1.0}"];
+        Float acc = 0; [@[1,2,3] forEach:@(Int)x with:<acc> do:{ acc = acc + x; }]; 
+        Array#Float m = [@[1,2,3] map:@(Int)x do:{ return x / 2; }];
+        Array#Int m2 = [@[1.5,2.5] map:@(Float)x do:{ return [x toInt]; }];
+        [o writeLine:$"{acc} {[m join:","]} {[m2 join:","]}"];
+    }
+}

@@ -1,0 +1,10 @@
+// Scorecard fixture — native.math_abs. One iteration makes one call into a native Core class method (Math abs:).
+// Checksum: "loop <sum of i>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { total = total + [Math abs:i]; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

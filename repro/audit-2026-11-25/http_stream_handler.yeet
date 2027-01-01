@@ -1,0 +1,18 @@
+// yeet:allow-multiclass
+// Finding 4 — neither streaming HTTP API can be implemented from Yeet: a (String) parameter is
+// emitted as Value and does not override the native `const std::string&` virtual, so the class
+// stays abstract ("invalid new-expression of abstract class type"). Needs libcurl to link.
+import Yeet.Net.HTTP: HTTP, HTTPResponse, StreamHandler;
+class H : StreamHandler {
+    - (void) onChunk:(String)t { [[Console stdout] writeLine:"chunk: " ++ t]; }
+    - (void) onDone { [[Console stdout] writeLine:"done"]; }
+}
+class Main {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        try { HTTPResponse r = [HTTP get:"file:///tmp/sse_local.txt"]; [out writeLine:"get: allowed"]; }
+        catch:(Exception)e { [out writeLine:"get: refused — " ++ e.message]; }
+        try { [HTTP stream:"file:///tmp/sse_local.txt" body:"" headers:@[] handler:[H init]]; [out writeLine:"stream: returned normally"]; }
+        catch:(Exception)e { [out writeLine:"stream: refused — " ++ e.message]; }
+    }
+}

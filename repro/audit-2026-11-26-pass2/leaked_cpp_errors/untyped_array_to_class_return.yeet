@@ -1,0 +1,16 @@
+// yeet:allow-multiclass
+class B { Int x; - (Int) get { return self.x; } }
+class Main {
+    + (B) pick:(Array)a { return [a at:0]; }
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Array a = @[null, 5, "x"];
+        try { B z = [Main pick:a]; [o writeLine:$"z {[z get]}"]; } catch:(Exception)e { [o writeLine:"1: " ++ e.message]; }
+        Array b = @["str"];
+        try { B z = [Main pick:b]; [o writeLine:$"z {[z get]}"]; } catch:(Exception)e { [o writeLine:"2: " ++ e.message]; }
+        try { Int n = [b at:0]; [o writeLine:$"n {n + 1}"]; } catch:(Exception)e { [o writeLine:"3: " ++ e.message]; }
+        Array c = @[1.5];
+        try { Int n = [c at:0]; [o writeLine:$"n {n + 1}"]; } catch:(Exception)e { [o writeLine:"4: " ++ e.message]; }
+        [o writeLine:"done"];
+    }
+}

@@ -1,0 +1,42 @@
+import Yeet.Graphics.Bitmap: Bitmap;
+
+
+// ── BitmapTests ───────────────────────────────────────────────────────────────
+// GFX-1 headless image ops: create, pixel get/set, PNG encode/decode, resize,
+// crop. Pure stb under the hood — no UI, no display.
+
+class BitmapTests : YeetTest {
+
+    - (void) testBlankAndPixels {
+        const bm = [Bitmap blankWidth:8 height:8];
+        [self assert:(([bm width]) == (8)) message:"blank width"];
+        [self assert:(([bm height]) == (8)) message:"blank height"];
+        [self assert:(([bm pixelAt:0 y:0]) == (0)) message:"blank pixel is transparent"];
+        // 0x0A141EFF -> r=10 g=20 b=30 a=255
+        [bm setPixel:2 y:1 to:169090815];
+        [self assert:(([bm pixelAt:2 y:1]) == (169090815)) message:"setPixel/pixelAt round-trip"];
+        [self assert:(([bm pixelAt:99 y:99]) == (0)) message:"out-of-bounds reads 0"];
+    }
+
+    - (void) testPngRoundTrip {
+        const bm = [Bitmap blankWidth:4 height:4];
+        [bm setPixel:0 y:0 to:169090815];
+        const png = [bm toBytes:"png"];
+        [self assert:(([png count]) > (8)) message:"png encodes bytes"];
+        const back = [Bitmap fromBytes:png];
+        [self assert:(([back width]) == (4)) message:"png decode width"];
+        [self assert:(([back height]) == (4)) message:"png decode height"];
+        [self assert:(([back pixelAt:0 y:0]) == (169090815)) message:"png is lossless"];
+    }
+
+    - (void) testResizeAndCrop {
+        const bm = [Bitmap blankWidth:10 height:20];
+        const small = [bm resizeTo:5 height:10];
+        [self assert:(([small width]) == (5)) message:"resize width"];
+        [self assert:(([small height]) == (10)) message:"resize height"];
+        [self assert:(([bm width]) == (10)) message:"resize leaves original intact"];
+        const c = [bm crop:0 y:0 width:3 height:3];
+        [self assert:(([c width]) == (3)) message:"crop width"];
+        [self assert:(([c height]) == (3)) message:"crop height"];
+    }
+}

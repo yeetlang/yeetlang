@@ -1,0 +1,93 @@
+import Yeet.Database.SQLite: DB, DBRow, SQLiteException;
+
+
+// ── DataRobustnessTests ───────────────────────────────────────────────────────
+// Error paths, NULLs, scale, and bad input for the data layers:
+//   SQLite: UNIQUE constraint violation throws; NULL columns; 1000-row volume;
+//           use after close throws (catchably).
+//   HTTP:   refused connection and malformed URL both throw (catchably).
+//
+//   Use after [db close]: every DB operation throws a catchable SQLiteException
+//   (C1). It used to escape try/catch as a native std::logic_error and abort the
+//   suite, which is why this file once documented it instead of asserting it.
+
+class DataRobustnessTests : YeetTest {
+
+    - (DB) seeded {
+        DB db = [DB open:":memory:"];
+        [db exec:"CREATE TABLE u (id INTEGER PRIMARY KEY, name TEXT UNIQUE)"];
+        Array a = [Array initWithType:String];
+        [a append:"1"]; [a append:"bob"];
+        [db exec:"INSERT INTO u VALUES (?, ?)" params:a];
+        return db;
+    }
+
+    - (void) testUniqueConstraintThrows {
+        DB db = [self seeded];
+        Bool threw = [self didThrow:@with:<> do:{
+            DB d2 = [DB open:":memory:"];
+            [d2 exec:"CREATE TABLE u (id INTEGER PRIMARY KEY, name TEXT UNIQUE)"];
+            Array a = [Array initWithType:String];
+            [a append:"1"]; [a append:"bob"];
+            [d2 exec:"INSERT INTO u VALUES (?, ?)" params:a];
+            Array b = [Array initWithType:String];
+            [b append:"2"]; [b append:"bob"];
+            [d2 exec:"INSERT INTO u VALUES (?, ?)" params:b];
+        }];
+        [self assert:(threw == true) message:"a UNIQUE constraint violation throws"];
+    }
+
+    - (void) testNullColumnHandling {
+        DB db = [DB open:":memory:"];
+        [db exec:"CREATE TABLE n (id INTEGER, val TEXT)"];
+        [db exec:"INSERT INTO n (id) VALUES (5)"];
+        DBRow? r = [db queryOne:"SELECT * FROM n"];
+        [self assert:(r != null) message:"row with a NULL column is returned"];
+        [self assert:(([?r text:"val"] ?? "DEF") == "DEF") message:"NULL text column reads as null (uses the default)"];
+        [self assert:(([?r int:"val"] ?? -99) == -99) message:"NULL int column reads as null (uses default)"];
+        // the per-connection switch brings back "" for text:
+        [db setNullAsEmptyText:true];
+        DBRow? r2 = [db queryOne:"SELECT * FROM n"];
+        [self assert:(([?r2 text:"val"] ?? "DEF") == "") message:"with setNullAsEmptyText: a NULL text column reads as empty string"];
+        [self assert:(([?r2 int:"val"] ?? -99) == -99) message:"with setNullAsEmptyText: a NULL int column still reads as null"];
+    }
+
+    - (void) testLargeInsertAndQuery {
+        DB db = [DB open:":memory:"];
+        [db exec:"CREATE TABLE big (id INTEGER, v TEXT)"];
+        [db exec:"BEGIN"];
+        repeat 1000 as i {
+            Array p = [Array initWithType:String];
+            [p append:$"{i}"];
+            [p append:"row"];
+            [db exec:"INSERT INTO big VALUES (?, ?)" params:p];
+        }
+        [db exec:"COMMIT"];
+        DBRow? cnt = [db queryOne:"SELECT COUNT(*) AS c FROM big"];
+        [self assert:(([?cnt int:"c"] ?? -1) == 1000) message:"1000-row transaction commits and COUNT matches"];
+        Array all = [db query:"SELECT * FROM big"];
+        [self assert:([all count] == 1000) message:"a full 1000-row result set materialises"];
+    }
+
+    // close is idempotent; afterwards exec:, query:, queryOne:, exec:params: and
+    // lastInsertId all throw a SQLiteException a Yeet catch sees — the process
+    // no longer dies with "Unhandled exception" (C1).
+    - (void) testUseAfterCloseThrows {
+        DB closed = [self seeded];
+        [closed close];
+        [closed close];
+        [self assert:([self didThrow:@with:<closed> do:{ [closed exec:"SELECT 1"]; }]) message:"exec: after close throws"];
+        [self assert:([self didThrow:@with:<closed> do:{ Array rows = [closed query:"SELECT 1"]; }]) message:"query: after close throws"];
+        [self assert:([self didThrow:@with:<closed> do:{ DBRow? one = [closed queryOne:"SELECT 1"]; }]) message:"queryOne: after close throws"];
+        [self assert:([self didThrow:@with:<closed> do:{ Int id = [closed lastInsertId]; }]) message:"lastInsertId after close throws"];
+        Bool typed = false;
+        try {
+            Array p = [Array initWithType:String];
+            [p append:"2"]; [p append:"eve"];
+            [closed exec:"INSERT INTO u VALUES (?, ?)" params:p];
+        } catch:(SQLiteException)e {
+            typed = ([e.message contains:"closed"]);
+        }
+        [self assert:(typed == true) message:"the exception is a SQLiteException that says the database is closed"];
+    }
+}

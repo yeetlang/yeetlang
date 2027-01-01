@@ -1,0 +1,8 @@
+import Yeet.Graphics.UI: Button;
+
+class Main {
+    + (void) main {
+        Button b = [Button init];
+        [b setTooltip];
+    }
+}

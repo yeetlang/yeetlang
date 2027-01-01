@@ -1,0 +1,31 @@
+import Yeet.Foundation.ControlBus: BrokerCounter;
+import Yeet.Foundation.OS: OS;
+
+// Unit — the base of every stage's units: the pipeline's pace (a watchable run lingers each
+// unit this long; 0 in the gate) and the stage's progress counter for the HUD. `run` is the
+// Coordinator's entry; a unit implements `work`.
+class Unit : Invocation {
+    Int paceMs = 0;
+    Bool tracked = false;        // set once the pipeline hands over its counter (a unit under test has none)
+    BrokerCounter progress;
+
+    - (void) setPace:(Int)ms progress:(BrokerCounter)p {
+        self.paceMs = ms;
+        self.progress = p;
+        self.tracked = true;
+    }
+
+    - (String) run {
+        if (self.paceMs > 0) {
+            [OS sleepMs:self.paceMs];
+        }
+        if (self.tracked) {
+            [self.progress add:1];
+        }
+        return [self work];
+    }
+
+    - (String) work {
+        return "";
+    }
+}

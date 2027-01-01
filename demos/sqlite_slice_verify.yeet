@@ -1,0 +1,20 @@
+import Yeet.Database.SQLite: DB, DBRow;
+
+// Bandolier slice #3 verification (SQLite — sys-lib build wiring).
+// [db exec:sql] is routed via the SQLite manifest to the pointer form
+// db->exec(sql), and the -lsqlite3 link comes from the manifest's sys_libs.
+// Expected output:  found row
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        DB db = [DB open:":memory:"];
+        [db exec:"CREATE TABLE t (id INTEGER PRIMARY KEY)"];   // routed via manifest
+        [db exec:"INSERT INTO t VALUES (42)"];                 // routed via manifest
+        DBRow? row = [db queryOne:"SELECT id FROM t WHERE id = 42"];
+        if (row == null) {
+            [out writeText:"missing"];
+        } else {
+            [out writeText:"found row"];
+        }
+    }
+}

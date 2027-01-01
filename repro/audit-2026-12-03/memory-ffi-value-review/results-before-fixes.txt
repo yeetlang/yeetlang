@@ -1,0 +1,27 @@
+##### mem1
+== what gets opened
+   mapFile: a named pipe nobody writes to                 -> HANGS (stopped by the probe after 3 s)
+   mapFileWritable: a named pipe                          -> raises: MemoryMap.mapFileWritable: <dir>/fifo is empty (nothing to map)
+   mapFile: a directory                                   -> raises: MemoryMap.mapFile: mmap of <dir> failed: No such device
+   mapFile: "<dir>/real\0.secret" (a NUL in the path)     -> mapped "real file contents"
+== values
+   setByte: 300 at: 0, then byteAt: 0                     -> 44
+   setByte: -1 at: 0, then byteAt: 0                      -> 255
+== sync
+   sync on a read-only mapping                            -> returned
+   sync after close                                       -> returned
+== descriptors and a child process
+   createShared: is its fd close-on-exec?                 -> no
+   mapFile: is its fd close-on-exec?                      -> no
+== a peer that holds the fd shrinks the region (shared-memory IPC)
+   createShared, peer ftruncate(fd, 0), then byteAt: 0    -> PROCESS KILLED (SIGBUS)
+   fromFd: a peer's region, peer shrinks it, then byteAt: 0 -> PROCESS KILLED (SIGBUS)
+   fromFd: a peer's SEALABLE region, peer shrinks it      -> PROCESS KILLED (SIGBUS)
+   mapFile, another process truncates the file, byteAt: 0 -> PROCESS KILLED (SIGBUS)
+##### val1
+   60 values, 43200 operator applications (25463 raised a Yeet exception)
+   BROKEN: < differs from exact arithmetic         4 pair(s); first: (Int 9223372036854775806) vs (Float 9223372036854775808.0)
+   BROKEN: <= / > / >= differ from exact arithmetic    8 pair(s); first: (Int 9007199254740993) vs (Float 9007199254740992.0)
+   BROKEN: == differs from exact arithmetic        8 pair(s); first: (Int 9007199254740993) vs (Float 9007199254740992.0)
+   BROKEN: == is not transitive                    6 pair(s); first: (Int 9007199254740992) vs (Int 9007199254740993)
+   BROKEN: a == b but hash(a) != hash(b)          14 pair(s); first: (Int 9007199254740993) vs (Float 9007199254740992.0)

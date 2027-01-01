@@ -1,0 +1,16 @@
+Case-flip mutation survey (repro/audit-2026-12-03/cpp-error-gaps/mutate.py --only "case flipped"), 2026-12-15, seed 7.
+Each mutant flips the case of the first letter of one name; `yeet check`, then `yeet build`.
+
+Console base (cpp-error-gaps/base.yeet), 100 mutants:
+  first run:   95 caught, 2 valid, 3 not caught by check
+               - 2 x an unknown protocol in a conformance list (`class Square <shape>`) reached g++  -> fixed (found/f6)
+               - 1 x `+ main` renamed `+ Main`: check passes, build says "no class declares `+ main`" (a Yeet message)
+  after fixes: 97 caught, 2 valid, 1 (the `+ Main` one; not a C++ error)
+
+GUI base (demos/click_demo.yeet), 40 mutants — the first time this survey has run on a GUI program:
+  37 caught, 1 valid, 2 not caught by check
+               - `+ main` renamed, as above
+               - `msg.key` -> `msg.Key` on a ControlBusPacket: g++ "'ControlBusPacket' has no member named 'Key'".
+                 A C++ LEAK, and not about case: a property that does not exist on a NATIVE type is not checked
+                 (`msg.keyX` leaks the same way). Left open; it is the native-property half of the
+                 "receiver / member of a native type is unchecked" item already on the audit's list.

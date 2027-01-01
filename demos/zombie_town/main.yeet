@@ -1,0 +1,180 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription, Broker, BrokerFault, BrokerOverflow, BrokerCounter, BrokerFlag, BrokerStatus;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.Store: Store;
+import Yeet.Foundation.OS: OS, Args;
+import ZombieTown: World, Log, Zombie, Survivor;
+
+// ZOMBIE TOWN — a Broker + Coordinator demo as a TUI.  Z zombies shamble at @ survivors, who
+// shoot back while the shared ammo lasts. Run it:
+//
+//     yeet run                      # ~a tick every 150 ms, until one side is gone
+//     yeet run -- --speed 60        # faster
+//     yeet run -- --ticks 40        # stop after 40 ticks
+//     YEET_LANES=2 yeet run         # the two Brokers each own a worker lane (the radio rides it)
+//
+// What the Coordinator does here (COORDINATOR-design.md, §9 item 6 — this demo is the design's
+// own acceptance test; before C-Phase 1 the tick was hand-rolled on a BrokerCounter barrier):
+//   • THE TICK (§9.10 of BROKER-design, now packaged): snapshot → every agent DECIDES in parallel
+//     on the worker pool, on an immutable copy → the JOIN → resolve in one order through a single
+//     owner on main. The snapshot travels through the town's STORE (Homelane D20,
+//     `Yeet.Foundation.Store`): main writes it once per tick, every unit reads it on the pool —
+//     a `service`, so no hop to main and no per-agent copy written by main. Each tick is two Coordinators — `[Coordinator on:horde]` for the zombies,
+//     `[Coordinator on:camp]` for the survivors — the agents are Invocation subclasses (Zombie,
+//     Survivor) registered afresh every tick (a unit's claim is released at its group's join), and
+//     the loop polls `isDone` — the loop-driven form: the resolve and the frame stay on main.
+//   • NO BARRIER, NO ROSTER: `decided`, the fault-handler-counts-as-decided trick and the Agent
+//     subscriptions are gone. A panicking survivor's `run` throws: the unit is `failed` in the
+//     result set, its siblings run on (collect semantics), and the fault is routed to the camp
+//     Broker's construction-time handler as "coordinator:S<id>", which logs it.
+//   • RESULTS BY VALUE: the HUD reads the two InvocationResultSets — how many decided, how many
+//     panicked — straight from the join.
+// What the Broker still does (BROKER-design.md):
+//   • TWO BROKERS, two encapsulated topic spaces (§9.9): `horde` owns the radio; both vend the
+//     tick's Coordinators and route their units' faults.
+//   • CELLS (§4): ammo is a BrokerCounter QUOTA (tryTake:1 from a pool thread); kills/losses are
+//     counters the World adds to; the phase is a BrokerStatus; the alarm is a BrokerFlag claimed
+//     with compareAndSet:to:.
+//   • BACKPRESSURE (§5b): every zombie groans on every tick onto a radio subscription with a
+//     mailbox of 3 under DropNewest — the HUD shows what got through and what was shed.
+//   • FAULT ROUTING (§5a): the camp Broker's handler hears the panics (via the Coordinator); the
+//     radio's own faults (static on the air) are routed per-subscription with onError:handler:.
+//   • LANES (§9.1): with YEET_LANES=2 the Brokers own the worker lanes — the radio is delivered
+//     there. Deciding runs on the worker pool at EVERY lane count (that is what a Coordinator
+//     buys); the `lanes` field on the HUD says how the host is configured.
+
+class ZombieTown {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Args args = [OS args];
+        Int speed = 150;
+        Int maxTicks = 400;
+        speed = [args intOption:"--speed" or:speed];
+        maxTicks = [args intOption:"--ticks" or:maxTicks];
+        Int width = 44;
+        Int height = 14;
+        Int nz = 15;
+        Int ns = 5;
+        String lanes = [OS environment:"YEET_LANES"] ?? "1";
+
+        Log events = [Log init];
+        // ── the horde's net: zombies; default fault policy (a zombie never panics) ──
+        Broker horde = [Broker init];
+        // ── the camp's net: survivors. Its construction-time fault handler logs a panic — the
+        //    Coordinator routes a throwing unit here as "coordinator:S<id>"; the join never waits
+        //    on it (a failed unit is accounted for like any other). ──
+        Broker camp = [Broker initWithErrorHandler:@(BrokerFault)f with:<events> do:{
+            [events fault:f.topic message:f.message];
+        }];
+
+        // ── Broker cells: the coordination values every lane shares ──
+        BrokerCounter ammo    = [camp counter:"ammo"    initial:7];   // the quota (a supply drop refills it)
+        BrokerCounter kills   = [camp counter:"kills"   initial:0];
+        BrokerCounter losses  = [camp counter:"losses"  initial:0];
+        BrokerFlag alarm   = [camp flag:"alarm"      initial:false];
+        BrokerStatus phase   = [camp status:"phase"    initial:"calm"];
+
+        // ── the town's Store: the tick's snapshot, written once by main, read by every unit where
+        //    it runs (the shared-state lever; the cells above stay the Broker-local rendezvous) ──
+        Store town = [Store named:"town"];
+        [town setString:"snapshot" to:""];
+        [town setInt:"tick" to:0];
+
+        World world = [World initWithWidth:width height:height zombies:nz survivors:ns events:events kills:kills losses:losses phase:phase];
+
+        // ── the radio: a bounded mailbox under backpressure, with its own fault route ──
+        [horde setMailboxCapacity:3];
+        [horde setOverflow:BrokerOverflow.DropNewest];
+        BrokerCounter staticBursts = [horde counter:"static" initial:0];
+        Subscription radio = [horde subscribe:"groans" closureHandler:@(ControlBusPacket)m with:<events> do:{
+            if ([m.payload contains:"static"]) {
+                throw [Exception initWithMessage:"static on the air"];
+            }
+            [events heard:m.payload];
+        }];
+        [horde onError:radio handler:@(BrokerFault)f with:<staticBursts> do:{
+            [staticBursts add:1];
+        }];
+        [horde setMailboxCapacity:2048];   // back to the default for the agents below
+
+        // ── the agents: Coordinator units. A zombie's brain and a survivor's brain are Invocation
+        //    subclasses; each holds the town's Store (where it reads the tick's snapshot), the
+        //    World, and the cells / Broker it talks to. Registered afresh every tick. ──
+        Array#Zombie zombies = @[];
+        Array#Survivor survivors = @[];
+        repeat nz as zi {
+            [zombies append:[Zombie initWithId:zi town:town world:world horde:horde]];
+        }
+        repeat ns as si {
+            [survivors append:[Survivor initWithId:(nz + si) town:town world:world ammo:ammo alarm:alarm events:events]];
+        }
+
+        // ── the loop: snapshot → (units decide on the pool) → the join → resolve → draw ──
+        [out enterAlternateScreen];              // the HUD redraws in place on stdout's alternate screen; the verdict lands on the normal screen
+        Int tick = 0;
+        Int decidedThisTick = 0;
+        Int panicsThisTick = 0;
+        until ([world isOver] || tick >= maxTicks) {
+            [alarm set:false];
+            [town setString:"snapshot" to:[world snapshot]];   // once; every unit reads it from the Store
+            [town setInt:"tick" to:tick];
+            // two groups per tick, one per Broker: the alive agents of each side
+            Coordinator hordeTick = [Coordinator on:horde];
+            Coordinator campTick = [Coordinator on:camp];
+            [zombies forEach:@(Zombie)z with:<world, hordeTick> do:{
+                if ([world isAlive:z.id]) {
+                    [hordeTick register:z];
+                }
+            }];
+            [survivors forEach:@(Survivor)s with:<world, campTick> do:{
+                if ([world isAlive:s.id]) {
+                    [campTick register:s];
+                }
+            }];
+            [hordeTick execute];
+            [campTick execute];
+            // THE polling incantation (COORDINATOR-design §4.3): the join is reached on pool
+            // threads; the drains deliver what the units sent to main-homed objects meanwhile
+            until ([hordeTick isDone] && [campTick isDone]) {
+                [ControlBus drainMainLane];
+                [OS sleepMs:1];
+            }
+            [ControlBus drainMainLane];     // every proposal is enqueued before its unit's completion is visible
+            InvocationResultSet hordeResults = [hordeTick resultSet];
+            InvocationResultSet campResults = [campTick resultSet];
+            decidedThisTick = [hordeResults succeeded] + [campResults succeeded];
+            panicsThisTick = [campResults failed];
+            [world resolve];
+            if (tick % 12 == 11) {           // a supply drop: the shared quota is refilled from main
+                [ammo add:3];
+                [events say:"supply drop: +3 rounds"];
+            }
+            Array dead = [world reapDead];   // a dead agent is simply not registered next tick
+            [ControlBus drainMainLane];     // events lines from the resolve, radio, faults
+            [out drawFrame:[ZombieTown frameFor:world events:events tick:tick ammo:ammo kills:kills losses:losses phase:phase radio:radio statics:staticBursts lanes:lanes decided:decidedThisTick panics:panicsThisTick]];
+            tick = tick + 1;
+            [OS sleepMs:speed];
+        }
+        [out leaveAlternateScreen];
+        [out writeText:[ZombieTown frameFor:world events:events tick:tick ammo:ammo kills:kills losses:losses phase:phase radio:radio statics:staticBursts lanes:lanes decided:decidedThisTick panics:panicsThisTick]];
+        [out writeLine:""];
+        String verdict = [world zombies] == 0 ? "The town is cleared." : ([world survivors] == 0 ? "The town is overrun." : "Time's up.");
+        [out writeLine:$"  {verdict}  {[world survivors]} survivor(s) left, {[kills get]} zombies down, {[world shots]} shots, {[world ticks]} ticks."];
+    }
+
+    + (String) frameFor:(World)world events:(Log)events tick:(Int)tick ammo:(BrokerCounter)ammo kills:(BrokerCounter)kills
+                losses:(BrokerCounter)losses phase:(BrokerStatus)phase radio:(Subscription)radio statics:(BrokerCounter)statics lanes:(String)lanes
+                decided:(Int)decided panics:(Int)panics {
+        StringBuilder sb = [StringBuilder init];
+        [sb appendLine:$"  ZOMBIE TOWN   tick {tick}   phase: {[phase get]}   lanes: {lanes}"];
+        [sb appendLine:"  Z zombie   @ survivor   a survivor on 1 hp   x corpse   # wall"];
+        [sb appendLine:""];
+        [sb append:[world render]];
+        [sb appendLine:""];
+        [sb appendLine:$"  survivors {[world survivors]}   zombies {[world zombies]}   ammo {[ammo get]}   kills {[kills get]}   losses {[losses get]}"];
+        [sb appendLine:$"  radio (mailbox 3, drop-newest)  heard: {[events lastHeard]}   shed: {[radio droppedCount]} groans   static bursts (radio's own fault route): {[statics get]}"];
+        [sb appendLine:$"  tick's join: {decided} decided, {panics} panicked (InvocationResultSet)   camp faults (routed to the camp Broker's handler): {[events faultCount]}   last: {[events lastFaultText]}"];
+        [sb appendLine:""];
+        [sb append:[events render]];
+        return [sb toString];
+    }
+}

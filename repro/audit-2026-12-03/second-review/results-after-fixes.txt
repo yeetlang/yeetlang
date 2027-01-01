@@ -1,0 +1,48 @@
+== method case
+   request:"head" -> threw after 0 ms: a HEAD request cannot carry a body (4 bytes were given): 
+   request:"get" -> status 200 in 4 ms; server saw {"method": "GET", "path": "/x", "body": "body", "headers": {
+   request:"post" -> status 200 in 4 ms; server saw {"method": "POST", "path": "/x", "body": "body", "headers": 
+   request:"Delete" -> status 200 in 3 ms; server saw {"method": "DELETE", "path": "/x", "body": "body", "headers"
+== GET with a body
+   server saw {"method": "GET", "path": "/x", "body": "important", "header
+== headers after a redirect from 127.0.0.1:18601 to 127.0.0.1:18602  (same host, another port)
+   authorization: FORWARDED
+   cookie: FORWARDED
+   x-api-key: FORWARDED
+   x-custom: FORWARDED
+== headers after a redirect from 127.0.0.1:18601 to localhost:18602  (a different host)
+   authorization: not forwarded
+   cookie: not forwarded
+   x-api-key: not forwarded
+   x-custom: not forwarded
+== 303 after a DELETE
+   redirect target received: {"method": "GET", "path": "/landing", "b
+== what an exception message contains
+   Couldn't connect to server: http://127.0.0.1:1/path?…
+== withQuery on a URL ending in '?'
+   http://h/p?a=1
+== retries on the stream and download paths (server: 503 once, then 200)
+   streamRequest with retries:3 -> status 200
+   downloadToFile with retries:3 -> status 200
+== default size cap on the paths that do not buffer in memory (135 MiB response)
+   downloadToFile, no options: ok, status 200
+   streamRequest, no options: ok, 141557760 bytes
+== Password.verify against a stored hash that is only 1 byte long
+   stored = pbkdf2-sha256$1000$00112233445566778899aabbccddeeff$4c
+   right password verifies: 0
+   no wrong password verified in 5000 guesses
+== Base64 decode: malformed input vs empty input
+   decode("") = ''   decode("!!!not base64!!!") = ''   (indistinguishable)
+== an oversized request for random bytes
+   Yeet Exception: Crypto.Random.secureBytes: count 70368744177664 is too large (the limit is 1 GiB per call)
+== HMAC with an empty key through the Bytes API
+   32 bytes; matches hmacSha256("abc", ""): fd7adb15 vs first byte fd
+== empty secrets elsewhere (HS256 now refuses one)
+   AES.encrypt with an empty password: threw AES.encrypt: the password is empty
+   Password.hash:iterations: of an empty password:    Password.hash:iterations: of an empty password: threw Password.hash: the password is empty
+== KeyPair.verify: mixed base64 alphabets
+   original verifies: 1; same bytes with one '-' written as '+': 0  (a second spelling)
+== a freshly minted certificate's validity start
+   notBefore = Dec  4 00:44:00 2026 GMT   now = Dec  4 00:49:00 2026 GMT
+== weak keys accepted
+   HS256 with a 1-byte key: 1

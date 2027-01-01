@@ -1,0 +1,24 @@
+{
+  "//": "Hand-authored stub for Yeet.Database.SQLite. exports/types/routing are generated from the",
+  "//2": "marked header. DB and DBRow are reference handles (ptr). SQLiteException is a bare_export",
+  "//3": "(thrown, never sent a selector). DBRow's four accessors return std::optional<T> and are marked",
+  "//4": "YEET_OPTIONAL so they declare their value type (String/Int/Float/Bool) rather than no return.",
+  "//5": "derive_ptr_nullability (null-safety A): return nullability comes from the C++ type - a bare",
+  "//6": "shared_ptr<DBRow> (queryOne:) is DBRow?, a ::Yeet::Core::NonNull<DB> (open:, throws) is DB.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_database_sqlite.h", "sources": ["yeet_database_sqlite.cpp"], "lib": "yeet_database_sqlite" },
+  "build": {
+    "dependencies": ["yeet_core"],
+    "system_libraries": ["sqlite3"],
+    "system_headers": ["sqlite3.h"]
+  },
+  "forms": {
+    "DB": "ptr",
+    "DBRow": "ptr"
+  },
+  "bare_exports": ["SQLiteException"],
+  "generated": true,
+  "derive_ptr_nullability": true
+}

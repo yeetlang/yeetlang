@@ -1,0 +1,17 @@
+Program @L0:0
+  imports:
+    ImportDecl module='OS' path='OS' names=[] @L1:1
+    ImportDecl module='Alice.Charts' path='Alice.Charts' names=[] @L2:1
+    ImportDecl module='Yeet.Foundation.OS' path='Yeet.Foundation.OS' @L3:1
+      names:
+        ImportName name='File' alias=None extensions=False category=None @L3:28
+        ImportName name='Args' alias='A' extensions=False category=None @L3:34
+    ImportDecl module='Yeet.Graphics.UI' path='Yeet.Graphics.UI' @L4:1
+      names:
+        ImportName name='Window' alias=None extensions=False category=None @L4:26
+        ImportName name='String' alias=None extensions=True category='Truncation' @L4:34
+  declarations:
+    ClassDecl name='Tiny' protocols=[] superclass=None @L5:1
+      members:
+        PropertyDecl name='x' is_const=False is_readonly=False default_value=None is_class_const=False @L5:14
+          type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L5:14

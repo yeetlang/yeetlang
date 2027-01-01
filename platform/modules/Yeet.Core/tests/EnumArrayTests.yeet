@@ -1,0 +1,130 @@
+// enum_array_test.yeet — typed arrays of enums (append, at, get, forEach, filter, map)
+
+enum EaDirection {
+    north
+    south
+    east
+    west
+}
+
+enum EaPriority {
+    low
+    medium
+    high
+    critical
+}
+
+enum Color {
+    red: { Int r; Int g; Int b; }
+    rgb: { Int r; Int g; Int b; }
+    named: { String label; }
+    transparent
+}
+
+class EnumArrayTests : YeetTest {
+
+    - (void) testMain {
+        ConsoleStream out = [Console stdout];
+        // ── Test 1: append + at ──────────────────────────────────────
+        [out writeLine:"=== Test 1: append + at ==="];
+
+        Array dirs = [Array initWithType:EaDirection];
+
+        [dirs append:EaDirection.north];
+
+        [dirs append:EaDirection.east];
+
+        [dirs append:EaDirection.south];
+
+        [dirs append:EaDirection.west];
+
+        const d0 = [dirs at:0];
+
+        const d1 = [dirs at:1];
+
+        match d0 {
+            EaDirection.north : {
+            ConsoleStream out = [Console stdout]; [out writeLine:"PASS — at:0 = north"]; }
+            _ : {
+        ConsoleStream out = [Console stdout]; [out writeLine:"FAIL — at:0 expected north"]; }
+        }
+
+        match d1 {
+            EaDirection.east : {
+            ConsoleStream out = [Console stdout]; [out writeLine:"PASS — at:1 = east"]; }
+            _ : {
+        ConsoleStream out = [Console stdout]; [out writeLine:"FAIL — at:1 expected east"]; }
+        }
+
+        // ── Test 2: get ──────────────────────────────────────────────
+        [out writeLine:"=== Test 2: get ==="];
+
+        const d2 = [dirs get:2];
+
+        match d2 {
+            EaDirection.south : {
+            ConsoleStream out = [Console stdout]; [out writeLine:"PASS — get:2 = south"]; }
+            _ : {
+        ConsoleStream out = [Console stdout]; [out writeLine:"FAIL — get:2 expected south"]; }
+        }
+
+        // ── Test 3: count ────────────────────────────────────────────
+        [out writeLine:"=== Test 3: count ==="];
+
+        const cnt = [dirs count];
+        [self assert:(cnt == 4) message:"count = 4"];
+
+        // ── Test 4: forEach ──────────────────────────────────────────
+        [out writeLine:"=== Test 4: forEach ==="];
+
+        MutableString log = [MutableString init];
+
+        [dirs forEach:@(EaDirection)d with:<log> do:{
+
+            match d {
+                EaDirection.north : { [log append:"N"]; }
+                EaDirection.south : { [log append:"S"]; }
+                EaDirection.east  : { [log append:"E"]; }
+                EaDirection.west  : { [log append:"W"]; }
+            }
+        }];
+
+        const forEachResult = [log toString];
+        [self assert:(forEachResult == "NESW") message:"forEach = NESW"];
+
+        // ── Test 5: EaPriority array, multiple values ──────────────────
+        [out writeLine:"=== Test 5: Priority array ==="];
+
+        Array tasks = [Array initWithType:EaPriority];
+
+        [tasks append:EaPriority.low];
+
+        [tasks append:EaPriority.critical];
+
+        [tasks append:EaPriority.medium];
+
+        [tasks append:EaPriority.high];
+
+        [tasks append:EaPriority.critical];
+
+        Int critCount = 0;
+
+        [tasks forEach:@(EaPriority)p with:<critCount> do:{
+
+            match p {
+                EaPriority.critical : { critCount = critCount + 1; }
+                _ : {}
+            }
+        }];
+        [self assert:(critCount == 2) message:"2 critical tasks"];
+
+        // ── Test 6: enum array length after removeLast ───────────────
+        [out writeLine:"=== Test 6: removeLast ==="];
+
+        [tasks removeLast];
+
+        const afterRemove = [tasks count];
+        [self assert:(afterRemove == 4) message:"count after removeLast = 4"];
+    }
+}
+

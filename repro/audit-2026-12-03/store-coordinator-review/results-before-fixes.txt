@@ -1,0 +1,73 @@
+##### st1
+== atomic members
+   UBSan: runtime error: signed integer overflow
+   add:by: 1 at Int.max                                     -> -9223372036854775808
+   add:by: -1 at Int.min                                    -> 9223372036854775807
+   tryTake:by: -5 on a quota of 10                          -> true, quota now 15
+   tryTake:by: Int.min on 0                                 -> true, quota now -9223372036854775808
+   tryTake:by: 1 on a key that does not exist               -> false, has:"q" afterwards = true
+   add:by: on a String key                                  -> raises: Store add:by:: key "k" holds a String, not an Int
+== trees
+   setTree:to: nil, then has: / tree:                       -> has=true tree=nil
+   setTree:to: a tree nested 1000 deep                      -> stored and read back
+   setTree:to: a tree nested 20000 deep                     -> stored and read back
+   setTree:to: a tree nested 200000 deep                    -> PROCESS KILLED by signal 11
+   setTree:to: a tree that contains itself                  -> PROCESS KILLED by signal 11
+== floats
+   setFloat NaN, float:                                     -> NaN back
+##### st2
+== a tree nested 200000 deep (built with appendChild in a loop)
+   build it and keep it                                       -> fine
+   build it and release it                                    -> PROCESS KILLED by signal 11
+   the `copy` capture's deep copy                             -> PROCESS KILLED by signal 11
+   Store setTree:to:                                          -> PROCESS KILLED by signal 11
+   handing it to another lane (adoption walk)                 -> fine
+   JSON stringify                                             -> raises: JSON.stringify: nesting too deep (1000) — a cyclic DataTree?
+== one set:to: with a path of 200000 segments ("a.a.a. ..."), as a key taken from input would be
+   set:to: and keep it                                        -> fine
+   set:to: and release it                                     -> PROCESS KILLED by signal 11
+== a tree that contains itself ([t appendChild:t])
+   build it                                                   -> fine
+   the `copy` capture's deep copy                             -> PROCESS KILLED by signal 11
+   Store setTree:to:                                          -> PROCESS KILLED by signal 11
+   handing it to another lane (adoption walk)                 -> fine
+   JSON stringify                                             -> raises: JSON.stringify: nesting too deep (1000) — a cyclic DataTree?
+##### st3
+== nested 200000 deep
+   JSON stringify                     -> raises: JSON.stringify: nesting too deep (1000) — a cyclic DataTree?
+   JSON stringify, indented           -> raises: JSON.stringify: nesting too deep (1000) — a cyclic DataTree?
+   XML stringify                      -> raises: XML: a list directly inside a list ('0') has no XML form; give the inner list a name
+   TOML stringify                     -> raises: TOML: the top of a TOML document must be a table (keys and values), not a list or a single
+   CSV stringify                      -> fine
+   MessagePack encode                 -> PROCESS KILLED by signal 11
+   CBOR encode                        -> PROCESS KILLED by signal 11
+   describe                           -> fine
+   count / keys                       -> PROCESS KILLED by signal 11
+== contains itself
+   JSON stringify                     -> raises: JSON.stringify: nesting too deep (1000) — a cyclic DataTree?
+   JSON stringify, indented           -> raises: JSON.stringify: nesting too deep (1000) — a cyclic DataTree?
+   XML stringify                      -> raises: XML: a list directly inside a list ('0') has no XML form; give the inner list a name
+   TOML stringify                     -> raises: TOML: the top of a TOML document must be a table (keys and values), not a list or a single
+   CSV stringify                      -> fine
+   MessagePack encode                 -> PROCESS KILLED by signal 11
+   CBOR encode                        -> PROCESS KILLED by signal 11
+   describe                           -> fine
+   count / keys                       -> fine
+##### co1
+== executeWithTimeout: with a unit that takes 300 ms
+   executeWithTimeout: 5000                           -> not timed out, unit: ran to the end
+   UBSan: runtime error: signed integer overflow
+   executeWithTimeout: Int.max                        -> TIMED OUT, unit: cancelled
+   executeWithTimeout: 10^13 (317 years)              -> TIMED OUT, unit: cancelled
+   executeWithTimeout: 10^16                          -> not timed out, unit: ran to the end
+== a unit registered with a Coordinator that is dropped without execute
+   register it with a second Coordinator              -> raises: [Coordinator register:] the Invocation "u" is already registered with a Coordinator that has not reached its join
+   same, first Coordinator cancelled then dropped     -> raises: [Coordinator register:] the Invocation "u" is already registered with a Coordinator that has not reached its join
+== a failed register: leaves the unit as it was?
+   register:named: a duplicate label                  -> the refused unit's label is now "same" (was "mine")
+== descriptors
+   1000 Coordinators executed and joined              -> 2 descriptors still open
+##### co2 (ThreadSanitizer)
+      1    stress finished; units still claimed at the end: 12
+##### co2 (AddressSanitizer)
+      1    stress finished; units still claimed at the end: 12

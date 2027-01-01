@@ -1,0 +1,77 @@
+import Yeet.Foundation.OS: File, OS;
+import Forge: Workspace, Unit;
+
+// CompileUnit — stage 2, one per module: read the module's .tok artifacts (named by the Lex values
+// handed in), fold the declared symbols, write the .obj artifact. Its input hash is the hash of
+// the tok hashes, so a change to any one source re-compiles the module and nothing else.
+// `--break <mod>` makes that module's compile THROW ("error: …") — the stage is fail-fast, so the
+// compiles still queued are DROPPED and the pipeline stops at this stage. `--slow <mod>` makes one
+// compile take 400 ms longer, so the join visibly waits for it.
+class CompileUnit : Unit {
+    String root = "";
+    String mod = "";
+    Array#String tokValues;
+    Map#String previous;
+    Bool broken = false;
+    Int slowMs = 0;
+
+    - initWithRoot:(String)r module:(String)m toks:(Array#String)toks previous:(Map#String)prev broken:(Bool)b slowMs:(Int)slow {
+        self.root = r;
+        self.mod = m;
+        self.tokValues = toks;
+        self.previous = prev;
+        self.broken = b;
+        self.slowMs = slow;
+        [self setLabel:$"compile {m}"];
+    }
+
+    - (String) work {
+        if (self.slowMs > 0) {
+            [OS sleepMs:self.slowMs];
+        }
+        if ([self isCancelled]) {
+            throw [Exception initWithMessage:"cancelled before compiling"];
+        }
+        StringBuilder hashes = [StringBuilder init];
+        Int i = 0;
+        until (i >= [self.tokValues count]) {
+            [hashes append:[Workspace hashIn:[self.tokValues at:i]]];
+            i = i + 1;
+        }
+        String inputHash = [Workspace hashOf:[hashes toString]];
+        String out = [Workspace objPath:self.root module:self.mod];
+        String key = $"obj:{self.mod}";
+        String? record = [self.previous get:key];
+        if (record != null && [File exists:out] && !self.broken) {
+            Array#String parts = [record split:"|"];
+            if ([parts at:0] == inputHash) {
+                return $"cached:{[parts at:1]}";
+            }
+        }
+        // read every tok artifact of the module (in Lex-value order), fold the symbols
+        StringBuilder all = [StringBuilder init];
+        i = 0;
+        until (i >= [self.tokValues count]) {
+            String key2 = [Workspace keyOf:[self.tokValues at:i]];     // "tok:m1/f2"
+            String rel = [Workspace field:key2 at:1];                    // "m1/f2"
+            Array#String mf = [rel split:"/"];
+            String tokPath = [Workspace tokPath:self.root module:[mf at:0] file:[mf at:1]];
+            [all append:[File readAll:tokPath]];
+            i = i + 1;
+        }
+        Array#String symbols = [Workspace symbolsOf:[all toString]];
+        if (self.broken) {
+            throw [Exception initWithMessage:$"error: {self.mod}: undefined symbol 'missing_{self.mod}' (referenced from {[symbols at:0]})"];
+        }
+        StringBuilder sb = [StringBuilder init];
+        [sb appendLine:$"# obj {self.mod} input={inputHash} symbols={[symbols count]}"];
+        Int k = 0;
+        until (k >= [symbols count]) {
+            [sb appendLine:$"sym {[symbols at:k]}"];
+            k = k + 1;
+        }
+        [File createDirectory:[File dirname:out]];
+        [File write:[sb toString] toFileAtomically:out];
+        return $"obj:{self.mod}:{inputHash}:{[symbols count]}";
+    }
+}

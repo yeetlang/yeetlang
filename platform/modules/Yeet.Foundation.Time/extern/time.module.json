@@ -1,0 +1,24 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.Time. exports/types/routing/properties are generated",
+  "//2": "from the marked header. Date and Duration are value types (copied on assignment).",
+  "//3": "sugar: Duration's toSeconds is an alias selector for the get_totalSeconds getter",
+  "//4": "(whose own selector, `totalSeconds`, is generated from it: L2 made getters sends).",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_foundation_time.h", "sources": ["yeet_foundation_time.cpp"], "lib": "yeet_foundation_time" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "Date": "value", "Duration": "value" },
+  "sugar": [
+    {
+      "receiver_type": "Duration",
+      "receiver_form": "value",
+      "selectors": [
+        { "selector": "toSeconds",    "call": "get_totalSeconds()", "returns": "Int" }
+      ]
+    }
+  ],
+  "//nullsafety": "derive_ptr_nullability (null-safety A): this module has no pointer-returning selector or property, so nothing here is nullable or wrapped; the flag records that its surface is derived, like every other module.",
+  "generated": true,
+  "derive_ptr_nullability": true
+}

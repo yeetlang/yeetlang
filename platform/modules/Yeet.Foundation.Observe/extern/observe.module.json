@@ -1,0 +1,18 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.Observe. exports/types/routing/",
+  "//2": "properties are generated from the marked header. Meter and its instruments (MetricCounter, MetricGauge, MetricHistogram) are",
+  "//3": "`service` types: any lane calls them directly, and a recording is an atomic add on a cell the instrument",
+  "//4": "owns — no lock, no hop. LogEvent is a `data` builder (home-laned like DataTree). Depends on Core only: the",
+  "//5": "module reads the clock itself and writes JSON itself, so Foundation stays self-contained (R6.platform) and a",
+  "//6": "program that imports it pulls in no HTTP, libcurl or event loop. The OTLP push is Yeet.Net.OTLP.",
+  "//6b": "Phase 1.5: Tracer (service) starts TraceSpans (data, home-laned) and buffers the finished ones; context crosses a lane as a traceparent String, by hand.",
+  "//7": "derive_ptr_nullability (null-safety A): every factory always constructs -> NonNull<T>; nothing here is nullable.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_foundation_observe.h", "sources": ["yeet_foundation_observe.cpp"], "lib": "yeet_foundation_observe" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "LogEvent": "ptr", "Meter": "ptr", "MetricCounter": "ptr", "MetricGauge": "ptr", "MetricHistogram": "ptr", "Tracer": "ptr", "TraceSpan": "ptr" },
+  "generated": true,
+  "derive_ptr_nullability": true
+}

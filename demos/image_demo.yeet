@@ -1,0 +1,85 @@
+import Yeet.Foundation.OS: File, OS;
+import Yeet.Graphics.UI: Divider, HorizontalList, Image, Label, Spacer, VerticalList, Window;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Window win = [Window initWithTitle:"Image Demo — Yeet v0.44" width:640 height:420];
+        [win setMinSize:400 height:300];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:24];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Image Widget — Scale Modes"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        [root addChild:[Spacer fixed:16]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        // Replace this path with any PNG on your system
+        String imgPath = "art.png";
+
+        // Four images in a horizontal row, one per scale mode
+        HorizontalList row = [HorizontalList init];
+        [row setGap:12];
+
+        VerticalList col1 = [VerticalList init];
+        [col1 setGap:6];
+        Label l1 = [Label initWithText:"fit"];
+        [l1 applyRole:"label"];
+        [col1 addChild:l1];
+
+        [out writeLine:[OS currentDirectory]];
+[out writeLine:imgPath];
+[out writeLine:[[File exists:imgPath] toString]];
+
+        Image img1 = [Image initWithFile:imgPath];
+        [img1 setScaleMode:"fit"];
+        [img1 applyRole:"image"];
+        [col1 addChild:img1];
+        [row addChild:col1];
+
+        VerticalList col2 = [VerticalList init];
+        [col2 setGap:6];
+        Label l2 = [Label initWithText:"fill"];
+        [l2 applyRole:"label"];
+        [col2 addChild:l2];
+        Image img2 = [Image initWithFile:imgPath];
+        [img2 setScaleMode:"fill"];
+        [img2 applyRole:"image"];
+        [col2 addChild:img2];
+        [row addChild:col2];
+
+        VerticalList col3 = [VerticalList init];
+        [col3 setGap:6];
+        Label l3 = [Label initWithText:"stretch"];
+        [l3 applyRole:"label"];
+        [col3 addChild:l3];
+        Image img3 = [Image initWithFile:imgPath];
+        [img3 setScaleMode:"stretch"];
+        [img3 applyRole:"image"];
+        [col3 addChild:img3];
+        [row addChild:col3];
+
+        VerticalList col4 = [VerticalList init];
+        [col4 setGap:6];
+        Label l4 = [Label initWithText:"none"];
+        [l4 applyRole:"label"];
+        [col4 addChild:l4];
+        Image img4 = [Image initWithFile:imgPath];
+        [img4 setScaleMode:"none"];
+        [img4 applyRole:"image"];
+        [col4 addChild:img4];
+        [row addChild:col4];
+
+        [root addChild:row];
+        [root addChild:[Spacer init]];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+        [win run];
+    }
+}

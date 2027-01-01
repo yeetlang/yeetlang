@@ -1,0 +1,14 @@
+// Repro 2: dot form of a user class's no-argument method (`obj.count`) passes
+// `yeet check` but the C++ is a member-function reference, not a call.
+// Expected: prints 3. Actual: g++ "invalid use of member function".
+class Bag {
+    - (Int) count { return 3; }
+}
+
+class App {
+    + (void) main {
+        Bag b = [Bag init];
+        Int n = [b count];
+        [[Console stdout] writeLine:[n toString]];
+    }
+}

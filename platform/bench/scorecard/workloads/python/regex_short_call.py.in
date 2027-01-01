@@ -1,0 +1,15 @@
+# Scorecard fixture — python.regex_short_call. The Python twin of strings.regex_short_call: one
+# call on a 23-byte line with the pattern written inline, so the module's own cache of
+# compiled patterns is what is used, as in the Yeet fixture. @N@ is substituted.
+import re
+
+
+def main():
+    line = "order 4411 shipped 2026"
+    total = 0
+    for _ in range(@N@):
+        total += len(re.findall(r"[0-9]+", line))
+    print(f"loop {total}")
+
+
+main()

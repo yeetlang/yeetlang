@@ -1,0 +1,73 @@
+import ZombieTown: Tactics;
+
+// Tactics is pure: a decision is a function of (id, snapshot). These boards are hand-built in
+// the snapshot format World#snapshot emits, so every expectation is exact.
+class TacticsTests : YeetTest {
+    // 8x5 board, border walls; entity lines appended by each test.
+    + (String) board:(Array)entities {
+        StringBuilder sb = [StringBuilder init];
+        [sb appendLine:"8 5 0"];
+        [sb appendLine:"########"];
+        [sb appendLine:"#......#"];
+        [sb appendLine:"#......#"];
+        [sb appendLine:"#......#"];
+        [sb appendLine:"########"];
+        [entities forEach:@(String)e with:<sb> do:{
+            [sb appendLine:e];
+        }];
+        return [sb toString];
+    }
+
+    - (void) testZombieAdjacentBites {
+        String snap = [TacticsTests board:@["0 Z 2 2 1", "1 S 3 2 2"]];
+        [self assert:(([Tactics decide:0 snapshot:snap]) == "bite 0 1") message:"an adjacent zombie bites the survivor"];
+    }
+
+    - (void) testZombieFarAwayClosesIn {
+        String snap = [TacticsTests board:@["0 Z 1 1 1", "1 S 6 3 2"]];
+        String d = [Tactics decide:0 snapshot:snap];
+        // one step in four is a wander; otherwise it steps toward the survivor (+1,+1)
+        Bool toward = (d == "move 0 1 1");
+        Bool wander = [d startsWith:"move 0 "];
+        [self assert:(toward || wander) message:"a distant zombie moves (toward the survivor, or a wander step)"];
+    }
+
+    - (void) testSurvivorShootsInRange {
+        String snap = [TacticsTests board:@["0 Z 2 2 1", "1 S 5 2 2"]];   // distance 3
+        String d = [Tactics decide:1 snapshot:snap];
+        [self assert:(d == "shoot 1 0") message:"a zombie at range 3 is shot"];
+        [self assert:([Tactics needsAmmo:d]) message:"...and that decision needs a round"];
+    }
+
+    - (void) testSurvivorKeepsDistanceBeyondRange {
+        String snap = [TacticsTests board:@["0 Z 1 1 1", "1 S 6 2 2"]];   // distance 5
+        [self assert:(([Tactics decide:1 snapshot:snap]) == "move 1 1 1") message:"at range 5 the survivor steps away (+1,+1)"];
+    }
+
+    - (void) testSurvivorWaitsWhenNothingIsNear {
+        String snap = [TacticsTests board:@["1 S 6 2 2"]];
+        String d = [Tactics decide:1 snapshot:snap];
+        [self assert:(d == "wait 1") message:"no zombies: wait"];
+        [self assert:(![Tactics needsAmmo:d]) message:"...and waiting needs no ammo"];
+    }
+
+    - (void) testFleeInsteadStepsAwayFromTheNearestZombie {
+        String snap = [TacticsTests board:@["0 Z 2 2 1", "1 S 4 2 2"]];
+        [self assert:(([Tactics fleeInstead:1 snapshot:snap]) == "move 1 1 0") message:"flee is the step directly away"];
+    }
+
+    - (void) testPanicIsOneHpWithAZombieAdjacent {
+        String calm = [TacticsTests board:@["0 Z 2 2 1", "1 S 5 2 1"]];
+        String doomed = [TacticsTests board:@["0 Z 2 2 1", "1 S 3 2 1"]];
+        String sturdy = [TacticsTests board:@["0 Z 2 2 1", "1 S 3 2 2"]];
+        [self assert:(![Tactics isPanicking:1 snapshot:calm]) message:"1 hp but the zombie is far: no panic"];
+        [self assert:([Tactics isPanicking:1 snapshot:doomed]) message:"1 hp and adjacent: panic"];
+        [self assert:(![Tactics isPanicking:1 snapshot:sturdy]) message:"2 hp and adjacent: no panic"];
+        [self assert:(![Tactics isPanicking:0 snapshot:doomed]) message:"a zombie never panics"];
+    }
+
+    - (void) testUnknownIdWaits {
+        String snap = [TacticsTests board:@["0 Z 2 2 1"]];
+        [self assert:(([Tactics decide:7 snapshot:snap]) == "wait 7") message:"an id not on the board waits"];
+    }
+}

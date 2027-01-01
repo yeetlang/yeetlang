@@ -1,0 +1,61 @@
+import Yeet.Net.Sockets: Socket;
+import Yeet.Foundation.EventLoop: EventLoop;
+
+// ── ManualLoopPumpTests ───────────────────────────────────────────────────────
+// NET-7 (kavik #6): the documented pattern for serving peers from a MANUAL
+// input loop (a TUI's `readByteTimeout:` tick) without ever calling [loop run]
+// or runUntilEmpty — each tick pumps the ready events with [loop runOnce:0],
+// which dispatches whatever is ready and returns at once when nothing is.
+// The non-blocking handlers (onConnection:/onReadable:) do the serving, so a
+// large transfer never holds the tick longer than one read's worth. Stored
+// handlers capture by value, so progress accumulates through a captured
+// reference object (the MutableString log), as SocketOwnerTests does.
+// The pattern is written up in the app kit guide ("Driving the event loop from
+// your own input loop").
+
+class ManualLoopPumpTests : YeetTest {
+
+    - (void) testManualTickServesAPeerWithoutRunningTheLoop {
+        EventLoop loop = [EventLoop shared];
+
+        Socket lis = [Socket listenOnHost:"127.0.0.1" port:0];
+        MutableString log = [MutableString init];
+        [lis onConnection:@(Socket)c with:<log> do:{
+            [log append:"conn;"];
+            [c onReadable:@(Bytes)b with:<log> do:{
+                [log append:"got:" ++ [b toString] ++ ";"];
+                [self writeString:"ack:"];        // self: the connection socket
+            }];
+        }];
+
+        Socket client = [Socket connect:"127.0.0.1" port:[lis localPort]];
+        [client writeString:"GET manifest"];
+
+        // The manual input loop: between (simulated) input polls, pump what is
+        // ready and move on. runOnce:0 returns immediately on a quiet tick.
+        [client setReadTimeoutMs:20];
+        MutableString reply = [MutableString init];
+        Int ticks = 0;
+        until (([[log toString] contains:"got:GET manifest;"] && [reply toString] != "") || ticks > 500) {
+            [loop runOnce:0];                     // the tick's pump — non-blocking
+            Bool quiet = [self didThrow:@with:<client, reply> do:{
+                Bytes r = [client readBytes:4];
+                [reply append:[r toString]];
+            }];
+            ticks = ticks + 1;
+        }
+
+        String seen = [log toString];
+        [self assert:([seen contains:"conn;"]) message:"the pumped loop accepted the connection"];
+        [self assert:([seen contains:"got:GET manifest;"]) message:"and delivered the request to onReadable:"];
+        [self assert:([reply toString] == "ack:") message:"and the handler's reply reached the peer"];
+
+        // A quiet tick costs nothing: nothing pending → runOnce:0 returns at once.
+        Int served = [loop runOnce:0];
+        [self assert:(served >= 0) message:"an idle pump returns immediately"];
+
+        [client close];
+        [lis unwatch];
+        [lis close];
+    }
+}

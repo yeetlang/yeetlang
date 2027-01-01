@@ -1,0 +1,258 @@
+// yeet CLI — LockFile  (typed wrapper around yeet.lock)
+//
+// Records one entry per managed (git) wad, keyed by dotted namespace — the root
+// namespace the wad's own yeet.json declares (imports design v0.14 M4, M11):
+//
+//   "lockfileVersion": "2",
+//   "packages": {
+//     "Alice.Charts": {
+//       "namespace": "Alice.Charts",
+//       "source":  "git+https://github.com/alice/charts.git",
+//       "version": "1.3.0",               // the version it resolved to (tag v1.3.0)
+//       "ref":     "",                    // an exact ref, when the requirer pinned one
+//       "commit":  "a1b2c3...",           // resolved 40-char SHA — pins mutable tags
+//       "sha256":  "9f86d0...",           // content hash of src/, extern/ and yeet.json — integrity guard
+//       "path":    "vendor/remote/Alice.Charts",   // its flat dotted slot (M10)
+//       "requiredBy": {                   // who pulls this wad into the closure, and
+//         "<root>":    { "constraint": "^1.2" },   //   what each asked for: the project
+//         "Acme.Rest": { "constraint": "~1.3" }    //   itself (DIRECT) or another wad (TRANSITIVE)
+//       }
+//     }
+//   }
+//
+// The requiredBy set is the keystone of recursive (transitive) resolution: a
+// direct dependency carries the "<root>" sentinel; a transitively-pulled one
+// carries the dotted namespace(s) of the wad(s) that import it. Each value
+// records the constraint that requirer wrote (a range, an exact ref, or none
+// for the default branch) — as a child object, since the string setters read a
+// key as a dotted path — so a later requirer's constraint can be reconciled
+// against every earlier one ("highest version satisfying all", M11). An entry is an
+// orphan (safe to drop) exactly when its requiredBy set is present and empty,
+// which lets `unload` garbage-collect a transitive dep once nothing needs it.
+//
+// Lockfile version 1 wrote requiredBy values as empty objects and parked wads
+// at nested vendor/remote/Author/Package paths; its entries read fine here (a
+// constraint reads as ""), and WadGuard reports the nested slots so a
+// `yeet wad load` re-materialises them flat.
+//
+// Legacy entries written before recursion existed have no requiredBy field;
+// requirerCount: returns -1 for them so they are never auto-collected.
+//
+// Only vendor/remote wads are tracked. Hand-placed vendor/local wads never
+// appear here. Dotted keys use the literal-key DataTree API.
+import Yeet.CLI: Package;
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File;
+
+class LockFile {
+    String   _path;
+    DataTree _tree;
+
+    // Sentinel requirer meaning "the consuming project itself" — i.e. a direct
+    // dependency. It deliberately contains no dot, so it can never collide with
+    // a real (always-dotted) wad namespace.
+    + (String) rootRequirer { return "<root>"; }
+
+    + (LockFile) loadOrCreate:(String)path {
+        LockFile lf = [LockFile init];
+        lf._path = path;
+        if ([File exists:path]) {
+            lf._tree = [JSON parse:[File readAll:path]];
+        } else {
+            DataTree t = [DataTree init];
+            [t set:"lockfileVersion" to:"2"];
+            lf._tree = t;
+        }
+        return lf;
+    }
+
+    // ── Read ──────────────────────────────────────────────────────────────────
+    - (DataTree) packages { return [self._tree childKey:"packages"] ?? [DataTree init]; }
+
+    - (Bool) hasNamespace:(String)ns {
+        if (![self._tree hasKey:"packages"]) { return false; }
+        DataTree? pkgs = [self._tree childKey:"packages"];
+        return [?pkgs hasKey:ns] ?? false;
+    }
+
+    - (DataTree) nodeFor:(String)ns {
+        DataTree? pkgs = [self._tree childKey:"packages"];
+        return [?pkgs childKey:ns] ?? [DataTree init];
+    }
+
+    - (Array) namespaces { return [[self packages] keys]; }
+
+    - (String) sha256For:(String)ns {
+        return [?[[self nodeFor:ns] childKey:"sha256"] stringValue] ?? "";
+    }
+
+    - (String) commitFor:(String)ns {
+        return [?[[self nodeFor:ns] childKey:"commit"] stringValue] ?? "";
+    }
+
+    - (String) sourceFor:(String)ns {
+        return [?[[self nodeFor:ns] childKey:"source"] stringValue] ?? "";
+    }
+
+    - (String) refFor:(String)ns {
+        return [?[[self nodeFor:ns] childKey:"ref"] stringValue] ?? "";
+    }
+
+    // The version a wad resolved to (X.Y.Z), or "" for an entry that predates
+    // version resolution.
+    - (String) versionFor:(String)ns {
+        return [?[[self nodeFor:ns] childKey:"version"] stringValue] ?? "";
+    }
+
+    // The slot a wad was parked at, project-relative ("vendor/remote/Alice.Charts").
+    - (String) pathFor:(String)ns {
+        return [?[[self nodeFor:ns] childKey:"path"] stringValue] ?? "";
+    }
+
+    // Number of distinct requirers recorded for a wad:
+    //   -1  → no requiredBy field at all (legacy entry — never garbage-collect)
+    //    0  → recorded but unreferenced (an orphan — safe to drop)
+    //   >0  → still required by that many requirers
+    - (Int) requirerCount:(String)ns {
+        if (![self hasNamespace:ns]) { return -1; }
+        DataTree entry = [self nodeFor:ns];
+        if (![entry hasKey:"requiredBy"]) { return -1; }
+        DataTree? rb = [entry childKey:"requiredBy"];
+        return [?[?rb keys] count] ?? 0;
+    }
+
+    // The requirers of a wad ("<root>" and/or wad namespaces).
+    - (Array) requirersOf:(String)ns {
+        Array out = [Array initWithType:String];
+        if (![self hasNamespace:ns]) { return out; }
+        DataTree entry = [self nodeFor:ns];
+        if (![entry hasKey:"requiredBy"]) { return out; }
+        DataTree? rb = [entry childKey:"requiredBy"];
+        Array keys = [?rb keys] ?? [Array initWithType:String];
+        [keys forEach:@(String)k with:<out> do:{ [out append:k]; }];
+        return out;
+    }
+
+    // What one requirer asked for: its range or ref, "" when it wrote none (or
+    // the entry is from lockfile version 1, which kept no constraints).
+    - (String) constraintFor:(String)ns by:(String)requirer {
+        if (![self hasNamespace:ns]) { return ""; }
+        DataTree? rb = [[self nodeFor:ns] childKey:"requiredBy"];
+        DataTree? who = [?rb childKey:requirer];
+        return [?[?who at:"constraint"] stringValue] ?? "";
+    }
+
+    // Every non-empty constraint on a wad, one per requirer (for resolution).
+    - (Array) constraintsFor:(String)ns {
+        Array out = [Array initWithType:String];
+        Array who = [self requirersOf:ns];
+        [who forEach:@(String)r with:<ns, out, self as me> do:{   // `self` in a closure is its owner; the LockFile is `me`
+            String c = [me constraintFor:ns by:r];
+            if ([c length] > 0) { [out append:c]; }
+        }];
+        return out;
+    }
+
+    // "requirer wants constraint" lines, for the unsatisfiable error (M11).
+    - (String) describeRequirersOf:(String)ns {
+        String text = "";
+        Array who = [self requirersOf:ns];
+        [who forEach:@(String)r with:<ns, text, self as me> do:{
+            String c = [me constraintFor:ns by:r];
+            String what = [c length] > 0 ? c : "(any version)";
+            text = (text ++ ("       " ++ (r ++ (" wants " ++ (what ++ "\n")))));
+        }];
+        return text;
+    }
+
+    // ── Write ─────────────────────────────────────────────────────────────────
+    // Insert or refresh a package entry. The requiredBy set is PRESERVED across
+    // re-adds (a wad may be re-materialised at another version without losing
+    // its requirer edges); a fresh entry starts with an empty requiredBy set.
+    // Callers attach edges explicitly via addRequirer:by:constraint:.
+    - (void) addPackage:(Package)pkg path:(String)relPath {
+        if (![self._tree hasKey:"packages"]) {
+            [self._tree setChild:"packages" to:[DataTree init]];
+        }
+        DataTree? pkgs = [self._tree childKey:"packages"];
+        if (!([?pkgs hasKey:pkg.ns] ?? false)) {       // `![?x …]` negates the optional, not the Bool
+            [?pkgs setChild:pkg.ns to:[DataTree init]];
+        }
+        DataTree? entry = [?pkgs childKey:pkg.ns];
+        [?entry set:"namespace" to:pkg.ns];
+        [?entry set:"source"    to:pkg.source];
+        [?entry set:"version"   to:pkg.version];
+        [?entry set:"ref"       to:pkg.ref];
+        [?entry set:"commit"    to:pkg.commit];
+        [?entry set:"sha256"    to:pkg.sha256];
+        [?entry set:"path"      to:relPath];
+        if (!([?entry hasKey:"requiredBy"] ?? false)) {
+            [?entry setChild:"requiredBy" to:[DataTree init]];
+        }
+    }
+
+    // Ensure an (empty) requiredBy set exists for an entry. Used to migrate a
+    // legacy entry into the GC model before dropping a requirer from it.
+    - (void) ensureRequiredBy:(String)ns {
+        if (![self hasNamespace:ns]) { return; }
+        DataTree entry = [self nodeFor:ns];
+        if (![entry hasKey:"requiredBy"]) {
+            [entry setChild:"requiredBy" to:[DataTree init]];
+        }
+    }
+
+    // Record that `requirer` (a wad namespace, or rootRequirer) needs `ns`,
+    // with what it asked for (`constraint`: a range, an exact ref, or "").
+    // Idempotent per requirer: a second call replaces the constraint.
+    - (void) addRequirer:(String)ns by:(String)requirer constraint:(String)constraint {
+        if (![self hasNamespace:ns]) { return; }
+        DataTree entry = [self nodeFor:ns];
+        if (![entry hasKey:"requiredBy"]) {
+            [entry setChild:"requiredBy" to:[DataTree init]];
+        }
+        DataTree? rb = [entry childKey:"requiredBy"];
+        DataTree who = [DataTree init];
+        if ([constraint length] > 0) { [who set:"constraint" to:constraint]; }
+        [?rb setChild:requirer to:who];
+    }
+
+    // The constraint-less form (a requirer that wrote none).
+    - (void) addRequirer:(String)ns by:(String)requirer {
+        [self addRequirer:ns by:requirer constraint:""];
+    }
+
+    - (void) removeRequirer:(String)ns by:(String)requirer {
+        if (![self hasNamespace:ns]) { return; }
+        DataTree entry = [self nodeFor:ns];
+        if ([entry hasKey:"requiredBy"]) {
+            DataTree? rb = [entry childKey:"requiredBy"];
+            [?rb removeChild:requirer];
+        }
+    }
+
+    - (void) removeByNamespace:(String)ns {
+        if ([self._tree hasKey:"packages"]) {
+            DataTree? pkgs = [self._tree childKey:"packages"];
+            [?pkgs removeChild:ns];
+        }
+    }
+
+    // Set one extra scalar field on an existing entry (a no-op if the namespace
+    // isn't recorded). The platform lock uses it for `platformVersion` — the
+    // platform/version.txt a fetched module was built into (design v0.1 §3.5).
+    - (void) setEntryField:(String)ns key:(String)key to:(String)val {
+        if (![self hasNamespace:ns]) { return; }
+        [[self nodeFor:ns] set:key to:val];
+    }
+
+    - (String) entryField:(String)ns key:(String)key {
+        return [?[[self nodeFor:ns] childKey:key] stringValue] ?? "";
+    }
+
+    // ── Persistence ───────────────────────────────────────────────────────────
+    - (void) save {
+        [self._tree set:"lockfileVersion" to:"2"];
+        String json = [JSON stringify:self._tree indent:2];
+        [File write:(json ++ "\n") toFile:self._path];
+    }
+}

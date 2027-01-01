@@ -1,0 +1,160 @@
+import Yeet.Foundation.ControlBus: Broker, BrokerCounter, BrokerStatus;
+import Yeet.Database.SQLite: DB, DBRow;
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File;
+import Yeet.Foundation.Logging: Logger;
+import Yeet.Foundation.Time: Date;
+
+// Ledger — the single owner of everything a round's results touch: the SQLite history, the JSON
+// status file, the up/down cells, the log, the alert publishes. SERIALIZED and homed on main: a
+// round's continuation may run on a worker lane (the watch Broker's lane under YEET_LANES), so it
+// only void-sends the InvocationResultSet — a value — here, and the writes happen on main in order.
+// Main reads it (the frame, the summary) on its home lane.
+class Ledger {
+    DB db;
+    Logger log;
+    Broker watch;
+    BrokerCounter up;
+    BrokerCounter down;
+    BrokerStatus overall;
+    String statusPath = "";
+    Int roundsSeen = 0;
+    Int lastDropped = 0;
+    Int lastFailed = 0;
+    Int lastOk = 0;
+    Bool lastTimedOut = false;
+    Int lastMs = 0;
+    Array#String lastLines;
+    Map#String lastStatus;
+
+    - initWithDB:(DB)d log:(Logger)l watch:(Broker)w statusPath:(String)p {
+        self.db = d;
+        self.log = l;
+        self.watch = w;
+        self.statusPath = p;
+        self.up = [w counter:"up" initial:0];
+        self.down = [w counter:"down" initial:0];
+        self.overall = [w status:"overall" initial:"starting"];
+        [d exec:"CREATE TABLE IF NOT EXISTS rounds (round INTEGER, service TEXT, ok INTEGER, dropped INTEGER, value TEXT, error TEXT, us INTEGER)"];
+    }
+
+    // One round's complete result set, as the continuation handed it over (by value).
+    - (void) recordRound:(Int)round results:(InvocationResultSet)results elapsedMs:(Int)ms {
+        self.roundsSeen = self.roundsSeen + 1;
+        self.lastOk = [results succeeded];
+        self.lastFailed = [results failed];
+        self.lastDropped = [results dropped];
+        self.lastTimedOut = [results timedOut];
+        self.lastMs = ms;
+        Array#String lines = @[];
+        DataTree status = [DataTree init];
+        [status setInt:"round" to:round];
+        [status setString:"at" to:[[Date now] toString]];
+        [status setBool:"timedOut" to:[results timedOut]];
+        DataTree services = [DataTree init];
+        Int upNow = 0;
+        Int downNow = 0;
+        [[results results] forEach:@(InvocationResult)r with:<round, lines, services, self as me> do:{
+            Int okInt = r.ok ? 1 : 0;
+            Int droppedInt = r.dropped ? 1 : 0;
+            Array params = [Array initWithType:String];
+            [params append:[round toString]];
+            [params append:r.label];
+            [params append:[okInt toString]];
+            [params append:[droppedInt toString]];
+            [params append:r.value];
+            [params append:r.error];
+            [params append:[me latencyOf:r.value]];
+            [me insert:params];
+            [services setString:r.label to:(r.ok ? "up" : (r.dropped ? "unknown (dropped)" : "down"))];
+            [lines append:$"  {r.label}: {r.ok ? r.value : r.error}"];
+        }];
+        [[results results] forEach:@(InvocationResult)r with:<upNow, downNow, round, self as me> do:{
+            if (r.ok) {
+                upNow = upNow + 1;
+            } else {
+                downNow = downNow + 1;
+            }
+            [me remember:r.label status:(r.ok ? "up" : "down")];
+            if (!r.ok) {
+                [me alert:round label:r.label error:r.error dropped:r.dropped];
+            }
+        }];
+        [self.up set:upNow];
+        [self.down set:downNow];
+        [self.overall set:(downNow == 0 ? "all clear" : (upNow == 0 ? "dark" : "degraded"))];
+        [status setChild:"services" to:services];
+        [status setInt:"up" to:upNow];
+        [status setInt:"down" to:downNow];
+        [File write:[JSON stringify:status indent:2] toFileAtomically:self.statusPath];
+        self.lastLines = lines;
+        String timedOutNote = [results timedOut] ? ", timed out" : "";
+        Int droppedCount = [results dropped];
+        [self.log info:$"round {round}: {upNow} up, {downNow} down, {droppedCount} dropped{timedOutNote} in {ms} ms"];
+    }
+
+    - (void) insert:(Array)params {
+        [self.db exec:"INSERT INTO rounds (round, service, ok, dropped, value, error, us) VALUES (?, ?, ?, ?, ?, ?, ?)" params:params];
+    }
+
+    - (void) remember:(String)label status:(String)st {
+        [self.lastStatus set:label to:st];
+    }
+
+    - (void) alert:(Int)round label:(String)label error:(String)err dropped:(Bool)dropped {
+        String kind = dropped ? "DROPPED" : "DOWN";
+        [self.watch publish:"alerts" payload:$"round {round}: {label} {kind}: {err}"];
+        [self.log warn:$"{label} {kind}: {err}"];
+    }
+
+    // "ok:<load>:<µs>" -> "<µs>"; anything else -> "0"
+    - (String) latencyOf:(String)value {
+        Array parts = [value split:":"];
+        if ([parts count] == 3) {
+            String us = [parts at:2];
+            return us;
+        }
+        return "0";
+    }
+
+    // ── read on main ──
+    - (Int) rounds {
+        return self.roundsSeen;
+    }
+    - (Int) okCount {
+        return self.lastOk;
+    }
+    - (Int) failedCount {
+        return self.lastFailed;
+    }
+    - (Int) droppedCount {
+        return self.lastDropped;
+    }
+    - (Bool) timedOut {
+        return self.lastTimedOut;
+    }
+    - (Int) elapsedMs {
+        return self.lastMs;
+    }
+    - (Array#String) lines {
+        return self.lastLines;
+    }
+    - (String) overallText {
+        return [self.overall get];
+    }
+
+    // Uptime per service from the history: "name  87%  (13/15)" lines.
+    - (Array#String) summary {
+        Array#String out = @[];
+        Array rows = [self.db query:"SELECT service, SUM(ok) AS oks, COUNT(*) AS n, CAST(AVG(CASE WHEN ok = 1 THEN us END) AS INTEGER) AS avgus FROM rounds GROUP BY service ORDER BY service"];
+        [rows forEach:@(DBRow)row with:<out> do:{
+            String name = [row text:"service"] ?? "?";
+            Int oks = [row int:"oks"] ?? 0;
+            Int n = [row int:"n"] ?? 1;
+            Int avgUs = [row int:"avgus"] ?? 0;
+            Int pct = (oks * 100) / n;
+            [out append:$"  {name}: {pct}% up ({oks}/{n}), avg reply {avgUs} µs"];
+        }];
+        return out;
+    }
+}

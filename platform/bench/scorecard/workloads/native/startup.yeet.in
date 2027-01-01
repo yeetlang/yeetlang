@@ -1,0 +1,10 @@
+// Scorecard fixture — native.startup. A program that prints one line and exits: the whole
+// run is the measurement (process start, runtime start-up, exit). The loop count is printed
+// only so the fixture has a checksum like every other. @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int n = @N@;
+        [out writeLine:$"loop {n}"];
+    }
+}

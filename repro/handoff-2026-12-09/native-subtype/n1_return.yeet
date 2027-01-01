@@ -1,0 +1,12 @@
+// Before: "cannot return 'VerticalList' from a method that returns 'UIElement'"
+import Yeet.Graphics.UI: UIElement, VerticalList;
+class App {
+    + (UIElement) make {
+        VerticalList v = [VerticalList init];
+        return v;
+    }
+    + (void) main {
+        UIElement e = [App make];
+        [e setVisible:true];
+    }
+}

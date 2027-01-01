@@ -1,0 +1,6 @@
+class Main {
+    + (void) main {
+        Array#Int xs = @[1, 2];
+        [xs forEach:@(Int)x do:5];
+    }
+}

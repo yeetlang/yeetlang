@@ -1,0 +1,210 @@
+import Yeet.Foundation.Store: Store;
+import Yeet.Foundation.Data: DataTree;
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.OS: OS;
+
+
+// A const of an immutable class is one shared object; the
+// last test here reads two of them from four pool lanes and from main at once.
+class StShade {
+    readonly Int r;
+    readonly Int g;
+    readonly Int b;
+    - initWithR:(Int)r g:(Int)g b:(Int)b { self.r = r; self.g = g; self.b = b; }
+    - (Int) sum { return self.r + self.g + self.b; }
+}
+
+class StShades {
+    const StShade RED = [StShade initWithR:255 g:0 b:0];      // first touched on main
+    const StShade TEAL = [StShade initWithR:0 g:128 b:128];   // first touched wherever the race lands
+}
+
+// ── StoreTests ────────────────────────────────────────────────────────────────
+// Homelane D20: the Store from Yeet — typed values under keys, the named
+// rendezvous, the deep-copied DataTree, the atomic members, and the shape the type exists
+// for: main writes once, bodies on the pool read without a hop, writers race without losing
+// an update. The exact C++ semantics and the TSan conservation proofs live in tests/cpp and
+// tests/tsan; this suite proves the binding and the cross-lane use.
+
+class StoreTests : YeetTest {
+
+    - (void) testTypedValuesAndFallbacks {
+        Store s = [Store init];
+        [self assert:([s int:"n"] == null) message:"an absent key reads nil"];
+        [self assert:([s int:"n" or:7] == 7) message:"or: supplies the fallback for an absent key"];
+        [s setInt:"n" to:5];
+        [s setFloat:"f" to:0.5];
+        [s setBool:"b" to:true];
+        [s setString:"t" to:"ok"];
+        [self assert:(([s int:"n"] ?? -1) == 5) message:"Int round-trips"];
+        [self assert:([s float:"f" or:0.0] == 0.5) message:"Float round-trips"];
+        [self assert:([s bool:"b" or:false]) message:"Bool round-trips"];
+        [self assert:([s string:"t" or:"?"] == "ok") message:"String round-trips"];
+        [self assert:([s string:"n"] == null) message:"a key holding an Int reads nil as a String"];
+        [self assert:([s int:"t" or:-1] == -1) message:"… and or: falls back on the type mismatch too"];
+        [s setString:"n" to:"replaced"];
+        [self assert:([s int:"n"] == null && [s string:"n" or:"?"] == "replaced") message:"a set replaces a value of another type"];
+        [self assert:([s has:"n"] && ![s has:"zz"]) message:"has: is presence of any type"];
+        [self assert:([s count] == 4) message:"count is the number of keys"];
+        [self assert:([s remove:"f"] && ![s remove:"f"]) message:"remove: reports whether the key held a value"];
+        [self assert:([[s keys] count] == 3) message:"keys is a snapshot of every key"];
+        [s clear];
+        [self assert:([s count] == 0) message:"clear empties the store"];
+    }
+
+    - (void) testBytes {
+        Store s = [Store init];
+        Bytes b = [Bytes fromString:"abc"];
+        [s setBytes:"y" to:b];
+        Bytes? back = [s bytes:"y"];
+        [self assert:(back != null) message:"Bytes round-trip"];
+        Int n = 0;
+        if (back != null) { n = [back count]; }
+        [self assert:(n == 3) message:"… with their length"];
+        [self assert:([s bytes:"missing"] == null) message:"absent Bytes read nil"];
+    }
+
+    - (void) testTreeIsDeepCopiedBothWays {
+        Store s = [Store init];
+        DataTree t = [DataTree init];
+        [t setInt:"a.b" to:3];
+        [s setTree:"snap" to:t];
+        [t setInt:"a.b" to:99];                      // the caller's tree moves on; the Store's copy does not
+        DataTree? back = [s tree:"snap"];
+        [self assert:(back != null) message:"a tree reads back"];
+        Int ab = -1;
+        if (back != null) { DataTree? leaf = [back at:"a.b"]; if (leaf != null) { ab = [leaf intValue] ?? -1; } }
+        [self assert:(ab == 3) message:"setTree:to: copied the tree: the later write to the original is not seen"];
+        if (back != null) { [back setInt:"a.b" to:-1]; }     // the copy out is the reader's own
+        DataTree? again = [s tree:"snap"];
+        Int ab2 = -1;
+        if (again != null) { DataTree? leaf2 = [again at:"a.b"]; if (leaf2 != null) { ab2 = [leaf2 intValue] ?? -1; } }
+        [self assert:(ab2 == 3) message:"tree: hands out a fresh copy every time; a reader's writes never reach the Store"];
+        [self assert:([s tree:"nope"] == null) message:"an absent tree reads nil"];
+    }
+
+    - (void) testAtomicMembers {
+        Store s = [Store init];
+        [self assert:([s add:"n" by:3] == 3) message:"add:by: on an absent key starts at 0 and returns the new value"];
+        [self assert:([s add:"n" by:-5] == -2) message:"a negative add subtracts"];
+        [s setInt:"slots" to:5];
+        [self assert:([s tryTake:"slots" by:3]) message:"tryTake:by: takes when enough remains"];
+        [self assert:(![s tryTake:"slots" by:3]) message:"… and refuses when not"];
+        [self assert:([s tryTake:"slots" by:2] && [s int:"slots" or:-1] == 0) message:"… down to exactly 0"];
+        [s setInt:"phase" to:0];
+        [self assert:([s compareAndSet:"phase" from:0 to:1]) message:"compareAndSet:from:to: swaps on a match"];
+        [self assert:(![s compareAndSet:"phase" from:0 to:2] && [s int:"phase" or:-1] == 1) message:"… and leaves the value on a miss"];
+        [self assert:(![s compareAndSet:"absent" from:0 to:1] && ![s has:"absent"]) message:"an absent key matches nothing and is not created"];
+        [s setString:"state" to:"idle"];
+        [self assert:([s compareAndSetString:"state" from:"idle" to:"busy"] && [s string:"state" or:"?"] == "busy") message:"compareAndSetString:from:to: swaps a String"];
+        [self assert:([s setIfAbsent:"leader" to:"a"] && ![s setIfAbsent:"leader" to:"b"] && [s string:"leader" or:"?"] == "a") message:"setIfAbsent:to: has one winner"];
+        [self assert:([s setIntIfAbsent:"m" to:4] && ![s setIntIfAbsent:"m" to:5] && [s int:"m" or:-1] == 4) message:"setIntIfAbsent:to: has one winner"];
+        [self assert:(![s setIntIfAbsent:"leader" to:1]) message:"a key present as another type is not absent"];
+    }
+
+    - (void) testWrongTypeThrowsNamingKeyAndTypes {
+        Store s = [Store init];
+        [s setString:"w" to:"x"];
+        Bool threw = false;
+        String msg = "";
+        try { [s add:"w" by:1]; } catch:(Exception)e { threw = true; msg = e.message; }
+        [self assert:(threw) message:"add:by: on a String key throws"];
+        [self assert:([msg contains:"add:by:"] && [msg contains:"\"w\""] && [msg contains:"String"] && [msg contains:"Int"]) message:"… naming the member, the key, what it holds and what was wanted"];
+        [self assert:([s string:"w" or:"?"] == "x") message:"the refused add left the value alone"];
+    }
+
+    - (void) testNamedIsTheRendezvous {
+        Store a = [Store named:"store-tests"];
+        Store b = [Store named:"store-tests"];
+        [a setInt:"x" to:9];
+        [self assert:([b int:"x" or:-1] == 9) message:"the same name is the same store"];
+        [self assert:(![[Store named:"store-tests-other"] has:"x"]) message:"another name is another store"];
+        [self assert:(![[Store init] has:"x"]) message:"init is a private store"];
+        [a remove:"x"];
+    }
+
+    // The shape D20 exists for: main writes a snapshot once; four bodies on the pool read it
+    // without a hop and race the atomic members; main reads the counters meanwhile.
+    - (void) testWritersOnThePoolAndReadersOnMain {
+        Store g = [Store named:"store-tests-pool"];
+        [g clear];
+        [g setInt:"hits" to:0];
+        [g setInt:"slots" to:1000];
+        [g setString:"snapshot" to:"tick 1"];
+        // Four Coordinator units run concurrently on the pool (setMaxParallel:4) — the fan-out
+        // that was offload: before the P2-2 demotion; the Store is shared by name, not captured.
+        Broker b = [Broker init];
+        Coordinator coord = [Coordinator on:b];
+        [coord setMaxParallel:4];
+        repeat 4 as w {
+            Int wid = w;
+            [coord register:$"w{wid}" usingInvocation:@with:<wid> do:{
+                Store mine = [Store named:"store-tests-pool"];      // by name, from the pool
+                Int seen = 0;
+                repeat 5000 as i {
+                    [mine add:"hits" by:1];
+                    [mine tryTake:"slots" by:1];
+                    if ([mine string:"snapshot" or:""] == "tick 1") { seen = seen + 1; }
+                }
+                [mine setIfAbsent:"first" to:$"w{wid}"];
+                [mine add:"seen" by:seen];
+                [mine add:"done" by:1];
+                return "";
+            }];
+        }
+        [coord execute];
+        Int waited = 0;
+        until ([coord isDone] || waited > 20000) {
+            Int h = [g int:"hits" or:0];                 // main reads while the pool writes
+            [self assert:(h >= 0 && h <= 20000) message:"a concurrent read is never torn"];
+            [OS sleepMs:1];
+            [ControlBus drainMainLane];
+            waited = waited + 1;
+        }
+        [self assert:([coord isDone]) message:"all four writers finished"];
+        [self assert:([g int:"hits" or:-1] == 20000) message:"no add:by: was lost across four racing writers"];
+        [self assert:([g int:"slots" or:-1] == 0) message:"the quota was taken to exactly 0 and never below"];
+        [self assert:([g int:"seen" or:-1] == 20000) message:"every read on the pool saw the snapshot main wrote"];
+        [self assert:([g has:"first"]) message:"exactly one writer claimed the key (setIfAbsent:to:)"];
+    }
+
+    // A shared constant object is read and called from four pool lanes while main does the
+    // same: every read sees the same values, and the object is built exactly once.
+    - (void) testSharedConstantObjectAcrossLanes {
+        Store g = [Store named:"store-tests-const"];
+        [g clear];
+        Int warm = StShades.RED.r;
+        [self assert:(warm == 255) message:"main reads the shared object first"];
+        Broker b = [Broker init];
+        Coordinator coord = [Coordinator on:b];
+        [coord setMaxParallel:4];
+        repeat 4 as w {
+            Int wid = w;
+            [coord register:$"c{wid}" usingInvocation:@with:<wid> do:{
+                Store mine = [Store named:"store-tests-const"];
+                Int total = 0;
+                repeat 200 as i {
+                    total = total + StShades.RED.r + [StShades.RED sum] + StShades.TEAL.g + [StShades.TEAL sum];
+                }
+                [mine add:"total" by:total];
+                [mine add:"done" by:1];
+                return "";
+            }];
+        }
+        [coord execute];
+        Int waited = 0;
+        Int onMain = 0;
+        until ([coord isDone] || waited > 20000) {
+            onMain = [StShades.TEAL sum] + StShades.RED.g;       // main reads while the pool reads
+            [OS sleepMs:1];
+            [ControlBus drainMainLane];
+            waited = waited + 1;
+        }
+        [self assert:([coord isDone]) message:"all four readers finished"];
+        [self assert:([g int:"done" or:-1] == 4) message:"four units ran"];
+        [self assert:([g int:"total" or:-1] == 4 * 200 * (255 + 255 + 128 + 256))
+             message:"every cross-lane read of the shared objects saw the same values"];
+        [self assert:([StShades.TEAL sum] == 256) message:"main reads the object the pool may have built"];
+    }
+}

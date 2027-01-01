@@ -1,0 +1,240 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Graphics.UI: HorizontalList, RenderContext, TextInput, UIClickable, UIControl, UIElement, UIEvent,
+    UIEventType, Window;
+
+// ── Label — static text element ───────────────────────────────────────────────
+class TextLabel <UIElement> {
+    String text;
+    Int fontSize;
+    String color;
+    String bg;
+    Int align;   // 0=left  1=center  2=right
+
+    - initWithText:(String)text size:(Int)size color:(String)color {
+        self.text     = text;
+        self.fontSize = size;
+        self.color    = color;
+        self.bg       = "";
+        self.align    = 0;
+    }
+
+    - (void) setBackground:(String)bg {
+        self.bg = bg;
+    }
+
+    - (void) setAlign:(Int)align {
+        self.align = align;
+    }
+
+    - (void) setText:(String)t {
+        self.text = t;
+        [self markDirty];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        if (self.bg != "") {
+            [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.bg];
+        }
+        // Baseline at ~75% down the frame height — reasonable for most font sizes
+        Int baseline = (self.frameHeight * 3) / 4;
+        Int x = 8;
+        if (self.align == 1) {
+            x = self.frameWidth / 2;
+        }
+        if (self.align == 2) {
+            x = self.frameWidth - 8;
+        }
+        [ctx drawText:self.text x:x y:baseline size:self.fontSize color:self.color align:self.align];
+    }
+}
+
+// ── TextButton — button that renders its label as text ────────────────────────
+class TextButton : UIControl <UIClickable> {
+    String label;
+    String color;
+    String hoverColor;
+    String pressColor;
+    String textColor;
+    Bool pressed;
+    Int fontSize;
+
+    - initWithLabel:(String)label color:(String)color hover:(String)hover {
+        self.label      = label;
+        self.color      = color;
+        self.hoverColor = hover;
+        self.pressColor = "#ffffff";
+        self.textColor  = "#ffffff";
+        self.controlPressed    = false;
+        self.fontSize   = 14;
+    }
+
+    - (Int) minWidth  {
+        return 100;
+    }
+    - (Int) minHeight {
+        return 36;
+    }
+
+    - (void) onClick:(UIEvent)event {
+        [ControlBus publish:"btn.clicked" payload:self.label];
+    }
+
+    - (void) onHover:(UIEvent)event {
+        if (event.type == UIEventType.HoverStart) {
+            self.controlHovered = true;
+            [self markDirty];
+        }
+        if (event.type == UIEventType.HoverEnd) {
+            self.controlPressed = false;
+            [self markDirty];
+        }
+    }
+
+    - (void) render:(RenderContext)ctx {
+        String fill = self.color;
+        if (self.controlPressed) {
+            fill = self.pressColor;
+        }
+        if (self.controlHovered) {
+            fill = self.hoverColor;
+        }
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:fill];
+        // Outline
+        [ctx drawRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#ffffff"];
+        // Centered text
+        Int cx = self.frameWidth / 2;
+        Int cy = (self.frameHeight * 3) / 4;
+        String tc = self.textColor;
+        if (self.controlPressed) {
+            tc = self.color;
+        }
+        [ctx drawText:self.label x:cx y:cy size:self.fontSize color:tc align:1];
+    }
+}
+
+// ── CounterDisplay — shows a number with large text ──────────────────────────
+class CounterDisplay <UIElement> {
+    Int value;
+    String color;
+
+    - initWithColor:(String)color {
+        self.value = 0;
+        self.color = color;
+    }
+
+    - (void) increment {
+        self.value = self.value + 1;
+        [self markDirty];
+    }
+    - (void) decrement {
+        if (self.value > 0) {
+            self.value = self.value - 1;
+        }
+        [self markDirty];
+    }
+    - (void) reset {
+        self.value = 0;
+        [self markDirty];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#0d0d1a"];
+        Int cx = self.frameWidth / 2;
+        Int cy = (self.frameHeight * 2) / 3;
+        [ctx drawText:[self.value toString] x:cx y:cy size:64 color:self.color align:1];
+        // Smaller label below
+        Int ly = cy + 24;
+        [ctx drawText:"clicks" x:cx y:ly size:14 color:"#444466" align:1];
+    }
+}
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Text Demo - Yeet v0.35" width:640 height:580];
+        [win setBackground:"#0d0d1a"];
+
+        // ── Header label ────────────────────────────────────────────────────
+        TextLabel header = [TextLabel initWithText:"Yeet UI — Text Rendering with Blend2D" size:20 color:"#ffffff"];
+        [header setBackground:"#16213e"];
+        [header setAlign:1];
+        [win addChild:header atX:0 y:0 width:640 height:44];
+
+        // ── Counter display ─────────────────────────────────────────────────
+        CounterDisplay counter = [CounterDisplay initWithColor:"#e94560"];
+        [win addChild:counter atX:160 y:60 width:320 height:160];
+
+        // ── Button row ──────────────────────────────────────────────────────
+        HorizontalList btnRow = [HorizontalList init];
+        [btnRow setGap:12];
+        [btnRow setPadding:0];
+
+        TextButton btnDec  = [TextButton initWithLabel:"Decrement" color:"#16213e" hover:"#0f3460"];
+        TextButton btnReset = [TextButton initWithLabel:"Reset"    color:"#16213e" hover:"#3d0015"];
+        TextButton btnInc  = [TextButton initWithLabel:"Increment" color:"#16213e" hover:"#1a3a1a"];
+
+        [btnRow addChild:btnDec];
+        [btnRow addChild:btnReset];
+        [btnRow addChild:btnInc];
+        [win addChild:btnRow atX:120 y:240 width:400 height:40];
+
+        // ── Info labels ─────────────────────────────────────────────────────
+        TextLabel lbl1 = [TextLabel initWithText:"Click the buttons to count" size:13 color:"#444466"];
+        [lbl1 setAlign:1];
+        [win addChild:lbl1 atX:0 y:300 width:640 height:24];
+
+        TextLabel lbl2 = [TextLabel initWithText:"Left-aligned label" size:13 color:"#533483"];
+        [win addChild:lbl2 atX:40 y:340 width:280 height:28];
+
+        TextLabel lbl3 = [TextLabel initWithText:"Right-aligned label" size:13 color:"#00bcd4"];
+        [lbl3 setAlign:2];
+        [win addChild:lbl3 atX:320 y:340 width:280 height:28];
+
+        // ── Size showcase ───────────────────────────────────────────────────
+        TextLabel sz1 = [TextLabel initWithText:"10px" size:10 color:"#666688"];
+        TextLabel sz2 = [TextLabel initWithText:"14px" size:14 color:"#8888aa"];
+        TextLabel sz3 = [TextLabel initWithText:"18px" size:18 color:"#aaaacc"];
+        TextLabel sz4 = [TextLabel initWithText:"24px" size:24 color:"#ccccee"];
+
+        HorizontalList sizeRow = [HorizontalList init];
+        [sizeRow setGap:8];
+        [sizeRow setPadding:8];
+        [sizeRow addChild:sz1];
+        [sizeRow addChild:sz2];
+        [sizeRow addChild:sz3];
+        [sizeRow addChild:sz4];
+        [win addChild:sizeRow atX:40 y:380 width:560 height:60];
+
+        // ── Wire events ─────────────────────────────────────────────────────
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<counter, win> do:{
+            if (msg.key == "btn.clicked") {
+                if (msg.payload == "Increment") {
+                    [counter increment];
+                }
+                if (msg.payload == "Decrement") {
+                    [counter decrement];
+                }
+                if (msg.payload == "Reset") {
+                    [counter reset];
+                }
+            }
+        }];
+
+        // ── Live onChange echo — type below, see it rendered live above ──────
+        TextLabel echo = [TextLabel initWithText:"(type below — echoes here live)" size:22 color:"#00bcd4"];
+        [echo setAlign:1];
+        [win addChild:echo atX:0 y:452 width:640 height:40];
+
+        TextInput liveInput = [TextInput initWithPlaceholder:"Type here — live onChange echoes above on every keystroke & delete"];
+        [liveInput onChange:@(UIEvent)ev with:<echo> do:{
+            String t = ev.stringValue;
+            if (t == "") {
+                [echo setText:"(type below — echoes here live)"];
+            } else {
+                [echo setText:t];
+            }
+        }];
+        [win addChild:liveInput atX:80 y:500 width:480 height:34];
+
+        [win run];
+    }
+}

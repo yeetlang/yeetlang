@@ -1,0 +1,18 @@
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Array#Int a = @[1,2,3];
+        try { Array#Int s = [a slice:-1 length:2]; [o writeLine:$"s1 {[s count]}"]; } catch:(Exception)e { [o writeLine:"s1: " ++ e.message]; }
+        try { Array#Int s = [a slice:1 length:-1]; [o writeLine:$"s2 {[s count]}"]; } catch:(Exception)e { [o writeLine:"s2: " ++ e.message]; }
+        try { Array#Int s = [a slice:1 length:5]; [o writeLine:$"s3 {[s count]}"]; } catch:(Exception)e { [o writeLine:"s3: " ++ e.message]; }
+        try { Array#Int s = [a slice:3 length:9223372036854775806]; [o writeLine:$"s4 {[s count]}"]; } catch:(Exception)e { [o writeLine:"s4: " ++ e.message]; }
+        Bytes b = [Bytes fromHex:"0102030405060708"];
+        try { Bytes s = [b slice:-4 length:2]; [o writeLine:$"b1 {[s hex]}"]; } catch:(Exception)e { [o writeLine:"b1: " ++ e.message]; }
+        try { Bytes s = [b slice:-400 length:2]; [o writeLine:$"b2 {[s hex]}"]; } catch:(Exception)e { [o writeLine:"b2: " ++ e.message]; }
+        try { Bytes s = [b slice:2 length:-1]; [o writeLine:$"b3 {[s hex]}"]; } catch:(Exception)e { [o writeLine:"b3: " ++ e.message]; }
+        try { Bytes s = [b slice:6 length:9223372036854775806]; [o writeLine:$"b4 {[s hex]}"]; } catch:(Exception)e { [o writeLine:"b4: " ++ e.message]; }
+        String st = "hello";
+        try { [o writeLine:$"st {[st substring:2 length:-1]}"]; } catch:(Exception)e { [o writeLine:"st: " ++ e.message]; }
+        try { [o writeLine:$"st2 {[st substring:5 length:0]}|{[st substring:2 length:99]}"]; } catch:(Exception)e { [o writeLine:"st2: " ++ e.message]; }
+    }
+}

@@ -1,0 +1,11 @@
+// Scorecard fixture — memory.rss_array. Fills an Array#Int with N Ints and stops: peak resident memory of a program holding N Ints.
+// Checksum: "loop <N>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Array#Int xs = [Array initWithType:Int];
+        Int i = 0;
+        until (i >= @N@) { [xs append:i]; i = i + 1; }
+        [out writeLine:$"loop {[xs count]}"];
+    }
+}

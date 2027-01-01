@@ -1,0 +1,7 @@
+# Known disagreements between YEET_RAW_SCALARS=1 and =0 (test_scalar_output_diff.py).
+#
+#   <corpus file stem | tag:<generator tag>>  <reason>
+#
+# A listed disagreement is reported as skipped. The list is strict the other way: an entry
+# whose cases all agree FAILS the suite ("stale known failure"), so an entry comes out in the
+# same change that fixes its bug. Keep this file empty when nothing is pending.

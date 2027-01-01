@@ -1,0 +1,17 @@
+// Scorecard fixture — arithmetic.string_char_loop. The lexer-shaped string ops ONEVALUE
+// phase 0 timed: charAt:, a one-character compare, a counter. Checksum: "loop <hits>"
+// where hits counts the 'o' characters seen. @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        String text = "the quick brown fox jumps over the lazy dog\n";
+        Int len = [text length];
+        Int hits = 0; Int i = 0;
+        until (i >= @N@) {
+            String c = [text charAt:(i % len)];
+            if (c == "o") { hits = hits + 1; }
+            i = i + 1;
+        }
+        [out writeLine:$"loop {hits}"];
+    }
+}

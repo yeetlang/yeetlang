@@ -1,0 +1,16 @@
+class App {
+    + (void) main {
+        Array#String xs = @["a", "b"];
+        Map#String m = [Map initWithKeys:String withValues:String];
+        [m set:"a" to:"1"];
+        Int i = 0;
+        until (i >= [xs count]) {
+            String k = [xs at:i];
+            i = i + 1;
+            String? v = [m get:k];
+            if (v == null) { continue; }
+            String s = v;
+            [[Console stdout] writeLine:s];
+        }
+    }
+}

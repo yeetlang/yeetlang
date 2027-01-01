@@ -1,0 +1,11 @@
+# Scorecard fixture — python.interpolation. The Python twin of strings.interpolation: build a
+# short string from two ints with an f-string. @N@ is substituted.
+def main():
+    total = 0
+    for i in range(@N@):
+        s = f"{i}-{i}"
+        total += len(s)
+    print(f"loop {total}")
+
+
+main()

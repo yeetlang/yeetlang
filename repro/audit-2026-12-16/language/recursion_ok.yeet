@@ -1,0 +1,8 @@
+class Main {
+    + (Int) down:(Int)n { return [Main down:(n + 1)] + 1; }
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        try { [o writeLine:$"{[Main down:0]}"]; } catch:(Exception)e { [o writeLine:"caught: " ++ e.message]; }
+        [o writeLine:"survived"];
+    }
+}

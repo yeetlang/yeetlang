@@ -1,0 +1,175 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, PacketHandler, Subscription;
+import Yeet.Foundation.OS: OS;
+
+// Covers the handler-class and owned-closure ControlBus API. The object-handler
+// surface (subscribe:handler:, unsubscribe:handler:, subscriberCount:, logCount,
+// recentLog:) mirrors what messaging_test.yeet exercised; this file additionally
+// covers the owned-closure path (subscribe:closureHandler: -> subscribeMain), the
+// handler:self self-unsubscribe (shared_from_this()), and shutdown / restart. The background
+// (async) closure path (subscribeAsync: -> subscribeBackground) lives in
+// ConcurrencyStressTests; note that ControlBusTests' subscribe:...with:...do: form
+// routes to the SYNCHRONOUS lane (subscribeMain), not the background one.
+//
+// Delivery is observed via a MutableString passed into the handler / captured by
+// the closure, NOT by reading a property off the handler instance from the
+// outside. (External reads of a user class's property are fragile in large merged
+// builds: the read site can be emitted before the class's full C++ definition,
+// yielding "has no member named X" on an incomplete forward declaration.)
+
+class BusRecorder <PacketHandler> {
+    MutableString sink;
+    - initWithSink:(MutableString)s { self.sink = s; }
+    - (void) handlePacket:(ControlBusPacket)packet {
+        String payload = packet.payload;
+        [self.sink append:payload];
+    }
+}
+
+// Records the first payload, then removes itself from the bus via handler:self.
+class OneShotRecorder <PacketHandler> {
+    MutableString sink;
+    Bool fired;
+    - initWithSink:(MutableString)s { self.sink = s; self.fired = false; }
+    - (void) handlePacket:(ControlBusPacket)packet {
+        String topic = packet.key;
+        String payload = packet.payload;
+        if (self.fired == false) {
+            [self.sink append:payload];
+            self.fired = true;
+            [ControlBus unsubscribe:topic handler:self];
+        }
+    }
+}
+
+class PacketHandlerTests : YeetTest {
+
+    - (void) testSubscribeHandlerReceivesPublish {
+        MutableString rec = [MutableString init];
+        BusRecorder r = [BusRecorder initWithSink:rec];
+        [ControlBus subscribe:"mbh.basic" handler:r];
+        [ControlBus publish:"mbh.basic" payload:"one"];
+        [ControlBus publish:"mbh.basic" payload:"two"];
+        [self assert:(([rec toString]) == "onetwo") message:"handler receives both publishes in order"];
+        [ControlBus unsubscribe:"mbh.basic" handler:r];
+    }
+
+    - (void) testSubscriberCountTracksSubscribeUnsubscribe {
+        MutableString rec = [MutableString init];
+        BusRecorder r = [BusRecorder initWithSink:rec];
+        Int before = [ControlBus subscriberCount:"mbh.count"];
+        [ControlBus subscribe:"mbh.count" handler:r];
+        [self assert:(([ControlBus subscriberCount:"mbh.count"]) == (before + 1)) message:"count +1 after subscribe"];
+        [ControlBus unsubscribe:"mbh.count" handler:r];
+        [self assert:(([ControlBus subscriberCount:"mbh.count"]) == before) message:"count restored after unsubscribe"];
+    }
+
+    - (void) testUnsubscribeStopsDelivery {
+        MutableString rec = [MutableString init];
+        BusRecorder r = [BusRecorder initWithSink:rec];
+        [ControlBus subscribe:"mbh.unsub" handler:r];
+        [ControlBus publish:"mbh.unsub" payload:"x"];
+        [ControlBus unsubscribe:"mbh.unsub" handler:r];
+        [ControlBus publish:"mbh.unsub" payload:"y"];
+        [self assert:(([rec toString]) == "x") message:"no delivery after unsubscribe"];
+    }
+
+    - (void) testLogCountAndRecentLog {
+        Int before = [ControlBus logCount];
+        [ControlBus publish:"mbh.log" payload:"a"];
+        [ControlBus publish:"mbh.log" payload:"b"];
+        [self assert:(([ControlBus logCount]) >= (before + 2)) message:"logCount grows with publishes"];
+        Array recent = [ControlBus recentLog:2];
+        [self assert:(([recent count]) == 2) message:"recentLog:2 returns two entries"];
+    }
+
+    // subscribe:closureHandler: -> ControlBus::subscribeMain(topic,
+    // make_shared<ClosurePacketHandler>(...)): a synchronous, subscriber-owned closure
+    // subscriber, registered in the same _subs map publish() dispatches to (the bus
+    // holds only a weak ref; the returned Subscription owns the strong one).
+    - (void) testClosureHandlerReceivesPublish {
+        MutableString rec = [MutableString init];
+        Subscription sub = [ControlBus subscribe:"mbh.closure" closureHandler:@(ControlBusPacket)m with:<rec> do:{
+            [rec append:m.payload];
+        }];
+        [ControlBus publish:"mbh.closure" payload:"c1"];
+        [ControlBus publish:"mbh.closure" payload:"c2"];
+        [self assert:(([rec toString]) == "c1c2") message:"owned closure receives publishes synchronously"];
+    }
+
+    // unsubscribe:handler:self -> ControlBus::unsubscribe(topic, shared_from_this()):
+    // the handler removes itself mid-dispatch after the first delivery.
+    - (void) testHandlerUnsubscribesItself {
+        MutableString rec = [MutableString init];
+        OneShotRecorder r = [OneShotRecorder initWithSink:rec];
+        [ControlBus subscribe:"mbh.oneshot" handler:r];
+        [ControlBus publish:"mbh.oneshot" payload:"first"];
+        [ControlBus publish:"mbh.oneshot" payload:"second"];
+        [self assert:(([rec toString]) == "first") message:"handler self-unsubscribes after first delivery"];
+    }
+
+    // shutdown signals the async queues to stop; it must not disturb sync
+    // (object / owned-closure) subscribers, which live in a separate map.
+    // shutdown is terminal for the process until [ControlBus restart], and
+    // `yeet test` runs every suite in one process: the restart at the end
+    // hands the background lane back to the suites that run after this one
+    // (ConcurrencyStressTests, EventLoopAsyncTests, …), which would otherwise
+    // see every subscribeAsync: delivery silently dropped.
+    - (void) testShutdownLeavesSyncDeliveryIntact {
+        [ControlBus shutdown];
+        MutableString rec = [MutableString init];
+        BusRecorder r = [BusRecorder initWithSink:rec];
+        [ControlBus subscribe:"mbh.shutdown" handler:r];
+        [ControlBus publish:"mbh.shutdown" payload:"alive"];
+        [self assert:(([rec toString]) == "alive") message:"sync delivery still works after shutdown"];
+        [ControlBus unsubscribe:"mbh.shutdown" handler:r];
+        [ControlBus restart];
+    }
+
+    // After shutdown a publish to a background subscriber is dropped — nothing
+    // revives the pool behind the app's back — and only an explicit restart
+    // brings delivery back: the same subscription, made while the lane was
+    // down, receives the next publish. Dropped messages are not replayed.
+    - (void) testRestartRevivesBackgroundDelivery {
+        MutableString got = [MutableString init];
+        [ControlBus shutdown];
+        Subscription rGot = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<got> do:{
+            if (msg.key == "mbh.restart") { [got append:msg.payload]; }
+        }];
+        [ControlBus publish:"mbh.restart" payload:"dropped"];
+        [OS sleepMs:100];
+        // got is a serialized MutableString (C.6): a background append queues to the
+        // main lane, so pump it before each read (design §12, read after the pump).
+        [ControlBus drainMainLane];
+        [self assert:(([got toString]) == "") message:"a publish while shut down is dropped, not queued"];
+        [ControlBus restart];
+        [ControlBus restart];
+        [ControlBus publish:"mbh.restart" payload:"back"];
+        [OS sleepMs:300];
+        [ControlBus drainMainLane];
+        [self assert:(([got toString]) == "back") message:"after restart the background subscription delivers again (and nothing was replayed)"];
+        [ControlBus shutdown];
+        [ControlBus restart];
+        [ControlBus publish:"mbh.restart" payload:"!"];
+        [OS sleepMs:300];
+        [ControlBus drainMainLane];
+        [self assert:(([got toString]) == "back!") message:"shutdown/restart can be repeated"];
+    }
+
+    // subscribe:closureHandler: returns a Subscription handle. deactivate() removes the
+    // subscription (stops delivery, drops the count) and releases the bus's retained
+    // reference; a second deactivate() is a no-op.
+    - (void) testClosureHandleCancelStopsDelivery {
+        MutableString rec = [MutableString init];
+        Subscription sub = [ControlBus subscribe:"mbh.handle" closureHandler:@(ControlBusPacket)m with:<rec> do:{
+            [rec append:m.payload];
+        }];
+        Int after = [ControlBus subscriberCount:"mbh.handle"];
+        [ControlBus publish:"mbh.handle" payload:"h1"];
+        [sub deactivate];
+        [ControlBus publish:"mbh.handle" payload:"h2"];
+        [self assert:(([rec toString]) == "h1") message:"delivery stops after cancel"];
+        [self assert:(([ControlBus subscriberCount:"mbh.handle"]) == (after - 1)) message:"subscriberCount drops after cancel"];
+        [sub deactivate];
+        [self assert:(([ControlBus subscriberCount:"mbh.handle"]) == (after - 1)) message:"second cancel is a no-op"];
+    }
+}

@@ -1,0 +1,21 @@
+import Yeet.Foundation.EventLoop: EventLoop;
+
+// ── NarrowingTests ────────────────────────────────────────────────────────────
+// closed (zip 17): a native that takes a C `int`
+// now takes int64_t and narrows through yeet_narrow_int — a value outside the int
+// range is a catchable Exception naming the parameter, never a silently wrapped
+// value. runOnce: is the one such route this box can drive; the other six (Mat4 at:,
+// NetworkStream fromFd:, the GPIO routes) take the same helper.
+class NarrowingTests : YeetTest {
+    - (void) testOutOfRangeIntArgumentThrowsInsteadOfWrapping {
+        EventLoop loop = [EventLoop shared];
+        Bool caught = false;
+        String msg = "";
+        Int huge = 4294967296;                   // 2^32: wraps to 0 through a C int
+        try { const _ = [loop runOnce:huge]; } catch:(Exception)e { caught = true; msg = e.message; }
+        [self assert:(caught) message:"an Int outside the native int range throws"];
+        [self assert:([msg contains:"timeoutMs"]) message:"the exception names the parameter"];
+        Int ok = [loop runOnce:0];               // in range: a normal (non-blocking) pass
+        [self assert:(ok >= 0) message:"an in-range value still runs"];
+    }
+}

@@ -1,0 +1,19 @@
+// Bandolier Stage-2 — Crypto module migration (Hash + Base64).
+// One manifest routes TWO static receivers (Hash, Base64) via the new list-form
+// `routing`. No sys-libs (pure C++), so the proof is purely the routing: both
+// classes route through the static-class consult to Hash::*/Base64::*.
+// Fully offline + deterministic (known SHA-256 / Base64 vectors for "abc").
+// Expected output:
+//   sha=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+//   b64=YWJj
+import Yeet.Foundation.Crypto: Base64, Hash;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        String h = [Hash sha256:"abc"];
+        [out writeLine:"sha=" ++ h];
+        String e = [Base64 encode:"abc"];
+        [out writeLine:"b64=" ++ e];
+    }
+}

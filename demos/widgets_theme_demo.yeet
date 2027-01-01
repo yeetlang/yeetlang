@@ -1,0 +1,318 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, Checkbox, Label, ProgressBar, RenderContext, TextInput, UIElement, UIEvent,
+    VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Widgets Theme Demo — Yeet v0.43
+//
+// Two panels side by side — same widgets, same code, different JSON themes.
+// Left:  dark_theme.json  (cool blue-grey)
+// Right: warm_theme.json  (warm amber)
+//
+// Press T to toggle both panels between the two themes.
+// Press ← → to adjust progress bars.
+// Press Esc to quit.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Theme-aware section label ─────────────────────────────────────────────────
+// A handler that runs later holds a read-only copy of an Array it captures, so state a
+// handler changes lives in a small object instead (objects are shared, not copied).
+class FloatCell {
+    Float v = 0.0;
+}
+class IntCell {
+    Int v = 0;
+}
+
+class SectionLabel <UIElement> {
+    String text;
+    - initWithText:(String)t {
+        self.text = t;
+        [self applyRole:"sectionLabel"];
+    }
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        [ctx fillRect:0 y:0 width:w height:h color:self.style.backgroundColor];
+        [ctx drawText:self.text x:self.style.padding y:h/2+4 size:self.style.fontSize color:self.style.textColor];
+    }
+}
+
+// ── Theme-aware spacer ────────────────────────────────────────────────────────
+class ThemedSpacer <UIElement> {
+    - init {
+        [self applyRole:"spacer"];
+    }
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.style.backgroundColor];
+    }
+}
+
+// ── Theme-aware status display ────────────────────────────────────────────────
+class StatusDisplay <UIElement> {
+    String text;
+    - init {
+        self.text = "—";
+        [self applyRole:"statusDisplay"];
+    }
+    - (void) setText:(String)t {
+        self.text = t;
+        [self markDirty];
+    }
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        Int p = self.style.padding;
+        [ctx fillRect:0 y:0 width:w height:h color:self.style.backgroundColor];
+        [ctx fillRect:p y:h-1 width:w-p*2 height:1 color:self.style.borderColor != "" ? self.style.borderColor : "#2a3a4a"];
+        [ctx drawText:self.text x:p y:h/2+5 size:self.style.fontSize color:self.style.textColor];
+    }
+}
+
+// ── Widget panel — builds identical UI in whatever theme is active ─────────────
+class WidgetPanel : VerticalList {
+    TextInput input;
+    ProgressBar progress;
+    Checkbox check1;
+    Checkbox check2;
+    StatusDisplay status;
+    String panelKey;
+
+    - initWithKey:(String)key {
+        [super init];
+        self.status = [StatusDisplay init];   // every reference property is set in the initialiser
+        self.panelKey = key;
+        [self setGap:4];
+        [self setPadding:12];
+    }
+
+    - (void) buildUI {
+        // Clear existing children before rebuilding with the current theme
+        [self clearChildren];
+
+        // All widgets use initWithRole — sizes and colors come from ThemeRegistry
+        [self addChild:[SectionLabel initWithText:"LABEL"]];
+        Label lbl = [Label initWithText:"Built-in Label widget"];
+        [lbl applyRole:"sectionLabel"];
+        [self addChild:lbl];
+
+        [self addChild:[ThemedSpacer init]];
+        [self addChild:[SectionLabel initWithText:"BUTTONS"]];
+
+        String btn1Key = (self.panelKey ++ ".primary");
+        String btn2Key = (self.panelKey ++ ".secondary");
+        Button btn1 = [Button initWithRole:"primaryButton"];
+        [btn1 setLabel:"Primary Action"];
+        [btn1 onClick:@(UIEvent)ev with:<btn1Key> do:{
+            [ControlBus publish:btn1Key payload:""];
+        }];
+        [self addChild:btn1];
+
+        Button btn2 = [Button initWithRole:"secondaryButton"];
+        [btn2 setLabel:"Secondary"];
+        [btn2 onClick:@(UIEvent)ev with:<btn2Key> do:{
+            [ControlBus publish:btn2Key payload:""];
+        }];
+        [self addChild:btn2];
+
+        [self addChild:[ThemedSpacer init]];
+        [self addChild:[SectionLabel initWithText:"PROGRESS BAR"]];
+        self.progress = [ProgressBar initWithRole:"progressBar"];
+        [self.progress setValue:0.4];
+        [self addChild:self.progress];
+
+        [self addChild:[ThemedSpacer init]];
+        [self addChild:[SectionLabel initWithText:"CHECKBOXES"]];
+        String chk1Key = (self.panelKey ++ ".check1");
+        String chk2Key = (self.panelKey ++ ".check2");
+        self.check1 = [Checkbox initWithRole:"checkbox"];
+        [self.check1 setLabel:"Enable notifications"];
+        [self.check1 onToggle:@(UIEvent)ev with:<chk1Key> do:{
+            [ControlBus publish:chk1Key payload:[ev.boolValue toString]];
+        }];
+        [self.check1 setChecked:true];
+        [self addChild:self.check1];
+        self.check2 = [Checkbox initWithRole:"checkbox"];
+        [self.check2 setLabel:"Dark mode"];
+        [self.check2 onToggle:@(UIEvent)ev with:<chk2Key> do:{
+            [ControlBus publish:chk2Key payload:[ev.boolValue toString]];
+        }];
+        [self addChild:self.check2];
+
+        [self addChild:[ThemedSpacer init]];
+        [self addChild:[SectionLabel initWithText:"TEXT INPUT"]];
+        String inputKey = (self.panelKey ++ ".submitted");
+        self.input = [TextInput initWithRole:"textInput"];
+        [self.input setPlaceholder:"Type something and press Return..."];
+        [self.input onChange:@(UIEvent)ev with:<inputKey> do:{
+            [ControlBus publish:inputKey payload:ev.stringValue];
+        }];
+        [self addChild:self.input];
+
+        [self addChild:[ThemedSpacer init]];
+        [self addChild:[SectionLabel initWithText:"EVENTS"]];
+        [self addChild:self.status];
+    }
+
+    - (void) handleKey:(String)key {
+        [self.input handleKey:key];
+    }
+    - (void) setProgressValue:(Float)v {
+        [self.progress setValue:v];
+    }
+}
+
+// ── Theme switcher header ──────────────────────────────────────────────────────
+class ThemeBar <UIElement> {
+    String currentTheme;
+    - init {
+        self.currentTheme = "dark";
+    }
+    - (void) setThemeName:(String)name {
+        self.currentTheme = name;
+        [self markDirty];
+    }
+    - (Int) minHeight {
+        return 44;
+    }
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        [ctx fillRect:0 y:0 width:w height:h color:"#0a0a18"];
+        String msg = ("Active theme: " ++ self.currentTheme);
+        String hint = "   (press T to switch)";
+        String full = (msg ++ hint);
+        [ctx drawText:full x:w/2 y:h/2+5 size:13 color:"#6a8aaa" align:1];
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        // Load dark theme first
+        [ThemeRegistry loadFromFile:"themes/dark_theme.json"];
+
+        Window win = [Window initWithTitle:"Widgets Theme Demo — Yeet v0.43" width:820 height:680];
+        [win setBackground:"#070d18"];
+
+        // Theme bar across the top
+        ThemeBar bar = [ThemeBar init];
+
+        // Two panels — same widgets, same code
+        WidgetPanel left  = [WidgetPanel initWithKey:"left"];
+        WidgetPanel right = [WidgetPanel initWithKey:"right"];
+
+        // Both panels pick up style from ThemeRegistry at buildUI time
+        [left  buildUI];
+        [right buildUI];
+
+        Int gap = 10;
+        Int pw  = (820 - gap * 3) / 2;
+        Int ph  = 622;
+
+        [win addChild:bar   atX:0   y:0  width:820 height:44];
+
+        // Use addChildFlex so panels reflow when the window is resized
+        // Left panel:  x=gap/winW, y=54/winH, w=~half, h=remaining
+        [win addChild:left  flexX:0.012 flexY:0.065 flexW:0.488 flexH:0.922];
+        [win addChild:right flexX:0.512 flexY:0.065 flexW:0.488 flexH:0.922];
+
+        // Track state
+        FloatCell prog = [FloatCell init];
+        prog.v = 0.4;
+        IntCell themeIdx = [IntCell init];
+
+        // ── Key handler ───────────────────────────────────────────────────────
+        [win onKey:@(String)key with:<left, right, prog, themeIdx, bar, win> do:{
+            [left  handleKey:key];
+            [right handleKey:key];
+
+            // Progress bars
+            Float v = prog.v;
+            if (key == "Right") {
+                v = v + 0.05;
+                if (v > 1.0) {
+                    v = 1.0;
+                }
+                prog.v = v;
+                [left  setProgressValue:v];
+                [right setProgressValue:v];
+            }
+            if (key == "Left") {
+                v = v - 0.05;
+                if (v < 0.0) {
+                    v = 0.0;
+                }
+                prog.v = v;
+                [left  setProgressValue:v];
+                [right setProgressValue:v];
+            }
+
+            // Theme switch
+            if (key == "t") {
+                Int idx = themeIdx.v;
+                if (idx == 0) {
+                    [ThemeRegistry loadFromFile:"themes/warm_theme.json"];
+                    [bar setThemeName:"warm"];
+                    themeIdx.v = 1;
+                }
+                if (idx == 1) {
+                    [ThemeRegistry loadFromFile:"themes/dark_theme.json"];
+                    [bar setThemeName:"dark"];
+                    themeIdx.v = 0;
+                }
+                // Rebuild panels with new theme — clearChildren + re-add
+                [left  buildUI];
+                [right buildUI];
+                [left  markDirty];
+                [right markDirty];
+            }
+
+            if (key == "Escape") {
+                [win close];
+            }
+        }];
+
+        // ── Event handlers ────────────────────────────────────────────────────
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg
+              with:<left, right> do:{
+            String s = msg.payload;
+            if (msg.key == "left.primary")    {
+                [left.status  setText:"Primary clicked!"];
+            }
+            if (msg.key == "right.primary")   {
+                [right.status setText:"Primary clicked!"];
+            }
+            if (msg.key == "left.secondary")  {
+                [left.status  setText:"Secondary clicked!"];
+            }
+            if (msg.key == "right.secondary") {
+                [right.status setText:"Secondary clicked!"];
+            }
+            String submitted = ("Submitted: " ++ msg.payload);
+            if (msg.key == "left.submitted")  {
+                [left.status  setText:submitted];
+            }
+            if (msg.key == "right.submitted") {
+                [right.status setText:submitted];
+            }
+            if (msg.key == "left.check1")   {
+                [left.status  setText:("Notifications: " ++ msg.payload)];
+            }
+            if (msg.key == "left.check2")   {
+                [left.status  setText:("Dark mode: " ++ msg.payload)];
+            }
+            if (msg.key == "right.check1")  {
+                [right.status setText:("Notifications: " ++ msg.payload)];
+            }
+            if (msg.key == "right.check2")  {
+                [right.status setText:("Dark mode: " ++ msg.payload)];
+            }
+        }];
+
+        [out writeLine:"T — switch theme   ← → — adjust progress   Esc — quit"];
+        [win run];
+    }
+}

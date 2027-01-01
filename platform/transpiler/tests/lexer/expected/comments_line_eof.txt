@@ -1,0 +1,2 @@
+Token(IDENTIFIER, 'x', L1:1)
+Token(EOF, '', L1:33)

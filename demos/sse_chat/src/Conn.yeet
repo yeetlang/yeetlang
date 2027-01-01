@@ -1,0 +1,64 @@
+import Yeet.Net.Sockets: Socket;
+import SseChat: Hub, Http;
+
+// Conn — one connection's HTTP state, created INSIDE the onConnection handler so it is homed on the
+// reactor lane the connection was sharded to (HOMELANE-design §7): its parse buffer and its socket
+// writes are direct/inline on that lane. It accumulates bytes until the blank line, parses the head
+// with the pure Http helpers, and routes:
+//   GET  /events → open an SSE stream (text/event-stream, X-Accel-Buffering: no), register with the Hub
+//   POST /say    → read the body, tell the Hub to broadcast it, reply 204 and close
+class Conn {
+    Socket sock;
+    Hub hub;
+    String buf = "";
+    Bool headDone = false;
+    String method = "";
+    String path = "";
+    Int contentLength = 0;
+
+    - initWith:(Socket)s hub:(Hub)h {
+        self.sock = s;
+        self.hub = h;
+    }
+
+    - (void) onData:(String)chunk {
+        self.buf = self.buf ++ chunk;
+        if (!self.headDone) {
+            Int i = [self.buf indexOf:"\r\n\r\n"];
+            if (i < 0) {
+                return;
+            }                                   // head still arriving
+            String head = [self.buf substringFrom:0 to:i];
+            self.buf = [self.buf substringFrom:(i + 4) to:[self.buf length]];
+            self.method = [Http method:head];
+            self.path = [Http path:head];
+            self.contentLength = [Http contentLength:head];
+            self.headDone = true;
+        }
+        [self route];
+    }
+
+    - (void) route {
+        if (self.method == "GET" && self.path == "/events") {
+            [self.sock writeString:"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nX-Accel-Buffering: no\r\nConnection: keep-alive\r\n\r\n"];
+            Int fd = [self.sock rawFd];
+            Hub hub = self.hub;
+            [self.sock onClose:@with:<hub, fd> do:{
+                [hub remove:fd];
+            }];   // stream gone → drop it
+            [self.hub add:fd socket:self.sock];
+            self.method = "";                                        // consumed; stay open, don't re-route
+        } else if (self.method == "POST" && self.path == "/say") {
+            if ([self.buf length] < self.contentLength) {
+                return;
+            }  // body still arriving
+            String body = [self.buf substringFrom:0 to:self.contentLength];
+            [self.hub broadcast:body];                               // tell the main-homed Hub
+            [self.sock writeString:"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n"];
+            [self.sock close];
+        } else if (self.headDone && self.method != "") {
+            [self.sock writeString:"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"];
+            [self.sock close];
+        }
+    }
+}

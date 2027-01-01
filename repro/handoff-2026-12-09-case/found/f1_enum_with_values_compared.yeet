@@ -1,0 +1,13 @@
+// Before: g++ "no match for 'operator!='". Now: a Yeet error pointing at match.
+enum Shade {
+    dark
+    light
+    mixed: { Int percent; }
+}
+class Main {
+    + (Int) main {
+        Shade s = Shade.dark;
+        if (s != Shade.light) { return 1; }
+        return 0;
+    }
+}

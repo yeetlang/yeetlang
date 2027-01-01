@@ -1,0 +1,17 @@
+import Yeet.Foundation.OS: OS;
+import Yeet.Foundation.EventLoop: EventLoop;
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Array#Int xs = @[];
+        Map#Int seen = [Map init];
+        Int count = 0;
+        [OS after:1 do:@with:<xs, seen> do:{
+            [xs append:1];
+            [seen set:"k" to:1];
+        }];
+        EventLoop loop = [EventLoop shared];
+        repeat 10 { [loop runOnce:10]; }
+        [o writeLine:$"after the handler ran: xs.count={[xs count]} seen.size={[seen count]}"];
+    }
+}

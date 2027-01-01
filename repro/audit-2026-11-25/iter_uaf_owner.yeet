@@ -1,0 +1,14 @@
+// yeet:allow-multiclass
+// Finding 1b — the object that owns the iterated Array is replaced mid-iteration,
+// so the vector is destroyed while forEach: is walking it. ASan: heap-use-after-free.
+class Bag { Array#Int xs; - init { self.xs = @[1,2,3,4]; } }
+class Holder { Bag bag; - init { self.bag = [Bag init]; } }
+class Main {
+    + (void) main {
+        Holder h = [Holder init];
+        [h.bag.xs forEach:@(Int)x with:<h> do:{
+            h.bag = [Bag init];
+            [[Console stdout] writeLine:[x toString]];
+        }];
+    }
+}

@@ -1,0 +1,8 @@
+class Tern {
+    - (Int) f {
+        Int a = c ? t : e;
+        Int b = c1 ? v1 : c2 ? v2 : v3;
+        Int g = x ?? y;
+        return a;
+    }
+}

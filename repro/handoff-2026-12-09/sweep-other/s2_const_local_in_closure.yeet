@@ -1,0 +1,18 @@
+// Found by the sweep (fractal.yeet:331). A `const` local used inside a with:<>
+// closure is not refused as uncaptured, and g++ fails with
+// "use of local variable with automatic storage from containing function".
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+class Calc {
+    + (Int) twice:(Int)n { return n * 2; }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        const WIDTH = 78;
+        Subscription s = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<> do:{
+            Int r = [Calc twice:WIDTH];
+        }];
+        [ControlBus publish:"x" payload:"go"];
+        [out writeLine:"done"];
+    }
+}

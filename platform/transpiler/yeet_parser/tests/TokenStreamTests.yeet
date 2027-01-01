@@ -1,0 +1,114 @@
+// Tests for the parser's input side (Token / TokenStream) and its output side
+// (Node / Json). Run with `yeet test` in this folder; the platform build runs them
+// in its `tools` phase.
+//
+// A token record is  TYPE<TAB>line<TAB>col<TAB>escapedValue , one per line.
+import Yeet.Parser: Json, Node, PErr, Token, TokenStream;
+
+class TokenStreamTests : YeetTest {
+
+    - (TokenStream) abc {
+        return [TokenStream initFromText:"IDENTIFIER\t1\t1\ta\nNEWLINE\t1\t2\t\\\\n\nPLUS\t2\t1\t+\nINTEGER\t2\t3\t7\nEOF\t2\t4\t\n"];
+    }
+
+    - (void) testReadsRecordsAndDropsNewlines {
+        TokenStream ts = [self abc];
+        Token t = [ts current];
+        [self assert:(t.type == "IDENTIFIER" && t.value == "a" && t.line == 1 && t.col == 1) message:"the first record, with its position"];
+        [self assert:([ts peek:1].type == "PLUS") message:"the NEWLINE record is dropped, so + is next"];
+        [self assert:([ts peek:1].line == 2)      message:"… and it keeps its own line"];
+    }
+
+    - (void) testCursorPrimitives {
+        TokenStream ts = [self abc];
+        [self assert:([ts checkType:"IDENTIFIER"] && [ts checkType:"PLUS"] == false) message:"checkType looks without moving"];
+        [self assert:([ts checkTypeVal:"IDENTIFIER" val:"a"] && [ts checkTypeVal:"IDENTIFIER" val:"b"] == false) message:"checkTypeVal compares the value too"];
+        [self assert:([ts matchType:"PLUS"] == false && [ts current].value == "a") message:"a failed match does not move"];
+        [self assert:([ts matchType:"IDENTIFIER"] && [ts current].type == "PLUS")  message:"a successful match moves one token"];
+        [self assert:([ts advance].type == "PLUS" && [ts advance].value == "7")    message:"advance returns the token it leaves"];
+        [self assert:[ts atEnd] message:"at EOF"];
+        [ts advance]; [ts advance];
+        [self assert:([ts current].type == "EOF" && [ts peek:5].type == "EOF") message:"past the end, current and peek stay on EOF"];
+    }
+
+    - (void) testExpectThrowsWithTheOffendingToken {
+        TokenStream ts = [self abc];
+        [self assert:([ts expect:"IDENTIFIER"].value == "a") message:"expect returns a matching token"];
+        Bool caught = false;
+        try {
+            [ts expect:"SEMICOLON"];
+        } catch:(PErr)e {
+            caught = (e.msg == "Expected SEMICOLON" && e.tok.type == "PLUS" && e.tok.line == 2 && e.tok.col == 1);
+        }
+        [self assert:caught message:"expect throws a PErr naming what it wanted and carrying the token it found"];
+    }
+
+    - (void) testValuesAreUnescaped {
+        TokenStream ts = [TokenStream initFromText:"STRING\t1\t1\ta\\nb\\tc\\\\d\nEOF\t1\t9\t\n"];
+        [self assert:([ts current].value == "a\nb\tc\\d") message:"\\n, \\t and \\\\ in a record are decoded"];
+        [self assert:([ts unescape:"plain"] == "plain")    message:"plain text is unchanged"];
+    }
+
+    - (void) testBlankLinesAndShortRecordsAreIgnored {
+        TokenStream ts = [TokenStream initFromText:"\n\nIDENTIFIER\t1\t1\tx\n\nEOF\t1\t2\t\n"];
+        [self assert:([ts current].value == "x" && [ts peek:1].type == "EOF") message:"blank lines between records are skipped"];
+        [self assert:([ts parseFlatLine:"JUNK"] == null) message:"a record with fewer than three fields is not a token"];
+    }
+
+    - (void) testInterpolatedStringGroupBecomesOneToken {
+        String text = "FSTRING\t1\t1\t\nFLIT\t0\t0\thi \nFEXPR\t1\t7\tn\nIDENTIFIER\t1\t1\tn\nEOF\t1\t2\t\nFEND\t0\t0\t\nFLIT\t0\t0\t!\nFDONE\t0\t0\t\nEOF\t1\t12\t\n";
+        TokenStream ts = [TokenStream initFromText:text];
+        Token t = [ts current];
+        [self assert:(t.type == "FSTRING" && [t.parts count] == 3) message:"the record group is one FSTRING token with three parts"];
+        [self assert:([t.parts at:0].kind == "lit" && [t.parts at:0].litText == "hi ") message:"a literal part"];
+        [self assert:([t.parts at:1].kind == "expr" && [t.parts at:1].src == "n" && [t.parts at:1].col == 7) message:"a slot part, with its source and position"];
+        [self assert:([[t.parts at:1].slotToks count] == 2 && [[t.parts at:1].slotToks at:0].value == "n") message:"the slot carries its own tokens, ending in EOF"];
+        [self assert:([ts peek:1].type == "EOF") message:"the stream continues after the group"];
+    }
+
+    - (void) testJsonQuote {
+        [self assert:([Json quote:"a"] == "\"a\"")             message:"plain text is wrapped in quotes"];
+        [self assert:([Json quote:"a\"b"] == "\"a\\\"b\"")     message:"a quote is escaped"];
+        [self assert:([Json quote:"a\\b"] == "\"a\\\\b\"")     message:"a backslash is escaped"];
+        [self assert:([Json quote:"a\nb\tc"] == "\"a\\nb\\tc\"") message:"newline and tab are escaped"];
+        [self assert:([Json hex2:10] == "0a" && [Json hex2:255] == "ff" && [Json hex2:0] == "00") message:"hex2 is two lowercase digits"];
+    }
+
+    - (void) testNodeFields {
+        Node n = [Node initType:"Thing"];
+        [n setStr:"name" v:"x"];
+        [n setInt:"count" v:3];
+        [n setBool:"flag" v:true];
+        [n setNull:"none"];
+        [n setPos:4 col:9];
+        [self assert:(n.type == "Thing" && [n getStr:"name"] == "x" && [n getInt:"count"] == 3) message:"string and int fields read back"];
+        [self assert:([n hasKey:"flag"] && [n hasKey:"missing"] == false) message:"hasKey"];
+        [self assert:([n getStr:"missing"] == "" && [n getInt:"missing"] == 0 && [n getNode:"missing"] == null) message:"a missing field reads as empty"];
+        [self assert:([n getInt:"line"] == 4 && [n getInt:"col"] == 9) message:"setPos:col: sets line and col"];
+        [self assert:([n strFieldSet:"name"] && [n strFieldSet:"count"] == false) message:"strFieldSet is true only for a string field"];
+        [n setStr:"name" v:"y"];
+        [self assert:([n getStr:"name"] == "y") message:"setting a field again replaces it"];
+    }
+
+    - (void) testNodeToJson {
+        Node child = [Node initType:"Leaf"];
+        [child setInt:"value" v:2];
+        Node n = [Node initType:"Thing"];
+        [n setStr:"name" v:"x"];
+        [n setBool:"flag" v:false];
+        [n setNull:"none"];
+        [n setRaw:"num" v:"3.14"];
+        [n setNode:"kid" v:child];
+        Array#Node kids = [Array initWithType:Node];
+        [kids append:child];
+        [n setList:"kids" v:kids];
+        Array#String names = [Array initWithType:String];
+        [names append:"a"]; [names append:"b"];
+        [n setStrList:"names" v:names];
+        String want = "{\"node\":\"Thing\",\"name\":\"x\",\"flag\":false,\"none\":null,\"num\":3.14,"
+                   ++ "\"kid\":{\"node\":\"Leaf\",\"value\":2},\"kids\":[{\"node\":\"Leaf\",\"value\":2}],\"names\":[\"a\",\"b\"]}";
+        [self assert:([n toJson] == want) message:"every field kind serialises, in the order it was set"];
+        [self assert:([n nodeFieldSet:"kid"] && [n nodeFieldSet:"name"] == false) message:"nodeFieldSet is true only for a node field that holds a node"];
+        [self assert:([[n getList:"kids"] count] == 1 && [[n getList:"name"] count] == 0) message:"getList is empty for a field that is not a list"];
+    }
+}

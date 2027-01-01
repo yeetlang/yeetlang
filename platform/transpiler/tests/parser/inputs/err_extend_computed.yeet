@@ -1,0 +1,7 @@
+extend String+Extras {
+    computed Int n {
+        get {
+            return 1;
+        }
+    }
+}

@@ -1,0 +1,18 @@
+// Scorecard fixture — concurrency.copy_tree256. One iteration deep-copies a 256-key DataTree into a closure (a copy capture) and reads one key.
+// Checksum: "loop <8 * N>". @N@ is substituted.
+import Yeet.Foundation.Data: DataTree;
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        DataTree t = [DataTree init];
+        Int j = 0;
+        until (j >= 256) { [t setInt:$"k{j}" to:j]; j = j + 1; }
+        Array#Int one = @[1];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) {
+            [one forEach:@(Int)v with:<copy t, total> do:{ total = total + (([?[t at:"k7"] intValue]) ?? 0) + v; }];
+            i = i + 1;
+        }
+        [out writeLine:$"loop {total}"];
+    }
+}

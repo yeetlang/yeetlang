@@ -1,0 +1,19 @@
+// yeet:allow-multiclass
+import Yeet.Foundation.ControlBus: ControlBus;
+import Yeet.Foundation.OS: OS;
+class Counter { Int n; Array#Int xs; - init { self.n = 0; self.xs = @[]; } - (void) bump { self.n = self.n + 1; [self.xs append:self.n]; } }
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        [ControlBus setWorkers:4];
+        [ControlBus offload:@with:<> do:{
+            Counter c = [Counter init];
+            repeat 4 { [ControlBus offload:@with:<c> do:{ repeat 50000 { [c bump]; } return ""; }]; }
+            [OS sleepMs:1500];
+            [[Console stdout] writeLine:$"unhomed counter n={c.n} xs={[c.xs count]} (expected 200000)"];
+            return "";
+        }];
+        [OS sleepMs:2500];
+        [o writeLine:"done"];
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "serial-link",
+  "namespace": "SerialLink",
+  "version": "0.1.0",
+  "src": "src",
+  "tests": "tests",
+  "targets": {
+    "_": { "input": "main.yeet", "output": "serial-link" }
+  }
+}

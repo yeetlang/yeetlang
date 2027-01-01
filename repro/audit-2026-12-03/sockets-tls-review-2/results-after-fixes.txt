@@ -1,0 +1,7 @@
+== a watched listener when the process has no descriptors left for the connection
+   in 500 ms, with a 100 ms wait per pass: 6 loop passes, 0.000419 s of CPU, 0 connection(s) accepted
+   (an idle loop makes about 5 passes and uses no CPU)
+   after descriptors are freed: 0 connection(s) accepted, 3 passes in the next 300 ms
+== an encrypted key file, run from a terminal (a pty), nobody typing
+   loading an ENCRYPTED key file: threw after 0.00112477 s: TLSContext: the private key /tmp/yeet_r6_key.pem is encrypted with a passphrase, which this call can
+   exit 0

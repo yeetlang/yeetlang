@@ -1,0 +1,18 @@
+// file_dialog_test.yeet — compile-time guard for FileDialog theming
+// Forces the FileDialog render path through g++ to catch codegen errors
+// (bad string escaping, wrong field names, etc.) without opening a window.
+// COMPILE_CHECK: built but not run.
+
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Window;
+
+class App {
+    + (void) main {
+        // Instantiate a Window — this causes FileDialog C++ to be compiled
+        // into the binary. We exit immediately without running the event loop.
+        Window win = [Window initWithTitle:"test" width:800 height:600];
+        [ThemeRegistry loadFromString:"{\"panel\":{\"backgroundColor\":\"#2d3748\"},\"selectList\":{\"backgroundColor\":\"#1a202c\",\"activeColor\":\"#4299e1\",\"hoverColor\":\"#2d3748\",\"textColor\":\"#e2e8f0\",\"accentColor\":\"#63b3ed\"},\"toolbar\":{\"backgroundColor\":\"#1a202c\"},\"textInput\":{\"backgroundColor\":\"#1a202c\",\"textColor\":\"#e2e8f0\"},\"primaryButton\":{\"backgroundColor\":\"#3182ce\",\"textColor\":\"#ffffff\"},\"secondaryButton\":{\"backgroundColor\":\"#2d3748\",\"textColor\":\"#a0aec0\"},\"label\":{\"textColor\":\"#718096\"}}"];
+        // Do NOT call [win run] or showFileDialog — this binary is never executed.
+        // The compile step is the test.
+    }
+}

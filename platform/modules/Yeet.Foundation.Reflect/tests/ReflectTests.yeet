@@ -1,0 +1,140 @@
+import Yeet.Foundation.Reflect: Mirror, Reflectable;
+
+// ── Runtime reflection ──────────────────────────────────────────────────────
+// A class declared `<Reflectable>` exposes its fields to a Mirror at runtime:
+// type name, field names/types by index, typed reads by name, and nested
+// <Reflectable> fields as child Mirrors. Read-only.
+
+class RAddr <Reflectable> {
+    String city;
+    Int zip;
+    - initWithCity:(String)c zip:(Int)z { self.city = c; self.zip = z; }
+}
+
+class RPerson <Reflectable> {
+    String name;
+    Int age;
+    Bool active;
+    Float score;
+    String? nick;
+    RAddr home;
+    - initWithName:(String)n age:(Int)a active:(Bool)ac score:(Float)s home:(RAddr)h {
+        self.name = n; self.age = a; self.active = ac; self.score = s; self.home = h;
+    }
+}
+
+// subclasses of a Reflectable class.
+class RAnimal <Reflectable> {
+    String name;
+    Int legs;
+    private {
+        String secret;
+    }
+}
+
+// does not repeat <Reflectable>: it is Reflectable because RAnimal is
+class RDog : RAnimal {
+    Int tricks;
+}
+
+// repeats <Reflectable>: allowed, and means the same
+class RCat : RAnimal <Reflectable> {
+    Bool indoor;
+}
+
+class RKitten : RCat {
+    Float weight;
+}
+
+class ReflectTests : YeetTest {
+
+    - (RPerson) make {
+        RAddr a = [RAddr initWithCity:"Bend" zip:97701];
+        return [RPerson initWithName:"Cara" age:41 active:true score:9.5 home:a];
+    }
+
+    - (void) testTypeAndCount {
+        Mirror m = [Mirror reflecting:[self make]];
+        [self assert:(([m typeName]) == ("RPerson")) message:"typeName"];
+        [self assert:(([m fieldCount]) == (6)) message:"fieldCount"];
+    }
+
+    - (void) testFieldNamesAndTypes {
+        Mirror m = [Mirror reflecting:[self make]];
+        [self assert:(([m nameAt:0]) == ("name")) message:"nameAt 0"];
+        [self assert:(([m typeAt:0]) == ("String")) message:"typeAt 0"];
+        [self assert:(([m typeAt:4]) == ("String?")) message:"nullable type marker"];
+        [self assert:(([m typeAt:5]) == ("RAddr")) message:"nested type name"];
+    }
+
+    - (void) testTypedReads {
+        Mirror m = [Mirror reflecting:[self make]];
+        [self assert:(([m stringForField:"name"]) == ("Cara")) message:"stringForField"];
+        [self assert:(([m intForField:"age"]) == (41)) message:"intForField"];
+        [self assert:([m boolForField:"active"]) message:"boolForField"];
+        Float d = ([m floatForField:"score"]) - (9.5);
+        [self assert:([d abs] < 0.0001) message:"floatForField"];
+    }
+
+    - (void) testMissingAndNull {
+        Mirror m = [Mirror reflecting:[self make]];
+        [self assert:(([m intForField:"nope"]) == (0)) message:"missing field reads as 0"];
+        [self assert:([m isNullField:"nick"]) message:"unset nullable is null"];
+        [self assert:([m hasField:"home"]) message:"hasField present"];
+        [self assert:(([m hasField:"nope"]) == (false)) message:"hasField absent"];
+    }
+
+    - (void) testNestedMirror {
+        Mirror m  = [Mirror reflecting:[self make]];
+        Mirror hm = [m mirrorForField:"home"];
+        [self assert:(([hm typeName]) == ("RAddr")) message:"nested typeName"];
+        [self assert:(([hm stringForField:"city"]) == ("Bend")) message:"nested string read"];
+        [self assert:(([hm intForField:"zip"]) == (97701)) message:"nested int read"];
+    }
+
+    // a subclass reflects as itself, inherited fields first. It used
+    // to reflect as its parent: typeName "RAnimal", and no `tricks`.
+    - (void) testSubclassReflectsAsItselfWithInheritedFields {
+        RDog d = [RDog init];
+        d.name = "rex"; d.legs = 4; d.tricks = 7;
+        Mirror m = [Mirror reflecting:d];
+        [self assert:(([m typeName]) == ("RDog")) message:"the subclass's own type name"];
+        [self assert:(([m fieldCount]) == (3)) message:"inherited fields and its own"];
+        [self assert:(([m nameAt:0]) == ("name")) message:"inherited fields come first, in order"];
+        [self assert:(([m nameAt:1]) == ("legs")) message:"second inherited field"];
+        [self assert:(([m nameAt:2]) == ("tricks")) message:"then the subclass's field"];
+        [self assert:(([m stringForField:"name"]) == ("rex")) message:"an inherited field's value"];
+        [self assert:(([m intForField:"tricks"]) == (7)) message:"the subclass field's value"];
+        [self assert:(([m hasField:"secret"]) == (false)) message:"a private field stays out of the mirror"];
+
+        RAnimal a = [RAnimal init];
+        a.name = "generic"; a.legs = 2;
+        Mirror ma = [Mirror reflecting:a];
+        [self assert:(([ma typeName]) == ("RAnimal")) message:"the parent is unchanged"];
+        [self assert:(([ma fieldCount]) == (2)) message:"the parent has only its own fields"];
+
+        RAnimal viaParent = d;                     // held as the parent type: still a dog
+        Mirror mv = [Mirror reflecting:viaParent];
+        [self assert:(([mv typeName]) == ("RDog")) message:"the object's class, not the variable's"];
+        [self assert:(([mv fieldCount]) == (3)) message:"all three fields through a parent-typed variable"];
+    }
+
+    // repeating <Reflectable> on a subclass compiles (it was a C++
+    // error at every use of the object as a Reflectable) and reflects the same way.
+    - (void) testSubclassMayRepeatTheProtocol {
+        RCat c = [RCat init];
+        c.name = "tom"; c.legs = 4; c.indoor = true;
+        Mirror m = [Mirror reflecting:c];
+        [self assert:(([m typeName]) == ("RCat")) message:"type name"];
+        [self assert:(([m fieldCount]) == (3)) message:"inherited fields and its own"];
+        [self assert:(([m boolForField:"indoor"]) == (true)) message:"its own field"];
+        [self assert:(([m intForField:"legs"]) == (4)) message:"an inherited field"];
+
+        RKitten k = [RKitten init];
+        k.name = "kit"; k.legs = 4; k.indoor = true; k.weight = 0.5;
+        Mirror mk = [Mirror reflecting:k];
+        [self assert:(([mk typeName]) == ("RKitten")) message:"three levels down"];
+        [self assert:(([mk fieldCount]) == (4)) message:"every level's fields"];
+        [self assert:(([mk nameAt:3]) == ("weight")) message:"the deepest class's field is last"];
+    }
+}

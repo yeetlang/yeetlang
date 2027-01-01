@@ -1,0 +1,35 @@
+import Yeet.Net.Sockets: Socket;
+
+// Covers Socket gaps: listenOnPort:, connect:port:, connect:port:timeoutMs:.
+// Single-process loopback round-trip (ported from listen_host_test.yeet).
+
+// Audit (gate flake): the fixed ports here sat inside the kernel's ephemeral range;
+// a parallel suite's connect() could hold one and bind() failed. Port 0 + localPort.
+class SocketLoopbackTests : YeetTest {
+
+    - (void) testLoopbackRoundTrip {
+        Socket server = [Socket listenOnPort:0];
+
+        Socket client = [Socket connect:"127.0.0.1" port:[server localPort]];
+
+        Socket? accepted = [server acceptTimeoutMs:2000];
+        [self assert:(accepted != null) message:"server accepts connection"];
+
+        [client writeString:"ping\n"];
+        String line = [accepted readLine];
+        [self assert:(line == "ping") message:"payload round-trips"];
+
+        [client close];
+        [accepted close];
+        [server close];
+    }
+
+    - (void) testConnectWithTimeout {
+        Socket server = [Socket listenOnPort:0];
+
+        Socket client = [Socket connect:"127.0.0.1" port:[server localPort] timeoutMs:2000];
+
+        [client close];
+        [server close];
+    }
+}

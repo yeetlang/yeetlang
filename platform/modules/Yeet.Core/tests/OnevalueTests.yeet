@@ -1,0 +1,412 @@
+// OnevalueTests — Project Onevalue, phases 2–5: a nullable primitive / enum is a
+// Value, and so is every element of an untyped collection; a String is a Value;
+// String-keyed collections take a String Value key; an Int / Float / Bool is a
+// Value. These are the behaviours the C++ representation change must not move
+// (and the ones it fixes).
+
+enum OVSuit {
+    Hearts
+    Spades
+}
+
+class OVHolder {
+    Int? count;
+    String? label;
+    Float? ratio;
+    Bool? flag;
+    OVSuit? suit;
+
+    - (Int?) maybe:(Bool)give {
+        if (give) { return 41 + 1; }
+        return null;
+    }
+    - (String?) name:(Int)i {
+        if (i > 0) { return "n"; }
+        return null;
+    }
+    - (Int) twice:(Int?)x {
+        if (x == null) { return -1; }
+        return x * 2;
+    }
+    - (String) show:(String?)s {
+        return s ?? "<none>";
+    }
+}
+
+class OVPet {
+    String name;
+    - initWithName:(String)n { self.name = n; }
+}
+
+class OVBag {
+    Array items;
+    Array pets;
+    Map table;
+    Set tags;
+
+    - init {
+        self.items = @[];
+        self.pets = [Array initWithType:OVPet];
+        self.table = [Map initWithKeys:String withValues:Int];
+        self.tags = [Set initWithType:String];
+    }
+}
+
+class OnevalueTests : YeetTest {
+
+    // ── nullable primitives: one null, `??`, == null, narrowing ──
+
+    - (void) testNullablePrimitivesCoalesce {
+        Int? a = null;
+        Int? b = 5;
+        Float? f = null;
+        String? s = null;
+        Bool? t = true;
+        [self assert:((a ?? 0) == 0) message:"Int? null ?? 0"];
+        [self assert:((b ?? 0) == 5) message:"Int? 5 ?? 0"];
+        [self assert:((f ?? 1.5) == 1.5) message:"Float? null ?? 1.5"];
+        [self assert:((s ?? "dflt") == "dflt") message:"String? null ?? dflt"];
+        [self assert:((t ?? false) == true) message:"Bool? true ?? false"];
+    }
+
+    - (void) testAssignThenRead {
+        Int? a = null;
+        String? s = null;
+        Float? f = null;
+        OVSuit? su = null;
+        a = 10;
+        s = "hello";
+        f = 2.5;
+        su = OVSuit.Spades;
+        [self assert:($"{a} {s} {f} {su}" == "10 hello 2.5 Spades") message:"interpolation after assignment"];
+        [self assert:(a == 10) message:"== with a value"];
+        [self assert:(s == "hello") message:"String? == literal"];
+        [self assert:(a != 11) message:"!= with a value"];
+        a = null;
+        [self assert:(a == null) message:"back to null"];
+        [self assert:((a ?? -7) == -7) message:"?? after re-nulling"];
+    }
+
+    - (void) testNarrowingReadsTheValue {
+        Int? a = 10;
+        String? s = "hello";
+        Int? b = 5;
+        Int got = 0;
+        Int len = 0;
+        if (a != null) { got = a + 1; }
+        if (s != null) { len = [s length]; }
+        [self assert:(got == 11) message:"narrowed Int? reads as Int"];
+        [self assert:(len == 5) message:"narrowed String? reads as String"];
+        Int branch = 0;
+        if (b == null) { branch = 1; } else { branch = 2; }
+        [self assert:(branch == 2) message:"== null else-branch"];
+        Bool? t = true;
+        Int truthy = 0;
+        if (t) { truthy = 1; }
+        [self assert:(truthy == 1) message:"a present nullable is truthy"];
+    }
+
+    - (void) testFloatCoalescedWithIntDefaultStaysFloat {
+        // Audit (Onevalue phase 2): a narrowed Float? coalesced with an Int default fell
+        // through the std::any rung of yeet_or and returned the DEFAULT for a present value.
+        Float? f = null;
+        f = 2.5;
+        Float fl = f ?? 0;
+        [self assert:(fl == 2.5) message:"f ?? 0 keeps 2.5 (was 0)"];
+        Float? g = 1.25;
+        Float gl = g ?? 0;
+        [self assert:(gl == 1.25) message:"unnarrowed Float? ?? 0 keeps its value"];
+    }
+
+    - (void) testNullablePropertiesParamsAndReturns {
+        OVHolder h = [OVHolder init];
+        [self assert:((h.count ?? -1) == -1) message:"Int? property starts null"];
+        h.count = 3;
+        h.label = "lbl";
+        [self assert:((h.count ?? -1) == 3) message:"Int? property set"];
+        [self assert:((h.label ?? "?") == "lbl") message:"String? property set"];
+        [self assert:((h.ratio ?? 9.5) == 9.5) message:"Float? property null"];
+        [self assert:((h.flag ?? true) == true) message:"Bool? property null"];
+        Int? got = [h maybe:true];
+        Int? none = [h maybe:false];
+        [self assert:((got ?? 0) == 42) message:"Int? return, present"];
+        [self assert:((none ?? 0) == 0) message:"Int? return, null"];
+        [self assert:([h twice:7] == 14) message:"Int? parameter from a literal"];
+        [self assert:([h twice:none] == -1) message:"Int? parameter from a null binding"];
+        [self assert:([h twice:null] == -1) message:"Int? parameter from the literal null"];
+        [self assert:([h show:"x"] == "x") message:"String? parameter from a literal"];
+        [self assert:([h show:null] == "<none>") message:"String? parameter from null"];
+        [self assert:(([h name:1] ?? "-") == "n") message:"String? return present"];
+        [self assert:(([h name:0] ?? "-") == "-") message:"String? return null"];
+    }
+
+    - (void) testNullableFromMapGetFindAndToInt {
+        Map counts = [Map initWithKeys:String withValues:Int];
+        [counts set:"k" to:4];
+        Int? c = [counts get:"k"];
+        Int? d = [counts get:"zz"];
+        [self assert:((c ?? 0) == 4) message:"Map get: present"];
+        [self assert:((d ?? 0) == 0) message:"Map get: missing"];
+        Array#Int xs = @[1, 2, 3];
+        Int? found = [xs find:@(Int)x do:{ return x > 1; }];
+        Int? missing = [xs find:@(Int)x do:{ return x > 10; }];
+        [self assert:((found ?? 0) == 2) message:"find: present"];
+        [self assert:((missing ?? 0) == 0) message:"find: missing"];
+        Int n = ["42" toInt] ?? 0;
+        Int m = ["xyz" toInt] ?? 99;
+        const raw = ["7" toInt];
+        [self assert:(n == 42) message:"toInt ?? valid"];
+        [self assert:(m == 99) message:"toInt ?? invalid"];
+        [self assert:((raw ?? 0) == 7) message:"untyped const from an Int? send"];
+        OVHolder h = [OVHolder init];
+        String? maybeS = [h name:1];
+        const len = [?maybeS length];
+        [self assert:((len ?? -1) == 1) message:"guard-dot on a String?"];
+    }
+
+    - (void) testNullableInClosureCapture {
+        Int? acc = 0;
+        Array#Int xs = @[1, 2, 3];
+        [xs forEach:@(Int)i with:<acc> do:{
+            if (acc != null) { acc = acc + i; }
+        }];
+        [self assert:((acc ?? -1) == 6) message:"Int? captured and narrowed inside a closure"];
+    }
+
+    // ── untyped collections: every element is a Value ──
+
+    - (void) testUntypedArrayHoldsAnything {
+        OVBag b = [OVBag init];
+        [b.items append:1];
+        [b.items append:"two"];
+        [b.items append:3.5];
+        [b.items append:true];
+        [self assert:([b.items count] == 4) message:"count"];
+        [self assert:($"{[b.items at:0]} {[b.items at:1]} {[b.items at:2]} {[b.items at:3]}" == "1 two 3.5 true")
+              message:"each element prints as itself"];
+    }
+
+    // row4: a heterogeneous array LITERAL is an untyped Array
+    // (vector<Value>), not a g++ deduction error. Mirrors the append case above.
+    - (void) testHeterogeneousArrayLiteral {
+        Array a = @[1, "two", 3.5, true];
+        [self assert:([a count] == 4) message:"mixed literal count"];
+        [self assert:($"{[a at:0]} {[a at:1]} {[a at:2]} {[a at:3]}" == "1 two 3.5 true")
+              message:"mixed literal elements print as themselves"];
+    }
+
+    - (void) testUntypedArrayOfObjectsRoutesByElementType {
+        OVBag b = [OVBag init];
+        [b.pets append:[OVPet initWithName:"rex"]];
+        [b.pets append:[OVPet initWithName:"fido"]];
+        OVPet? found = [b.pets find:@(OVPet)p do:{ return p.name == "fido"; }];
+        OVPet? none = [b.pets find:@(OVPet)p do:{ return p.name == "nobody"; }];
+        [self assert:(found != null) message:"find: on a property array"];
+        [self assert:(none == null) message:"find: miss is null"];
+        Array names = [b.pets map:@(OVPet)p do:{ return p.name; }];
+        [self assert:([names count] == 2) message:"map:"];
+        [self assert:([names at:1] == "fido") message:"map: element"];
+        Array long = [b.pets filter:@(OVPet)p do:{ return [p.name length] > 3; }];
+        [self assert:([long count] == 1) message:"filter:"];
+        [self assert:([b.pets any:@(OVPet)p do:{ return p.name == "rex"; }]) message:"any:"];
+        [self assert:([b.pets all:@(OVPet)p do:{ return [p.name length] > 2; }]) message:"all:"];
+        Int seen = 0;
+        [b.pets forEach:@(OVPet)p with:<seen> do:{ seen = seen + 1; }];
+        [self assert:(seen == 2) message:"forEach:"];
+    }
+
+    - (void) testUntypedMapAndSetProperties {
+        OVBag b = [OVBag init];
+        [b.table set:"a" to:1];
+        [b.table set:"b" to:2];
+        [self assert:([b.table count] == 2) message:"Map property count"];
+        [self assert:(([b.table get:"a"] ?? -1) == 1) message:"Map property get: present"];
+        [self assert:(([b.table get:"zz"] ?? -1) == -1) message:"Map property get: missing"];
+        [b.tags add:"x"];
+        [b.tags add:"x"];
+        [b.tags add:"y"];
+        [self assert:([b.tags count] == 2) message:"Set property dedups (hash on the Value)"];
+        [self assert:([b.tags contains:"y"]) message:"Set property contains:"];
+        [self assert:(([b.tags contains:"q"]) == false) message:"Set property contains: miss"];
+    }
+
+    // ── phase 4: collections ──
+
+    // An untyped collection's element is a Value: it compares as what it holds and never
+    // as anything else. (Reading one straight into a typed slot — `Int x = [items at:0]` —
+    // is a compile-time refusal, as it was with the std::any element; a typed route on a
+    // property array goes through Value::unbox, where a wrong tag is a loud Exception.)
+    - (void) testUntypedElementReadIsTypeChecked {
+        OVBag b = [OVBag init];
+        [b.items append:"text"];
+        [b.items append:7];
+        [self assert:([b.items at:1] == 7) message:"an Int element compares as itself"];
+        [self assert:([b.items at:0] == "text") message:"a String element compares as itself"];
+        [self assert:(([b.items at:1] == "7") == false) message:"and never as the other"];
+        Array mixed = b.items;
+        [self assert:([mixed count] == 2) message:"an untyped property array copies to an untyped local"];
+        [self assert:($"{[mixed at:0]}|{[mixed at:1]}" == "text|7") message:"with its elements"];
+    }
+
+    // B15/C5, pinned in phase 4: `.keys` / `.values` / `.entries` are SNAPSHOTS — an
+    // independent Array that later mutation of the map does not touch.
+    - (void) testMapKeysValuesAreSnapshots {
+        Map#Int m = [Map initWithKeys:String withValues:Int];
+        [m set:"a" to:1];
+        [m set:"b" to:2];
+        Array#String ks = [m keys];
+        Array#Int vs = [m values];
+        [m set:"c" to:3];
+        [m remove:"a"];
+        [self assert:([ks count] == 2) message:"keys snapshot keeps its length"];
+        [self assert:([vs count] == 2) message:"values snapshot keeps its length"];
+        [self assert:([ks contains:"a"]) message:"keys snapshot keeps a removed key"];
+        [self assert:([[m keys] count] == 2) message:"a fresh .keys sees the map as it is now"];
+        [self assert:([[m keys] contains:"c"]) message:"…including the new key"];
+        OVBag b = [OVBag init];
+        [b.table set:"x" to:10];
+        Array tk = [b.table keys];
+        Array tv = [b.table values];
+        [b.table set:"y" to:20];
+        [self assert:([tk count] == 1 && [tv count] == 1) message:"an untyped Map's snapshots too"];
+        [self assert:([tk at:0] == "x" && [tv at:0] == 10) message:"with the right elements"];
+    }
+
+    // A String Value keys a Map#String / Set#String directly — inline or heap, literal
+    // or computed, in every selector that takes a key.
+    - (void) testStringValueKeysIntoStringKeyedCollections {
+        Map#Int m = [Map initWithKeys:String withValues:Int];
+        Set#String s = [Set initWithType:String];
+        String small = "k" ++ "1";
+        String big = "a-key-longer-than-fourteen-bytes-" ++ "1";
+        [m set:small to:1];
+        [m set:big to:2];
+        [s add:small];
+        [s add:big];
+        [self assert:(([m get:small] ?? 0) == 1) message:"get: inline key"];
+        [self assert:(([m get:big] ?? 0) == 2) message:"get: heap key"];
+        [self assert:([m containsKey:small] && [m containsKey:big]) message:"containsKey:"];
+        [self assert:([m getOrDefault:"k9" default:9] == 9) message:"getOrDefault: miss"];
+        [self assert:([m getOrDefault:small default:9] == 1) message:"getOrDefault: hit"];
+        [self assert:([s contains:small] && [s contains:big]) message:"Set contains:"];
+        [self assert:(![s contains:"k2"]) message:"Set contains: miss"];
+        Int? gone = [m remove:small];
+        [self assert:((gone ?? 0) == 1 && ![m containsKey:small]) message:"remove: returns and removes"];
+        [self assert:([s remove:big] && ![s contains:big]) message:"Set remove:"];
+        Array#String ks = [m keys];
+        [self assert:([ks count] == 1 && [ks at:0] == big) message:"keys after removal"];
+    }
+
+    // ── phase 5: primitives ──
+
+    // Int arithmetic keeps B5's contract: overflow, division and remainder by zero and
+    // an out-of-range shift are catchable Exceptions; Int/Int divides toward zero;
+    // `%` keeps the dividend's sign.
+    - (void) testIntArithmeticIsChecked {
+        Int big = 9223372036854775807;
+        Int small = -9223372036854775807 - 1;
+        Bool c1 = false; Bool c2 = false; Bool c3 = false; Bool c4 = false; Bool c5 = false;
+        try { Int o = big + 1; [self assert:false message:$"{o}"]; } catch:(Exception)e { c1 = true; }
+        try { Int o = small - 1; [self assert:false message:$"{o}"]; } catch:(Exception)e { c2 = true; }
+        try { Int o = big * 2; [self assert:false message:$"{o}"]; } catch:(Exception)e { c3 = true; }
+        Int z = 0;
+        try { Int o = 7 / z; [self assert:false message:$"{o}"]; } catch:(Exception)e { c4 = true; }
+        try { Int o = 7 % z; [self assert:false message:$"{o}"]; } catch:(Exception)e { c5 = true; }
+        [self assert:(c1 && c2 && c3 && c4 && c5) message:"overflow, /0 and %0 throw"];
+        [self assert:((-7 / 2) == -3) message:"Int division truncates toward zero"];
+        [self assert:((-7 % 2) == -1) message:"% keeps the dividend's sign"];
+        [self assert:((1 << 3) == 8 && (-16 >> 2) == -4) message:"shifts"];
+        Bool c6 = false;
+        Int sixtyFour = 64;
+        try { Int o = 1 << sixtyFour; [self assert:false message:$"{o}"]; } catch:(Exception)e { c6 = true; }
+        [self assert:c6 message:"a shift count outside 0…63 throws"];
+        [self assert:(((5 & 3) == 1) && ((5 | 3) == 7) && ((5 ^ 3) == 6) && ((~5) == -6)) message:"bitwise"];
+    }
+
+    // Float keeps IEEE: /0 is infinity, 0/0 is NaN, NaN compares false every way and
+    // is not equal to itself; a mixed Int/Float pair is a Float.
+    - (void) testFloatIsIEEE {
+        Float z = 0.0;
+        Float inf = 1.0 / z;
+        Float nan = z / z;
+        [self assert:([inf isInfinite]) message:"1/0 is infinite"];
+        [self assert:([nan isNaN]) message:"0/0 is NaN"];
+        [self assert:(!(nan < 1.0) && !(nan > 1.0) && !(nan <= 1.0) && !(nan >= 1.0)) message:"NaN orders false every way"];
+        [self assert:(!(nan == nan) && (nan != nan)) message:"NaN is not itself"];
+        Int i = 3;
+        Float f = 0.5;
+        Float g = i + f;
+        [self assert:(g == 3.5) message:"Int + Float is a Float"];
+        [self assert:($"{g}" == "3.5") message:"and prints as one"];
+        Float h = i * 2.0;
+        [self assert:($"{h}" == "6.0") message:"a whole Float still prints with its .0"];
+        [self assert:([(2.5) abs] == 2.5 && [(-2.5) abs] == 2.5 && [(-3) abs] == 3) message:"abs on both"];
+    }
+
+    // A primitive slot nothing initialised starts at its zero, as the C++ type did;
+    // a Bool in a condition is its truth; a present nullable in a condition is presence.
+    - (void) testZerosAndConditions {
+        OVCounter c = [OVCounter init];
+        [self assert:(c.n == 0 && c.f == 0.0 && c.flag == false && c.name == "") message:"property zeros"];
+        Int k;
+        Float g;
+        Bool b;
+        [self assert:(k == 0 && g == 0.0 && b == false) message:"local zeros"];
+        Bool t = true;
+        Int hits = 0;
+        if (t) { hits = hits + 1; }
+        if (!b) { hits = hits + 1; }
+        if (t && !b) { hits = hits + 1; }
+        if (b || t) { hits = hits + 1; }
+        [self assert:(hits == 4) message:"Bool conditions are the Bool's truth"];
+        String? maybe = [c label:true];
+        String? none = [c label:false];
+        Int seen = 0;
+        if (maybe) { seen = seen + 1; }
+        if (none) { seen = seen + 10; }
+        [self assert:(seen == 1) message:"a nullable in a condition is presence"];
+        Int i = 0;
+        repeat (5) as j { i = i + j; }
+        [self assert:(i == 10) message:"a repeat counter counts"];
+        Int n = 10;
+        Int steps = 0;
+        until (n == 0) { n = n - 1; steps = steps + 1; }
+        [self assert:(steps == 10) message:"an until loop counts down"];
+    }
+
+    // The native boundary: a Value Int / Float / Bool into natives that take the raw
+    // type, and their results back into Values, with nothing changed in between.
+    - (void) testPrimitivesCrossTheNativeBoundary {
+        Int n = 3;
+        String s = "abcdef";
+        [self assert:([s substringFrom:n to:6] == "def") message:"an Int as a native index"];
+        [self assert:([s charAt:n] == "d") message:"an Int as a native position"];
+        Float f = 2.25;
+        [self assert:([f rounded] == 2 && [f ceiling] == 3 && [f toInt] == 2) message:"a Float through native math"];
+        Int big = 1 << 40;
+        [self assert:($"{big}" == "1099511627776") message:"a wide Int prints whole"];
+        Array#Int xs = @[1, 2, 3];
+        Int sum = 0;
+        Int i = 0;
+        until (i >= [xs count]) { sum = sum + [xs at:i]; i = i + 1; }
+        [self assert:(sum == 6) message:"typed elements read into Values"];
+        [xs append:sum];
+        [self assert:([xs count] == 4 && [xs at:3] == 6) message:"a Value appended to a typed array"];
+        Map#Int m = [Map initWithKeys:String withValues:Int];
+        [m set:"k" to:sum];
+        [self assert:(([m get:"k"] ?? 0) == 6) message:"a Value as a typed map value"];
+        Bool flag = [xs contains:2];
+        [self assert:flag message:"a native Bool result into a Bool"];
+    }
+}
+
+class OVCounter {
+    Int n;
+    Float f;
+    Bool flag;
+    String name;
+    - (String?) label:(Bool)present {
+        if (present) { return "x"; }
+        return null;
+    }
+}

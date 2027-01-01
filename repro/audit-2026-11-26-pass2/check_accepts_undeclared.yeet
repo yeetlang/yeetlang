@@ -1,0 +1,7 @@
+// P2-17: `yeetc check` reports OK; only g++ sees the undeclared name.
+class Main {
+    + (void) main {
+        Int total = 5;
+        [[Console stdout] writeLine:$"{totl + 1}"];
+    }
+}

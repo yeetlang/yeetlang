@@ -1,0 +1,10 @@
+class Animal { - (String) kind { return "a"; } }
+class Dog : Animal { - (String) kind { return "d"; } }
+class Shelter { - (void) take:(Array#Animal)xs { } }
+class App {
+    + (void) main {
+        Array#Dog dogs = @[[Dog init]];
+        Shelter s = [Shelter init];
+        [s take:dogs];
+    }
+}

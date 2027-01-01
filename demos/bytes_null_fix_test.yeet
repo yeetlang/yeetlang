@@ -1,0 +1,20 @@
+import Yeet.Database.SQLite: DB, DBRow;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        // Bug A: Bytes slice with two-part selector should use . not ->
+        Bytes data = [Bytes withLength:16];
+        Bytes chunk = [data slice:0 length:8];
+        Int len = [chunk count];
+        [out writeText:[len toString]];
+
+        // Bug B: DBRow null comparison should use nullptr not nullopt
+        DB db = [DB open:":memory:"];
+        [db exec:"CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)"];
+        DBRow? row = [db queryOne:"SELECT * FROM t WHERE id = 999"];
+        if (row == null) {
+            [out writeText:"row is null — correct"];
+        }
+    }
+}

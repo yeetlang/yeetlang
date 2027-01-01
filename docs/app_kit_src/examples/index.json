@@ -1,0 +1,14 @@
+{
+  "//": "filename -> one-line description, shown in examples/README.md. Single .yeet files are real programs copied verbatim from the platform's demos/ (some keep their original internal notes and an 'Expected output' line); a key ending in '/' or naming a subdir describes a full example project (a dir with its own yeet.json).",
+
+  "hello_cli": "A complete, buildable CLI project (yeet.json + main.yeet + src/Greeter.yeet + tests/) — the minimal multi-file app shape. See reference/project.md. Build with `yeet run`.",
+
+  "data_verify.yeet": "Parse JSON into a DataTree and read a value — Yeet.Foundation.Data (headless, deterministic).",
+  "crypto_verify.yeet": "SHA-256 and Base64 over a string — Yeet.Foundation.Crypto (headless, deterministic).",
+  "time_verify.yeet": "Construct a Date, add days, and format it — Yeet.Foundation.Time (headless, deterministic).",
+  "bandolier_closure_verify.yeet": "Subscribe to a ControlBus topic with a closure handler and publish to it — Yeet.Foundation.ControlBus (headless).",
+  "network_link_verify.yeet": "An HTTP GET and reading the response status — Yeet.Net.HTTP (needs network).",
+  "CoreTests.yeet": "A YeetTest suite over core types — assertions, strings (++ concatenation), arithmetic, booleans. Shows the test style run by `yeet test`.",
+  "DoTests.yeet": "Closures in depth: `Do` / `Int Do` handler parameters, `@(Int)i`, `with:<…>` capture, `[handler invoke:i]`, and capture-by-value vs collecting into a captured object.",
+  "ui_protocol_test.yeet": "A fuller program: a widget subclass conforming to a protocol, a RenderContext draw, ControlBus publish/subscribe, and a Window — Yeet.Graphics.UI (illustrative; needs a display to run)."
+}

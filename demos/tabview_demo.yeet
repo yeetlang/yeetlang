@@ -1,0 +1,151 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Button, Divider, Label, SelectList, Slider, Spacer, TabView, Toggle, UIEvent, VerticalList,
+    Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"TabView Demo — Yeet v0.45" width:600 height:480];
+        [win setMinSize:480 height:360];
+
+        TabView tabs = [TabView init];
+        [tabs applyRole:"tabView"];
+        [tabs onTabChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"tab.changed" payload:[ev.intValue toString]];
+        }];
+
+        // ── Panel 1: General settings ─────────────────────────────────────
+        VerticalList p1 = [VerticalList init];
+        [p1 applyRole:"panel"];
+        [p1 setPadding:20];
+        [p1 setGap:0];
+
+        Label h1 = [Label initWithText:"General"];
+        [h1 applyRole:"heading"];
+        [p1 addChild:h1];
+        [p1 addChild:[Spacer fixed:16]];
+
+        Toggle t1 = [Toggle initWithRole:"toggle"];
+        [t1 setLabel:"Enable notifications"];
+        [t1 setOn:true];
+        [t1 setTooltip:"Show desktop notifications when events occur"];
+        [p1 addChild:t1];
+        [p1 addChild:[Spacer fixed:10]];
+
+        Toggle t2 = [Toggle initWithRole:"toggle"];
+        [t2 setLabel:"Auto-save documents"];
+        [t2 setOn:true];
+        [p1 addChild:t2];
+        [p1 addChild:[Spacer fixed:10]];
+
+        Toggle t3 = [Toggle initWithRole:"toggle"];
+        [t3 setLabel:"Dark mode"];
+        [p1 addChild:t3];
+        [p1 addChild:[Spacer fixed:20]];
+        [p1 addChild:[Divider init]];
+        [p1 addChild:[Spacer fixed:16]];
+
+        Label langLabel = [Label initWithText:"Language:"];
+        [langLabel applyRole:"label"];
+        [p1 addChild:langLabel];
+        [p1 addChild:[Spacer fixed:6]];
+
+        SelectList langList = [SelectList initWithRole:"selectList"];
+        [langList addItem:"English"];
+        [langList addItem:"French"];
+        [langList addItem:"German"];
+        [langList addItem:"Spanish"];
+        [langList addItem:"Japanese"];
+        [p1 addChild:langList];
+        [p1 addChild:[Spacer init]];
+
+        // ── Panel 2: Appearance ───────────────────────────────────────────
+        VerticalList p2 = [VerticalList init];
+        [p2 applyRole:"panel"];
+        [p2 setPadding:20];
+        [p2 setGap:0];
+
+        Label h2 = [Label initWithText:"Appearance"];
+        [h2 applyRole:"heading"];
+        [p2 addChild:h2];
+        [p2 addChild:[Spacer fixed:16]];
+
+        Label fontLabel = [Label initWithText:"Font size:"];
+        [fontLabel applyRole:"label"];
+        [p2 addChild:fontLabel];
+        [p2 addChild:[Spacer fixed:6]];
+
+        Slider fontSlider = [Slider initWithRole:"slider"];
+        [fontSlider setMin:8.0 max:24.0];
+        [fontSlider setValue:13.0];
+        [fontSlider onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"font.size" payload:[ev.floatValue toString]];
+        }];
+        [fontSlider setTooltip:"Adjust the UI font size (8-24pt)"];
+        [p2 addChild:fontSlider];
+        [p2 addChild:[Spacer fixed:16]];
+
+        Label opLabel = [Label initWithText:"Opacity:"];
+        [opLabel applyRole:"label"];
+        [p2 addChild:opLabel];
+        [p2 addChild:[Spacer fixed:6]];
+
+        Slider opSlider = [Slider initWithRole:"slider"];
+        [opSlider setMin:50.0 max:100.0];
+        [opSlider setValue:100.0];
+        [opSlider onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"opacity.changed" payload:[ev.floatValue toString]];
+        }];
+        [p2 addChild:opSlider];
+        [p2 addChild:[Spacer init]];
+
+        // ── Panel 3: About ────────────────────────────────────────────────
+        VerticalList p3 = [VerticalList init];
+        [p3 applyRole:"panel"];
+        [p3 setPadding:20];
+        [p3 setGap:0];
+
+        Label h3 = [Label initWithText:"About"];
+        [h3 applyRole:"heading"];
+        [p3 addChild:h3];
+        [p3 addChild:[Spacer fixed:20]];
+        [p3 addChild:[Divider init]];
+        [p3 addChild:[Spacer fixed:16]];
+
+        Label v1 = [Label initWithText:"Yeet v0.45"];
+        [v1 applyRole:"label"];
+        [p3 addChild:v1];
+        [p3 addChild:[Spacer fixed:6]];
+
+        Label v2 = [Label initWithText:"A fast, compiled UI language."];
+        [v2 applyRole:"label"];
+        [p3 addChild:v2];
+        [p3 addChild:[Spacer fixed:6]];
+
+        Label v3 = [Label initWithText:"Built with Blend2D + XCB."];
+        [v3 applyRole:"label"];
+        [p3 addChild:v3];
+        [p3 addChild:[Spacer init]];
+
+        Button closeBtn = [Button initWithRole:"primaryButton"];
+        [closeBtn setLabel:"Close Window"];
+        [closeBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"app.close" payload:""];
+        }];
+        [p3 addChild:closeBtn];
+
+        // ── Assemble tabs ─────────────────────────────────────────────────
+        [tabs addTab:"General" panel:p1];
+        [tabs addTab:"Appearance" panel:p2];
+        [tabs addTab:"About" panel:p3];
+
+        [win addChild:tabs flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<win> do:{
+            if (msg.key == "app.close") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

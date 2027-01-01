@@ -1,0 +1,204 @@
+import Yeet.Database.SQLite: DB, DBRow;
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, PacketHandler;
+import Yeet.Foundation.OS: OS;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// sqlite_threads_test.yeet
+//
+// SQLite access coordinated through the ControlBus — single lane, serial.
+//
+// Each subscriber is a <PacketHandler> class that owns its own DB connection.
+// These are SYNC object handlers ([ControlBus subscribe:handler:]): under the
+// dark-by-default reactor they run inline on the publishing lane — here lane 0,
+// the main lane — one after another, NOT on separate threads. The pattern is
+// still sound: each handler owns its connection (no shared DB state), and WAL
+// mode is set so the design extends cleanly if the handlers ever move to worker
+// lanes. The request/reply flow (publish → handler → ".done" topic → Coordinator)
+// is exactly what a genuinely concurrent version would use.
+//
+// NOTE: Yeet has no async object-handler selector (only subscribeAsync: for
+// closures), so making this truly multi-lane means restructuring the DB-owning
+// handlers into closures — deferred.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Writer — listens on "db.write", inserts rows, replies on "db.write.done" ─
+
+class DBWriter <PacketHandler> {
+    String dbPath;
+    DB db;
+
+    - initWithPath:(String)path {
+        self.dbPath = path;
+        self.db     = [DB open:path];
+        [self.db exec:"PRAGMA journal_mode=WAL"];
+    }
+
+    - (void) handlePacket:(ControlBusPacket)packet {
+        String topic = packet.key;
+        String payload = packet.payload;
+        if (topic == "db.write") {
+            // Payload: "source:count"
+            const parts  = [payload split:":"];
+            const source = [parts at:0];
+            const count  = [[parts at:1] toInt] ?? 0;
+
+            Int i = 0;
+            until (i >= count) {
+                Array p = [Array initWithType:String];
+                [p append:source];
+                [p append:[i toString]];
+                [self.db exec:"INSERT INTO events (source, value) VALUES (?, ?)" params:p];
+                i = i + 1;
+            }
+
+            const lastId = [self.db lastInsertId];
+
+            StringBuilder msg = [StringBuilder init];
+            [msg append:source];
+            [msg append:" inserted "];
+            [msg append:count];
+            [msg append:" rows (lastId="];
+            [msg append:lastId];
+            [msg append:")"];
+            [ControlBus publish:"db.write.done" payload:[msg toString]];
+        }
+    }
+}
+
+// ── Reader — listens on "db.read", queries rows, replies on "db.read.done" ──
+
+class DBReader <PacketHandler> {
+    String dbPath;
+    DB db;
+
+    - initWithPath:(String)path {
+        self.dbPath = path;
+        self.db     = [DB open:path];
+        [self.db exec:"PRAGMA journal_mode=WAL"];
+    }
+
+    - (void) handlePacket:(ControlBusPacket)packet {
+        String topic = packet.key;
+        String payload = packet.payload;
+        if (topic == "db.read") {
+            const rows = [self.db query:"SELECT source, COUNT(*) as n, SUM(value) as total FROM events GROUP BY source ORDER BY source"];
+
+            [rows forEach:@(DBRow)row do:{
+                ConsoleStream out = [Console stdout];
+                const src   = [row text:"source"] ?? "?";
+                const n     = [row int:"n"]       ?? 0;
+                const total = [row int:"total"]   ?? 0;
+                StringBuilder line = [StringBuilder init];
+                [line append:"  [reader] "];
+                [line append:src];
+                [line append:" — "];
+                [line append:n];
+                [line append:" rows, sum="];
+                [line append:total];
+                [out writeLine:[line toString]];
+            }];
+
+            StringBuilder rdone = [StringBuilder init];
+            [rdone append:[rows count]];
+            [rdone append:" source groups"];
+            [ControlBus publish:"db.read.done" payload:[rdone toString]];
+        }
+    }
+}
+
+// ── Coordinator — tracks completion signals on the main thread ───────────────
+
+class Coordinator <PacketHandler> {
+    Int writesDone;
+    Int readsDone;
+
+    - init {
+        self.writesDone = 0;
+        self.readsDone  = 0;
+    }
+
+    - (void) handlePacket:(ControlBusPacket)packet {
+        String topic = packet.key;
+        String payload = packet.payload;
+        ConsoleStream out = [Console stdout];
+        if (topic == "db.write.done") {
+            self.writesDone = self.writesDone + 1;
+            [out writeLine:["  [coord] write done — " cat:payload]];
+        }
+        if (topic == "db.read.done") {
+            self.readsDone = self.readsDone + 1;
+            [out writeLine:["  [coord] read done — " cat:payload]];
+        }
+    }
+
+    - (Bool) writesComplete:(Int)n {
+        return self.writesDone >= n;
+    }
+
+    - (Bool) readsComplete:(Int)n {
+        return self.readsDone >= n;
+    }
+}
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        const dbPath = "/tmp/yeet_thread_test.db";
+
+        // ── Schema setup on main thread ───────────────────────────────
+        const setup = [DB open:dbPath];
+        [setup exec:"PRAGMA journal_mode=WAL"];
+        [setup exec:"DROP TABLE IF EXISTS events"];
+        [setup exec:"CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, value INTEGER NOT NULL)"];
+        [setup close];
+        [out writeLine:"[main] schema ready (WAL mode)"];
+
+        // ── Instantiate handlers ──────────────────────────────────────
+        const writer = [DBWriter initWithPath:dbPath];
+        const reader = [DBReader initWithPath:dbPath];
+        const coord  = [Coordinator init];
+
+        // ── Subscribe ─────────────────────────────────────────────────
+        [ControlBus subscribe:"db.write"      handler:writer];
+        [ControlBus subscribe:"db.read"       handler:reader];
+        [ControlBus subscribe:"db.write.done" handler:coord];
+        [ControlBus subscribe:"db.read.done"  handler:coord];
+
+        // ── Two write batches ─────────────────────────────────────────
+        [out writeLine:"[main] write batch A: workerA x10"];
+        [ControlBus publish:"db.write" payload:"workerA:10"];
+
+        [out writeLine:"[main] write batch B: workerB x7"];
+        [ControlBus publish:"db.write" payload:"workerB:7"];
+
+        // ── Wait for both writes ──────────────────────────────────────
+        until ([coord writesComplete:2]) {
+            [OS sleepMs:50];
+        }
+
+        // ── Read pass ─────────────────────────────────────────────────
+        [out writeLine:"[main] read pass"];
+        [ControlBus publish:"db.read" payload:"go"];
+
+        until ([coord readsComplete:1]) {
+            [OS sleepMs:50];
+        }
+
+        // ── Final verification on main thread ─────────────────────────
+        const verify   = [DB open:dbPath];
+        const totalRow = [verify queryOne:"SELECT COUNT(*) as n FROM events"];
+        const n        = [?totalRow int:"n"] ?? 0;
+        [verify close];
+
+        [out writeLine:["[main] total rows: " cat:[n toString]]];
+
+        if (n == 17) {
+            [out writeLine:"PASS — 17 rows (10 + 7)"];
+        }
+        if (n != 17) {
+            [out writeLine:["FAIL — expected 17, got " cat:[n toString]]];
+        }
+
+        [ControlBus shutdown];
+    }
+}

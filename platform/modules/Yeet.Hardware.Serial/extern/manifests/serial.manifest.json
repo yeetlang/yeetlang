@@ -1,0 +1,151 @@
+{
+  "module": "Yeet.Hardware.Serial",
+  "path": "Yeet.Hardware.Serial",
+  "version": "0.2.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "SerialPort"
+  ],
+  "cpp": {
+    "header": "yeet_hardware_serial.h",
+    "sources": [
+      "yeet_hardware_serial.cpp"
+    ],
+    "lib": "yeet_hardware_serial"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "SerialPort": {
+      "cpp": "::Yeet::Hardware::Serial::SerialPort",
+      "form": "handle",
+      "release": "yeet_hardware_serial_close",
+      "lane_kind": "handle"
+    }
+  },
+  "abi": {
+    "yeet_hardware_serial_open": {
+      "ret": "ptr",
+      "params": [
+        "cstr",
+        "i64"
+      ]
+    },
+    "yeet_hardware_serial_write": {
+      "ret": "i64",
+      "params": [
+        "ptr",
+        "buf",
+        "i64"
+      ]
+    },
+    "yeet_hardware_serial_read": {
+      "ret": "i64",
+      "params": [
+        "ptr",
+        "buf",
+        "i64"
+      ]
+    },
+    "yeet_hardware_serial_close": {
+      "ret": "void",
+      "params": [
+        "ptr"
+      ]
+    },
+    "yeet_hardware_serial_is_open": {
+      "ret": "i32",
+      "params": [
+        "ptr"
+      ]
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "SerialPort",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "open:baud:",
+          "call": "::Yeet::Hardware::Serial::SerialPort::open({0}, {1})",
+          "returns": "SerialPort",
+          "description": "Open the serial port at the given path and baud rate: one of the standard rates from 50 to 4000000 (9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600, 1000000, \u2026). Throws for any other rate. A port that fails to open tests as closed.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "SerialPort",
+      "receiver_form": "handle",
+      "selectors": [
+        {
+          "selector": "writeString:",
+          "call": "writeString({0})",
+          "returns": "Int",
+          "description": "Write a string to the port; returns the number of bytes written (fewer, or 0, while the line's output buffer is full: write the rest again), or -1 on error.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "readBytes:",
+          "call": "readBytes({0})",
+          "returns": "Bytes",
+          "description": "Read up to count bytes from the port; empty when none are pending. Throws if the port has failed (for example the adapter was unplugged).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "close",
+          "call": "close()",
+          "returns": "void",
+          "description": "Closes the handle, releasing its underlying resource."
+        },
+        {
+          "selector": "isOpen",
+          "call": "isOpen()",
+          "returns": "Bool",
+          "description": "True while the handle is open (not yet closed)."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "SerialPort": {
+      "methods": {
+        "open": [
+          [
+            2,
+            2
+          ]
+        ],
+        "readBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeString": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "NativeHandle"
+      ]
+    }
+  }
+}

@@ -1,0 +1,94 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Button, Divider, Label, Spacer, UIEvent, VerticalList, Window, ZStack;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"ZStack Demo — Yeet v0.44" width:560 height:480];
+
+        // Root ZStack fills the window
+        ZStack root = [ZStack init];
+
+        // ── Layer 0: background panel ─────────────────────────────────────
+        VerticalList bg = [VerticalList init];
+        [bg applyRole:"panel"];
+        [bg setPadding:24];
+        [bg setGap:0];
+
+        Label title = [Label initWithText:"ZStack Demo"];
+        [title applyRole:"heading"];
+        [bg addChild:title];
+
+        [bg addChild:[Spacer fixed:12]];
+        [bg addChild:[Divider init]];
+        [bg addChild:[Spacer fixed:12]];
+
+        Label body = [Label initWithText:"This content sits on the base layer."];
+        [body applyRole:"label"];
+        [bg addChild:body];
+
+        [bg addChild:[Spacer fixed:8]];
+
+        Label body2 = [Label initWithText:"Click the button to show an overlay."];
+        [body2 applyRole:"label"];
+        [bg addChild:body2];
+
+        [bg addChild:[Spacer init]];
+
+        Button showBtn = [Button initWithRole:"primaryButton"];
+        [showBtn setLabel:"Show Overlay"];
+        [showBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"overlay.show" payload:""];
+        }];
+        [bg addChild:showBtn];
+
+        [root addChild:bg flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        // ── Layer 1: modal overlay (hidden initially) ─────────────────────
+        VerticalList overlay = [VerticalList init];
+        [overlay applyRole:"panel"];
+        [overlay setPadding:32];
+        [overlay setGap:0];
+        [overlay setVisible:false];
+
+        Label olTitle = [Label initWithText:"Overlay"];
+        [olTitle applyRole:"heading"];
+        [overlay addChild:olTitle];
+
+        [overlay addChild:[Spacer fixed:12]];
+
+        Label olMsg = [Label initWithText:"I am rendered on top of the base layer."];
+        [olMsg applyRole:"label"];
+        [overlay addChild:olMsg];
+
+        [overlay addChild:[Spacer fixed:8]];
+
+        Label olMsg2 = [Label initWithText:"ZStack composites children in order — last on top."];
+        [olMsg2 applyRole:"label"];
+        [overlay addChild:olMsg2];
+
+        [overlay addChild:[Spacer init]];
+
+        Button hideBtn = [Button initWithRole:"primaryButton"];
+        [hideBtn setLabel:"Dismiss"];
+        [hideBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"overlay.hide" payload:""];
+        }];
+        [overlay addChild:hideBtn];
+
+        // Position overlay in the centre — 60% wide, 50% tall
+        [root addChild:overlay flexX:0.2 flexY:0.25 flexW:0.6 flexH:0.5];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<overlay> do:{
+            if (msg.key == "overlay.show") {
+                [overlay setVisible:true];
+            }
+            if (msg.key == "overlay.hide") {
+                [overlay setVisible:false];
+            }
+        }];
+
+        [win run];
+    }
+}

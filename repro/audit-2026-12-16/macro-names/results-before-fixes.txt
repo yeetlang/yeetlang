@@ -1,0 +1,120 @@
+EOF local ok(3)
+EOF enumcase CXX-LEAK:   ✖  expected identifier before '(' token
+EOF property ok(3)
+EOF selector ok(3)
+EOF classname CXX-LEAK:   ✖  expected identifier before '(' token
+EOF param ok(6)
+NULL local ok(3)
+NULL enumcase CXX-LEAK:   ✖  expected identifier before '__null'
+NULL property ok(3)
+NULL selector ok(3)
+NULL classname CXX-LEAK:   ✖  expected identifier before '__null'
+NULL param ok(6)
+errno local ok(3)
+errno enumcase CXX-LEAK:   ✖  expected identifier before '(' token
+errno property ok(3)
+errno selector ok(3)
+errno classname CXX-LEAK:   ✖  expected identifier before '(' token
+errno param ok(6)
+stdout local ok(3)
+stdout enumcase ok(a)
+stdout property ok(3)
+stdout selector ok(3)
+stdout classname ok(3)
+stdout param ok(6)
+stdin local ok(3)
+stdin enumcase ok(a)
+stdin property ok(3)
+stdin selector ok(3)
+stdin classname ok(3)
+stdin param ok(6)
+stderr local ok(3)
+stderr enumcase ok(a)
+stderr property ok(3)
+stderr selector ok(3)
+stderr classname ok(3)
+stderr param ok(6)
+linux local ok(3)
+linux enumcase ok(a)
+linux property ok(3)
+linux selector ok(3)
+linux classname ok(3)
+linux param ok(6)
+unix local ok(3)
+unix enumcase ok(a)
+unix property ok(3)
+unix selector ok(3)
+unix classname ok(3)
+unix param ok(6)
+NAN local yeet-diag:   ✖  lvalue required as left operand of assignment
+NAN enumcase CXX-LEAK:   ✖  expected identifier before '(' token
+NAN property CXX-LEAK:   ✖  expected identifier before string constant
+NAN selector CXX-LEAK:   ✖  expected identifier before string constant
+NAN classname CXX-LEAK:   ✖  expected identifier before '(' token
+NAN param CXX-LEAK:   ✖  expected ')' before '(' token
+INFINITY local CXX-LEAK:   ✖  invalid pure specifier (only '= 0' is allowed) before 'Yeet'
+INFINITY enumcase CXX-LEAK:   ✖  expected identifier before '(' token
+INFINITY property CXX-LEAK:   ✖  invalid pure specifier (only '= 0' is allowed) before 'Yeet'
+INFINITY selector CXX-LEAK:   ✖  '__builtin_inff' declared as function returning a function
+INFINITY classname CXX-LEAK:   ✖  expected identifier before '(' token
+INFINITY param CXX-LEAK:   ✖  cannot convert 'std::remove_reference<Value>::type' to 'Value (*)()'
+INT64_MAX local yeet-diag:   ✖  lvalue required as left operand of assignment
+INT64_MAX enumcase CXX-LEAK:   ✖  expected identifier before '(' token
+INT64_MAX property CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+INT64_MAX selector CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+INT64_MAX classname CXX-LEAK:   ✖  expected identifier before '(' token
+INT64_MAX param CXX-LEAK:   ✖  expected ')' before numeric constant
+major local ok(3)
+major enumcase ok(a)
+major property ok(3)
+major selector ok(3)
+major classname ok(3)
+major param ok(6)
+minor local ok(3)
+minor enumcase ok(a)
+minor property ok(3)
+minor selector ok(3)
+minor classname ok(3)
+minor param ok(6)
+assert local ok(3)
+assert enumcase ok(a)
+assert property ok(3)
+assert selector ok(3)
+assert classname ok(3)
+assert param ok(6)
+SIGINT local CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+SIGINT enumcase CXX-LEAK:   ✖  expected identifier before numeric constant
+SIGINT property CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+SIGINT selector CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+SIGINT classname CXX-LEAK:   ✖  expected identifier before numeric constant
+SIGINT param CXX-LEAK:   ✖  expected ',' or '...' before numeric constant
+EINTR local CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+EINTR enumcase CXX-LEAK:   ✖  expected identifier before numeric constant
+EINTR property CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+EINTR selector CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+EINTR classname CXX-LEAK:   ✖  expected identifier before numeric constant
+EINTR param CXX-LEAK:   ✖  expected ',' or '...' before numeric constant
+RAND_MAX local CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+RAND_MAX enumcase CXX-LEAK:   ✖  expected identifier before numeric constant
+RAND_MAX property CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+RAND_MAX selector CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+RAND_MAX classname CXX-LEAK:   ✖  expected identifier before numeric constant
+RAND_MAX param CXX-LEAK:   ✖  expected ',' or '...' before numeric constant
+M_PI local CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+M_PI enumcase CXX-LEAK:   ✖  expected identifier before numeric constant
+M_PI property CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+M_PI selector CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+M_PI classname CXX-LEAK:   ✖  expected identifier before numeric constant
+M_PI param CXX-LEAK:   ✖  expected ',' or '...' before numeric constant
+BUFSIZ local CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+BUFSIZ enumcase CXX-LEAK:   ✖  expected identifier before numeric constant
+BUFSIZ property CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+BUFSIZ selector CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+BUFSIZ classname CXX-LEAK:   ✖  expected identifier before numeric constant
+BUFSIZ param CXX-LEAK:   ✖  expected ',' or '...' before numeric constant
+CHAR_BIT local CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+CHAR_BIT enumcase CXX-LEAK:   ✖  expected identifier before numeric constant
+CHAR_BIT property CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+CHAR_BIT selector CXX-LEAK:   ✖  expected unqualified-id before numeric constant
+CHAR_BIT classname CXX-LEAK:   ✖  expected identifier before numeric constant
+CHAR_BIT param CXX-LEAK:   ✖  expected ',' or '...' before numeric constant

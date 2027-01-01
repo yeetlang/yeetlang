@@ -1,0 +1,81 @@
+import Yeet.Foundation.Timer: BackgroundTimer, TimerHandler;
+import Yeet.Foundation.OS: OS;
+import Yeet.Net.Sockets: Socket;
+import SseChat: Hub, SseClient;
+
+// Driver — the demo's clock and root (it owns everything, like relay's Ticker). One warmup tick lets
+// the subscribers' GET /events register; then each tick POSTs one message (a fresh loopback POST
+// connection, exactly as a browser's fetch would); after the last, two drain ticks let the final
+// fan-out land, then it verifies every subscriber received every broadcast, prints the summary, tears
+// down and cancels itself so the loop empties and the program exits. A missed delivery exits non-zero.
+class Driver : TimerHandler {
+    Hub hub;
+    Socket listener;
+    Array#SseClient clients;
+    Int port = 0;
+    Int target = 20;
+    Int tick = 0;
+    Int warmup = 1;
+    Int sent = 0;
+    Int drain = 0;
+    ConsoleStream out;
+
+    - initWithHub:(Hub)h listener:(Socket)l clients:(Array#SseClient)c port:(Int)p ticks:(Int)n {
+        self.hub = h;
+        self.listener = l;
+        self.clients = c;
+        self.port = p;
+        self.target = n;
+        self.out = [Console stdout];
+    }
+
+    - (void) onTick {
+        self.tick = self.tick + 1;
+        if (self.tick <= self.warmup) {
+            return;
+        }                  // let GET /events register
+        if (self.sent < self.target) {
+            self.sent = self.sent + 1;
+            [self post:$"msg{self.sent}"];
+            return;
+        }
+        self.drain = self.drain + 1;                               // let the last broadcasts land
+        if (self.drain >= 2) {
+            [self finish];
+        }
+    }
+
+    // POST one message over a fresh loopback connection (fire-and-forget: close flushes the body).
+    - (void) post:(String)msg {
+        Socket p = [Socket connect:"127.0.0.1" port:self.port timeoutMs:1000];
+        [p writeString:$"POST /say HTTP/1.1\r\nHost: localhost\r\nContent-Length: {[msg length]}\r\n\r\n{msg}"];
+        [p close];
+    }
+
+    - (void) finish {
+        [BackgroundTimer cancel:self];
+        String lanes = [OS environment:"YEET_LANES"] ?? "unset";
+        Int n = [self.clients count];
+        Int ok = 0;
+        Int i = 0;
+        until (i >= n) {
+            SseClient c = [self.clients at:i];
+            if ([c frameCount] == self.sent) {
+                ok = ok + 1;
+            }
+            i = i + 1;
+        }
+        [self.out writeLine:$"  SSE CHAT   subscribers {n}   posts {self.sent}   broadcasts {self.hub.broadcasts}   frames out {self.hub.framesOut}   shed {self.hub.shed}   lanes {lanes}"];
+        [self.clients forEach:@(SseClient)c do:{
+            [c disconnect];
+        }];
+        [self.hub closeAll];
+        [self.listener close];
+        if (ok == n) {
+            [self.out writeLine:$"  done: {self.sent} broadcasts to {n} subscribers"];
+        } else {
+            [self.out writeLine:$"  FAIL: only {ok} of {n} subscribers received all {self.sent} broadcasts"];
+            [OS exit:1];
+        }
+    }
+}

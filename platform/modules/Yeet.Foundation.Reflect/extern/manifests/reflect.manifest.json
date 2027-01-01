@@ -1,0 +1,286 @@
+{
+  "module": "Yeet.Foundation.Reflect",
+  "path": "Yeet.Foundation.Reflect",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "Mirror",
+    "Reflectable"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_reflect.h",
+    "sources": [
+      "yeet_foundation_reflect.cpp"
+    ],
+    "lib": "yeet_foundation_reflect"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "Mirror": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Reflect::Mirror>",
+      "form": "ptr",
+      "lane_kind": "record"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "Mirror",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "reflecting:",
+          "call": "::Yeet::Foundation::Reflect::Mirror::reflecting({0}).shared()",
+          "returns": "Mirror",
+          "description": "Take a read-only reflection snapshot of a Reflectable object; an empty Mirror for a nil object.",
+          "param_types": [
+            "Reflectable"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Mirror",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "typeName",
+          "call": "{recv}->typeName()",
+          "returns": "String",
+          "query": true,
+          "description": "The reflected object's class name."
+        },
+        {
+          "selector": "fieldCount",
+          "call": "{recv}->fieldCount()",
+          "returns": "Int",
+          "description": "The number of reflected fields."
+        },
+        {
+          "selector": "nameAt:",
+          "call": "{recv}->nameAt({0})",
+          "returns": "String",
+          "description": "The name of the field at the given index, or \"\" if the index is out of range.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "typeAt:",
+          "call": "{recv}->typeAt({0})",
+          "returns": "String",
+          "description": "The declared Yeet type of the field at the given index, or \"\" if out of range.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "hasField:",
+          "call": "{recv}->hasField({0})",
+          "returns": "Bool",
+          "description": "Whether a field of the given name exists.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "typeForField:",
+          "call": "{recv}->typeForField({0})",
+          "returns": "String",
+          "description": "The declared Yeet type of the named field, or \"\" if it is absent.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "isNullField:",
+          "call": "{recv}->isNullField({0})",
+          "returns": "Bool",
+          "description": "Whether the named field is absent, or is a nullable field currently holding null.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "isObjectField:",
+          "call": "{recv}->isObjectField({0})",
+          "returns": "Bool",
+          "description": "Whether the named field holds a nested reflectable object.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "intForField:",
+          "call": "{recv}->intForField({0})",
+          "returns": "Int",
+          "description": "The named field's value as an Int (0 if it is absent or not an Int).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "floatForField:",
+          "call": "{recv}->floatForField({0})",
+          "returns": "Float",
+          "description": "The named field's value as a Float (0.0 if it is absent or not a Float).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "boolForField:",
+          "call": "{recv}->boolForField({0})",
+          "returns": "Bool",
+          "description": "The named field's value as a Bool (false if it is absent or not a Bool).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "stringForField:",
+          "call": "{recv}->stringForField({0})",
+          "returns": "String",
+          "description": "The named field's value as a String (\"\" if it is absent or not a String).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "mirrorForField:",
+          "call": "{recv}->mirrorForField({0}).shared()",
+          "returns": "Mirror",
+          "description": "A Mirror over the named nested reflectable field; an empty Mirror if it is absent, null, or not an object.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    }
+  ],
+  "members": {
+    "Mirror": {
+      "methods": {
+        "_find": [
+          [
+            1,
+            1
+          ]
+        ],
+        "boolForField": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fieldCount": [
+          [
+            0,
+            0
+          ]
+        ],
+        "floatForField": [
+          [
+            1,
+            1
+          ]
+        ],
+        "hasField": [
+          [
+            1,
+            1
+          ]
+        ],
+        "intForField": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isNullField": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isObjectField": [
+          [
+            1,
+            1
+          ]
+        ],
+        "mirrorForField": [
+          [
+            1,
+            1
+          ]
+        ],
+        "nameAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "reflecting": [
+          [
+            1,
+            1
+          ]
+        ],
+        "stringForField": [
+          [
+            1,
+            1
+          ]
+        ],
+        "typeAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "typeForField": [
+          [
+            1,
+            1
+          ]
+        ],
+        "typeName": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "ReflectField": {
+      "methods": {},
+      "bases": []
+    },
+    "Reflectable": {
+      "methods": {
+        "_reflectFields": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_typeName": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

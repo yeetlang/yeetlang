@@ -1,0 +1,26 @@
+// Repro 1: inside a method whose return type is `Bytes?`, `null` compared with or
+// assigned to an object-typed optional is emitted as std::nullopt (should be nullptr).
+// Expected: builds and prints "ok". Actual: `yeet check` OK, C++ compile fails.
+class Reader {
+    Int n = 0;
+}
+
+class Holder {
+    Reader? reader;
+
+    - (Bytes?) frame {
+        Reader? r = self.reader;
+        if (r != null) {            // emitted: r != ::std::nullopt  (r is a shared_ptr)
+            self.reader = null;     // emitted: this->reader = ::std::nullopt
+        }
+        return null;
+    }
+}
+
+class App {
+    + (void) main {
+        Holder h = [Holder init];
+        Bytes? b = [h frame];
+        [[Console stdout] writeLine:"ok"];
+    }
+}

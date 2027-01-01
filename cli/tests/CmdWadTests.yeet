@@ -1,0 +1,76 @@
+// Tests for the collectOrphans cascade (the unload garbage collector), built
+// against a hand-made lock + on-disk vendor tree: A→B→C plus an independent D.
+import Yeet.CLI: CmdWad, Fetcher, LockFile, Package;
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File, OS;
+
+class CmdWadTests : YeetTest {
+
+    - (void) _wad:(String)root ns:(String)ns depsCsv:(String)depsCsv {
+        String dir = (root ++ ("/vendor/remote/" ++ ns));
+        [Fetcher mkdirParents:(dir ++ "/src")];
+        [File write:"class _Stub {}\n" toFile:(dir ++ "/src/stub.yeet")];
+        DataTree t = [DataTree init];
+        [t set:"name" to:ns]; [t set:"namespace" to:ns]; [t set:"version" to:"1.0.0"];
+        if ([depsCsv length] > 0) {
+            DataTree dnode = [DataTree init];
+            Array ds = [depsCsv split:","];
+            repeat [ds count] as i {
+                String d = [ds at:i];
+                DataTree spec = [DataTree init];
+                [spec set:"source" to:("git+" ++ d)]; [spec set:"ref" to:""];
+                [dnode setChild:d to:spec];
+            }
+            DataTree wnode = [DataTree init];
+            [wnode setChild:"dependencies" to:dnode];
+            [t setChild:"wad" to:wnode];
+        }
+        [File write:([JSON stringify:t indent:2] ++ "\n") toFile:(dir ++ "/yeet.json")];
+    }
+
+    - (Bool) _dirExists:(String)root ns:(String)ns {
+        return [OS isDirectory:(root ++ ("/vendor/remote/" ++ ns))];
+    }
+
+    - (void) testCollectOrphansCascades {
+        String root = "/tmp/yeet_gc";
+        [Fetcher removeTree:root];
+        [Fetcher mkdirParents:root];
+
+        [self _wad:root ns:"G.A" depsCsv:"G.B"];
+        [self _wad:root ns:"G.B" depsCsv:"G.C"];
+        [self _wad:root ns:"G.C" depsCsv:""];
+        [self _wad:root ns:"G.D" depsCsv:""];
+
+        // Lock as if resolved: A(direct)→B→C, D(direct).
+        LockFile lf = [LockFile loadOrCreate:(root ++ "/yeet.lock")];
+        [lf addPackage:[Package initWithNs:"G.A" source:"git+A" ref:""] path:"vendor/remote/G.A"];
+        [lf addPackage:[Package initWithNs:"G.B" source:"git+B" ref:""] path:"vendor/remote/G.B"];
+        [lf addPackage:[Package initWithNs:"G.C" source:"git+C" ref:""] path:"vendor/remote/G.C"];
+        [lf addPackage:[Package initWithNs:"G.D" source:"git+D" ref:""] path:"vendor/remote/G.D"];
+        [lf addRequirer:"G.A" by:[LockFile rootRequirer]];
+        [lf addRequirer:"G.B" by:"G.A"];
+        [lf addRequirer:"G.C" by:"G.B"];
+        [lf addRequirer:"G.D" by:[LockFile rootRequirer]];
+
+        // Nothing is orphaned yet.
+        [CmdWad collectOrphans:lf projRoot:root];
+        [self assert:[lf hasNamespace:"G.A"] message:"A retained while required"];
+        [self assert:[lf hasNamespace:"G.C"] message:"C retained while required"];
+
+        // Unload A (drop its <root> edge) → A,B,C cascade away; D stays.
+        [lf removeRequirer:"G.A" by:[LockFile rootRequirer]];
+        [CmdWad collectOrphans:lf projRoot:root];
+
+        [self assert:(![lf hasNamespace:"G.A"]) message:"A collected"];
+        [self assert:(![lf hasNamespace:"G.B"]) message:"B collected (cascade)"];
+        [self assert:(![lf hasNamespace:"G.C"]) message:"C collected (cascade)"];
+        [self assert:[lf hasNamespace:"G.D"] message:"D survives (still direct)"];
+
+        [self assert:(![self _dirExists:root ns:"G.A"]) message:"A dir removed"];
+        [self assert:(![self _dirExists:root ns:"G.C"]) message:"C dir removed"];
+        [self assert:[self _dirExists:root ns:"G.D"] message:"D dir kept"];
+
+        [Fetcher removeTree:root];
+    }
+}

@@ -1,0 +1,25 @@
+import Yeet.Foundation.OS: Args, File, OS;
+import Yeet.Lexer: YeetLex;
+
+// Entry point. Reads a source path and a config path, runs the lexer, and writes
+// the tab-delimited token/error protocol to stdout.
+//
+//   lexer_app <source-file> <lexer_tokens.json>
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Args args = [OS args];
+        if ([args count] < 2) {
+            [out writeText:"E\tNO_INPUT\t0\t0\t\n"];
+            return;
+        }
+        const srcPath = [args at:0];
+        const cfgPath = [args at:1];
+        const src = [File readAll:srcPath];
+        const cfgText = [File readAll:cfgPath];
+        YeetLex lx = [YeetLex initWithSource:src config:cfgText];
+        [lx tokenize];
+        [out writeText:[lx outText]];
+    }
+}

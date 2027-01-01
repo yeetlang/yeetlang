@@ -1,0 +1,12 @@
+{
+  "//": "Homelane fixture: every `@lane` shape the generator REFUSES — an unknown kind, two",
+  "//2": "directives, a directive on a value type, on a field, on a static member, and a member override",
+  "//3": "other than `service`. Each is a `refuse:` line; the run exits 2 with no manifest.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_fixture_lanerefused.h", "sources": ["yeet_fixture_lanerefused.cpp"], "lib": "yeet_fixture_lanerefused" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "Thing": "ptr", "Vec": "value" },
+  "derive_ptr_nullability": true
+}

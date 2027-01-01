@@ -1,0 +1,62 @@
+// yeet-platform — the Yeet platform's tool (platform modules design v0.1, P1)
+// The second binary of the cli/ project (`yeet build platform`), sharing src/
+// with `yeet`. A regular developer never rebuilds the platform; the maintainer
+// who does gets a command of its own: building and testing the platform in a
+// scratch area, installing a build as the active SDK (and rolling it back), bumping
+// the platform version, adding, removing, listing and testing platform modules,
+// choosing which present modules a build includes (`modules`, module selection
+// design §3.9), and scoring a build with the profiling suite
+// (`bench`). Everything runs in the platform driver, yeetp.py,
+// beside yeetc.py; this front finds it (src/Transpiler.yeet) and hands over.
+import Yeet.CLI: CmdModule, Transpiler;
+import Yeet.Foundation.OS: Args, OS;
+
+class PlatformApp {
+    + (void) printFull {
+        ConsoleStream out = [Console stdout];
+        [out writeLine:("yeet-platform (cli) v" ++ [Payload file:"version.txt"])];
+        [out writeText:[Payload file:"platform-help.txt"]];
+    }
+
+    + (Int) main {
+        Args argv = [OS args];
+
+        if ([argv count] < 1) {
+            [self printFull]; return 0;
+        }
+
+        String cmd = [argv at:0];
+
+        match cmd {
+            "help" | "--help" | "-h": { [self printFull]; return 0; }
+            "build":   { return [Transpiler delegatePlatform:"build"   args:argv]; }
+            "bump":    { return [Transpiler delegatePlatform:"bump"    args:argv]; }
+            "test":    { return [Transpiler delegatePlatform:"test"    args:argv]; }
+            "install": { return [Transpiler delegatePlatform:"install" args:argv]; }
+            "history": { return [Transpiler delegatePlatform:"history" args:argv]; }
+            "rollback": { return [Transpiler delegatePlatform:"rollback" args:argv]; }
+            "release": { return [Transpiler delegatePlatform:"release" args:argv]; }
+            "bench":   { return [Transpiler delegatePlatform:"bench"   args:argv]; }
+            "version": {
+                ConsoleStream out = [Console stdout];
+                [out writeLine:("yeet-platform (cli) v" ++ [Payload file:"version.txt"])];
+                return [Transpiler delegatePlatform:"version" args:argv];
+            }
+            "add":     { return [CmdModule add:argv];    }
+            "remove":  { return [CmdModule remove:argv]; }
+            "list":    { return [CmdModule list:argv];   }
+            "deps":    { return [CmdModule deps:argv];    }
+            "modules": { return [Transpiler delegatePlatform:"modules" args:argv]; }
+            _: {
+                ConsoleStream out = [Console stdout];
+                [out writeAll:@["yeet-platform: unknown command '", cmd, "'\n"]];
+                [out writeLines:@[
+                    "Usage: yeet-platform <command> [options]",
+                    "Run 'yeet-platform help' for a full list of commands."
+                ]];
+                return 1;
+            }
+        }
+        return 0;
+    }
+}

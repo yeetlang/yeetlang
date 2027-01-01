@@ -1,0 +1,28 @@
+import Yeet.Foundation.OS: OS, File;
+
+// termprobe — what does this process see of its terminal? Run it directly (./termprobe) and under
+// `yeet run`; paste the output. TERM-2 diagnostics: every fact is per stream.
+class TermProbe {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        ConsoleStream err = [Console stderr];
+        ConsoleInputStream input = [Console stdin];
+        String term = [OS environment:"TERM"] ?? "(unset)";
+        [err writeLine:$"TERM={term}"];
+        [err writeLine:$"stdout: isTerminal={[out isTerminal]} width={[out width]} height={[out height]}"];
+        [err writeLine:$"stderr: isTerminal={[err isTerminal]} width={[err width]} height={[err height]}"];
+        [err writeLine:$"stdin:  isTerminal={[input isTerminal]}"];
+        // what the three descriptors actually are
+        String fd0 = [File readlink:"/proc/self/fd/0"];
+        String fd1 = [File readlink:"/proc/self/fd/1"];
+        String fd2 = [File readlink:"/proc/self/fd/2"];
+        [err writeLine:$"fd0 -> {fd0}   fd1 -> {fd1}   fd2 -> {fd2}"];
+        String parent = [OS shellCapture:"ps -o pid=,comm= -p $PPID"];
+        [err writeLine:$"parent: {[parent trimmed]}"];
+        Bool entered = [out enterAlternateScreen];
+        [out drawFrame:"on the alternate screen (you should NOT see this line afterwards)\nsecond line"];
+        [OS sleepMs:1500];
+        [out leaveAlternateScreen];
+        [err writeLine:$"enterAlternateScreen returned {entered}; back on the normal screen."];
+    }
+}

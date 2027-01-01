@@ -1,0 +1,84 @@
+// ── SetTest ───────────────────────────────────────────────────────────────────
+
+class SetTests : YeetTest {
+
+    - (void) testSet {
+        // ── add / contains / count / isEmpty ──
+        Set s = [Set initWithType:String];
+        [self assert:([s isEmpty]) message:"isEmpty initially"];
+        [s add:"apple"];
+        [s add:"banana"];
+        [s add:"cherry"];
+        [self assert:(([s count]) == (3)) message:"count"];
+        [self assert:(([s isEmpty]) == false) message:"isEmpty after adds"];
+        [self assert:([s contains:"banana"]) message:"contains — found"];
+        [self assert:(([s contains:"grape"]) == false) message:"contains — not found"];
+
+        // ── deduplication ──
+        [s add:"apple"];   // duplicate
+        [self assert:(([s count]) == (3)) message:"no duplicate added"];
+
+        // ── remove / removeAll ──
+        [s remove:"banana"];
+        [self assert:(([s count]) == (2)) message:"count after remove"];
+        [self assert:(([s contains:"banana"]) == false) message:"contains after remove"];
+        [s removeAll];
+        [self assert:([s isEmpty]) message:"isEmpty after removeAll"];
+
+        // ── set operations ──
+        Set a = [Set initWithType:Int];
+        Set b = [Set initWithType:Int];
+        [a add:1]; [a add:2]; [a add:3];
+        [b add:2]; [b add:3]; [b add:4];
+
+        const u = [a union:b];
+        [self assert:(([u count]) == (4)) message:"union count"];
+        [self assert:([u contains:1]) message:"union contains 1"];
+        [self assert:([u contains:4]) message:"union contains 4"];
+
+        const i = [a intersection:b];
+        [self assert:(([i count]) == (2)) message:"intersection count"];
+        [self assert:([i contains:2]) message:"intersection 2"];
+        [self assert:([i contains:3]) message:"intersection 3"];
+        [self assert:(([i contains:1]) == false) message:"intersection not 1"];
+
+        const d = [a difference:b];
+        [self assert:(([d count]) == (1)) message:"difference count"];
+        [self assert:([d contains:1]) message:"difference contains 1"];
+        [self assert:(([d contains:2]) == false) message:"difference not 2"];
+
+        // ── isSubset / isSuperset ──
+        Set small = [Set initWithType:Int];
+        Set large = [Set initWithType:Int];
+        [small add:2]; [small add:3];
+        [large add:1]; [large add:2]; [large add:3]; [large add:4];
+        [self assert:([small isSubset:large]) message:"isSubset — true"];
+        [self assert:(([large isSubset:small]) == false) message:"isSubset — false"];
+        [self assert:([large isSuperset:small]) message:"isSuperset — true"];
+        [self assert:(([small isSuperset:large]) == false) message:"isSuperset — false"];
+
+        // ── toArray ──
+        Set ts = [Set initWithType:String];
+        [ts add:"x"];
+        [ts add:"y"];
+        const arr = [ts toArray];
+        [self assert:(([arr count]) == (2)) message:"toArray count"];
+
+        // ── remove — return value ──
+        Set rv = [Set initWithType:String];
+        [rv add:"apple"];
+        [rv add:"banana"];
+        // Removing a present element returns true
+        Bool wasPresent = [rv remove:"apple"];
+        [self assert:(wasPresent) message:"remove present → true"];
+        [self assert:(([rv count]) == (1)) message:"count after remove"];
+        // Removing an absent element returns false
+        Bool wasAbsent = [rv remove:"cherry"];
+        [self assert:((wasAbsent) == false) message:"remove absent → false"];
+        [self assert:(([rv count]) == (1)) message:"count unchanged"];
+        // Removing the same element twice — second call returns false
+        Bool secondRemove = [rv remove:"apple"];
+        [self assert:((secondRemove) == false) message:"remove already gone"];
+    }
+}
+

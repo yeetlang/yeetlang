@@ -1,0 +1,58 @@
+import Yeet.Foundation.OS: Args, File, OS;
+import Yeet.Parser: Json, Node, PErr, Token, YeetParse;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Entry point. Reads a token-stream file (written by parser.py's bridge from the
+// lexer's tokens) and prints the JSON AST on stdout. On a parse error it prints a
+// single {"error":{...}} object carrying the message and the offending token, so
+// the bridge can rebuild a ParseError with the exact token type/value/position.
+//
+//   parser_app <tokens-file>
+//   parser_app :abi             prints the token/AST contract this binary speaks
+//
+// The contract is numbered because the binary is built separately from the
+// transpiler that drives it: parser.py asks `:abi` before trusting a binary and
+// uses its own Python parser when the answer is not the one it expects (a binary
+// left over from before a grammar change), instead of reporting that binary's
+// parse errors as the program's.
+//   2  one name token — IDENTIFIER, no TYPE_NAME — and a bare name
+//                   in an expression is a NameExpr (resolved by lookup afterwards).
+// ─────────────────────────────────────────────────────────────────────────────
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Args args = [OS args];
+        if ([args count] < 1) {
+            [out writeText:"{\"error\":{\"msg\":\"no input\",\"type\":\"EOF\",\"value\":\"\",\"line\":0,\"col\":0}}"];
+            return;
+        }
+        const tokPath = [args at:0];
+        if (tokPath == ":abi") {
+            [out writeText:"yeet-parser-abi 3\n"];
+            return;
+        }
+        const tokText = [File readAll:tokPath];
+
+        YeetParse parser = [YeetParse initFromText:tokText];
+        try {
+            Node program = [parser parse];
+            [out writeText:[program toJson]];
+        } catch:(PErr)e {
+            Token t = e.tok;
+            StringBuilder b = [StringBuilder init];
+            [b append:"{\"error\":{\"msg\":"];
+            [b append:[Json quote:e.msg]];
+            [b append:",\"type\":"];
+            [b append:[Json quote:t.type]];
+            [b append:",\"value\":"];
+            [b append:[Json quote:t.value]];
+            [b append:",\"line\":"];
+            [b append:[t.line toString]];
+            [b append:",\"col\":"];
+            [b append:[t.col toString]];
+            [b append:"}}"];
+            [out writeText:[b toString]];
+        }
+    }
+}

@@ -1,0 +1,44 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='A' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=True selector_parts=['m'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='void' nullable=False is_do=False element_type='' @L2:8
+          body:
+            VarDecl name='a' type_annotation=None is_const=True @L3:9
+              value: DotAccess property_name='name' optional=True @L3:19
+                receiver: NameExpr name='user' @L3:19
+            VarDecl name='b' type_annotation=None is_const=True @L4:9
+              value: DotAccess property_name='city' optional=True @L4:19
+                receiver: DotAccess property_name='addr' optional=True @L4:19
+                  receiver: NameExpr name='user' @L4:19
+            VarDecl name='c' type_annotation=None is_const=True @L5:9
+              value: DotAccess property_name='email' optional=True @L5:19
+                receiver: MessageSend optional=False @L5:19
+                  receiver: NameExpr name='db' @L5:20
+                  parts:
+                    MessagePart selector='findUser'
+                      argument: StringLiteral value='x' @L5:32
+            VarDecl name='d' type_annotation=None is_const=True @L6:9
+              value: MessageSend optional=True @L6:19
+                receiver: NameExpr name='node' @L6:21
+                parts:
+                  MessagePart selector='childKey'
+                    argument: StringLiteral value='k' @L6:35
+            VarDecl name='e' type_annotation=None is_const=True @L7:9
+              value: MessageSend optional=True @L7:19
+                receiver: MessageSend optional=False @L7:21
+                  receiver: NameExpr name='data' @L7:22
+                  parts:
+                    MessagePart selector='at'
+                      argument: StringLiteral value='u.0' @L7:30
+                parts:
+                  MessagePart selector='stringValue' argument=None
+            VarDecl name='f' type_annotation=None is_const=True @L8:9
+              value: MessageSend optional=True @L8:19
+                receiver: NameExpr name='user' @L8:21
+                parts:
+                  MessagePart selector='greet'
+                    argument: StringLiteral value='hi' @L8:32
+                  MessagePart selector='loudly'
+                    argument: BoolLiteral value=True @L8:44

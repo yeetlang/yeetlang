@@ -1,0 +1,16 @@
+// Scorecard fixture — collections.map_string_set. One iteration overwrites one of 64 String keys in a Map of Ints.
+// Checksum: "loop <sum of the final values>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Map m = [Map initWithKeys:String withValues:Int];
+        Array#String keys = [Array initWithType:String];
+        Int j = 0;
+        until (j >= 64) { String key = $"key{j}"; [keys append:key]; [m set:key to:j]; j = j + 1; }
+        Int i = 0; Int k = 0;
+        until (i >= @N@) { [m set:[keys at:k] to:i]; k = k + 1; if (k == 64) { k = 0; } i = i + 1; }
+        Int total = 0; j = 0;
+        until (j >= 64) { total = total + ([m get:[keys at:j]] ?? 0); j = j + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

@@ -1,0 +1,27 @@
+// {{name}} — desktop application
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Label, Menu, MenuBar, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"{{name}}" width:900 height:600];
+        [ThemeRegistry loadFromFile:"dark_theme.json"];
+        MenuBar bar = [MenuBar init];
+        Menu fileMenu = [Menu initWithTitle:"File"];
+        [fileMenu addItem:"Quit" itemKey:"app.quit" shortcut:"Ctrl+Q"];
+        [bar addMenu:fileMenu];
+        [win setMenuBar:bar];
+        VerticalList content = [VerticalList init];
+        [content applyRole:"panel"];
+        [content setPadding:24];
+        Label heading = [Label initWithText:"{{name}}"];
+        [heading applyRole:"heading"];
+        [content addChild:heading];
+        [win addChild:content flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<win> do:{
+            if (msg.key == "app.quit") { [win close]; }
+        }];
+        [win run];
+    }
+}

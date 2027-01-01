@@ -1,0 +1,35 @@
+import Yeet.Foundation.ControlBus: Broker;
+import Yeet.Foundation.Store: Store;
+import ZombieTown: World, Tactics;
+
+// Zombie — one zombie's brain, as a Coordinator unit (an Invocation). Each tick main writes
+// the snapshot ONCE into the town's Store and registers every alive zombie with the horde's
+// Coordinator; `run` then decides on a worker-pool thread: it reads the snapshot straight from
+// the Store (a `service` — no hop to main, the same bytes for every unit; Homelane D20), makes
+// a pure Tactics call on it, sends the decision to the World (homed on main — carried there),
+// and groans onto the radio. Its fields are its inputs — the Store, the World, a Broker —
+// exactly the shapes a unit may hold (COORDINATOR-design §4.8; the compiler checks them).
+class Zombie : Invocation {
+    Int id = 0;
+    Store town;
+    World world;
+    Broker horde;
+
+    - initWithId:(Int)i town:(Store)t world:(World)w horde:(Broker)h {
+        self.id = i;
+        self.town = t;
+        self.world = w;
+        self.horde = h;
+        [self setLabel:$"Z{i}"];
+    }
+
+    - (String) run {
+        String snap = [self.town string:"snapshot" or:""];   // read on the pool, no round trip
+        String d = [Tactics decide:self.id snapshot:snap];
+        [self.world propose:d];
+        // every zombie groans every tick: far more than the radio can carry (backpressure)
+        String groan = ([Math randomIntFrom:0 to:9] == 0) ? $"Z{self.id}: ...static..." : $"Z{self.id}: grrr";
+        [self.horde publish:"groans" payload:groan];
+        return d;
+    }
+}

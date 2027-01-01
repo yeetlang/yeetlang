@@ -1,0 +1,767 @@
+{
+  "module": "Yeet.Foundation.Geometry",
+  "path": "Yeet.Foundation.Geometry",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "Vec3",
+    "Vec4",
+    "Mat4",
+    "Quat"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_geometry.h",
+    "sources": [
+      "yeet_foundation_geometry.cpp"
+    ],
+    "lib": "yeet_foundation_geometry"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "Vec3": {
+      "cpp": "::Yeet::Foundation::Geometry::Vec3",
+      "form": "value"
+    },
+    "Vec4": {
+      "cpp": "::Yeet::Foundation::Geometry::Vec4",
+      "form": "value"
+    },
+    "Mat4": {
+      "cpp": "::Yeet::Foundation::Geometry::Mat4",
+      "form": "value"
+    },
+    "Quat": {
+      "cpp": "::Yeet::Foundation::Geometry::Quat",
+      "form": "value"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "Vec3",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "x:y:z:",
+          "call": "::Yeet::Foundation::Geometry::Vec3({0}, {1}, {2})",
+          "returns": "Vec3",
+          "param_types": [
+            "Float",
+            "Float",
+            "Float"
+          ],
+          "description": "A vector with the given components."
+        },
+        {
+          "selector": "zero",
+          "call": "::Yeet::Foundation::Geometry::Vec3::zero()",
+          "returns": "Vec3",
+          "description": "The zero vector."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Vec3",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "add:",
+          "call": "{recv}.add({0})",
+          "returns": "Vec3",
+          "description": "The component-wise sum of this vector and another.",
+          "param_types": [
+            "Vec3"
+          ]
+        },
+        {
+          "selector": "subtract:",
+          "call": "{recv}.subtract({0})",
+          "returns": "Vec3",
+          "description": "The component-wise difference of this vector and another.",
+          "param_types": [
+            "Vec3"
+          ]
+        },
+        {
+          "selector": "scale:",
+          "call": "{recv}.scale({0})",
+          "returns": "Vec3",
+          "description": "This vector scaled by a factor.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "negated",
+          "call": "{recv}.negated()",
+          "returns": "Vec3",
+          "description": "This vector with every component negated."
+        },
+        {
+          "selector": "dot:",
+          "call": "{recv}.dot({0})",
+          "returns": "Float",
+          "description": "The dot product of this vector and another.",
+          "param_types": [
+            "Vec3"
+          ]
+        },
+        {
+          "selector": "cross:",
+          "call": "{recv}.cross({0})",
+          "returns": "Vec3",
+          "description": "The cross product of this vector and another.",
+          "param_types": [
+            "Vec3"
+          ]
+        },
+        {
+          "selector": "length",
+          "call": "{recv}.length()",
+          "returns": "Float",
+          "description": "The Euclidean length of this vector."
+        },
+        {
+          "selector": "normalized",
+          "call": "{recv}.normalized()",
+          "returns": "Vec3",
+          "description": "This vector scaled to unit length; a zero-length vector is returned unchanged."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Vec4",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "x:y:z:w:",
+          "call": "::Yeet::Foundation::Geometry::Vec4({0}, {1}, {2}, {3})",
+          "returns": "Vec4",
+          "param_types": [
+            "Float",
+            "Float",
+            "Float",
+            "Float"
+          ],
+          "description": "A 4-vector with the given components."
+        },
+        {
+          "selector": "fromVec3:w:",
+          "call": "::Yeet::Foundation::Geometry::Vec4::fromVec3({0}, {1})",
+          "returns": "Vec4",
+          "description": "A 4-vector from a 3-vector and an explicit w component.",
+          "param_types": [
+            "Vec3",
+            "Float"
+          ],
+          "as_double": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Vec4",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "add:",
+          "call": "{recv}.add({0})",
+          "returns": "Vec4",
+          "description": "The component-wise sum of this vector and another.",
+          "param_types": [
+            "Vec4"
+          ]
+        },
+        {
+          "selector": "subtract:",
+          "call": "{recv}.subtract({0})",
+          "returns": "Vec4",
+          "description": "The component-wise difference of this vector and another.",
+          "param_types": [
+            "Vec4"
+          ]
+        },
+        {
+          "selector": "scale:",
+          "call": "{recv}.scale({0})",
+          "returns": "Vec4",
+          "description": "This vector scaled by a factor.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "dot:",
+          "call": "{recv}.dot({0})",
+          "returns": "Float",
+          "description": "The dot product of this vector and another.",
+          "param_types": [
+            "Vec4"
+          ]
+        },
+        {
+          "selector": "xyz",
+          "call": "{recv}.xyz()",
+          "returns": "Vec3",
+          "description": "The x, y and z components as a 3-vector, dropping w."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Mat4",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "identity",
+          "call": "::Yeet::Foundation::Geometry::Mat4::identity()",
+          "returns": "Mat4",
+          "description": "The identity matrix."
+        },
+        {
+          "selector": "translation:",
+          "call": "::Yeet::Foundation::Geometry::Mat4::translation({0})",
+          "returns": "Mat4",
+          "description": "A translation matrix for the given offset.",
+          "param_types": [
+            "Vec3"
+          ]
+        },
+        {
+          "selector": "scaling:",
+          "call": "::Yeet::Foundation::Geometry::Mat4::scaling({0})",
+          "returns": "Mat4",
+          "description": "A scaling matrix for the given per-axis factors.",
+          "param_types": [
+            "Vec3"
+          ]
+        },
+        {
+          "selector": "rotationX:",
+          "call": "::Yeet::Foundation::Geometry::Mat4::rotationX({0})",
+          "returns": "Mat4",
+          "description": "A rotation matrix about the x axis, angle in radians.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "rotationY:",
+          "call": "::Yeet::Foundation::Geometry::Mat4::rotationY({0})",
+          "returns": "Mat4",
+          "description": "A rotation matrix about the y axis, angle in radians.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "rotationZ:",
+          "call": "::Yeet::Foundation::Geometry::Mat4::rotationZ({0})",
+          "returns": "Mat4",
+          "description": "A rotation matrix about the z axis, angle in radians.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "perspectiveFovy:aspect:near:far:",
+          "call": "::Yeet::Foundation::Geometry::Mat4::perspective({0}, {1}, {2}, {3})",
+          "returns": "Mat4",
+          "description": "A right-handed perspective projection mapping to OpenGL clip space; field of view in radians.",
+          "param_types": [
+            "Float",
+            "Float",
+            "Float",
+            "Float"
+          ],
+          "as_double": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "selector": "orthoLeft:right:bottom:top:near:far:",
+          "call": "::Yeet::Foundation::Geometry::Mat4::ortho({0}, {1}, {2}, {3}, {4}, {5})",
+          "returns": "Mat4",
+          "description": "An orthographic projection for the given clip bounds.",
+          "param_types": [
+            "Float",
+            "Float",
+            "Float",
+            "Float",
+            "Float",
+            "Float"
+          ],
+          "as_double": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "selector": "lookAtEye:center:up:",
+          "call": "::Yeet::Foundation::Geometry::Mat4::lookAt({0}, {1}, {2})",
+          "returns": "Mat4",
+          "description": "A right-handed view matrix looking from an eye toward a centre with an up direction.",
+          "param_types": [
+            "Vec3",
+            "Vec3",
+            "Vec3"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Mat4",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "at:",
+          "call": "{recv}.at({0})",
+          "returns": "Float",
+          "description": "The element at a linear column-major index 0..15; out of range yields zero.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "multiply:",
+          "call": "{recv}.multiply({0})",
+          "returns": "Mat4",
+          "description": "The matrix product of this matrix and another (this * o).",
+          "param_types": [
+            "Mat4"
+          ]
+        },
+        {
+          "selector": "transformVec4:",
+          "call": "{recv}.transformVec4({0})",
+          "returns": "Vec4",
+          "description": "This matrix applied to a 4-vector (this * v).",
+          "param_types": [
+            "Vec4"
+          ]
+        },
+        {
+          "selector": "transformPoint:",
+          "call": "{recv}.transformPoint({0})",
+          "returns": "Vec3",
+          "description": "This matrix applied to a point, with the perspective divide (w = 1).",
+          "param_types": [
+            "Vec3"
+          ]
+        },
+        {
+          "selector": "transformVector:",
+          "call": "{recv}.transformVector({0})",
+          "returns": "Vec3",
+          "description": "This matrix applied to a direction, ignoring translation and the divide (w = 0).",
+          "param_types": [
+            "Vec3"
+          ]
+        },
+        {
+          "selector": "transposed",
+          "call": "{recv}.transposed()",
+          "returns": "Mat4",
+          "description": "The transpose of this matrix."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Quat",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "identity",
+          "call": "::Yeet::Foundation::Geometry::Quat::identity()",
+          "returns": "Quat",
+          "description": "The identity rotation."
+        },
+        {
+          "selector": "axis:angle:",
+          "call": "::Yeet::Foundation::Geometry::Quat::axisAngle({0}, {1})",
+          "returns": "Quat",
+          "description": "A rotation of the given angle in radians about an axis.",
+          "param_types": [
+            "Vec3",
+            "Float"
+          ],
+          "as_double": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Quat",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "multiply:",
+          "call": "{recv}.multiply({0})",
+          "returns": "Quat",
+          "description": "The composition of this rotation followed by another (Hamilton product).",
+          "param_types": [
+            "Quat"
+          ]
+        },
+        {
+          "selector": "normalized",
+          "call": "{recv}.normalized()",
+          "returns": "Quat",
+          "description": "This quaternion scaled to unit length."
+        },
+        {
+          "selector": "toMatrix",
+          "call": "{recv}.toMatrix()",
+          "returns": "Mat4",
+          "description": "This rotation as a column-major rotation matrix."
+        },
+        {
+          "selector": "rotateVector:",
+          "call": "{recv}.rotateVector({0})",
+          "returns": "Vec3",
+          "description": "A 3-vector rotated by this quaternion.",
+          "param_types": [
+            "Vec3"
+          ]
+        }
+      ]
+    }
+  ],
+  "properties": {
+    "Vec3": {
+      "x": {
+        "call": "{recv}.x",
+        "returns": "Float",
+        "description": "The x component."
+      },
+      "y": {
+        "call": "{recv}.y",
+        "returns": "Float",
+        "description": "The y component."
+      },
+      "z": {
+        "call": "{recv}.z",
+        "returns": "Float",
+        "description": "The z component."
+      }
+    },
+    "Vec4": {
+      "x": {
+        "call": "{recv}.x",
+        "returns": "Float",
+        "description": "The x component."
+      },
+      "y": {
+        "call": "{recv}.y",
+        "returns": "Float",
+        "description": "The y component."
+      },
+      "z": {
+        "call": "{recv}.z",
+        "returns": "Float",
+        "description": "The z component."
+      },
+      "w": {
+        "call": "{recv}.w",
+        "returns": "Float",
+        "description": "The w component."
+      }
+    },
+    "Quat": {
+      "x": {
+        "call": "{recv}.x",
+        "returns": "Float",
+        "description": "The x component of the vector part."
+      },
+      "y": {
+        "call": "{recv}.y",
+        "returns": "Float",
+        "description": "The y component of the vector part."
+      },
+      "z": {
+        "call": "{recv}.z",
+        "returns": "Float",
+        "description": "The z component of the vector part."
+      },
+      "w": {
+        "call": "{recv}.w",
+        "returns": "Float",
+        "description": "The scalar w component."
+      }
+    }
+  },
+  "members": {
+    "Mat4": {
+      "methods": {
+        "at": [
+          [
+            1,
+            1
+          ]
+        ],
+        "identity": [
+          [
+            0,
+            0
+          ]
+        ],
+        "lookAt": [
+          [
+            3,
+            3
+          ]
+        ],
+        "multiply": [
+          [
+            1,
+            1
+          ]
+        ],
+        "ortho": [
+          [
+            6,
+            6
+          ]
+        ],
+        "perspective": [
+          [
+            4,
+            4
+          ]
+        ],
+        "rotationX": [
+          [
+            1,
+            1
+          ]
+        ],
+        "rotationY": [
+          [
+            1,
+            1
+          ]
+        ],
+        "rotationZ": [
+          [
+            1,
+            1
+          ]
+        ],
+        "scaling": [
+          [
+            1,
+            1
+          ]
+        ],
+        "transformPoint": [
+          [
+            1,
+            1
+          ]
+        ],
+        "transformVec4": [
+          [
+            1,
+            1
+          ]
+        ],
+        "transformVector": [
+          [
+            1,
+            1
+          ]
+        ],
+        "translation": [
+          [
+            1,
+            1
+          ]
+        ],
+        "transposed": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Quat": {
+      "methods": {
+        "axisAngle": [
+          [
+            2,
+            2
+          ]
+        ],
+        "identity": [
+          [
+            0,
+            0
+          ]
+        ],
+        "multiply": [
+          [
+            1,
+            1
+          ]
+        ],
+        "normalized": [
+          [
+            0,
+            0
+          ]
+        ],
+        "rotateVector": [
+          [
+            1,
+            1
+          ]
+        ],
+        "toMatrix": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Vec3": {
+      "methods": {
+        "add": [
+          [
+            1,
+            1
+          ]
+        ],
+        "axis": [
+          [
+            3,
+            3
+          ]
+        ],
+        "cross": [
+          [
+            1,
+            1
+          ]
+        ],
+        "dot": [
+          [
+            1,
+            1
+          ]
+        ],
+        "length": [
+          [
+            0,
+            0
+          ]
+        ],
+        "negated": [
+          [
+            0,
+            0
+          ]
+        ],
+        "normalized": [
+          [
+            0,
+            0
+          ]
+        ],
+        "scale": [
+          [
+            1,
+            1
+          ]
+        ],
+        "subtract": [
+          [
+            1,
+            1
+          ]
+        ],
+        "zero": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Vec4": {
+      "methods": {
+        "add": [
+          [
+            1,
+            1
+          ]
+        ],
+        "dot": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fromVec3": [
+          [
+            2,
+            2
+          ]
+        ],
+        "scale": [
+          [
+            1,
+            1
+          ]
+        ],
+        "subtract": [
+          [
+            1,
+            1
+          ]
+        ],
+        "xyz": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

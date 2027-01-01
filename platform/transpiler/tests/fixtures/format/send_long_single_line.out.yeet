@@ -1,0 +1,15 @@
+class Spinner {
+    FormView formView;
+    Palette pal;
+
+    - (void) drawSpinner:(Grid)g {
+        [self.formView drawInto:g
+                           show:true
+                          title:" Searching "
+                          lines:lines
+                    brightIndex:0
+                         footer:"Esc to cancel"
+                         accent:[self.pal color:"bdAct"]
+                        palette:self.pal];
+    }
+}

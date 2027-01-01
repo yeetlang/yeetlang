@@ -1,0 +1,11 @@
+{
+  "name": "lexer_app",
+  "namespace": "Yeet.Lexer",
+  "version": "0.1.0",
+  "targets": {
+    "_": {
+      "input": "lexer_app.yeet",
+      "output": "lexer_app"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+import Yeet.Foundation.Data: DataTree, JSON;
+
+// Covers DataTree.childKey: (child lookup by key). Other DataTree accessors
+// are covered by DataTests.
+
+class DataTreeExtraTests : YeetTest {
+
+    - (void) testChildKeyLookup {
+        DataTree t = [JSON parse:"{\"name\":\"yeet\",\"version\":\"0.1\"}"];
+        DataTree? child = [t childKey:"name"];
+        [self assert:(child != null) message:"childKey returns a node for present key"];
+        [self assert:(([?child stringValue]) == "yeet") message:"childKey resolves the right value"];
+    }
+}

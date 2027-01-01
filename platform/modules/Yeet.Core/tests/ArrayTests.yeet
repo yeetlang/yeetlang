@@ -1,0 +1,196 @@
+// ── ArrayTest ─────────────────────────────────────────────────────────────────
+
+class ArrayTests : YeetTest {
+
+    - (void) testInitLiteralVsInitWithType {
+        Array a = @["x", "y", "z"];
+        [self assert:(([a count]) == (3)) message:"literal count"];
+        [self assert:(([a at:0]) == ("x")) message:"literal at:0"];
+        [self assert:(([a at:2]) == ("z")) message:"literal at:2"];
+
+        Array b = [Array initWithType:String];
+        [b append:"p"];
+        [b append:"q"];
+        [self assert:(([b count]) == (2)) message:"initWithType count"];
+    }
+
+    - (void) testCountIsEmpty {
+        Array a = @["x", "y", "z"];
+        Array empty = [Array initWithType:Int];
+        [self assert:([empty isEmpty]) message:"isEmpty empty"];
+        [self assert:(([a isEmpty]) == false) message:"isEmpty not"];
+        [self assert:(([a count]) == (3)) message:"count"];
+    }
+
+    - (void) testAtGetFirstLast {
+        Array n = @[1, 2, 3, 4, 5];
+        [self assert:(([n at:0]) == (1)) message:"at:0"];
+        [self assert:(([n at:4]) == (5)) message:"at:4"];
+        [self assert:(([n get:2]) == (3)) message:"get:2"];
+        [self assert:(([n first]) == (1)) message:"first"];
+        [self assert:(([n last]) == (5)) message:"last"];
+    }
+
+    - (void) testAppendPrependInsert {
+        Array m = [Array initWithType:Int];
+        [m append:10];
+        [m append:20];
+        [m prepend:5];
+        [self assert:(([m count]) == (3)) message:"prepend count"];
+        [self assert:(([m at:0]) == (5)) message:"prepend at:0"];
+        [m insert:15 at:2];
+        [self assert:(([m count]) == (4)) message:"insert count"];
+        [self assert:(([m at:2]) == (15)) message:"insert at:2"];
+    }
+
+    - (void) testSetAtSetTo {
+        Array s = @[1, 2, 3];
+        [s set:99 at:1];
+        [self assert:(([s at:1]) == (99)) message:"set:at:"];
+        [s set:1 to:88];
+        [self assert:(([s at:1]) == (88)) message:"set:to:"];
+    }
+
+    - (void) testRemoveAtRemoveLastRemoveAll {
+        Array r = @[10, 20, 30, 40];
+        const removed = [r removeAt:1];
+        [self assert:((removed) == (20)) message:"removeAt returned"];
+        [self assert:(([r count]) == (3)) message:"removeAt count"];
+        const last = [r removeLast];
+        [self assert:((last) == (40)) message:"removeLast returned"];
+        [r removeAll];
+        [self assert:([r isEmpty]) message:"removeAll isEmpty"];
+    }
+
+    - (void) testAppendAll {
+        Array p = @[1, 2];
+        Array q = @[3, 4, 5];
+        [p appendAll:q];
+        [self assert:(([p count]) == (5)) message:"appendAll count"];
+        [self assert:(([p at:4]) == (5)) message:"appendAll at:4"];
+    }
+
+    - (void) testContainsIndexOf {
+        // Use a variable to help template deduction for string arrays
+        Array c = @["apple", "banana", "cherry"];
+        String banana = "banana";
+        String cherry = "cherry";
+        String grape  = "grape";
+        [self assert:([c contains:banana]) message:"contains found"];
+        [self assert:(([c contains:grape]) == false) message:"contains not found"];
+        [self assert:(([c indexOf:cherry]) == (2)) message:"indexOf found"];
+        [self assert:(([c indexOf:grape]) == (-1)) message:"indexOf not found"];
+    }
+
+    - (void) testSortedReversed {
+        Array unsorted = @[3, 1, 4, 1, 5, 9, 2, 6];
+        const sorted = [unsorted sorted];
+        [self assert:(([sorted at:0]) == (1)) message:"sorted first"];
+        [self assert:(([sorted at:[sorted count] - 1]) == (9)) message:"sorted last"];
+        const rev = [@["a", "b", "c"] reversed];
+        [self assert:(([rev at:0]) == ("c")) message:"reversed first"];
+        [self assert:(([rev at:2]) == ("a")) message:"reversed last"];
+    }
+
+    - (void) testSlice {
+        Array sl = @[10, 20, 30, 40, 50];
+        const s1 = [sl slice:1 length:3];
+        [self assert:(([s1 count]) == (3)) message:"slice count"];
+        [self assert:(([s1 at:0]) == (20)) message:"slice at:0"];
+        const s2 = [sl sliceFrom:2 to:5];
+        [self assert:(([s2 count]) == (3)) message:"sliceFrom count"];
+        [self assert:(([s2 at:0]) == (30)) message:"sliceFrom at:0"];
+    }
+
+    - (void) testJoin {
+        Array words = @["hello", "world", "yeet"];
+        [self assert:(([words join:","]) == ("hello,world,yeet")) message:"join comma"];
+        [self assert:(([words join:" "]) == ("hello world yeet")) message:"join space"];
+    }
+
+    - (void) testEquals {
+        Array e1 = @[1, 2, 3];
+        Array e2 = @[1, 2, 3];
+        Array e3 = @[1, 2, 4];
+        [self assert:([e1 equals:e2]) message:"equals same"];
+        [self assert:(([e1 equals:e3]) == false) message:"equals different"];
+    }
+
+    - (void) testForEach {
+        Array items = @["a", "b", "c"];
+        Int ct = 0;
+        [items forEach:@(String)item with:<ct> do:{
+            ct = ct + 1;
+        }];
+        [self assert:((ct) == (3)) message:"forEach count"];
+    }
+
+    - (void) testSliceEdgeCases {
+        Array sliceBase = @[1, 2, 3, 4, 5];
+
+        // slice:length: throws when start + length exceeds array count
+        Bool sliceOOBCaught = false;
+        try {
+            const _ = [sliceBase slice:3 length:99];
+        } catch:(Exception)e {
+            sliceOOBCaught = true;
+        }
+        [self assert:(sliceOOBCaught) message:"slice past end throws"];
+
+        // sliceFrom:to: also throws when end exceeds count
+        Bool sliceFromOOBCaught = false;
+        try {
+            const _ = [sliceBase sliceFrom:3 to:99];
+        } catch:(Exception)e {
+            sliceFromOOBCaught = true;
+        }
+        [self assert:(sliceFromOOBCaught) message:"sliceFrom past end throws"];
+
+        // Valid slices still work
+        const validSlice = [sliceBase slice:3 length:2];
+        [self assert:(([validSlice count]) == (2)) message:"valid slice count"];
+        [self assert:(([validSlice at:0]) == (4)) message:"valid slice first"];
+        [self assert:(([validSlice at:1]) == (5)) message:"valid slice second"];
+
+        // Zero-length slice — valid, returns empty array
+        const zeroSlice = [sliceBase slice:2 length:0];
+        [self assert:(([zeroSlice count]) == (0)) message:"zero-length slice count"];
+        [self assert:([zeroSlice isEmpty]) message:"zero-length slice isEmpty"];
+
+        // Slice starting at last element
+        const tailSlice = [sliceBase slice:4 length:1];
+        [self assert:(([tailSlice count]) == (1)) message:"tail slice count"];
+        [self assert:(([tailSlice at:0]) == (5)) message:"tail slice value"];
+    }
+
+    - (void) testSortedEdgeCases {
+        Array unsorted = @[3, 1, 4, 1, 5, 9, 2, 6];
+        const sorted = [unsorted sorted];
+        // Already-sorted input — must remain correct
+        const alreadySorted = [@[1, 2, 3, 4, 5] sorted];
+        [self assert:(([alreadySorted at:0]) == (1)) message:"already sorted first"];
+        [self assert:(([alreadySorted at:4]) == (5)) message:"already sorted last"];
+
+        // Reverse-sorted input
+        const revInput = [@[5, 4, 3, 2, 1] sorted];
+        [self assert:(([revInput at:0]) == (1)) message:"reverse-sorted first"];
+        [self assert:(([revInput at:4]) == (5)) message:"reverse-sorted last"];
+
+        // Single-element array — trivially sorted
+        const singleSorted = [@[42] sorted];
+        [self assert:(([singleSorted count]) == (1)) message:"single element sorted count"];
+        [self assert:(([singleSorted at:0]) == (42)) message:"single element sorted value"];
+
+        // Empty array — sorted returns empty
+        Array emptySort = [Array initWithType:Int];
+        const emptySorted = [emptySort sorted];
+        [self assert:([emptySorted isEmpty]) message:"empty sorted isEmpty"];
+
+        // Duplicate elements — all copies preserved
+        const dups = [@[3, 1, 3, 2, 1] sorted];
+        [self assert:(([dups count]) == (5)) message:"duplicates count"];
+        [self assert:(([dups at:0]) == (1)) message:"duplicates first"];
+        [self assert:(([dups at:4]) == (3)) message:"duplicates last"];
+    }
+}
+

@@ -1,0 +1,26 @@
+{
+  "//": "Hand-authored stub for Yeet.Hardware.Serial — the reference native-handle module.",
+  "//2": "SerialPort is a `handle` (a Core::NativeHandle subclass): its types entry is the bare C++",
+  "//3": "type (not a shared_ptr) with a `release` function, and its close/isOpen come from the",
+  "//4": "NativeHandle base contract (auto-emitted by the generator, not marks). The flat C `abi`",
+  "//5": "(R2) is author-owned here: the cstr-vs-buf distinction (a NUL-terminated string vs a",
+  "//6": "length-delimited buffer) is semantic, not derivable from `char*`. T2/R5 checks `release`",
+  "//7": "is one of these abi functions and carries the module's C prefix.",
+  "//8": "derive_ptr_nullability (null-safety A): SerialPort is a value handle, so no pointer return exists to type; the flag marks the surface as derived.",
+  "version": "0.2.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_hardware_serial.h", "sources": ["yeet_hardware_serial.cpp"], "lib": "yeet_hardware_serial" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "SerialPort": "handle" },
+  "release": { "SerialPort": "yeet_hardware_serial_close" },
+  "abi": {
+    "yeet_hardware_serial_open":    { "ret": "ptr",  "params": ["cstr", "i64"] },
+    "yeet_hardware_serial_write":   { "ret": "i64",  "params": ["ptr", "buf", "i64"] },
+    "yeet_hardware_serial_read":    { "ret": "i64",  "params": ["ptr", "buf", "i64"] },
+    "yeet_hardware_serial_close":   { "ret": "void", "params": ["ptr"] },
+    "yeet_hardware_serial_is_open": { "ret": "i32",  "params": ["ptr"] }
+  },
+  "generated": true,
+  "derive_ptr_nullability": true
+}

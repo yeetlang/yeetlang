@@ -1,0 +1,44 @@
+import Yeet.Foundation.OS: File;
+
+
+// ── FSDurableTests ────────────────────────────────────────────────────────────
+// FS-7: temp files, fsync-by-path, and crash-safe atomic writes through the OS
+// module. (Crash-durability itself is exercised in the C++ test; here we verify
+// the bindings and observable behaviour.)
+
+class FSDurableTests : YeetTest {
+
+    - (void) testMakeTemp {
+        const tmp = [File makeTemp];
+        [self assert:([File exists:tmp]) message:"makeTemp creates the file"];
+        [File write:"scratch" toFile:tmp];
+        [self assert:(([File readAll:tmp]) == ("scratch")) message:"temp file is usable"];
+        [File delete:tmp];
+    }
+
+    - (void) testMakeTempDir {
+        const dir = [File makeTempDir];
+        [self assert:([File exists:dir]) message:"makeTempDir creates the dir"];
+        const info = [File stat:dir];
+        [self assert:([info isDirectory]) message:"makeTempDir is a directory"];
+        [File delete:dir];
+    }
+
+    - (void) testAtomicTextWrite {
+        const p = "/tmp/yeet_fs7y_atomic.txt";
+        [File write:"first" toFileAtomically:p];
+        [self assert:(([File readAll:p]) == ("first")) message:"atomic write lands"];
+        [File write:"second, longer than the first" toFileAtomically:p];
+        [self assert:(([File readAll:p]) == ("second, longer than the first")) message:"atomic overwrite replaces"];
+        [File fsyncPath:p];
+        [File delete:p];
+    }
+
+    - (void) testAtomicBytesWrite {
+        const p = "/tmp/yeet_fs7y_atomic.bin";
+        const b = [Bytes fromString:"payload"];
+        [File writeBytes:b toFileAtomically:p];
+        [self assert:(([File readAll:p]) == ("payload")) message:"atomic bytes write lands"];
+        [File delete:p];
+    }
+}

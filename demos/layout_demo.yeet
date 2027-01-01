@@ -1,0 +1,156 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Graphics.UI: HorizontalList, RenderContext, UIClickable, UIControl, UIElement, UIEvent, UIEventType,
+    VerticalList, Window;
+
+// ── A coloured cell that declares a minimum size ──────────────────────────────
+// It fills whatever space it gets, but won't go below its min.
+class ColorCell : UIControl <UIClickable> {
+    String baseColor;
+    String hoverColor;
+    String label;
+    Bool hovered;
+
+    - initWithColor:(String)color hover:(String)hover label:(String)label {
+        self.baseColor  = color;
+        self.hoverColor = hover;
+        self.label      = label;
+        self.hovered    = false;
+    }
+
+    - (Int) minWidth  {
+        return 60;
+    }
+    - (Int) minHeight {
+        return 40;
+    }
+
+    - (void) onClick:(UIEvent)event {
+        [ControlBus publish:"cell.clicked" payload:self.label];
+    }
+
+    - (void) onHover:(UIEvent)event {
+        if (event.type == UIEventType.HoverStart) {
+            self.hovered = true;
+            [self markDirty];
+        }
+        if (event.type == UIEventType.HoverEnd) {
+            self.hovered = false;
+            [self markDirty];
+        }
+    }
+
+    - (void) render:(RenderContext)ctx {
+        String fill = self.baseColor;
+        if (self.hovered) {
+            fill = self.hoverColor;
+        }
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:fill];
+        if (self.hovered) {
+            Int iw = self.frameWidth - 6;
+            Int ih = self.frameHeight - 6;
+            [ctx drawRect:3 y:3 width:iw height:ih color:"#ffffff"];
+        }
+    }
+}
+
+// ── A divider — fixed height, stretches horizontally ─────────────────────────
+class ColorDivider <UIElement> {
+    String color;
+
+    - initWithColor:(String)color {
+        self.color = color;
+    }
+
+    - (Int) minHeight {
+        return 4;
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.color];
+    }
+}
+
+// ── A spacer — completely flexible, declares no minimums ─────────────────────
+class ColorSpacer <UIElement> {
+    String color;
+
+    - initWithColor:(String)color {
+        self.color = color;
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.color];
+    }
+}
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Layout Demo — Yeet v0.31" width:640 height:480];
+        [win setBackground:"#0d0d1a"];
+
+        // ── Top row: HorizontalList with 4 equal cells ─────────────────────
+        // All cells have minWidth=60, total container is 560px wide.
+        // Each gets 560/4 = 140px (well above their 60px min).
+        HorizontalList topRow = [HorizontalList init];
+        [topRow addChild:[ColorCell initWithColor:"#e94560" hover:"#ff6b7a" label:"red"]];
+        [topRow addChild:[ColorCell initWithColor:"#0f3460" hover:"#1a5090" label:"blue"]];
+        [topRow addChild:[ColorCell initWithColor:"#533483" hover:"#7048b0" label:"purple"]];
+        [topRow addChild:[ColorCell initWithColor:"#16213e" hover:"#243a6e" label:"navy"]];
+        [win addChild:topRow atX:40 y:40 width:560 height:120];
+
+        // ── Divider ─────────────────────────────────────────────────────────
+        ColorDivider div1 = [ColorDivider initWithColor:"#2a2a4a"];
+        [win addChild:div1 atX:40 y:168 width:560 height:4];
+
+        // ── Middle: VerticalList nested inside a HorizontalList ─────────────
+        //
+        //   [ left panel (fixed 160px) | right VerticalList (fills rest) ]
+        //                               [ top spacer (fills)              ]
+        //                               [ divider (fixed 4px)             ]
+        //                               [ bottom spacer (fills)           ]
+        //
+        // This shows: left panel declares minWidth=160, so HorizontalList
+        // gives it exactly 160px. The VerticalList gets the remaining 400px.
+        // Inside the VerticalList, the two spacers fill equally, the divider
+        // takes its 4px minimum.
+
+        ColorCell leftPanel = [ColorCell initWithColor:"#1a1a3e" hover:"#2a2a5e" label:"left"];
+        // override minWidth to lock it at 160
+        // (we can't call super so we just declare a specific value here)
+
+        VerticalList rightCol = [VerticalList init];
+        ColorSpacer topSpacer = [ColorSpacer initWithColor:"#0f3460"];
+        ColorDivider midDiv   = [ColorDivider initWithColor:"#e94560"];
+        ColorSpacer botSpacer = [ColorSpacer initWithColor:"#533483"];
+        [rightCol addChild:topSpacer];
+        [rightCol addChild:midDiv];
+        [rightCol addChild:botSpacer];
+
+        HorizontalList midRow = [HorizontalList init];
+        [midRow addChild:leftPanel];
+        [midRow addChild:rightCol];
+        [win addChild:midRow atX:40 y:180 width:560 height:200];
+
+        // ── Divider ─────────────────────────────────────────────────────────
+        ColorDivider div2 = [ColorDivider initWithColor:"#2a2a4a"];
+        [win addChild:div2 atX:40 y:388 width:560 height:4];
+
+        // ── Bottom row: 3 cells, middle one is a spacer (takes slack) ───────
+        // left=60min, right=60min, middle=flexible → middle absorbs 440-120=320px
+        HorizontalList botRow = [HorizontalList init];
+        [botRow addChild:[ColorCell initWithColor:"#e94560" hover:"#ff6b7a" label:"bl"]];
+        [botRow addChild:[ColorSpacer initWithColor:"#0d0d1a"]];
+        [botRow addChild:[ColorCell initWithColor:"#533483" hover:"#7048b0" label:"br"]];
+        [win addChild:botRow atX:40 y:400 width:560 height:60];
+
+        // ── Wire events ──────────────────────────────────────────────────────
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<win> do:{
+            ConsoleStream out = [Console stdout];
+            if (msg.key == "cell.clicked") {
+                [out writeLine:("Clicked: " ++ msg.payload)];
+            }
+        }];
+
+        [win run];
+    }
+}

@@ -1,0 +1,26 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.Crypto. Nine static-only facades (Hash/Base64/Crypto/AES/",
+  "//2": "Random/Password/JWT + the Certificate/KeyPair factories) plus two reference-handle (ptr) types,",
+  "//3": "Certificate and KeyPair, whose get_* accessors surface as .properties (publicPEM/privatePEM are",
+  "//4": "plain-named property-only). The SHA256/MD5/HMAC/Base64Impl structs and the static const config are",
+  "//5": "internal (unmarked). Several selectors carry hand-crafted ObjC-style names (YEET_API_AS). OpenSSL",
+  "//6": "x509_st/evp_pkey_st are forward-declared; the header parses alone with no system dep (CRYPTO-7:",
+  "//6b": "<argon2.h> is included by the .cpp). argon2 is a required system library (module selection",
+  "//6c": "design §5): a box without libargon2-dev cannot build Crypto.",
+  "//7": "Fully mechanical: 0 sugar. Guards removed on conversion (O-NULLGUARD: plain sends, loud-fail on a nil handle).",
+  "//8": "derive_ptr_nullability (null-safety A): return nullability comes from the C++ type. KeyPair's four",
+  "//9": "factories and Certificate fromPEM:/fromDER: throw -> ::Yeet::Core::NonNull<T>; no nullable pointer returns here.",
+  "version": "0.3.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_foundation_crypto.h", "sources": ["yeet_foundation_crypto.cpp"], "lib": "yeet_foundation_crypto" },
+  "build": {
+    "dependencies": ["yeet_core"],
+    "system_libraries": ["ssl", "crypto", "argon2"],
+    "system_headers": ["openssl/ssl.h"]
+  },
+  "forms": { "Certificate": "ptr", "KeyPair": "ptr" },
+  "enums": ["HashAlgorithm"],
+  "generated": true,
+  "derive_ptr_nullability": true
+}

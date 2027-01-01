@@ -1,0 +1,256 @@
+{
+  "module": "Yeet.Foundation.TLS",
+  "path": "Yeet.Foundation.TLS",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "TLSStream"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_tls.h",
+    "sources": [
+      "yeet_foundation_tls.cpp"
+    ],
+    "lib": "yeet_foundation_tls"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_crypto"
+    ],
+    "system_libraries": [
+      "ssl",
+      "crypto"
+    ],
+    "system_headers": [
+      "openssl/ssl.h"
+    ]
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "TLSStream": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::TLS::TLSStream>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "TLSStream",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "connect:port:",
+          "call": "::Yeet::Foundation::TLS::TLSStream::connect({0}, {1}).shared()",
+          "returns": "TLSStream",
+          "description": "Client: TCP connect plus TLS handshake, verifying that the server's certificate chains to the system trust store AND was issued for `host` \u2014 a name, or an IP address (matched against the certificate's IP subjectAltName). SNI = host when it is a name. Throws on failure.",
+          "param_types": [
+            "String",
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "connect:port:verify:",
+          "call": "::Yeet::Foundation::TLS::TLSStream::connectVerify({0}, {1}, {2}).shared()",
+          "returns": "TLSStream",
+          "description": "Client connect where verify=false accepts any/self-signed certificate (encrypt-only, or pinned out of band). Throws on failure.",
+          "param_types": [
+            "String",
+            "Int",
+            "Bool"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "upgradeFd:host:verify:",
+          "call": "::Yeet::Foundation::TLS::TLSStream::upgradeFd({0}, {1}, {2}).shared()",
+          "returns": "TLSStream",
+          "description": "STARTTLS: take an already-connected plaintext socket fd and run the TLS client handshake over it in place, for protocols that negotiate in plaintext before upgrading (MySQL's SSLRequest, SMTP/IMAP STARTTLS, PostgreSQL). verify=false accepts any/self-signed certificate (encrypt-only); host sets SNI and, when verifying, the name or IP address the certificate must be for (\"\" is allowed only with verify:false: verifying needs something to check the certificate against). On success the returned stream OWNS the fd (its close/destructor closes it); on failure the fd is left open for the caller to close. Throws on handshake failure.",
+          "param_types": [
+            "Int",
+            "String",
+            "Bool"
+          ],
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "receiver_type": "TLSStream",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "readBytes:",
+          "call": "{recv}->readBytes({0})",
+          "returns": "Bytes",
+          "description": "Read exactly n bytes over TLS (blocking until they arrive); raises on a negative n, one above 1 GiB, a timeout, EOF before n, or a closed stream.",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "readSome:",
+          "call": "{recv}->readSome({0})",
+          "returns": "Bytes",
+          "description": "Read UP TO n bytes over TLS in one read: fewer than n when that is all that has arrived, empty only at a clean EOF (the peer's TLS close), raising on a timeout, an error, a connection cut without a TLS close, or a closed stream.",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "writeBytes:",
+          "call": "{recv}->writeBytes({0})",
+          "returns": "void",
+          "description": "Write all the given bytes over TLS; raises if the stream is closed or the write fails.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "writeString:",
+          "call": "{recv}->writeString({0})",
+          "returns": "void",
+          "description": "Write a string over TLS.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Close the TLS connection. Idempotent."
+        },
+        {
+          "selector": "setReadTimeoutMs:",
+          "call": "{recv}->setReadTimeoutMs({0})",
+          "returns": "void",
+          "description": "Set how long a read may wait for the peer, in milliseconds; 0 means no limit. A new stream allows 30000 (30 seconds): a read that waits longer raises. Raise it, or, for a connection that is expected to sit idle. Throws on a negative value or a closed stream.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setWriteTimeoutMs:",
+          "call": "{recv}->setWriteTimeoutMs({0})",
+          "returns": "void",
+          "description": "Set how long a write may wait for the peer to take the data, in milliseconds; 0 means no limit. A new stream allows 30000 (30 seconds). Throws on a negative value or a closed stream.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "rawFd",
+          "call": "{recv}->rawFd()",
+          "returns": "Int",
+          "query": true,
+          "description": "The underlying OS socket descriptor, or -1 when closed."
+        },
+        {
+          "selector": "peerCertificate",
+          "call": "{recv}->peerCertificate()",
+          "returns": "Certificate?",
+          "description": "The certificate the peer presented in the handshake, or nil when there is none (closed stream, or a server-side stream whose client sent no certificate). A client that connected with verify:false pins its fingerprint here."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "TLSException": {
+      "methods": {},
+      "bases": [
+        "Exception"
+      ]
+    },
+    "TLSStream": {
+      "methods": {
+        "adoptServer": [
+          [
+            2,
+            2
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "connect": [
+          [
+            2,
+            2
+          ]
+        ],
+        "connectVerify": [
+          [
+            3,
+            3
+          ]
+        ],
+        "peerCertificate": [
+          [
+            0,
+            0
+          ]
+        ],
+        "rawFd": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "readSome": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setReadTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setWriteTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "upgradeFd": [
+          [
+            3,
+            3
+          ]
+        ],
+        "writeBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeString": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "enable_shared_from_this",
+        "Homed"
+      ]
+    }
+  }
+}

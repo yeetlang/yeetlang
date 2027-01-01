@@ -1,0 +1,701 @@
+{
+  "_about": [
+    "Feature -> guard-test manifest (FAQ Q18.4). The test tiers exercise MECHANISMS;",
+    "this file maps named user-visible FEATURES to the specific test(s) that would fail",
+    "if the feature regressed. Gate F1 (tools/check_feature_tests.py, wired into",
+    "build-platform like O6/K1/N1) verifies every guard file still exists and still",
+    "contains its marker, so a feature quietly losing its guard — a test deleted,",
+    "renamed, or commented out — is caught in CI even while the remaining suites stay",
+    "green. That is exactly the hole the computed-property regression fell through.",
+    "",
+    "Add an entry whenever a regression teaches you a feature needs a named guard.",
+    "`file` is relative to the platform/ root. `contains` is a stable substring of the",
+    "guard (a test name, a section tag, or a distinctive assertion) — prefer a label",
+    "that will survive edits over a line number."
+  ],
+  "features": {
+    "computed-property-dot-access": {
+      "why": "A computed property's dot access must route to the generated get_/set_ accessors (ANOMALIES A8 / FAQ Q19.1). The break this whole manifest was written for.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "Computed properties §2.5"
+        }
+      ]
+    },
+    "optional-narrowing-from-map-get": {
+      "why": "A `T?` binding initialised from a send of unknown nullability (e.g. `Int? c = [counts get:k]`) must NOT be narrowed non-null, or `c ?? 0` dereferences an empty optional (Life demo, backlog §3l).",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "§3l —"
+        }
+      ]
+    },
+    "bare-block-closure-arg-is-parse-error": {
+      "why": "A bare `{ }` block as a closure argument (`[c executeThen:{ }]`) must be a parse error; only `@(T)x do:{}` / `@with:<…> do:{}` are legal (backlog §3g).",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "§3g —"
+        }
+      ]
+    },
+    "self-as-message-argument-ownership": {
+      "why": "A `self` handed out as a message argument must lower to a shared owner, not a raw `this` (backlog §3h/§3i).",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "self-arg —"
+        }
+      ]
+    },
+    "extension-shadows-builtin-diagnostic": {
+      "why": "An `extend` block adding a selector that already exists as a built-in must be refused with the friendly shadow diagnostic.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_no_cxx_leak.py",
+          "contains": "shadows a built-in"
+        }
+      ]
+    },
+    "string-hardcoded-builtin-shadow": {
+      "why": "A String built-in still lowered by hardcoded codegen (e.g. `length`, not in a manifest routing table) must still be caught by the shadow diagnostic via the canonical codegen_core table (ANOMALIES A6 retirement).",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_no_cxx_leak.py",
+          "contains": "shadows a hardcoded String built-in (length)"
+        }
+      ]
+    },
+    "array-bool-element-access": {
+      "why": "`Array#Bool` element access must not return a reference into std::vector<bool>'s proxy temporary (undefined behaviour; backlog §3a).",
+      "tests": [
+        {
+          "file": "modules/Yeet.Core/tests/TypedCollectionsTests.yeet",
+          "contains": "testArrayBoolElementAccess"
+        }
+      ]
+    },
+    "loop-lane-serialized-read-runtime-assert": {
+      "why": "A serialized READ, and a NON-VOID send, inside a lane:loop handler (Socket/EventLoop callback) must be admitted and compile to the same synchronous cross-lane call as every other body — never rejected, never left unchecked. The handler may run on main (one lane) or a worker reactor (connection sharding, YEET_LANES>1); rt::yeet_run_on runs inline on the home lane and hops otherwise, so the old runtime assert (yeet_read_on_home / yeet_call_on_home) is gone with H5.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "C.3-loop —"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_serialized.cpp",
+          "contains": "bundle 4: a read and a non-void call from another bound lane wait for the home lane and return its answer"
+        }
+      ]
+    },
+    "homelane-unmarked-native-rejected": {
+      "why": " (HOMELANE-design §2): a native reference captured into a cross-lane closure must be admitted BY ITS LANE KIND (`types.<T>.lane_kind`) and an unmarked ptr native rejected naming the mark — no grandfathering. And the check must run on the plain-lambda body (a body that never names `self`), the wider hole closed.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_lanes.py",
+          "contains": "an UNMARKED ptr native is rejected (the grandfather branch is gone)"
+        },
+        {
+          "file": "transpiler/tests/test_lanes.py",
+          "contains": "the lambda-path hole"
+        },
+        {
+          "file": "transpiler/tests/test_contract_tools.py",
+          "contains": "a ptr-form type with no lane_kind is a hard finding"
+        }
+      ]
+    },
+    "homelane-data-native-tell": {
+      "why": "A send to a `/// @lane data` native (DataTree, …) from a cross-lane body compiles to rt::yeet_run_on at the call site — inline at home, queued to the home lane and WAITED for otherwise — so two subscribers' setInt: on one DataTree are two queued calls, not two threads in one std::map (the A5 repro, demos/homelane, TSan-clean). The whole-program proof is demos/homelane (the demo gate, with its TSan matrix).",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_lanes.py",
+          "contains": "its void send from the body is the synchronous cross-lane call (rt::yeet_run_on: queued to the home lane, waited for)"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "a void call on a data native from elsewhere is queued to its lane and WAITED for; inline on it or unhomed"
+        }
+      ]
+    },
+    "homelane-synchronous-call": {
+      "why": "Homelane : EVERY call to a home-laned object from a cross-lane body — void or not, a send, a property read or a property write, from a subscribeAsync: body, a Coordinator unit, a loop handler or an Invocation run — is queued to the object's home lane and waited for: the value, or the home lane's exception rethrown on the caller. A user class goes through its one generated trampoline (rt::yeet_run_on_home); a data native, MutableString or a widget through rt::yeet_run_on at the call site. A hop's arguments are evaluated on the caller. The whole-program proof is demos/homelane-ask (a reactor body, lanes 1 and 2, TSan matrix); the runtime proof under ThreadSanitizer is tests/tsan/test_homelane_tsan.cpp (2 x 200 000 waited void calls + 8 001 value calls, and 20 000 rounds of A→B→C→A across three lanes).",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_lanes.py",
+          "contains": "every public method carries ONE trampoline shape (rt::yeet_run_on_home with the home word and a weak self), void included"
+        },
+        {
+          "file": "transpiler/tests/test_lanes.py",
+          "contains": "a non-void send to a `data` native in a cross-lane body is rt::yeet_run_on at the call site"
+        },
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "a NON-VOID send to a serialized object from a cross-lane body compiles: the synchronous call (H5 withdrawn)"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "three calls then a read from the pool sees 3"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_serialized.cpp",
+          "contains": "queued to the home lane, FIFO, and WAITED for (D18)"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/tsan/test_homelane_tsan.cpp",
+          "contains": "yeet_run_on(tally"
+        }
+      ]
+    },
+    "homelane-parked-lane-serves-calls": {
+      "why": "Homelane : a lane that is waiting for another lane's answer SERVES THE CALLS that reach it meanwhile — so A→B→A across lanes completes like recursion instead of deadlocking — but NOT its queued messages (the next packets, timer ticks): a handler never sees another handler run inside its own gap, and a backlog of 1 000 messages stays queued through a park. The pump-everything variant stack-overflowed the A5 repro (200 000 handlers nested inside each other's parks) and is the counterexample. A non-void send or a read from a subscribeAsync: body compiles; the bundle-3 H5 error and the hard trap are gone.",
+      "tests": [
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "a bound lane that calls another lane keeps serving calls while it waits"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "a parked lane serves CALLS but not MESSAGES"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/tsan/test_homelane_tsan.cpp",
+          "contains": "part2_ring_across_three_lanes"
+        },
+        {
+          "file": "transpiler/tests/test_lanes.py",
+          "contains": "the same send in a subscribeAsync: body compiles — no H5 error (withdrawn, owner 2026-11-15)"
+        }
+      ]
+    },
+    "homelane-blocking-reported": {
+      "why": "Homelane H6: a `/// @blocking` member (49 marked: Sockets, OS, HTTP, WebSocket, Audio, the console reads) called from lane code — main, a loop handler, a subscribeAsync: body — in a program that has cross-lane bodies is printed as a build note and a section of --explain-lanes: while the lane blocks, every call to its objects from another thread waits for it. YEET_H6=error makes it an error for a project that wants it strict. A Coordinator unit (on the pool) may block; a program with no cross-lane body may block on main as it always has.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_lanes.py",
+          "contains": "YEET_H6=error makes it an error for a project that wants it strict"
+        },
+        {
+          "file": "transpiler/tests/gen_manifest/test_gen_manifest_self.py",
+          "contains": "@blocking"
+        }
+      ]
+    },
+    "homelane-handle-home-check": {
+      "why": "Every non-`service` member send / property read on a `/// @lane handle` native compiles to rt::yeet_home_check in a laned program (H11): off-home is a LaneException naming member, home and caller, never a race; `service` members (Socket writeString:/close) are untouched and post to the home lane in C++ (D11). The whole-program proof is relay --leave-at under TSan (demos/relay/demo.gate.json).",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "H11 — a non-service send on a handle goes through yeet_home_check"
+        },
+        {
+          "file": "modules/Yeet.Net.Sockets/tests/cpp/test_homelane.cpp",
+          "contains": "H11 faults main; D11 posts the service members"
+        },
+        {
+          "file": "modules/Yeet.Net.Sockets/tests/HomelaneTests.yeet",
+          "contains": "testASocketIsAtHomeWhereItWasAcceptedAndWhereItWasConnected"
+        }
+      ]
+    },
+    "join-of-a-lane-thread-pumps-first": {
+      "why": "Homelane  (D18 consequence): a thread about to exit may be parked on a synchronous call INTO the lane of the thread joining it, so a bare join deadlocks. Every join of a lane thread goes through rt::yeet_join_lane_thread (serve the joiner's lane until the thread says it has left, then join; a thread joining itself is detached); the contract gate's T2 R8.join refuses a bare `.join` in module C++ unless it is the helper's or marked `// @join-ok: <why>`.",
+      "tests": [
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "yeet_join_lane_thread serves the joiner's lane while the thread is parked on a call INTO it"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "from a thread that is NOT a lane just waits for `left`, then joins; joining oneself detaches"
+        },
+        {
+          "file": "transpiler/tests/test_contract_tools.py",
+          "contains": "a bare `t.join()` in module C++ is a finding naming the line and the helper"
+        },
+        {
+          "file": "transpiler/tests/test_contract_tools.py",
+          "contains": "through the helper it passes"
+        }
+      ]
+    },
+    "subscription-handle-warning": {
+      "why": "Bundle 4b: the bus holds a Subscription weakly, so a `Subscription` local that never leaves its method ends the subscription when the method returns — the shape of the homelane-ask probe bug (a handle in App::main while a timer ran). A build WARNING (never an error) names the local; one that escapes (anywhere inside a send argument, stored, returned, captured) or that the method deactivates does not warn; a discarded subscribe result warns at the send; a `main` that blocks in the loop and a method that publishes or pumps the bus itself are exempt, because the handle's lifetime is the method's on purpose. Over the tree it fires nowhere (one UI test now deactivates its handle).",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_warnings.py",
+          "contains": "a local that is only declared warns, naming it and the weak hold"
+        },
+        {
+          "file": "transpiler/tests/test_warnings.py",
+          "contains": "reading it (`[s active]`) is not keeping it"
+        },
+        {
+          "file": "transpiler/tests/test_warnings.py",
+          "contains": "inside a literal argument (`@[s, t]`): no warning"
+        },
+        {
+          "file": "transpiler/tests/test_warnings.py",
+          "contains": "a method that publishes / pumps itself (a test, a synchronous round): no warning"
+        },
+        {
+          "file": "transpiler/tests/test_warnings.py",
+          "contains": "a subscribe send used as a statement warns at the send"
+        }
+      ]
+    },
+    "empty-closure-body-compiles-and-warns": {
+      "why": "Bundle 4b: both parsers mis-assembled an empty `do:{ }` — the empty body has the @with:<…> stub's shape, was taken for one, the `do:` part was never folded in and the send routed as `<sel>_do`, which g++ then failed on. The body part is now recognised by position (it follows the closure it belongs to — which also covers `[OS after:1 do:@with:<flag> do:{ … }]`, where the stub sits under `do:`); a golden fixture pins seven shapes against BOTH parsers; the empty body compiles through g++ and warns (owner's ask).",
+      "tests": [
+        {
+          "file": "transpiler/tests/parser/inputs/expr_closure_empty_body.yeet",
+          "contains": "[OS after:1 do:@with:<flag> do:{ }];"
+        },
+        {
+          "file": "transpiler/tests/test_warnings.py",
+          "contains": "a bound-element closure with an empty body: compiles, one warning"
+        }
+      ]
+    },
+    "async-closure-keyword-and-offload-removal": {
+      "why": "the public `offload:` selector and the global `setWorkers:` are removed — the worker pool is reached only through the Coordinator (parallel work with results, per-group `setMaxParallel:`) and background subscribers; the C++ substrate stays internal, so the race (an arbitrary closure handed to the pool) can no longer be written in user code. A closure body is introduced by `do:` (synchronous — runs before the enclosing call returns) or `async:` (runs on another lane: a background subscriber or a Coordinator unit). `subscribe:` is unified — `subscribe:…do:` delivers on main, `subscribe:…async:` on the background pool (the lowering the former `subscribeAsync:` selector used).",
+      "tests": [
+        {
+          "file": "transpiler/parser.py",
+          "contains": "marks a body that runs on another lane"
+        },
+        {
+          "file": "transpiler/yeet_parser/src/YeetParse.yeet",
+          "contains": "marks a body that runs on another lane"
+        },
+        {
+          "file": "transpiler/codegen_messages.py",
+          "contains": "the closure's body keyword chooses delivery"
+        }
+      ]
+    },
+    "homelane-reentry-detector": {
+      "why": "Bundle 4c (amendment §3 cost 2, as built): a lane parked on a cross-lane call serves the calls that reach it, so another lane's call may run on an object whose own method is mid-flight — re-entrancy. Not an error; the invariant is 'finish an update before a call that may cross a lane' (the language guide says so where cross-lane bodies are introduced). YEET_LANE_REENTRY=1 turns on rt::LaneReentry: the generated trampolines pass the receiver's identity, the generated frames of home-laned instance methods name theirs, and a served call whose receiver has a live frame on the serving thread is printed once per (parked method, served call) pair. Off: one atomic load.",
+      "tests": [
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "a served call that lands on an object whose method is parked on this lane is reported once per pair; an unrelated object is not"
+        },
+        {
+          "file": "transpiler/tests/test_lanes.py",
+          "contains": "static_cast<const void*>(this), [_yeet_weak_self]()"
+        },
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "static_cast<const void\\*>\\(this\\), \\[_yeet_weak_self\\]"
+        }
+      ]
+    },
+    "homelane-multiplexed-blocking-wait": {
+      "why": "Bundle 4c: the sleep-then-drain hang's root — a lane blocked in its own syscall is deaf to its mailbox, so a worker's call into one of its objects waits for the syscall to end, or forever. Lane::blocking_wait polls {the primitive's fd, the lane's wake eventfd} and serves the CALLS that arrive (never messages, the pump_until rule) before going back to its own wait; post_call pokes the eventfd only while a thread is inside such a wait. OS sleepMs:, Console readLine/readLines/prompt:/readKey go through it and lost their @blocking marks (the H6 list is 44, not 49). A sleep keeps its length; a read returns the next line; the counter is never unattended.",
+      "tests": [
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "a sleep on a lane serves the calls that reach it — answered at once, and the sleep still lasts its time"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "blocking_wait on an fd returns when the fd is ready, serving calls in the meantime; off a lane it is a plain poll"
+        },
+        {
+          "file": "transpiler/tests/test_lanes.py",
+          "contains": "`sleepMs:` and the console line reads are not H6 sites (they serve the lane while they wait)"
+        }
+      ]
+    },
+    "homelane-stall-note": {
+      "why": "Bundle 4c: the one silent failure left after D18 — a caller waiting on a lane whose thread never pumps (a poll loop that never drains, a join, a blocking member still on the H6 list). Every 5 s of waiting (Lane::stall_ms, lowered by tests), if the home lane has served nothing in that time, the caller prints one note naming the call and the lane and keeps waiting; nothing else changes. The hang is no longer mute.",
+      "tests": [
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "a caller waiting on a lane that serves nothing says so once (the stall note), then goes on waiting"
+        }
+      ]
+    },
+    "homelane-d17-every-class-homed": {
+      "why": "Homelane D17: `serialized` is no longer a keyword. Every user class whose bases are user classes is homed on the lane that created it and carries the trampoline on each public instance method; a class on a native base (TimerHandler, Overlay, Invocation) is not — its base owns its thread story — and a capture of one into a cross-lane body is refused by its base's lane kind. Both parsers reject the old keyword with a message naming D17. A subclass shares its root's home word and the trampoline is the virtual method. A program that provably has one thread (no bus, no reactor) gets the direct call: byte-identical behaviour and cost to before.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "EVERY plain class is homed, with no keyword; a program that provably has ONE thread"
+        },
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "a class extending a NATIVE type (a TimerHandler) is not homed"
+        },
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "a subclass inherits the root's home word; its overriding method's TRAMPOLINE is the virtual one"
+        },
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "a class extending a native with no lane kind is still refused at the capture, naming the base"
+        },
+        {
+          "file": "transpiler/tests/test_lanes.py",
+          "contains": "`serialized class` is a parse error naming D17"
+        },
+        {
+          "file": "transpiler/tests/parser/inputs/err_class_serialized.yeet",
+          "contains": "serialized class"
+        }
+      ]
+    },
+    "homelane-d6-self-send-elision": {
+      "why": "Homelane D6: the benchmark found fib(30) by self-recursion ~30 % slower through the trampoline and a hot same-lane send loop ~8–20 % slower. Inside an `_impl` body a `[self sel]` outside any closure calls the target's `_impl` directly when no subclass overrides it (an overridden method keeps the virtual trampoline so the subclass's body still wins; inside a closure the trampoline stays, since the body may run elsewhere); the hop lives in a cold never-inlined `_<sel>_hop` member so the trampoline inlines at the send site. fib/life back at parity.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "`[self speak]` inside describe's impl stays on the VIRTUAL trampoline"
+        },
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "the hop is declared never-inlined and cold"
+        }
+      ]
+    },
+    "homelane-d19-adoption-walk": {
+      "why": "Homelane D19: an unhomed object handed across a lane is adopted with its graph. Every homed class gets a virtual `yeet_adopt_children(home)` walking its homed-class properties, `Array#T`, `Set#T`, `Map#T` elements and `data` natives (a subclass overrides and calls its base's first; weak back-references are skipped), defined out of line so it may reach types declared later. Found on the way: a cross-lane send ON A PROPERTY of a homed object (`[t.leaves append:x]`) used to hop only the property read and append to a copy; the whole send now runs on the root's lane.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_codegen.py",
+          "contains": "every homed class gets a yeet_adopt_children walk"
+        },
+        {
+          "file": "transpiler/tests/test_lanes.py",
+          "contains": "D19: a `data` argument to a serialized class's method is adopted by the receiving lane"
+        }
+      ]
+    },
+    "homelane-d20-store": {
+      "why": "Homelane D20: the Store is the shared-state lever — a `service` native holding typed values under string keys, read from any thread without a hop; `named:` is the process-wide rendezvous; `get` then `set` is not a transaction, so the atomic members (add:by:, tryTake:by:, compareAndSet:from:to:, compareAndSetString:from:to:, setIfAbsent:to:, setIntIfAbsent:to:) do the read and the write under one lock; a DataTree is deep-copied in and out; a type mismatch on an atomic member throws naming the member, the key and the types. Also pins the 4c sleep truncation the Store's suite found: sleepMs:1 must last a millisecond.",
+      "tests": [
+        {
+          "file": "modules/Yeet.Foundation.Store/tests/StoreTests.yeet",
+          "contains": "testWritersOnThePoolAndReadersOnMain"
+        },
+        {
+          "file": "modules/Yeet.Foundation.Store/tests/StoreTests.yeet",
+          "contains": "testAtomicMembers"
+        },
+        {
+          "file": "modules/Yeet.Foundation.Store/tests/StoreTests.yeet",
+          "contains": "testTreeIsDeepCopiedBothWays"
+        },
+        {
+          "file": "modules/Yeet.Foundation.Store/tests/StoreTests.yeet",
+          "contains": "testWrongTypeThrowsNamingKeyAndTypes"
+        },
+        {
+          "file": "modules/Yeet.Foundation.Store/tests/cpp/test_store.cpp",
+          "contains": "get then set is not a transaction; add:by: is"
+        },
+        {
+          "file": "modules/Yeet.Foundation.Store/tests/tsan/test_store_tsan.cpp",
+          "contains": "counter conservation: no lost add:by: under contention"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "a short sleep lasts its time"
+        }
+      ]
+    },
+    "homelane-adaptive-spin": {
+      "why": "Homelane : a lane blocked on a cross-lane reply may spin-before-park, re-checking its call queue locklessly for a YEET_SPIN_US window before a kernel sleep. OFF by default (spin_us==0, exact pre-7 behaviour): measured a net loss on demos/homelane on a core-saturated box (the waiter steals the target's core), a win only where cores are spare. No lost-wakeup risk on or off — the poster always notifies and the window falls through to the cv whose predicate re-checks under the lock; results are identical on and off.",
+      "tests": [
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_homed.cpp",
+          "contains": "the adaptive spin changes only timing"
+        },
+        {
+          "file": "modules/Yeet.Core/extern/yeet_core.h",
+          "contains": "DEFAULT 0 "
+        }
+      ]
+    },
+    "homelane-reactor-auto-optin": {
+      "why": "Homelane : the EventLoop reactor pool gains an opt-in `auto` value — YEET_LANES=auto spawns the machine's core count (matching the ControlBus offload pool). The DEFAULT stays dark (R4): unset/empty/junk/0/negative -> 0 (one lane). Flipping unset to auto was weighed and rejected because it runs the single-lane unit-test corpus multi-lane; ControlBus is fine at two lanes (the demos pass), so auto is opt-in.",
+      "tests": [
+        {
+          "file": "modules/Yeet.Foundation.EventLoop/tests/cpp/test_eventloop_lane.cpp",
+          "contains": "ReactorPool default stays dark; YEET_LANES=auto opts in"
+        },
+        {
+          "file": "modules/Yeet.Foundation.EventLoop/extern/yeet_foundation_eventloop.cpp",
+          "contains": "supported opt-in value"
+        }
+      ]
+    },
+    "scalar-carriers-print-the-same": {
+      "why": "A declared Int/Float/Bool may ride raw or as a Value (SCALAR-REPRESENTATION); the choice must change nothing a program prints., : same-named scalars in sibling blocks shared one carrier and an Int was computed as a double, with every emission test green. Only comparing the OUTPUT of the two carriers sees that.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_scalar_output_diff.py",
+          "contains": "Scalar output differential"
+        },
+        {
+          "file": "transpiler/yeetp.py",
+          "contains": "(\"test_scalar_output_diff.py\", None)"
+        }
+      ]
+    },
+    "docs-examples-build": {
+      "why": "Every ```yeet block in docs/ is built, with a hash-keyed waiver list that dies when a block is edited., : the guide's Map example leaked a g++ error and nothing compiled the docs' examples.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_docs_compile.py",
+          "contains": "Docs compile"
+        },
+        {
+          "file": "transpiler/yeetp.py",
+          "contains": "(\"test_docs_compile.py\", None)"
+        }
+      ]
+    },
+    "decoders-and-front-end-fuzzed": {
+      "why": "The decoders that read untrusted bytes and the compiler's front end are fed generated input on every gate run (ASan+UBSan for the decoders), instead of one hand-written hostile input per review.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_fuzz.py",
+          "contains": "decoders under ASan+UBSan"
+        },
+        {
+          "file": "transpiler/yeetp.py",
+          "contains": "(\"test_fuzz.py\", None)"
+        }
+      ]
+    },
+    "hostile-shapes-survive": {
+      "why": "Some failures have no API to hang a test on — they come from a program's shape (a 400,000-node chain, an object shared by nested offloads).,  and, were both of this kind and six module-by-module reviews walked past them. tests/hostile_shapes/ is the standing file; it grows by one per finding.",
+      "tests": [
+        {
+          "file": "transpiler/tests/test_hostile_shapes.py",
+          "contains": "Hostile shapes"
+        },
+        {
+          "file": "transpiler/yeetp.py",
+          "contains": "(\"test_hostile_shapes.py\", None)"
+        }
+      ]
+    },
+    "gate-phases-can-be-targeted": {
+      "why": "`test --only` runs exactly the named phases or parts and `test --from` resumes at one, so a failure fifteen minutes into a run is rerun alone instead of behind everything before it.",
+      "tests": [
+        {
+          "file": "transpiler/yeetp.py",
+          "contains": "def _plan_run(scope: _Scope, *, testing: bool"
+        },
+        {
+          "file": "transpiler/tests/test_gate_phases.py",
+          "contains": "Platform build and test"
+        }
+      ]
+    },
+    "built-tools-are-tested-every-build": {
+      "why": "Every tool the platform build produces (yeet and yeet-platform from cli/, the native lexer, parser and ownership front-ends) has its own YeetTest project, and the gate's `tools` phase runs all of them on every gated build — not only when a tool's binary is rebuilt. A build product with no test project fails the phase.",
+      "tests": [
+        {
+          "file": "transpiler/yeetp.py",
+          "contains": "def _run_tool_tests(only=None)"
+        },
+        {
+          "file": "transpiler/tests/test_gate_phases.py",
+          "contains": "every build product has a Yeet test project"
+        },
+        {
+          "file": "transpiler/yeet_lexer/tests/YeetLexTests.yeet",
+          "contains": "class YeetLexTests : YeetTest"
+        },
+        {
+          "file": "transpiler/yeet_parser/tests/YeetParseTests.yeet",
+          "contains": "class YeetParseTests : YeetTest"
+        },
+        {
+          "file": "transpiler/yeet_ownership/tests/OwnTests.yeet",
+          "contains": "class OwnTests : YeetTest"
+        }
+      ]
+    },
+    "release-builds-run-the-tests": {
+      "why": "`yeet release` builds and then runs the project's tests, always; `yeet build` does so with --test. A failing test exits non-zero and keeps the build, so a release that was never tested cannot be produced by the normal command.",
+      "tests": [
+        {
+          "file": "transpiler/yeetc.py",
+          "contains": "def _run_tests_after_build(args, built)"
+        },
+        {
+          "file": "transpiler/tests/test_project_layouts.py",
+          "contains": "a failing test makes `yeet release` exit non-zero"
+        }
+      ]
+    },
+    "capitalised-enum-case-literals-parse": {
+      "why": "`E.Red` always worked, but `E { Red }` and `E { Circle: {... } }` with a capitalised case name did not parse — the enum-literal trigger required a lowercase case name (N-1). Since there is one name token and the trigger is the shape `name { name (:|})`, whatever the spelling.",
+      "tests": [
+        {
+          "file": "transpiler/parser.py",
+          "contains": "self.peek(2).type == TokenType.IDENTIFIER and"
+        },
+        {
+          "file": "transpiler/yeet_parser/src/YeetParse.yeet",
+          "contains": "(p1.type == \"LBRACE\") && (p2.type == \"IDENTIFIER\")"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/AuditRegressionTests.yeet",
+          "contains": "testN1CapitalisedEnumLiterals"
+        }
+      ]
+    },
+    "nullable-class-form-enum": {
+      "why": "A nullable class-form enum (`Shape?` where Shape has associated values or a method) is std::optional<Shape>, not a Value — a class-form enum does not convert to Value, so assigning one was 'no match for operator=' (N-2).",
+      "tests": [
+        {
+          "file": "transpiler/codegen_types.py",
+          "contains": "class-form enum (associated values, or a method"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/AuditRegressionTests.yeet",
+          "contains": "testN2NullableClassFormEnum"
+        }
+      ]
+    },
+    "nil-send-to-native-pointer": {
+      "why": "A send or property read on a null native `ptr` object (File, a Socket, a widget) throws NullReferenceException at the site, like a program class — not UB (the native half of P2-7).",
+      "tests": [
+        {
+          "file": "transpiler/codegen.py",
+          "contains": "the native half: a send or property read on a"
+        },
+        {
+          "file": "transpiler/codegen_messages.py",
+          "contains": "native `ptr` types (File, a"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/AuditRegressionTests.yeet",
+          "contains": "testP2_7NativePointerNilSend"
+        }
+      ]
+    },
+    "map-one-table-insert": {
+      "why": "YeetMap stores its data in one dense (key,value) vector plus one position index — one hash and one key copy per insert (was three), the P2-9 fix. Iteration order and O(1) remove are preserved.",
+      "tests": [
+        {
+          "file": "modules/Yeet.Core/extern/yeet_core.h",
+          "contains": "ONE table. `_order` is the data"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/cpp/test_value.cpp",
+          "contains": "m._index.count"
+        }
+      ]
+    },
+    "gate-functional-demos-filter": {
+      "why": "The Functional and Demos gate phases take a name filter (test all --only functional:stdin / demos:life), like the other phases.",
+      "tests": [
+        {
+          "file": "transpiler/yeetp.py",
+          "contains": "def _functional_programs"
+        },
+        {
+          "file": "transpiler/yeetp.py",
+          "contains": "def _demo_names"
+        },
+        {
+          "file": "transpiler/tests/test_gate_phases.py",
+          "contains": "a functional filter names a program"
+        }
+      ]
+    },
+    "octal-binary-and-digit-separators": {
+      "why": "0o and 0b integer literals (numbers in 0..INT64_MAX) and '_' digit separators in any numeric literal; both lexers. Octal/binary used to lex as 0 followed by an identifier; '_' split a number in two.",
+      "tests": [
+        {
+          "file": "transpiler/lexer.py",
+          "contains": "Hex / octal / binary literal: 0x.. 0o.. 0b.."
+        },
+        {
+          "file": "transpiler/yeet_lexer/src/YeetLex.yeet",
+          "contains": "radixRun:"
+        },
+        {
+          "file": "transpiler/tests/lexer/expected/numbers.txt",
+          "contains": "493"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/AuditRegressionTests.yeet",
+          "contains": "testOctalBinaryLiterals"
+        }
+      ]
+    },
+    "unknown-string-escape-is-an-error": {
+      "why": "An undefined string escape (\\q) is a lex error instead of being kept literally; the documented set (\\n \\t \\r \\\\ \\\" \\xNN \\NNN) still decodes. Both lexers.",
+      "tests": [
+        {
+          "file": "transpiler/lexer.py",
+          "contains": "unknown escape sequence"
+        },
+        {
+          "file": "transpiler/yeet_lexer/src/YeetLex.yeet",
+          "contains": "STRING_UNKNOWN_ESCAPE"
+        },
+        {
+          "file": "transpiler/tests/lexer/expected/err_string_unknown_escape.txt",
+          "contains": "unknown escape sequence"
+        }
+      ]
+    },
+    "build-sanitizers": {
+      "why": "yeet build --sanitize=asan|tsan builds under a sanitizer (one value, so asan/tsan can't co-link); also a per-target yeet.json \"sanitize\" property, overridden by the flag. build-only: release refuses the flag and ignores the property.",
+      "tests": [
+        {
+          "file": "transpiler/yeetc.py",
+          "contains": "def _resolve_sanitize(args)"
+        },
+        {
+          "file": "transpiler/yeetc.py",
+          "contains": "sanitizers aren't allowed on a release build"
+        },
+        {
+          "file": "transpiler/tests/test_project_layouts.py",
+          "contains": "`yeet build --sanitize=asan` builds and announces the sanitizer"
+        }
+      ]
+    },
+    "hex-and-int64-min-bit-patterns": {
+      "why": "A hex literal is a 64-bit two's-complement bit pattern carried as a signed Int64: 0xFFFFFFFFFFFFFFFF is -1, 0x8000000000000000 is INT64_MIN. The native lexer used to crash on these (checked *16 overflow) and both the native parser and the decimal -9223372036854775808 literal read 0 (toInt overflow); now all paths agree. Over 64 bits is a clean HEX_RANGE error.",
+      "tests": [
+        {
+          "file": "transpiler/yeet_lexer/src/StringRadix.yeet",
+          "contains": "wrapping arithmetic"
+        },
+        {
+          "file": "transpiler/yeet_lexer/src/YeetLex.yeet",
+          "contains": "HEX_RANGE"
+        },
+        {
+          "file": "transpiler/yeet_parser/src/YeetParse.yeet",
+          "contains": "Carry the raw digits"
+        },
+        {
+          "file": "transpiler/codegen_expressions.py",
+          "contains": "INT64_MIN can't be written as a bare C++ literal"
+        },
+        {
+          "file": "transpiler/tests/lexer/expected/numbers.txt",
+          "contains": "-9223372036854775808"
+        },
+        {
+          "file": "modules/Yeet.Core/tests/AuditRegressionTests.yeet",
+          "contains": "testHighBitHexBitPatterns"
+        }
+      ]
+    }
+  }
+}

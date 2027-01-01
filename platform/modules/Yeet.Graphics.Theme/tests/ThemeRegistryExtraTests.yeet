@@ -1,0 +1,55 @@
+import Yeet.Foundation.OS: File;
+import Yeet.Graphics.Theme: ComponentStyle, ThemeRegistry;
+
+
+// ── ThemeRegistryExtraTests ───────────────────────────────────────────────────
+// Covers two interface gaps on ThemeRegistry:
+//   • clearStyles     — drops all loaded roles
+//   • loadFromFile:   — loads theme JSON from a file on disk
+// (loadFromString:/styleFor:/hasRole: are already covered by ThemeRegistryTests.)
+
+class ThemeRegistryExtraTests : YeetTest {
+
+    - (String) themeJson {
+        return "{\"panel\":{\"minWidth\":100,\"backgroundColor\":\"#16213e\"},\"toolbar\":{\"minHeight\":48}}";
+    }
+
+    - (void) testClearStylesRemovesRoles {
+        [ThemeRegistry loadFromString:[self themeJson]];
+        [self assert:([ThemeRegistry hasRole:"panel"]) message:"role present after load"];
+        [ThemeRegistry clearStyles];
+        [self assert:(([ThemeRegistry hasRole:"panel"]) == false) message:"panel gone after clearStyles"];
+        [self assert:(([ThemeRegistry hasRole:"toolbar"]) == false) message:"toolbar gone after clearStyles"];
+    }
+
+    - (void) testLoadFromFile {
+        String path = "/tmp/_yeet_theme_extra_test.json";
+        [File write:[self themeJson] toFile:path];
+        [ThemeRegistry clearStyles];
+        [ThemeRegistry loadFromFile:path];
+        [self assert:([ThemeRegistry hasRole:"panel"]) message:"role present after loadFromFile"];
+        ComponentStyle ps = [ThemeRegistry styleFor:"panel"];
+        [self assert:(ps.minWidth == 100) message:"loadFromFile parsed minWidth 100"];
+        [self assert:(ps.backgroundColor == "#16213e") message:"loadFromFile parsed backgroundColor"];
+        [File delete:path];
+    }
+
+    // a theme's top-level "defaultFont" is the font of all text whose role
+    // names none; setDefaultFont: sets it from code; a load replaces it.
+    - (void) testDefaultFontFromThemeAndFromCode {
+        String path = "/tmp/_yeet_theme_default_font_test.ttf";
+        [File write:"x" toFile:path];
+        [ThemeRegistry loadFromString:"{\"_note\":\"not a role\",\"defaultFont\":\"/tmp/_yeet_theme_default_font_test.ttf\",\"panel\":{\"minWidth\":100}}"];
+        [self assert:([ThemeRegistry defaultFont] == path) message:"the theme named the default font"];
+        ComponentStyle ps = [ThemeRegistry styleFor:"panel"];
+        [self assert:(ps.minWidth == 100) message:"the role after a top-level note keeps its style"];
+        [self assert:(([ThemeRegistry hasRole:"_note"]) == false) message:"a top-level note is not a role"];
+        [ThemeRegistry loadFromString:[self themeJson]];
+        [self assert:([ThemeRegistry defaultFont] == "") message:"a theme without the entry clears it"];
+        [ThemeRegistry setDefaultFont:path];
+        [self assert:([ThemeRegistry defaultFont] == path) message:"setDefaultFont: sets it"];
+        [ThemeRegistry clearStyles];
+        [self assert:([ThemeRegistry defaultFont] == "") message:"clearStyles puts the built-in font back"];
+        [File delete:path];
+    }
+}

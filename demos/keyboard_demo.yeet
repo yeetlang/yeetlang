@@ -1,0 +1,254 @@
+import Yeet.Graphics.UI: RenderContext, TextInput, UIElement, UIEvent, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Keyboard Demo — Yeet v0.100.4
+//
+// Exercises [win onKey:@(UIEvent)event with:<...> do:{...}]:
+//   · Type any letter/number — displayed on screen
+//   · Backspace — deletes last character
+//   · Return — submits text, clears input
+//   · Escape or Q — closes window
+//   · Arrow keys — move a cursor block
+//
+// Plus a stdlib TextInput at the bottom: click it to focus, and its onChange
+// fires LIVE on every keystroke/delete — contrast with the hand-rolled onKey
+// buffer above. (While the field is focused it consumes keys; click away to
+// drive the manual buffer again.)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Text input display ────────────────────────────────────────────────────────
+// A handler that runs later holds a read-only copy of an Array it captures, so state a
+// handler changes lives in a small object instead (objects are shared, not copied).
+class StrCell {
+    String v = "";
+}
+
+class InputDisplay <UIElement> {
+    String text;
+    String prompt;
+
+    - init {
+        self.text   = "";
+        self.prompt = "Type something...";
+    }
+
+    - (void) setText:(String)t {
+        self.text = t;
+        [self markDirty];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+
+        [ctx fillRect:0 y:0 width:w height:h color:"#16213e"];
+        [ctx drawRect:0 y:0 width:w height:h color:"#304060"];
+
+        String display = self.text;
+        String color   = "#e8e8f0";
+        if (display == "") {
+            display = self.prompt;
+            color   = "#445566";
+        }
+
+        String withCursor = (display ++ "█");
+        [ctx drawText:withCursor x:16 y:h/2 + 8 size:18 color:color];
+    }
+}
+
+// ── Log of submitted lines ────────────────────────────────────────────────────
+class LogDisplay <UIElement> {
+    Array lines;
+    Int maxLines;
+
+    - init {
+        self.lines    = [Array initWithType:String];
+        self.maxLines = 8;
+    }
+
+    - (void) addLine:(String)line {
+        [self.lines append:line];
+        if ([self.lines count] > self.maxLines) {
+            [self.lines removeAt:0];
+        }
+        [self markDirty];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        Int w  = self.frameWidth;
+        Int h  = self.frameHeight;
+        Int lh = h / self.maxLines;
+
+        [ctx fillRect:0 y:0 width:w height:h color:"#0d0d1a"];
+
+        Int i = 0;
+        until (i >= [self.lines count]) {
+            String line = [self.lines at:i];
+            Int y = i * lh + lh / 2 + 6;
+            [ctx drawText:line x:16 y:y size:14 color:"#4a8a6a"];
+            i = i + 1;
+        }
+    }
+}
+
+// ── Cursor block — moves with arrow keys ──────────────────────────────────────
+class CursorBlock <UIElement> {
+    Int cx;
+    Int cy;
+
+    - init {
+        self.cx = 5;
+        self.cy = 5;
+    }
+
+    - (void) moveUp    {
+        if (self.cy > 0)  {
+            self.cy = self.cy - 1;
+        }
+        [self markDirty];
+    }
+    - (void) moveDown  {
+        if (self.cy < 9)  {
+            self.cy = self.cy + 1;
+        }
+        [self markDirty];
+    }
+    - (void) moveLeft  {
+        if (self.cx > 0)  {
+            self.cx = self.cx - 1;
+        }
+        [self markDirty];
+    }
+    - (void) moveRight {
+        if (self.cx < 9)  {
+            self.cx = self.cx + 1;
+        }
+        [self markDirty];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        Int w  = self.frameWidth;
+        Int h  = self.frameHeight;
+        Int cw = w / 10;
+        Int ch = h / 10;
+
+        [ctx fillRect:0 y:0 width:w height:h color:"#0a1428"];
+
+        Int gi = 0;
+        until (gi <= 10) {
+            [ctx drawLine:gi*cw y:0 toX:gi*cw toY:h color:"#1a2a3a"];
+            [ctx drawLine:0 y:gi*ch toX:w toY:gi*ch color:"#1a2a3a"];
+            gi = gi + 1;
+        }
+
+        Int bx = self.cx * cw;
+        Int by = self.cy * ch;
+        [ctx fillRect:bx y:by width:cw height:ch color:"#e94560"];
+        [ctx drawText:"+" x:bx + cw/2 y:by + ch/2 + 5 size:12 color:"#ffffff" align:1];
+    }
+}
+
+// ── Status bar — renamed from StatusBar to avoid collision with stdlib widget ──
+class DemoStatusBar <UIElement> {
+    String text;
+
+    - init {
+        self.text = "Esc/Q: quit  ·  Return: submit  ·  Arrows: move cursor";
+    }
+    - (void) setText:(String)t {
+        self.text = t;
+        [self markDirty];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#111927"];
+        [ctx drawText:self.text x:self.frameWidth/2 y:self.frameHeight/2 + 5 size:11 color:"#445566" align:1];
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Window win = [Window initWithTitle:"Keyboard Demo — Yeet v0.100.4" width:640 height:600];
+        [win setBackground:"#0d0d1a"];
+
+        InputDisplay input  = [InputDisplay  init];
+        LogDisplay log    = [LogDisplay    init];
+        CursorBlock cursor = [CursorBlock   init];
+        DemoStatusBar status = [DemoStatusBar init];
+
+        [win addChild:input  atX:0   y:0   width:640 height:60];
+        [win addChild:log    atX:0   y:60  width:320 height:400];
+        [win addChild:cursor atX:320 y:60  width:320 height:400];
+        [win addChild:status atX:0   y:460 width:640 height:40];
+
+        // Stdlib TextInput with LIVE onChange — fires on every edit, no manual buffer.
+        TextInput liveField = [TextInput initWithPlaceholder:"stdlib TextInput — click to focus, type; onChange fires live"];
+        [liveField onChange:@(UIEvent)ev with:<status> do:{
+            [status setText:("stdlib field (live onChange): " ++ ev.stringValue)];
+        }];
+        [win addChild:liveField atX:20 y:512 width:600 height:34];
+
+        // Single-element array so the closure can mutate the input buffer
+        StrCell buf = [StrCell init];
+
+        [win onKey:@(UIEvent)event with:<win, buf, log, input, status, cursor> do:{
+            String key = event.stringValue;
+
+            // Quit
+            if (key == "Escape" || key == "q") {
+                [win close];
+            }
+
+            // Submit on Return
+            if (key == "Return") {
+                String text = buf.v;
+                if (text != "") {
+                    [log addLine:text];
+                    buf.v = "";
+                    [input setText:""];
+                    [status setText:("Submitted: " ++ text)];
+                }
+            }
+
+            // Backspace
+            if (key == "Backspace") {
+                String btext = buf.v;
+                if ([btext length] > 0) {
+                    Int newLen = [btext length] - 1;
+                    String trimmed = [btext substring:0 length:newLen];
+                    buf.v = trimmed;
+                    [input setText:trimmed];
+                }
+            }
+
+            // Arrow keys — move the cursor block
+            if (key == "Up")    {
+                [cursor moveUp];
+            }
+            if (key == "Down")  {
+                [cursor moveDown];
+            }
+            if (key == "Left")  {
+                [cursor moveLeft];
+            }
+            if (key == "Right") {
+                [cursor moveRight];
+            }
+
+            // Printable single characters — add to buffer
+            if ([key length] == 1) {
+                String cur = buf.v;
+                if ([cur length] < 40) {
+                    String next = (cur ++ key);
+                    buf.v = next;
+                    [input setText:next];
+                }
+            }
+        }];
+
+        [out writeLine:"Keyboard demo running. Type, use arrows, press Return, Esc/Q to quit."];
+        [win run];
+    }
+}

@@ -1,0 +1,14 @@
+# Scorecard fixture — python.scalar_call_loop. The Python twin of arithmetic.scalar_call_loop:
+# one function call per iteration. @N@ is substituted.
+def step(total, i):
+    return (total + i * 7) % 1000003
+
+
+def main():
+    total = 0
+    for i in range(@N@):
+        total = step(total, i)
+    print(f"loop {total}")
+
+
+main()

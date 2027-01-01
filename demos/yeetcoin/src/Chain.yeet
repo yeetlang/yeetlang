@@ -1,0 +1,69 @@
+// Chain — the ledger of minted blocks, SERIALIZED and homed on main. Every block is kept as one
+// line "index|prev|payload|nonce|hash|zeros|nibble|finder|ms|hashes" (a value: it crosses lanes
+// and feeds the Verifiers without a block class). The genesis hash is 64 zeros.
+class Chain {
+    Array#String blocks;
+    Int tampered = 0;
+
+    - init {
+        self.blocks = @[];
+    }
+
+    - (Int) height {
+        return [self.blocks count];
+    }
+
+    - (String) tipHash {
+        if ([self.blocks count] == 0) {
+            return ["0" repeat:64];
+        }
+        return [Chain field:[self.blocks at:([self.blocks count] - 1)] at:4];
+    }
+
+    - (void) append:(Int)index prev:(String)prev payload:(String)payload nonce:(Int)nonce hash:(String)hash zeros:(Int)zeros nibble:(Int)nibble finder:(String)finder ms:(Int)ms hashes:(Int)hashes {
+        [self.blocks append:$"{index}|{prev}|{payload}|{nonce}|{hash}|{zeros}|{nibble}|{finder}|{ms}|{hashes}"];
+    }
+
+    // --tamper: rewrite one block's payload after the fact; the audit must catch it.
+    - (void) tamperBlock:(Int)index {
+        if (index < 0 || index >= [self.blocks count]) {
+            return;
+        }
+        Array parts = [[self.blocks at:index] split:"|"];
+        [parts set:2 to:"stolen"];
+        [self.blocks set:index to:[String join:parts separator:"|"]];
+        self.tampered = self.tampered + 1;
+    }
+
+    - (Array#String) lines {
+        return self.blocks;
+    }
+    - (String) blockAt:(Int)i {
+        return [self.blocks at:i];
+    }
+
+    + (String) field:(String)line at:(Int)i {
+        return [[line split:"|"] at:i];
+    }
+    // A numeric field of a chain line; a non-number there is a corrupt line, not a 0.
+    + (Int) intField:(String)line at:(Int)i {
+        const n = [[Chain field:line at:i] toInt];
+        guard (n != null) else {
+            throw [Exception initWithMessage:$"corrupt chain line: field {i} of '{line}' is not a number"];
+        }
+        return n;
+    }
+
+    // "#12  nonce 48213  00003f1a…  miner-3  412 ms  61k hashes" — one HUD row.
+    + (String) describe:(String)line {
+        Int idx = [Chain intField:line at:0];
+        Int nonce = [Chain intField:line at:3];
+        String h = [[Chain field:line at:4] substring:0 length:12];
+        String finder = [Chain field:line at:7];
+        Int ms = [Chain intField:line at:8];
+        Int kh = [Chain intField:line at:9] / 1000;
+        Int z = [Chain intField:line at:5];
+        Int nb = [Chain intField:line at:6];
+        return $"  #{idx}  {h}…  nonce {nonce}  {finder}  {ms} ms  {kh}k hashes  @ {z}:{nb}";
+    }
+}

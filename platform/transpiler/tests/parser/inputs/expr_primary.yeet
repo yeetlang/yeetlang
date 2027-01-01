@@ -1,0 +1,19 @@
+class Prim {
+    - (Int) f {
+        Int a = 42;
+        Float b = 3.14;
+        String c = "hi";
+        Bool d = true;
+        Bool e = false;
+        Animal g = null;
+        Int h = x;
+        Int i = self.count;
+        Int j = obj.?value;
+        Animal k = Animal;
+        Int l = (1 + 2);
+        Array arr = @[1, 2, 3];
+        Array empty = @[];
+        Array one = @[self];
+        return a;
+    }
+}

@@ -1,0 +1,21 @@
+// Bandolier Stage-2 — MySQL migrated (static connect + MySQLDB + MySQLRow).
+// Pure-socket client (no system lib; deps yeet_core/bytes/data). connect() THROWS
+// MySQLException on a refused TCP connection (null-safety follow-up 5: it used to
+// return nullptr and only throw once a link was up), so port 1 gives a deterministic
+// throw -> catch. Proves routing + build/link; a real query path needs a live DB.
+// Negative control: drop routing -> MySQL ctor tripwire.
+// Expected output:  mysql-ok-no-conn
+import Yeet.Database.MySQL: MySQL, MySQLDB, MySQLException;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        try {
+            MySQLDB db = [MySQL connect:"127.0.0.1" port:1 database:"x" user:"y" password:"z"];
+            [out writeLine:"connected"];
+            [db close];
+        } catch:(MySQLException)e {
+            [out writeLine:"mysql-ok-no-conn"];
+        }
+    }
+}

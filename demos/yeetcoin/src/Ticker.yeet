@@ -1,0 +1,28 @@
+import Yeet.Foundation.Timer: TimerHandler;
+import YeetCoin: Mint;
+
+// Ticker — redraws the HUD every interval while the Mint works (main; a TimerHandler on the loop),
+// and is the program's ROOT: the timer registry owns the Ticker, the Ticker owns the Mint. Finding
+// (2026-10-26): without it, the Mint's only owner was main's local — after main returned, the
+// continuation's strong capture carried it from round to round, but `roundDone:` crosses a lane
+// under YEET_LANES as a WEAK post to the serialized Mint, and by the time main drained it the Mint
+// was gone: the send was silently dropped and the program exited with nothing minted. A
+// loop-pumped program needs an owner that outlives main; --quiet keeps the root, drops the drawing.
+// (Ruled 2026-10-27: such a send is a message sent to null — it now raises NullReferenceException on
+// the home lane and the drain reports it, so the failure is loud.)
+class Ticker : TimerHandler {
+    Mint mint;
+    Bool quiet = false;
+    - initWithMint:(Mint)m quiet:(Bool)q {
+        self.mint = m;
+        self.quiet = q;
+    }
+    - (Bool) isQuiet {
+        return self.quiet;
+    }
+    - (void) onTick {
+        if (!self.quiet && ![self.mint isDone]) {
+            [self.mint draw];
+        }
+    }
+}

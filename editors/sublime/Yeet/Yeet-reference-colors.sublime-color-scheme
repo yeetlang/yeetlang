@@ -1,0 +1,35 @@
+{
+    // Repaints Yeet *reference* scopes so they match how your theme already
+    // colors definitions. References must live outside `entity.name` (Sublime
+    // indexes everything under entity.name as a definition), which strips their
+    // color — these two rules put it back by mirroring the definition scopes.
+    //
+    // HOW TO APPLY (does NOT modify your theme):
+    //   Preferences -> Customize Color Scheme
+    //   Paste the two objects below into the "rules": [ ... ] array, save.
+    //
+    // Set each foreground to the SAME value your scheme uses for the matching
+    // definition scope, so references look identical to definitions:
+    //   support.class.reference.yeet      <- copy from  entity.name.class     (the `App` brown)
+    //   variable.function.reference.yeet  <- copy from  entity.name.function  (the `main` color)
+    // The estimates below are placeholders — replace them with your exact values.
+    "name": "Yeet Reference Colors",
+    "rules": [
+        {
+            // class / type references: [OS ...], type annotations, etc.
+            // Set this to the SAME foreground your scheme uses for
+            // entity.name.class (the brown on `App`). Estimate below — adjust.
+            "name": "Yeet type/class reference",
+            "scope": "support.class.reference.yeet",
+            "foreground": "#C9A26D"
+        },
+        {
+            // method-call selectors: environment:, setGap:, init, etc.
+            // Match your theme's entity.name.function styling (color + weight).
+            "name": "Yeet method-call selector",
+            "scope": "variable.function.reference.yeet",
+            "foreground": "#FFFFFF",
+            "font_style": "bold"
+        }
+    ]
+}

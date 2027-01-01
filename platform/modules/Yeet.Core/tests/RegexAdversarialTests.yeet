@@ -1,0 +1,250 @@
+// ── RegexAdversarialTests ─────────────────────────────────────────────────────
+// [String matches:] from the attacker's side, at the Yeet level (project "Sieve",
+// ). The C++ suites prove the engine; this file proves what a Yeet
+// program sees when the pattern or the subject is hostile: every outcome is a
+// result or a catchable Exception, nothing hangs, nothing crashes, and the
+// program carries on. Wall-clock bounds are generous (the measurements are
+// milliseconds) so a loaded CI box cannot flake them.
+
+import Yeet.Foundation.Time: Date;
+
+class RegexAdversarialTests : YeetTest {
+
+    // ── helpers ──────────────────────────────────────────────────────────────
+
+    - (Int) millisFor:(String)subject pattern:(String)pattern {
+        Int t0 = [Date monotonicMicros];
+        const _ = [subject matches:pattern];
+        return ([Date monotonicMicros] - t0) / 1000;
+    }
+
+    - (String) messageFor:(String)subject pattern:(String)pattern {
+        String msg = "";
+        try { const _ = [subject matches:pattern]; } catch:(Exception)e { msg = e.message; }
+        return msg;
+    }
+
+    // ── the published evil regexes, on subjects a backtracker never finishes ──
+
+    // The limits here are wall-clock, measured in an unoptimised test build while the
+    // rest of the gate runs. They were 500 ms; the slowest case takes about 160 ms on a
+    // quiet machine, and a build on a busy one
+    // went over. What the test proves does not need a tight number — a backtracking
+    // engine does not finish these subjects at all — so the limit is 5 s.
+    - (void) testEvilRegexesFinishInMilliseconds {
+        String aaa = ["a" repeat:20000];
+        String abab = ["ab" repeat:10000];
+        String words = ["word " repeat:4000];
+        [self assert:(([self millisFor:(aaa ++ "c") pattern:"/(a+)+b/"]) < 5000) message:"(a+)+b on 20 KB"];
+        [self assert:(([self millisFor:(aaa ++ "!") pattern:"/(a+)+$/"]) < 5000) message:"(a+)+$ on 20 KB"];
+        [self assert:(([self millisFor:(aaa ++ "!") pattern:"/([a-zA-Z]+)*/"]) < 5000) message:"([a-zA-Z]+)* on 20 KB"];
+        [self assert:(([self millisFor:(aaa ++ "!") pattern:"/(a|aa)+/"]) < 5000) message:"(a|aa)+ on 20 KB"];
+        [self assert:(([self millisFor:(aaa ++ "!") pattern:"/(a|a?)+/"]) < 5000) message:"(a|a?)+ on 20 KB"];
+        [self assert:(([self millisFor:aaa pattern:"/(.*a){11}/"]) < 5000) message:"(.*a){11} on 20 KB"];
+        [self assert:(([self millisFor:(words ++ "!") pattern:"/^(\\w+\\s?)*$/"]) < 5000) message:"^(\\w+\\s?)*$ on 20 KB"];
+        [self assert:(([self millisFor:(abab ++ "d") pattern:"/(a|b|ab)*c/"]) < 5000) message:"(a|b|ab)*c on 20 KB"];
+        [self assert:(([self millisFor:(aaa ++ "c") pattern:"/((a+)+)+b/"]) < 5000) message:"((a+)+)+b on 20 KB"];
+        [self assert:(([self millisFor:(aaa ++ "c") pattern:"/(a*)*b/"]) < 5000) message:"(a*)*b on 20 KB"];
+        [self assert:(([self millisFor:(aaa ++ "!") pattern:"/^[a-zA-Z0-9]+([._-]?[a-zA-Z0-9]+)*@[a-zA-Z0-9]+([._-]?[a-zA-Z0-9]+)*\\.[a-zA-Z]{2,}$/"]) < 5000) message:"the ReDoS e-mail validator on 20 KB"];
+    }
+
+    - (void) testEvilRegexIsLinearNotExponential {
+        // Doubling the input should roughly double the time. A backtracker
+        // doubles it every two characters; here 8 KB and 64 KB must be within a
+        // wide factor of each other (8× the size, allow 40×).
+        String small = ["a" repeat:8192] ++ "c";
+        String big = ["a" repeat:65536] ++ "c";
+        Int tSmall = [self millisFor:small pattern:"/(a+)+b/"];
+        Int tBig = [self millisFor:big pattern:"/(a+)+b/"];
+        if (tSmall < 1) { tSmall = 1; }
+        [self assert:(tBig <= (tSmall * 40)) message:"8× the input is not more than 40× the time"];
+        [self assert:(tBig < 20000) message:"64 KB of the worst subject finishes far short of a hang"];
+    }
+
+    - (void) testTheMatchingSubjectIsNoSlowerThanTheFailingOne {
+        String ok = ["a" repeat:30000] ++ "b";
+        String bad = ["a" repeat:30000] ++ "c";
+        MatchResult r = [ok matches:"/(a+)+b/"];
+        [self assert:((r.count) == 1) message:"the match is found"];
+        [self assert:(([r.matches get:0].end) == 30001) message:"...and is the whole subject"];
+        [self assert:(([self millisFor:bad pattern:"/(a+)+b/"]) < 5000) message:"the failing subject is as fast"];
+    }
+
+    // ── the constructs that would make it slow are refused, by name ──────────
+
+    - (void) testRefusalsNameTheConstructAndTheRemedy {
+        String m1 = [self messageFor:"aa" pattern:"/(a)\\1/"];
+        [self assert:([m1 contains:"backreferences (\\1)"]) message:"a numbered backreference"];
+        [self assert:([m1 contains:"linear time"]) message:"...says why"];
+        [self assert:([m1 contains:"compare the captures in Yeet"]) message:"...and what to do instead"];
+        [self assert:([[self messageFor:"a" pattern:"/\\k<n>/"] contains:"backreferences (\\k<n>)"]) message:"a named backreference"];
+        [self assert:([[self messageFor:"ab" pattern:"/a(?=b)/"] contains:"lookaround ((?=…))"]) message:"lookahead"];
+        [self assert:([[self messageFor:"ab" pattern:"/a(?!b)/"] contains:"lookaround ((?!…))"]) message:"negative lookahead"];
+        [self assert:([[self messageFor:"ab" pattern:"/(?<=a)b/"] contains:"lookaround ((?<=…))"]) message:"lookbehind"];
+        [self assert:([[self messageFor:"ab" pattern:"/(?<!a)b/"] contains:"lookaround ((?<!…))"]) message:"negative lookbehind"];
+        [self assert:([[self messageFor:"a" pattern:"/(?<n>a)/"] contains:"named groups"]) message:"a named group is a Regex error naming it"];
+        [self assert:([[self messageFor:"a" pattern:"/(?>a)/"] contains:"atomic groups"]) message:"an atomic group"];
+        [self assert:([[self messageFor:"a" pattern:"/a++/"] contains:"nothing to repeat"]) message:"a possessive quantifier"];
+        [self assert:([[self messageFor:"a" pattern:"/a**/"] contains:"(?:a*)"]) message:"a stacked quantifier, with the grouping hint"];
+    }
+
+    - (void) testResourceLimitsAreRefusedWithTheSize {
+        String m1 = [self messageFor:"x" pattern:"/(?:a{1000}){1000}/"];
+        [self assert:([m1 contains:"pattern too large after expansion"]) message:"the program cap"];
+        [self assert:([m1 contains:"1000003 instructions"]) message:"...with the size"];
+        String m2 = [self messageFor:"x" pattern:"/a{1001}/"];
+        [self assert:([m2 contains:"repeat count too large (a{1001})"]) message:"the repeat cap"];
+        [self assert:([m2 contains:"1000"]) message:"...names the limit"];
+        [self assert:([[self messageFor:"x" pattern:"/a{99999999999999999999}/"] contains:"repeat count too large"]) message:"an overflowing count"];
+        String m3 = [self messageFor:"x" pattern:(["(a)" repeat:1100])];
+        [self assert:([m3 contains:"thread-state entries"]) message:"the state cap: 1100 capture groups"];
+        [self assert:([m3 contains:"(?:…)"]) message:"...with the remedy"];
+        String deep = ["(?:" repeat:1001] ++ "a" ++ [")" repeat:1001];
+        [self assert:([[self messageFor:"a" pattern:deep] contains:"nests groups deeper than 1000"]) message:"the nesting cap"];
+    }
+
+    - (void) testARefusedPatternNeverReadsTheSubject {
+        String huge = ["a" repeat:4000000];   // 4 MB
+        Int t0 = [Date monotonicMicros];
+        String m = [self messageFor:huge pattern:"/(a)\\1/"];
+        Int ms = ([Date monotonicMicros] - t0) / 1000;
+        [self assert:([m contains:"backreferences"]) message:"refused"];
+        [self assert:(ms < 200) message:"...before the 4 MB subject was looked at"];
+        t0 = [Date monotonicMicros];
+        m = [self messageFor:huge pattern:"/(?:a{1000}){1000}/"];
+        ms = ([Date monotonicMicros] - t0) / 1000;
+        [self assert:([m contains:"too large"]) message:"refused by size"];
+        [self assert:(ms < 200) message:"...before the subject was looked at"];
+    }
+
+    // ── the pattern is user input ────────────────────────────────────────────
+
+    - (void) testUserControlledPatternIsEitherAResultOrAnException {
+        // A server that builds a pattern from a request: whatever arrives, the
+        // call returns or throws Exception, and the next call works.
+        Array#String hostile = @["(", ")", "[", "*", "a{", "a{1,", "\\", "(?", "(?<", "\\k<", "\\1", "(?=", "a**", "[z-a]",
+                                 "(a+)+$", "x{99999999999}", "(?:a{1000}){1000}", "/a/zz", "/", "//", "", "]", "}", "\\x", "\\u12",
+                                 "[\\u00e9]", "(?i)a", "\\c", "\\01", "a{2,1}", "(((((((((((((((((((a)))))))))))))))))))", "\\b*", "^*"];
+        Int outcomes = 0;
+        String s = ["ab1" repeat:1000];
+        [hostile forEach:@(String)p with:<outcomes, s> do:{
+            try { const _ = [s matches:p]; outcomes = outcomes + 1; }
+            catch:(Exception)e { outcomes = outcomes + 1; }
+        }];
+        [self assert:(outcomes == [hostile count]) message:"every hostile pattern came back as a result or an Exception"];
+        [self assert:((["abc 123" matches:"/[0-9]+/"].count) == 1) message:"and the engine is fine afterwards"];
+    }
+
+    - (void) testAnInjectedPatternCannotEscapeIntoFlags {
+        // The C7 rule: the delimited form needs a real closing slash and only i/m
+        // after it. A user value spliced into "/…/" cannot smuggle in flags or
+        // truncate the pattern.
+        String user = "a/i";                          // tries to close the pattern early and add a flag
+        String pat = "/^" ++ user ++ "$/";             // "/^a/i$/" — the last slash is followed by nothing: delimited, no flags
+        [self assert:(((["^a/i$" matches:pat]).count) == 0) message:"the pattern is ^a/i$ anchored"];
+        [self assert:(((["a/i" matches:pat]).count) == 1) message:"...and matches exactly a/i"];
+        [self assert:(((["A/I" matches:pat]).count) == 0) message:"...case-sensitively: no flag was injected"];
+        String user2 = "x/m";
+        String pat2 = "/" ++ user2 ++ "/";             // "/x/m/": the LAST slash closes it, so the pattern is x/m and there are no flags
+        [self assert:(((["x/m" matches:pat2]).count) == 1) message:"an inner slash stays in the pattern"];
+        [self assert:(((["x\nm" matches:pat2]).count) == 0) message:"...and the m was not a flag"];
+    }
+
+    // ── hostile bytes in the subject ─────────────────────────────────────────
+
+    - (void) testNulAndHighBytesInSubjectAndPattern {
+        String nul = "a\x00b\x00";
+        [self assert:((([nul matches:"/\\x00/"]).count) == 2) message:"NUL bytes are matched as bytes"];
+        [self assert:((([nul matches:"/a\x00b/"]).count) == 1) message:"a NUL inside the pattern is a literal byte"];
+        String hi = "\xFF\x80\xC3\xA9";
+        [self assert:((([hi matches:"/./"]).count) == 4) message:". matches each byte, invalid UTF-8 included"];
+        [self assert:((([hi matches:"/[\\x80-\\xFF]/"]).count) == 4) message:"a high-byte range"];
+        [self assert:((([hi matches:"/\xC3\xA9/"]).count) == 1) message:"a two-byte literal matches its two bytes"];
+        [self assert:((([hi matches:"/\\xff/"]).count) == 1) message:"\\xHH is case-insensitive in its hex digits"];
+    }
+
+    - (void) testEveryByteValueRoundTrips {
+        Bytes all = [Bytes empty];
+        repeat 256 as i { [all appendByte:i]; }
+        String s = [all toString];
+        [self assert:([s length] == 256) message:"256 bytes"];
+        [self assert:((([s matches:"/[\\x00-\\xFF]/"]).count) == 256) message:"the full byte range matches every byte"];
+        [self assert:((([s matches:"/./"]).count) == 254) message:". matches all but \\n and \\r"];
+        [self assert:((([s matches:"/\\w/"]).count) == 63) message:"\\w is [A-Za-z0-9_]: 63 bytes"];
+        [self assert:((([s matches:"/\\d/"]).count) == 10) message:"\\d is ten bytes"];
+        [self assert:((([s matches:"/\\s/"]).count) == 6) message:"\\s is six bytes"];
+        [self assert:((([s matches:"/[^\\x00-\\x7F]/"]).count) == 128) message:"the high half"];
+        MatchResult r = [s matches:"/\\x41/"];
+        [self assert:(((r.count) == 1) && (([r.matches get:0].start) == 65)) message:"\\x41 is at offset 65"];
+    }
+
+    - (void) testEmptyPatternAndEmptySubjectAreBounded {
+        String s = ["a" repeat:50000];
+        [self assert:((([s matches:"//"]).count) == 50001) message:"the empty pattern: one empty match per position"];
+        [self assert:((([s matches:"/a*/"]).count) == 2) message:"a* on a run of a: the run, then the empty match at the end"];
+        [self assert:(((["" matches:"//"]).count) == 1) message:"empty on empty"];
+        [self assert:(((["" matches:"/a/"]).count) == 0) message:"nothing in nothing"];
+        [self assert:(((["" matches:"/^$/"]).count) == 1) message:"^$ on empty"];
+    }
+
+    - (void) testVeryLargeSubjectsAndManyMatches {
+        // Correctness (the match counts) is exact and never flakes. The *timing*
+        // claims are relative, like testEvilRegexIsLinearNotExponential: 10× the
+        // work must cost on the order of 10× the time, not 100× (quadratic). A
+        // loaded box slows both measurements together, so the ratio holds where a
+        // bare wall-clock bound wobbles across a long build. The absolute bounds
+        // are anti-hang backstops only, with large margin — not throughput scoring
+        // (that belongs in a separate profiling suite that scores, never throws).
+
+        // ── many matches: marshalling scales with the match count ──
+        String few  = ["0123456789 " repeat:2000];    //  22 KB →  2 000 matches
+        String many = ["0123456789 " repeat:20000];   // 220 KB → 20 000 matches
+        [self assert:((([few  matches:"/[0-9]+/"]).count) == 2000)  message:"2 000 matches from a 22 KB subject"];
+        [self assert:((([many matches:"/[0-9]+/"]).count) == 20000) message:"20 000 matches from a 220 KB subject"];
+        Int tFew  = [self millisFor:few  pattern:"/[0-9]+/"];
+        Int tMany = [self millisFor:many pattern:"/[0-9]+/"];
+        if (tFew < 1) { tFew = 1; }
+        [self assert:(tMany <= (tFew * 40)) message:"10× the matches is not more than 40× the marshalling time (linear, not quadratic)"];
+        [self assert:(tMany < 8000) message:"...and 20 000 matches finish far short of a hang"];
+
+        // ── a large subject: the scan scales with the subject size ──
+        String small = ["0123456789 " repeat:20000];   // 220 KB
+        String big   = ["0123456789 " repeat:200000];  // 2.2 MB, one anchored match
+        [self assert:((([big matches:"/^[0-9]+/"]).count) == 1) message:"an anchored pattern on 2 MB finds one match"];
+        [self assert:(((([big matches:"/x/"]).count) == 0))     message:"a miss on 2 MB finds none"];
+        Int tSmall = [self millisFor:small pattern:"/^[0-9]+/"];
+        Int tBig   = [self millisFor:big   pattern:"/^[0-9]+/"];
+        if (tSmall < 1) { tSmall = 1; }
+        [self assert:(tBig <= (tSmall * 40)) message:"10× the subject is not more than 40× the scan time (linear, not quadratic)"];
+        [self assert:(tBig < 30000) message:"...and a 2 MB scan finishes far short of a hang"];
+    }
+
+    // ── the features the tree never used, from Yeet ──────────────────────────
+
+    - (void) testAlternationNonCapturingLazyAndClassEscapes {
+        MatchResult alt = ["cat dog bird" matches:"/dog|bird|cat/"];
+        [self assert:((alt.count) == 3) message:"alternation finds all three"];
+        [self assert:(([alt.matches get:0].value) == "cat") message:"...leftmost first"];
+        MatchResult pri = ["ab" matches:"/a|ab/"];
+        [self assert:(([pri.matches get:0].value) == "a") message:"alternation is leftmost-first, not longest"];
+        MatchResult nc = ["ababx" matches:"/(?:ab)+/"];
+        [self assert:(((nc.count) == 1) && (([[nc.matches get:0].groups count]) == 0)) message:"(?:…) captures nothing"];
+        MatchResult lazy = ["<a><b>" matches:"/<.+?>/"];
+        [self assert:(((lazy.count) == 2) && (([lazy.matches get:0].value) == "<a>")) message:"lazy +? takes the shortest"];
+        MatchResult greedy = ["<a><b>" matches:"/<.+>/"];
+        [self assert:(((greedy.count) == 1) && (([greedy.matches get:0].value) == "<a><b>")) message:"greedy + takes the longest"];
+        [self assert:(((["a1 b22 c333" matches:"/\\d+/"]).count) == 3) message:"\\d"];
+        [self assert:(((["hello_world foo" matches:"/\\w+/"]).count) == 2) message:"\\w"];
+        [self assert:(((["a\tb c" matches:"/\\s/"]).count) == 2) message:"\\s"];
+        [self assert:(((["cat concat" matches:"/\\bcat\\b/"]).count) == 1) message:"\\b"];
+        [self assert:(((["cat concat" matches:"/\\Bcat/"]).count) == 1) message:"\\B"];
+        [self assert:(((["ab" matches:"/[^\\W]/"]).count) == 2) message:"a class escape inside a class, negated"];
+        MatchResult opt = ["b" matches:"/(a)?(b)/"];
+        [self assert:(([[opt.matches get:0].groups get:0]) == "") message:"a group that did not take part is the empty string"];
+        [self assert:(([[opt.matches get:0].groups get:1]) == "b") message:"...and the one that did is its text"];
+        [self assert:(((["a\r\nb" matches:"/^b/m"]).count) == 1) message:"m: ^ after \\r\\n"];
+        [self assert:(((["a\rb" matches:"/a$/m"]).count) == 1) message:"m: $ before \\r"];
+        [self assert:(((["a\nb" matches:"/a.b/"]).count) == 0) message:". does not cross a newline"];
+        [self assert:(((["a\nb" matches:"/a[^x]b/"]).count) == 1) message:"...but a negated class does"];
+    }
+}

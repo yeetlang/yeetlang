@@ -1,0 +1,54 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Graphics.UI: RenderContext, UIClickable, UIControl, UIEvent, Window;
+
+class MyButton : UIControl <UIClickable> {
+    String label;
+    Bool pressed;
+
+    - initWithLabel:(String)label {
+        self.label = label;
+        self.pressed = false;
+    }
+
+    - (void) onClick:(UIEvent)event {
+        self.pressed = true;
+        [ControlBus publish:"btn.clicked" payload:self.label];
+    }
+
+    - (void) onHover:(UIEvent)event {
+        ConsoleStream out = [Console stdout];
+        if (event.topic == "hover") {
+            [out writeLine:("Hover: " ++ self.label)];
+        }
+    }
+
+    - (void) render:(RenderContext)ctx {
+        String color = "#0f3460";
+        if (self.pressed) {
+            color = "#e94560";
+        }
+        [ctx fillRect:0 y:0 width:200 height:60 color:color];
+    }
+}
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"UI Protocol Test" width:640 height:480];
+        [win setBackground:"#1a1a2e"];
+
+        MyButton btn = [MyButton initWithLabel:"Click Me"];
+        [win addChild:btn atX:40 y:40 width:200 height:60];
+
+        MyButton btn2 = [MyButton initWithLabel:"Also Click Me"];
+        [win addChild:btn2 atX:280 y:40 width:200 height:60];
+
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<win> do:{
+            ConsoleStream out = [Console stdout];
+            if (msg.key == "btn.clicked") {
+                [out writeLine:("Button clicked: " ++ msg.payload)];
+            }
+        }];
+
+        [win run];
+    }
+}

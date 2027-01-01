@@ -1,0 +1,43 @@
+class BitwiseTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        const a = 0xFF;
+        const b = 0x0F;
+
+        const andResult  = a & b;       // 15
+        const orResult   = a | b;       // 255
+        const xorResult  = a ^ b;       // 240
+        const notResult  = ~b;          // -16 (two's complement)
+        const leftShift  = 1 << 3;      // 8
+        const rightShift = 0xFF >> 4;   // 15
+
+        [__sb appendLine:([andResult  toString])];
+        [__sb appendLine:([orResult   toString])];
+        [__sb appendLine:([xorResult  toString])];
+        [__sb appendLine:([notResult  toString])];
+        [__sb appendLine:([leftShift  toString])];
+        [__sb appendLine:([rightShift toString])];
+
+        // Flag test pattern from MySQL spec
+        const CAP_SSL    = 0x0800;
+        const CAP_PROTO  = 0x0200;
+        const flags      = CAP_SSL | CAP_PROTO;
+        const hasSSL     = flags & CAP_SSL;
+        [__sb appendLine:([hasSSL toString])];
+
+        // XOR auth pattern
+        const h1 = 0xAB;
+        const h2 = 0xCD;
+        const xored = h1 ^ h2;
+        [__sb appendLine:([xored toString])];
+
+        // Shift to build flag
+        const bit11 = 1 << 11;
+        [__sb appendLine:([bit11 toString])];
+
+        [self assert:(([__sb toString]) == "15\n255\n240\n-16\n8\n15\n2048\n102\n2048\n") message:"output matches captured baseline"];
+    }
+}
+

@@ -1,0 +1,16 @@
+// Bandolier Stage-2 — Time module FULLY migrated (static ctors + instance).
+// [Date year:month:day:] (static), [d addDays:] and [d2 format:] (value-form
+// instance) all route via time.manifest.json. Static + value selectors coexist
+// under one routing[Date] through per-entry forms. Deterministic + offline.
+// Expected output: date=
+import Yeet.Foundation.Time: Date;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Date d  = [Date year:2026 month:6 day:1];   // static ctor (routed)
+        Date d2 = [d addDays:30];                     // value instance (routed)
+        String s = [d2 format:"yyyy-MM-dd"];          // value instance (routed)
+        [out writeLine:"date=" ++ s];
+    }
+}

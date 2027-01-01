@@ -1,0 +1,8 @@
+class App {
+    + (void) main {
+        Int x = 1;
+        String s = $"x = {x}, sum = {x + 2}";
+        String t = $"plain";
+        String u = $"braces {{literal}} and {[s length]}";
+    }
+}

@@ -1,0 +1,8 @@
+// Scorecard fixture — cpp.startup. The C++ twin of native.startup: a program that prints one
+// line and exits. The whole run is the measurement. @N@ is substituted.
+#include <cstdio>
+
+int main() {
+    std::printf("loop %lld\n", (long long)@N@LL);
+    return 0;
+}

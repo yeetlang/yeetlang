@@ -1,0 +1,1 @@
+ParseError: `serialized` is no longer a keyword: every class is homed on the lane that created it and calls from other lanes are marshalled to it (Homelane D17) — write `class X` @ L1:1 [IDENTIFIER 'serialized']

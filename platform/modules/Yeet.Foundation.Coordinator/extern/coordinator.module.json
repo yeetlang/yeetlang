@@ -1,0 +1,101 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.Coordinator.",
+  "//2": "exports/routing are generated from the marked header; this stub adds the two closure slots",
+  "//3": "that marks cannot express: `register:usingInvocation:` (an Invocation written inline — a",
+  "//4": "callback_class slot whose base is Core's Invocation and whose method is `run`, so `self` in the",
+  "//5": "body IS the Invocation the Coordinator holds, labels and cancels) and `executeThen:` (the",
+  "//6": "continuation — a callback_class slot on CoordinatorContinuation; `self` is the Coordinator and",
+  "//7": "the bound parameter is the complete InvocationResultSet). Both are keyed in the FOLDED form (the",
+  "//8": "`do:` part folds into the closure). The module exports ONE name: Coordinator. Its result types",
+  "//9": "(InvocationResult, InvocationResultSet) and its unit (Invocation) are Core's, in the prelude.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_foundation_coordinator.h", "sources": ["yeet_foundation_coordinator.cpp"], "lib": "yeet_foundation_coordinator" },
+  "build": { "dependencies": ["yeet_core", "yeet_foundation_controlbus", "yeet_foundation_eventloop"], "system_libraries": ["pthread"], "system_headers": [] },
+  "forms": { "Coordinator": "ptr" },
+  "sugar": [
+    {
+      "//": "Coordinator closure slots (instance-form: {recv} is the shared_ptr<Coordinator>).",
+      "receiver_type": "Coordinator",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "//": "An Invocation written inline. The closure is spelled `@with:<captures> do:{ return <String>; }` —",
+          "//2": "no bound parameter (there is nothing for the Coordinator to bind that `self` is not already; the",
+          "//3": "owner-confirmed legitimate use of the type-less form). Codegen (callback_class, extended for a",
+          "//4": "no-parameter, returning method) lowers the body to `::std::string run() override` on a local",
+          "//5": "Invocation subclass and hands the OBJECT to registerInline, which labels and claims it. The slot",
+          "//6": "is lane: background (the body runs on a worker-pool thread) and async (deferred: captures copied),",
+          "//7": "so the cross-lane capture rule applies — captures must be values or serialized objects.",
+          "selector": "register:usingInvocation:",
+          "description": "Register an Invocation written inline: the string is its label; the body runs on a worker-pool thread when the group executes and returns the unit's String value; `self` inside the body is the Invocation (its label, its isCancelled). Same rules as register:.",
+          "call": "{recv}->registerInline({0}, {1})",
+          "as_string": [0],
+          "closure_args": {
+            "1": {
+              "lane": "background",
+              "async": true,
+              "unbound": true,
+              "callback_class": {
+                "base": "::Yeet::Core::Invocation",
+                "method": "run",
+                "returns": "String",
+                "self_type": "Invocation",
+                "self_expr": "::std::static_pointer_cast<::Yeet::Core::Invocation>(this->shared_from_this())"
+              }
+            }
+          }
+        },
+        {
+          "//": "The continuation: `[c executeThen:@(InvocationResultSet)results with:<self as me> do:{…}]`. Runs",
+          "//2": "exactly once after the join, on the owning Broker's lane, with the COMPLETE set by value. `self`",
+          "//3": "is the Coordinator — the continuation object's coordinator(), a handle over the strongly-held",
+          "//4": "group state (a weak one would lock null for a fire-and-forget group whose handle was dropped).",
+          "//5": "Deferred (captures copied); the body runs on the Broker's lane — the main lane at the dark",
+          "//6": "default, a worker lane under YEET_LANES — hence lane: background for the capture rule.",
+          "selector": "executeThen:",
+          "description": "Launch every registered unit now and run this body exactly once after the join, on the owning Broker's lane, with the complete InvocationResultSet. `self` inside the body is the Coordinator. Throws when the group was already executed.",
+          "call": "{recv}->executeThen({0})",
+          "closure_args": {
+            "0": {
+              "param_type": "InvocationResultSet",
+              "lane": "background",
+              "async": true,
+              "callback_class": {
+                "base": "::Yeet::Foundation::Coordinator::CoordinatorContinuation",
+                "method": "run",
+                "self_type": "Coordinator",
+                "self_expr": "this->coordinator()"
+              }
+            }
+          }
+        },
+        {
+          "//": " (design §7.8): the continuation form with a deadline. `[c executeWithTimeout:200",
+          "//2": "then:@(InvocationResultSet)results with:<…> do:{…}]` — the same continuation, and the group is",
+          "//3": "cancelled (drop-only + token) if its join is not reached in `ms`; `results.timedOut` then reads true.",
+          "selector": "executeWithTimeout:then:",
+          "description": "Launch now with a deadline in milliseconds and run this body exactly once after the join, with the complete InvocationResultSet; if the join is not reached in time the group is cancelled (queued units dropped, running ones finish and keep their outcome) and results.timedOut reads true. `self` inside the body is the Coordinator.",
+          "call": "{recv}->executeWithTimeoutThen({0}, {1})",
+          "param_types": ["Int"],
+          "closure_args": {
+            "1": {
+              "param_type": "InvocationResultSet",
+              "lane": "background",
+              "async": true,
+              "callback_class": {
+                "base": "::Yeet::Foundation::Coordinator::CoordinatorContinuation",
+                "method": "run",
+                "self_type": "Coordinator",
+                "self_expr": "this->coordinator()"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "generated": true,
+  "derive_ptr_nullability": true
+}

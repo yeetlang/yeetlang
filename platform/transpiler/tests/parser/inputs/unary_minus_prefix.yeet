@@ -1,0 +1,9 @@
+// a prefix operator may follow unary minus, as it may follow ! and ~.
+class Neg {
+    - (Int) f:(Int)n {
+        Int a = - -1;
+        Int b = -~n;
+        Int c = 10 - -n;
+        return a + b + c;
+    }
+}

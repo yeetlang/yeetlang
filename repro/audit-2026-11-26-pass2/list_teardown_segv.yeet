@@ -1,0 +1,13 @@
+// yeet:allow-multiclass
+class Node { Node? next; Int v; }
+class Main {
+    + (void) main {
+        Node head = [Node init];
+        Node cur = head;
+        repeat 400000 as i { Node n = [Node init]; cur.next = n; cur = n; }
+        [[Console stdout] writeLine:"built"];
+        head = [Node init];
+        cur = head;
+        [[Console stdout] writeLine:"freed"];
+    }
+}

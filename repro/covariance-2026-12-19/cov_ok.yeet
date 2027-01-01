@@ -1,0 +1,19 @@
+protocol Speaks {
+    - (String) speak
+}
+
+class Dog <Speaks> {
+    - (String) speak { return "woof"; }
+}
+
+class App {
+    + (Array#Speaks) asSpeakers:(Array#Dog)ds {
+        return ds;                          // return covariance crossing
+    }
+
+    + (void) main {
+        Array#Dog dogs = @[[Dog init], [Dog init]];
+        Array#Speaks speakers = dogs;       // decl covariance crossing
+        Array#Speaks more = [App asSpeakers:dogs];
+    }
+}

@@ -1,0 +1,44 @@
+// ExtensionTests.yeet — language tests for `extend` (extension methods and
+// retroactive trait conformance). The extensions live in StringExtras.yeet and
+// are imported by namespace (Yeet.Core.Tests, imports v0.14 M1/M8).
+
+import Yeet.Core.Tests: Gadget, String+Extras, String+Scoring, Widget+Labelling;
+
+class ExtensionTests : YeetTest {
+
+    // Bare extension method on a native type.
+    - (void) testNativeExtensionMethod {
+        [self assert:([("hello") isLong])];
+        [self assert:(![("hi") isLong])];
+    }
+
+    // Extension method with an argument.
+    - (void) testExtensionMethodWithArg {
+        [self assert:([("hello") longerThan:3])];
+        [self assert:(![("hi") longerThan:3])];
+    }
+
+    // Extension property-style computation via a built-in property.
+    - (void) testExtensionUsesBuiltin {
+        [self assert:([("abc") doubledLength] == 6)];
+    }
+
+    // Retroactive conformance: methods from `extend String <Scorable>`.
+    - (void) testConformanceMethods {
+        [self assert:([("abcd") score] == 8)];
+        [self assert:([("abcd") isScorable])];
+        [self assert:(![("ab") isScorable])];
+    }
+
+    // Inter-extension call: score -> doubledLength, isScorable -> isLong.
+    - (void) testInterExtensionCall {
+        String s = "test";
+        [self assert:([s score] == ([s doubledLength]))];
+    }
+
+    // Superclass walk: Gadget has no `label`; it resolves on Widget.
+    - (void) testSuperclassWalk {
+        Gadget g = [Gadget init];
+        [self assert:([g label] == "widget")];
+    }
+}

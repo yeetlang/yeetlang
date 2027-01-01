@@ -1,0 +1,336 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: ToastOverlay, Badge, Button, Checkbox, ContextMenu, Divider, HorizontalList, Label, NumberInput, Slider,
+    Spacer, Toggle, UIEvent, VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// stress_overlay.yeet — Toast, Tooltip & ContextMenu Stress Test
+//
+// Covers:
+//   · Toast: all 4 variants (info/success/warning/error) × all 4 corners
+//   · Toast: custom body text, custom colors, custom durations (1s to 8s)
+//   · Toast: rapid fire (multiple toasts queued at once)
+//   · Tooltip: on every widget type — button, checkbox, toggle, slider,
+//              number input, label, badge
+//   · Tooltip: delay 600ms — hover + move off + re-hover stress
+//   · ContextMenu: right-click anywhere, multiple items, separator placement
+//   · ContextMenu: action feedback in status label
+// ─────────────────────────────────────────────────────────────────────────────
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Overlay Stress Test — Yeet" width:880 height:720];
+        ToastOverlay toasts = [ToastOverlay init];
+        [win attach:toasts];
+        [win setMinSize:680 height:540];
+        [ThemeRegistry loadFromFile:"stress_theme.json"];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:22];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Overlay Stress Test"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+        [root addChild:[Spacer fixed:4]];
+        Label sub = [Label initWithText:"Toast (all variants/corners/durations) · Tooltips on everything · ContextMenu."];
+        [sub applyRole:"label"];
+        [root addChild:sub];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // Status label declared early so inline handlers can capture it
+        Label status = [Label initWithText:"Ready — try toasts, hover for tooltips, right-click for context menu"];
+        [status applyRole:"label"];
+
+        // ── Toast section ─────────────────────────────────────────────────
+        Label toastHead = [Label initWithText:"Toast Notifications"];
+        [toastHead applyRole:"heading"];
+        [root addChild:toastHead];
+        [root addChild:[Spacer fixed:10]];
+
+        // Row 1: basic types
+        Label t1lbl = [Label initWithText:"Types (bottom-right):"];
+        [t1lbl applyRole:"label"];
+        [root addChild:t1lbl];
+        [root addChild:[Spacer fixed:6]];
+        HorizontalList tr1 = [HorizontalList init];
+        [tr1 setGap:8];
+        Button tb1 = [Button initWithRole:"primaryButton"];
+        [tb1 setLabel:"Info"];
+        [tb1 setTooltip:"Show info toast (default, 3s)"];
+        [tb1 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Information" body:"This is an info toast" color:"#2563eb"];
+        }];
+        [tr1 addChild:tb1];
+        Button tb2 = [Button initWithRole:"primaryButton"];
+        [tb2 setLabel:"Success"];
+        [tb2 setTooltip:"Show success toast (green, 3s)"];
+        [tb2 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Success" body:"Operation completed successfully." color:"#16a34a"];
+        }];
+        [tr1 addChild:tb2];
+        Button tb3 = [Button initWithRole:"primaryButton"];
+        [tb3 setLabel:"Warning"];
+        [tb3 setTooltip:"Show warning toast (amber, 3s)"];
+        [tb3 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Warning" body:"Disk space is running low." color:"#d97706"];
+        }];
+        [tr1 addChild:tb3];
+        Button tb4 = [Button initWithRole:"primaryButton"];
+        [tb4 setLabel:"Error"];
+        [tb4 setTooltip:"Show error toast (red, 3s)"];
+        [tb4 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Error" body:"Connection refused (ECONNREFUSED)." color:"#dc2626"];
+        }];
+        [tr1 addChild:tb4];
+        [root addChild:tr1];
+
+        [root addChild:[Spacer fixed:10]];
+
+        // Row 2: corners
+        Label t2lbl = [Label initWithText:"Corners:"];
+        [t2lbl applyRole:"label"];
+        [root addChild:t2lbl];
+        [root addChild:[Spacer fixed:6]];
+        HorizontalList tr2 = [HorizontalList init];
+        [tr2 setGap:8];
+        Button tc1 = [Button initWithRole:"secondaryButton"];
+        [tc1 setLabel:"Top-Left"];
+        [tc1 setTooltip:"Toast in top-left corner"];
+        [tc1 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Top-Left" body:"Corner test" color:"#0891b2" corner:"topLeft"];
+        }];
+        [tr2 addChild:tc1];
+        Button tc2 = [Button initWithRole:"secondaryButton"];
+        [tc2 setLabel:"Top-Right"];
+        [tc2 setTooltip:"Toast in top-right corner"];
+        [tc2 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Top-Right" body:"Corner test" color:"#0891b2" corner:"topRight"];
+        }];
+        [tr2 addChild:tc2];
+        Button tc3 = [Button initWithRole:"secondaryButton"];
+        [tc3 setLabel:"Bottom-Left"];
+        [tc3 setTooltip:"Toast in bottom-left corner"];
+        [tc3 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Bottom-Left" body:"Corner test" color:"#0891b2" corner:"bottomLeft"];
+        }];
+        [tr2 addChild:tc3];
+        Button tc4 = [Button initWithRole:"secondaryButton"];
+        [tc4 setLabel:"Bottom-Right"];
+        [tc4 setTooltip:"Toast in bottom-right corner"];
+        [tc4 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Bottom-Right" body:"Corner test" color:"#0891b2" corner:"bottomRight"];
+        }];
+        [tr2 addChild:tc4];
+        [root addChild:tr2];
+
+        [root addChild:[Spacer fixed:10]];
+
+        // Row 3: durations
+        Label t3lbl = [Label initWithText:"Custom durations (rapid-fire — stack them up!):"];
+        [t3lbl applyRole:"label"];
+        [root addChild:t3lbl];
+        [root addChild:[Spacer fixed:6]];
+        HorizontalList tr3 = [HorizontalList init];
+        [tr3 setGap:8];
+        Button td1 = [Button initWithRole:"toolbarButton"];
+        [td1 setLabel:"1s flash"];
+        [td1 setTooltip:"Toast lasts only 1 second"];
+        [td1 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Flash Toast" body:"Gone in 1 second" color:"#7c3aed" duration:1000];
+        }];
+        [tr3 addChild:td1];
+        Button td2 = [Button initWithRole:"toolbarButton"];
+        [td2 setLabel:"3s normal"];
+        [td2 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Normal Toast" body:"3 seconds (default)" color:"#2563eb" duration:3000];
+        }];
+        [tr3 addChild:td2];
+        Button td3 = [Button initWithRole:"toolbarButton"];
+        [td3 setLabel:"5s long"];
+        [td3 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Long Toast" body:"5 seconds" color:"#0891b2" duration:5000];
+        }];
+        [tr3 addChild:td3];
+        Button td4 = [Button initWithRole:"toolbarButton"];
+        [td4 setLabel:"8s extra"];
+        [td4 setTooltip:"Toast stays for 8 seconds"];
+        [td4 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Extra Long" body:"Sticks around for 8 seconds" color:"#b45309" duration:8000];
+        }];
+        [tr3 addChild:td4];
+        Button td5 = [Button initWithRole:"toolbarButton"];
+        [td5 setLabel:"×5 rapid"];
+        [td5 setTooltip:"Fires 5 toasts at once — queue stress test"];
+        [td5 onClick:@(UIEvent)ev with:<win, toasts> do:{
+            [toasts show:"Toast 1" body:"Rapid fire!" color:"#16a34a" duration:3000];
+            [toasts show:"Toast 2" body:"Still going" color:"#2563eb" duration:3000];
+            [toasts show:"Toast 3" body:"Three!" color:"#d97706" duration:3000];
+            [toasts show:"Toast 4" body:"Four!" color:"#dc2626" corner:"topLeft" duration:3000];
+            [toasts show:"Toast 5" body:"Five!" color:"#7c3aed" corner:"topRight" duration:3000];
+        }];
+        [tr3 addChild:td5];
+        [root addChild:tr3];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // ── Tooltip section ───────────────────────────────────────────────
+        Label ttHead = [Label initWithText:"Tooltip Coverage (hover each widget — appears after 600ms):"];
+        [ttHead applyRole:"heading"];
+        [root addChild:ttHead];
+        [root addChild:[Spacer fixed:10]];
+
+        HorizontalList ttRow1 = [HorizontalList init];
+        [ttRow1 setGap:12];
+
+        Button ttb1 = [Button initWithRole:"primaryButton"];
+        [ttb1 setLabel:"Btn Primary"];
+        [ttb1 setTooltip:"Tooltip on: primaryButton — hover and wait 600ms"];
+        [ttb1 onClick:@(UIEvent)ev with:<status> do:{
+            [status setText:"Tooltip button clicked"];
+        }];
+        [ttRow1 addChild:ttb1];
+
+        Button ttb2 = [Button initWithRole:"secondaryButton"];
+        [ttb2 setLabel:"Btn Secondary"];
+        [ttb2 setTooltip:"Tooltip on: secondaryButton"];
+        [ttb2 onClick:@(UIEvent)ev with:<status> do:{
+            [status setText:"Tooltip button clicked"];
+        }];
+        [ttRow1 addChild:ttb2];
+
+        Button ttb3 = [Button initWithRole:"toolbarButton"];
+        [ttb3 setLabel:"Btn Toolbar"];
+        [ttb3 setTooltip:"Tooltip on: toolbarButton"];
+        [ttb3 onClick:@(UIEvent)ev with:<status> do:{
+            [status setText:"Tooltip button clicked"];
+        }];
+        [ttRow1 addChild:ttb3];
+
+        [root addChild:ttRow1];
+        [root addChild:[Spacer fixed:10]];
+
+        HorizontalList ttRow2 = [HorizontalList init];
+        [ttRow2 setGap:16];
+
+        Checkbox ttcb = [Checkbox initWithLabel:"Checkbox"];
+        [ttcb setTooltip:"Tooltip on: Checkbox — check/uncheck me"];
+        [ttcb onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Tooltip checkbox: " ++ [ev.boolValue toString])];
+        }];
+        [ttRow2 addChild:ttcb];
+
+        Toggle tttog = [Toggle initWithRole:"toggle"];
+        [tttog setLabel:"Toggle"];
+        [tttog setTooltip:"Tooltip on: Toggle"];
+        [tttog onToggle:@(UIEvent)ev with:<status> do:{
+            [status setText:("Tooltip toggle: " ++ [ev.boolValue toString])];
+        }];
+        [ttRow2 addChild:tttog];
+
+        Badge ttbadge = [Badge initWithText:"Tooltip Badge" color:"#7c3aed"];
+        [ttRow2 addChild:ttbadge];
+
+        [root addChild:ttRow2];
+        [root addChild:[Spacer fixed:10]];
+
+        Label ttsl = [Label initWithText:"Slider with tooltip (drag to adjust):"];
+        [ttsl applyRole:"label"];
+        [root addChild:ttsl];
+        [root addChild:[Spacer fixed:4]];
+        Slider ttslider = [Slider initWithRole:"slider"];
+        [ttslider setMin:0.0 max:100.0];
+        [ttslider setValue:50.0];
+        [ttslider setTooltip:"Tooltip on: Slider — value 0–100"];
+        [ttslider onChange:@(UIEvent)ev with:<status> do:{
+            [status setText:("Tooltip slider: " ++ [ev.floatValue toString])];
+        }];
+        [root addChild:ttslider];
+
+        [root addChild:[Spacer fixed:8]];
+
+        Label ttnl = [Label initWithText:"NumberInput with tooltip:"];
+        [ttnl applyRole:"label"];
+        [root addChild:ttnl];
+        [root addChild:[Spacer fixed:4]];
+        NumberInput ttni = [NumberInput initWithRole:"numberInput"];
+        [ttni setMin:0.0 max:1000.0];
+        [ttni setValue:42.0];
+        [ttni setStep:1.0];
+        [ttni setTooltip:"Tooltip on: NumberInput — scroll wheel or arrows"];
+        [ttni onChange:@(UIEvent)ev with:<status> do:{
+            [status setText:("Tooltip numberinput: " ++ [ev.floatValue toString])];
+        }];
+        [root addChild:ttni];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // ── ContextMenu section ───────────────────────────────────────────
+        Label cmHead = [Label initWithText:"ContextMenu — right-click anywhere in the window:"];
+        [cmHead applyRole:"heading"];
+        [root addChild:cmHead];
+
+        [root addChild:[Spacer init]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:8]];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        // ── Context menu setup ────────────────────────────────────────────
+        ContextMenu cm = [ContextMenu init];
+        [cm addItem:"Cut"           itemKey:"cm.cut"];
+        [cm addItem:"Copy"          itemKey:"cm.copy"];
+        [cm addItem:"Paste"         itemKey:"cm.paste"];
+        [cm addSeparator];
+        [cm addItem:"Select All"    itemKey:"cm.selectAll"];
+        [cm addSeparator];
+        [cm addItem:"Show toast"    itemKey:"cm.toast"];
+        [cm addItem:"Delete"        itemKey:"cm.delete"];
+
+        [win onRightClick:@(Bool)_ with:<win, cm> do:{
+            [win showContextMenu:cm];
+        }];
+
+        // ── ControlBus: ContextMenu item handlers only ────────────────────
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<status, win, toasts> do:{
+            if (msg.key == "cm.cut")       {
+                [status setText:"ContextMenu: Cut"];
+                [toasts show:"Cut" color:"#2563eb"];
+            }
+            if (msg.key == "cm.copy")      {
+                [status setText:"ContextMenu: Copy"];
+                [toasts show:"Copied" color:"#16a34a"];
+            }
+            if (msg.key == "cm.paste")     {
+                [status setText:"ContextMenu: Paste"];
+            }
+            if (msg.key == "cm.selectAll") {
+                [status setText:"ContextMenu: Select All"];
+            }
+            if (msg.key == "cm.delete")    {
+                [status setText:"ContextMenu: Delete"];
+                [toasts show:"Deleted" color:"#dc2626"];
+            }
+            if (msg.key == "cm.toast")     {
+                [toasts show:"From Context Menu" body:"Right-click → Show toast worked!" color:"#7c3aed"];
+            }
+        }];
+
+        [win onKey:@(String)key with:<win> do:{
+            if (key == "Escape" || key == "Ctrl+Q" || key == "Ctrl+q") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

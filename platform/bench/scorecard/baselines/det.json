@@ -1,0 +1,49 @@
+{
+  "schema": "scorecard/baseline-exact/2",
+  "workloads": {
+    "codegen.cli": {
+      "checksum": "sha256:44de2329d125",
+      "commit": null,
+      "epsilon_pct": 0.5,
+      "platform_version": "0.100.899",
+      "rationale": "2026-12-11 parameter moves: a by-value String parameter is moved, not copied, in the forwarding calls the transpiler writes and when a method stores it as its only mention. Two of three atomic count pairs gone from a call that stores a String. Generated code grows by the text of the moves.",
+      "set_at": "2026-12-11T07:32:40Z",
+      "set_by": "root",
+      "unit": "bytes",
+      "value": 498326
+    },
+    "codegen.lexer_app": {
+      "checksum": "sha256:f7c9295aca9e",
+      "commit": null,
+      "epsilon_pct": 0.5,
+      "platform_version": "0.100.899",
+      "rationale": "2026-12-11 parameter moves: a by-value String parameter is moved, not copied, in the forwarding calls the transpiler writes and when a method stores it as its only mention. Two of three atomic count pairs gone from a call that stores a String. Generated code grows by the text of the moves.",
+      "set_at": "2026-12-11T07:32:40Z",
+      "set_by": "root",
+      "unit": "bytes",
+      "value": 125248
+    },
+    "codegen.ownership_app": {
+      "checksum": "sha256:77557cd1faac",
+      "commit": null,
+      "epsilon_pct": 0.5,
+      "platform_version": "0.100.901",
+      "rationale": "2026-12-11 ownership analyzer: name lookups through Maps, adjacency built once, a component's edges from its own classes, merge sort. Was quadratic in the class count (51.7 s for 16,000 classes), now n log n (0.17 s). The workload's sizes moved from 400/800 to 4,000/8,000 classes, so this figure is not comparable with the one before it.",
+      "set_at": "2026-12-11T20:16:56Z",
+      "set_by": "root",
+      "unit": "bytes",
+      "value": 143083
+    },
+    "codegen.parser_app": {
+      "checksum": "sha256:a415807832d8",
+      "commit": null,
+      "epsilon_pct": 0.5,
+      "platform_version": "0.100.899",
+      "rationale": "2026-12-11 parameter moves: a by-value String parameter is moved, not copied, in the forwarding calls the transpiler writes and when a method stores it as its only mention. Two of three atomic count pairs gone from a call that stores a String. Generated code grows by the text of the moves.",
+      "set_at": "2026-12-11T07:32:40Z",
+      "set_by": "root",
+      "unit": "bytes",
+      "value": 422320
+    }
+  }
+}

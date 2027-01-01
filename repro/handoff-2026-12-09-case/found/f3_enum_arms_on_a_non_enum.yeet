@@ -1,0 +1,12 @@
+// Before: the same g++ error as f2. Now: "this match has an enum-case arm ('.big'), but the
+// type of what it matches is not known to be an enum."
+class Main {
+    + (Int) main {
+        Int x = 5;
+        match x {
+            .big : { return 1; }
+            _ : { return 0; }
+        }
+        return 0;
+    }
+}

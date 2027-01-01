@@ -1,0 +1,10 @@
+import Yeet.Foundation.Data: JSON, DataTree;
+class Main {
+    + (void) main {
+        DataTree d = [DataTree init];
+        [d setFloat:"pi" to:3.5];
+        [d setFloat:"whole" to:5.0];
+        String s = [JSON stringify:d] ?? "<nil>";
+        [[Console stdout] writeLine:s];
+    }
+}

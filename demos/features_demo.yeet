@@ -1,0 +1,169 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: ToastOverlay, Button, Divider, HorizontalList, Label, Menu, MenuBar, Spacer, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"v0.49 Features — Tooltip / MenuBar Alt / Checkmarks" width:760 height:480];
+        ToastOverlay toasts = [ToastOverlay init];
+        [win attach:toasts];
+        [win setMinSize:580 height:360];
+
+        // ── MenuBar with checkable items ──────────────────────────────────
+        MenuBar bar = [MenuBar init];
+
+        Menu fileMenu = [Menu initWithTitle:"File"];
+        [fileMenu addItem:"New"   itemKey:"file.new"  shortcut:"Ctrl+N"];
+        [fileMenu addItem:"Save"  itemKey:"file.save" shortcut:"Ctrl+S"];
+        [fileMenu addSeparator];
+        [fileMenu addItem:"Quit"  itemKey:"file.quit" shortcut:"Ctrl+Q"];
+        [bar addMenu:fileMenu];
+
+        Menu viewMenu = [Menu initWithTitle:"View"];
+        [viewMenu addItem:"Show Sidebar"   itemKey:"view.sidebar"   shortcut:"Ctrl+B"];
+        [viewMenu addItem:"Show Inspector" itemKey:"view.inspector" shortcut:"Ctrl+I"];
+        [viewMenu addSeparator];
+        [viewMenu addItem:"Word Wrap"      itemKey:"view.wordwrap"];
+        [viewMenu addItem:"Line Numbers"   itemKey:"view.linenums"];
+        [viewMenu addSeparator];
+        [viewMenu addItem:"Warm Theme"     itemKey:"theme.warm"];
+        [viewMenu addItem:"Light Theme"    itemKey:"theme.light"];
+        [viewMenu addItem:"Ocean Theme"    itemKey:"theme.ocean"];
+        [bar addMenu:viewMenu];
+
+        Menu helpMenu = [Menu initWithTitle:"Help"];
+        [helpMenu addItem:"About"  itemKey:"help.about"];
+        [bar addMenu:helpMenu];
+
+        // Initial check state
+        [viewMenu setItemChecked:"view.sidebar"   checked:true];
+        [viewMenu setItemChecked:"view.inspector" checked:true];
+        [viewMenu setItemChecked:"view.wordwrap"  checked:false];
+        [viewMenu setItemChecked:"view.linenums"  checked:true];
+
+        [win setMenuBar:bar];
+
+        // ── Content ───────────────────────────────────────────────────────
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:24];
+        [root setGap:16];
+
+        Label title = [Label initWithText:"v0.49 Feature Demo"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        Label hint1 = [Label initWithText:"• Press Alt or F10 to focus the menu bar without mouse"];
+        [hint1 applyRole:"label"];
+        [root addChild:hint1];
+
+        Label hint2 = [Label initWithText:"• View menu items have checkmarks — click to toggle"];
+        [hint2 applyRole:"label"];
+        [root addChild:hint2];
+
+        Label hint3 = [Label initWithText:"• Hover the buttons below — tooltips avoid window edges"];
+        [hint3 applyRole:"label"];
+        [root addChild:hint3];
+
+        [root addChild:[Spacer fixed:8]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:8]];
+
+        // Tooltip test buttons — positioned to test edge cases
+        HorizontalList btnRow = [HorizontalList init];
+        [btnRow setGap:12];
+        [btnRow setPadding:0];
+
+        Button b1 = [Button initWithRole:"primaryButton"];
+        [b1 setLabel:"Top-Left Area"];
+        [b1 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.tl" payload:""];
+        }];
+        [b1 setTooltip:"Tooltip near top-left — should appear to the right and below"];
+        [btnRow addChild:b1];
+
+        Button b2 = [Button initWithRole:"secondaryButton"];
+        [b2 setLabel:"Centre"];
+        [b2 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.c" payload:""];
+        }];
+        [b2 setTooltip:"Tooltip in centre — standard below-right placement"];
+        [btnRow addChild:b2];
+
+        Button b3 = [Button initWithRole:"primaryButton"];
+        [b3 setLabel:"Right Edge →"];
+        [b3 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.r" payload:""];
+        }];
+        [b3 setTooltip:"Tooltip near right edge — should flip left automatically"];
+        [btnRow addChild:b3];
+
+        [btnRow addChild:[Spacer init]];
+        [root addChild:btnRow];
+
+        [root addChild:[Spacer fixed:8]];
+
+        Label status = [Label initWithText:"Open the View menu to toggle checkmarks."];
+        [status applyRole:"statusDisplay"];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<status, win, viewMenu, toasts> do:{
+            if (msg.key == "file.new")  {
+                [status setText:"File → New"];
+            }
+            if (msg.key == "file.save") {
+                [toasts show:"Saved" color:"#16a34a"];
+            }
+            if (msg.key == "file.quit") {
+                [win close];
+            }
+
+            if (msg.key == "view.sidebar") {
+                [viewMenu toggleItemChecked:"view.sidebar"];
+                [status setText:"Sidebar toggled"];
+            }
+            if (msg.key == "view.inspector") {
+                [viewMenu toggleItemChecked:"view.inspector"];
+                [status setText:"Inspector toggled"];
+            }
+            if (msg.key == "view.wordwrap") {
+                [viewMenu toggleItemChecked:"view.wordwrap"];
+                [status setText:"Word wrap toggled"];
+            }
+            if (msg.key == "view.linenums") {
+                [viewMenu toggleItemChecked:"view.linenums"];
+                [status setText:"Line numbers toggled"];
+            }
+
+            if (msg.key == "theme.warm")  {
+                [win reloadTheme:"warm_theme.json"];
+                [status setText:"Theme: Warm"];
+            }
+            if (msg.key == "theme.light") {
+                [win reloadTheme:"light_theme.json"];
+                [status setText:"Theme: Light"];
+            }
+            if (msg.key == "theme.ocean") {
+                [win reloadTheme:"ocean_theme.json"];
+                [status setText:"Theme: Ocean"];
+            }
+
+            if (msg.key == "help.about") {
+                [toasts show:"Yeet v0.49" body:"Tooltip edge avoidance, checkmarks, Alt key." color:"#7c3aed"];
+            }
+
+            if (msg.key == "btn.tl") {
+                [status setText:"Top-left button clicked"];
+            }
+            if (msg.key == "btn.c")  {
+                [status setText:"Centre button clicked"];
+            }
+            if (msg.key == "btn.r")  {
+                [status setText:"Right-edge button clicked"];
+            }
+        }];
+
+        [win run];
+    }
+}

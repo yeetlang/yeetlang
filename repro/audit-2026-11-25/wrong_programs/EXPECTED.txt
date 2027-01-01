@@ -1,0 +1,13 @@
+# audit 2026-11-25 wrong-program corpus: each must FAIL with a Yeet diagnostic
+# (not a leaked g++ error, and not an uncatchable crash). Format:
+#   <file> <TAB> <substring the Yeet error must contain>
+# #9 rows covered: 1, 3, 6, 9. #10 (option a): a non-optional reference local with no
+# initialiser, and an explicit init that forgets a non-optional reference property.
+# Deferred: #9 row 4 (heterogeneous literals — see chat); #9 rows 7/8.
+row1_map_no_init.yeet	no initialiser
+row3_float_overflow.yeet	out of range for Float
+row9_foreach_map.yeet	Array operation
+n10_local_nil.yeet	nil access
+n10_init_forgets_prop.yeet	nil access
+row6_ext_reads_private.yeet	a private property
+row7_return_type_mismatch.yeet	the return value

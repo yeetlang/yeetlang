@@ -1,0 +1,1 @@
+ParseError: array literals are written `@[...]`; a bare `[ ... ]` is parsed as a message send, not an array @ L3:19 [LBRACKET '[']

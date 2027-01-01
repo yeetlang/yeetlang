@@ -1,0 +1,271 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yeet.dev/schemas/manifest.schema.json",
+  "title": "Yeet native module manifest",
+  "description": "One native module: what it exports to Yeet, the C++ files that implement it, how they build, and how Yeet sends route to C++. A module exists when its manifest is present in an extern-style directory (platform/stdlib/manifests, platform/extern/manifests, <wad>/extern/manifests). Native wad contract R4; checked by transpiler/tools/check_manifest_schema.py (T1). Keys starting with '//' are comments, allowed in every object.",
+  "type": "object",
+  "required": ["module", "path", "version", "contract", "exports", "cpp", "build"],
+  "properties": {
+    "module": {
+      "type": "string",
+      "description": "The module's name: its full path, the same as `path` (R1, R4), e.g. \"Yeet.Graphics.UI\". The toolchain keys every module by its path (imports step 3-5)."
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z0-9]*(\\.[A-Z][A-Za-z0-9]*)+$",
+      "description": "The import path, Author.Package(.Module)*. Every segment is a capitalised identifier (R1); the path is also the module's C++ namespace."
+    },
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+", "description": "The module's own version (semver)."},
+    "contract": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "The version of the native wad contract the module follows, <major>.<minor> (R6): \"1.1\" (1.1 spelled out the build section's field names: dependencies, system_libraries, system_headers, native_dependency). T1 rejects a major version it doesn't know (it knows 1) and reports a 1.0 manifest, which `yeet migrate` rewrites; the compiler doesn't read the field."
+    },
+    "license": {"type": "string"},
+    "exports": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+      "uniqueItems": true,
+      "description": "The Yeet names the module provides: the single source of truth for its Yeet surface (R4). Each is a same-named C++ type in the module's namespace (R0)."
+    },
+    "always_linked": {"type": "boolean"},
+    "serialized": {"type": "array", "items": {"type": "string"}, "description": "Registry types this module provides that are serialized objects (Step C, S9): home-laned, so cross-lane reads and non-void sends to them are compile errors. A module-level list so a module whose `types` table is suppressed (emit_types:false, e.g. UI widgets) can still carry the flag; a type with a `types` entry may also carry `serialized:true` there. Stub-driven (the module's `serialized` list), never a class-line mark (R0)."},
+    "derive_ptr_nullability": {"type": "boolean", "description": "Null-safety (Option A): the module's return nullability is derived from its C++ types — a bare shared_ptr<T> return is nullable (`returns` is \"T?\"), only a Core NonNull<T> return is non-optional (\"T\"). Absent: legacy, every pointer return is declared non-optional unless marked. Set from the module stub by gen_manifest.py."},
+    "reexports": {"type": "array", "items": {"type": "string"}, "description": "Reserved (imports design D7)."},
+    "cpp": {
+      "type": "object",
+      "description": "Every file the module ships (R4), named by the R1 map: the main header <base>.h, further files <base>_<part>.h/.cpp, and the library <base>, where <base> is the path's segments lowercased and joined with '_'.",
+      "required": ["header", "sources", "lib"],
+      "properties": {
+        "header": {"type": "string", "description": "The header a program includes."},
+        "headers": {"type": "array", "items": {"type": "string"}, "description": "Further headers the module ships."},
+        "sources": {"type": "array", "items": {"type": "string"}},
+        "lib": {"type": "string", "description": "The static library the SDK build produces."},
+        "inline": {"type": "boolean", "description": "The headers define the whole module: a monolithic build compiles none of its sources."},
+        "variants": {
+          "type": "object",
+          "description": "Builds of the module with their own files, keyed by variant name (UI: \"headless\").",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "header": {"type": "string"},
+              "headers": {"type": "array", "items": {"type": "string"}},
+              "sources": {"type": "array", "items": {"type": "string"}},
+              "lib": {"type": "string"},
+              "system_libraries": {"type": "array", "items": {"type": "string"}, "description": "The system libraries this variant links, instead of the module's build.system_libraries (the SDK's CMakeLists)."},
+              "preamble": {"type": "array", "items": {"type": "string"}, "description": "File-scope lines a program needs ahead of every header when it uses this variant."}
+            },
+            "patternProperties": {"^//": {}},
+            "additionalProperties": false
+          }
+        }
+      },
+      "patternProperties": {"^//": {}},
+      "additionalProperties": false
+    },
+    "build": {
+      "type": "object",
+      "properties": {
+        "dependencies": {"type": "array", "items": {"type": "string"}, "description": "The libraries (cpp.lib names) of the native modules this one links, Core's yeet_core among them: its link and header order. A wad's dependency on another wad's module is declared in its yeet.json (wad.dependencies, R6); a platform module's may name only Core, Foundation and its own package."},
+        "system_libraries": {"type": "array", "items": {"type": "string"}},
+        "system_headers": {"type": "array", "items": {"type": "string"}},
+        "system_includes": {"type": "array", "items": {"type": "string"}},
+        "self_contained": {"type": "boolean"},
+        "native_dependency": {
+          "type": "object",
+          "description": "An out-of-band native library the module links (found at build time, provisioned separately).",
+          "properties": {
+            "name": {"type": "string"},
+            "cmake_variable": {"type": "string"},
+            "probe_header": {"type": "string"},
+            "library_name": {"type": "string"},
+            "environment_variable": {"type": "string"},
+            "link_group": {"type": "boolean"},
+            "link_extra": {"type": "array", "items": {"type": "string"}},
+            "provision": {"type": "string"}
+          },
+          "patternProperties": {"^//": {}},
+          "additionalProperties": false
+        }
+      },
+      "patternProperties": {"^//": {}},
+      "additionalProperties": false
+    },
+    "types": {
+      "type": "object",
+      "description": "How each Yeet type is spelled in C++, and its lifetime form. The cpp value is fully qualified (R4).",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["cpp", "form"],
+        "properties": {
+          "cpp": {"type": "string"},
+          "form": {"enum": ["ptr", "value", "ref", "handle"],
+                   "description": "ptr: a shared_ptr to an object; value: copyable data, never a pointer; ref: a reference to an object the module owns; handle: a class deriving from Core's NativeHandle, released once (R5). Contract R4, Forms."},
+          "release": {"type": "string", "description": "The C ABI function that releases a handle (form \"handle\", R5)."},
+          "serialized": {"type": "boolean", "description": "This registry type is a serialized object (Step C, SERIALIZED-OBJECTS-design.md S9): a home lane + mailbox; cross-lane sends queue (void-only) and cross-lane reads are rejected. Stub-driven (the module's `serialized` list), never a class-line mark (R0). Absent means not serialized."},
+          "lane_kind": {"enum": ["handle", "service", "data", "record"],
+                        "description": "Homelane (HOMELANE-design.md §6, D4): how an instance behaves when it crosses a lane — handle: one owner at a time (moved at a cross-lane capture); service: callable from any lane, the C++ locks; data: an actor, home-laned like a user class; record: immutable after construction. Harvested by gen_manifest.py from the `/// @lane <kind>` directive above the class. Required on every ptr-form type (T2 R7.lane; D5: an unmarked type is a hard error)."},
+          "copyable": {"type": "string", "description": "Homelane D21: the C++ deep-copy method (e.g. yeet_deep_copy) harvested from `/// @copyable <method>` above the class. Its presence declares the type has an independent value copy, so a `copy` capture may clone it into a cross-lane body. Absent means not copyable by `copy`."}
+        },
+        "if": {"properties": {"form": {"const": "handle"}}},
+        "then": {"required": ["release"]},
+        "patternProperties": {"^//": {}},
+        "additionalProperties": false
+      }
+    },
+    "members": {
+      "description": " Every class in the module's namespace: its public C++ methods (marked or not) with the argument counts each takes, and its public base classes. The transpiler reads it to say, itself, that a send names a method the type does not have — before the C++ compiler would. It describes the C++; it does not add anything to the module's API.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["methods", "bases"],
+        "properties": {
+          "methods": {"type": "object", "description": "name -> the argument counts it can be called with, [fewest, most] per overload (-1 = no upper limit)",
+                      "additionalProperties": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}}}},
+          "bases": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "enums": {
+      "description": " The module's Yeet enums, from `enum class` declarations the stub lists in `enums`: the C++ spelling and the cases. Yeet writes a case as Name.Case; codegen lowers it to <cpp>::<Case> and checks the case exists. The enum's name is also in `exports`.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["cpp", "cases"],
+        "properties": {
+          "cpp": {"type": "string"},
+          "cases": {"type": "array", "minItems": 1, "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "value"],
+            "properties": {"name": {"type": "string"}, "value": {"type": "integer"}, "description": {"type": "string"}}
+          }}
+        }
+      }
+    },
+    "routing": {
+      "description": "How Yeet sends to the module's types become C++: one block per receiver type (a single block may stand alone).",
+      "oneOf": [
+        {"$ref": "#/$defs/routingBlock"},
+        {"type": "array", "items": {"$ref": "#/$defs/routingBlock"}}
+      ]
+    },
+    "properties": {
+      "type": "object",
+      "description": "Property reads (recv.name) by receiver type: a C++ template, or an object with the template and the result type.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "oneOf": [
+            {"type": "string"},
+            {
+              "type": "object",
+              "required": ["call"],
+              "properties": {
+                "call": {"type": "string"},
+                "returns": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\??$", "description": "The property's Yeet type; a trailing `?` marks a nullable (`T?`) result."},
+                "element_type": {"type": "string"},
+                "description": {"type": "string"},
+                "lane_kind": {"enum": ["service"], "description": "Homelane §6.1: this property of a handle/data type is safe to read from any lane (the C++ locks it) — a member-level override of the type's lane_kind, from `/// @lane service` above the accessor."}
+              },
+              "patternProperties": {"^//": {}},
+              "additionalProperties": false
+            }
+          ]
+        }
+      }
+    },
+    "abi": {
+      "type": "object",
+      "description": "The module's flat C ABI (R2): each extern \"C\" function, its return and parameter type codes.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["ret", "params"],
+        "properties": {
+          "ret": {"type": "string"},
+          "params": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "patternProperties": {"^//": {}},
+  "additionalProperties": false,
+  "$defs": {
+    "routingBlock": {
+      "type": "object",
+      "required": ["receiver_type", "receiver_form", "selectors"],
+      "properties": {
+        "receiver_type": {"type": "string"},
+        "receiver_form": {"enum": ["static", "value", "ptr", "ref", "free", "handle"],
+                          "description": "How a routed send renders: ptr: recv->call; value, ref, handle: recv.call; static: a class method, the template as written; free: the template places {recv} itself. Contract R4, Forms."},
+        "internal": {"type": "boolean", "description": "A routing key that is not an export (R0): never importable."},
+        "doc_only": {"type": "boolean", "description": "The dual of `internal`: this group documents a receiver whose sends codegen implements directly (a hardcoded prelude builtin, e.g. Payload). It is rendered in the generated .yeeti for developer tooling, but excluded from the routing registry so codegen's own handling — and its compile-time checks — stays authoritative."},
+        "comment": {"type": "string"},
+        "selectors": {"type": "array", "items": {"$ref": "#/$defs/selector"}}
+      },
+      "patternProperties": {"^//": {}},
+      "additionalProperties": false
+    },
+    "selector": {
+      "type": "object",
+      "required": ["selector", "call"],
+      "properties": {
+        "selector": {"type": "string", "description": "The Yeet selector, e.g. \"slice:length:\"."},
+        "call": {"type": "string", "description": "The C++ template: {0}, {1}, ... are the arguments, {recv} the receiver, {args} the arguments as a comma-prefixed tail."},
+        "returns": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\??$", "description": "The selector's Yeet result type, or \"void\"; a trailing `?` marks a nullable (`T?`) result — the null-safety convention the generator, bandolier and .yeeti share."},
+        "param_types": {"type": "array", "items": {"type": ["string", "null"]}},
+        "closure_args": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "param_type": {"type": "string", "description": "The closure parameter's Yeet type."},
+              "no_payload": {"type": "boolean", "description": "The handler is called with no argument (a std::function<Ret()>). A closure that binds a parameter in this slot is a compile error. Written by gen_manifest from the signature; a hand-written sugar entry declares it itself."},
+              "lane": {"type": "string", "enum": ["main", "background", "loop"], "description": "Which lane invokes this handler: main (the main/UI lane), background (a worker-pool thread), or loop (the EventLoop thread, i.e. the main lane). Drives the thread-context guard; a marked slot is a deferred handler so its captures copy."},
+              "async": {"type": "boolean", "description": "Derived alias, kept for back-compat during the lane migration: async == (lane == 'background'). Prefer `lane`."},
+              "unbound": {"type": "boolean", "description": "Homelane H5: this `background` slot's body ALWAYS runs on the offload worker pool — a thread that is not a lane — so an ask may park in it. From `YEET_LANE_CLOSURE(n, pool)` in the header (offload:, a Coordinator unit's run). A `background` slot without it (subscribeAsync:) runs on a reactor lane under YEET_LANES>1, where a non-void cross-lane send is a compile error."},
+              "callback_class": {
+                "type": "object",
+                "description": "Closures as objects: the closure is lowered to an instance of a generated local subclass of `base` — captures are its fields, the body overrides `method` (one parameter of param_type, or none when the slot declares no param_type — the `@with:<…> do:{}` form), returning `returns` (a Yeet type; absent = void), and `self` in the body is the object `self_expr` reaches (a member expression on the generated class, e.g. this->subscription()), typed `self_type` for routing.",
+                "required": ["base", "method", "self_type", "self_expr"],
+                "properties": {
+                  "base": {"type": "string"},
+                  "method": {"type": "string"},
+                  "self_type": {"type": "string"},
+                  "self_expr": {"type": "string"}, "returns": {"type": "string", "description": "The Yeet type the overriding method returns. Absent: void."}
+                },
+                "additionalProperties": false
+              },
+              "param2_default": {
+                "type": "object",
+                "description": "For a two-parameter closure written with one: the second parameter it gets.",
+                "required": ["name", "type"],
+                "properties": {"name": {"type": "string"}, "type": {"type": "string"},
+                               "elem": {"type": "string", "description": "The element type when `type` is a collection (traverse's ancestors: Array of DataTree) — an owner object spells its parameters, so a container parameter needs its element type."}},
+                "additionalProperties": false
+              },
+              "owner": {"type": "string", "minLength": 1, "description": "Closures as objects: the closure's owner — `self` inside the body. \"Invocation\": the general owner type — codegen lowers a body that names `self` to a local Invocation subclass, and `self` is that object. Any other name must be the RECEIVER type of this selector — the send site binds the receiver once and `self` in the body is a read-only view of it for the duration of the (synchronous, non-escaping) call. (A slot whose API makes the closure part of an object of its own — a Subscription — uses callback_class instead.) test_registry_invariants pins that a non-Invocation owner names the receiver type."},
+              "stored": {"type": "boolean", "description": "Closures as objects: the API STORES this closure and runs it later (a widget handler, a dialog completion) — so the owner object holds a WEAK back-reference to its receiver owner and copies its captures. A lane-marked slot is stored by definition; this flag is for slots with no lane."},
+              "owner_pending": {"type": "string", "description": "Closures as objects: the owner this slot WILL have (the Yeet type name — the receiver for a HOF, the widget for a handler) once its phase lands. Until then the compiler refuses a bare `self` in the body, naming this type in the hint. Declared so no closure slot is silently ownerless."}
+            },
+            "additionalProperties": false,
+            "oneOf": [
+              {"required": ["callback_class"]},
+              {"required": ["owner"]},
+              {"required": ["owner_pending"]}
+            ]
+          }
+        },
+        "type_args": {"type": "array", "items": {"type": "integer"}},
+        "as_string": {"type": "array", "items": {"type": "integer"}},
+        "as_double": {"type": "array", "items": {"type": "integer"}},
+        "spread_arg": {"type": "integer"},
+        "comment": {"type": "string"},
+        "description": {"type": "string", "description": "End-user documentation of the selector's general behaviour, harvested from the /// above its C++ mark (O-DESC). Distinct from `comment`, which is a manifest-maintainer note about routing/codegen."},
+        "lane_kind": {"enum": ["service"], "description": "Homelane §6.1: this instance member of a handle/data type is safe to call from any lane (the C++ locks it, or posts to the home lane — D11) — a member-level override of the type's lane_kind, from `/// @lane service` above the member. A member without it is governed by its type's kind."},
+        "blocking": {"type": "boolean", "description": "Homelane §3.4 H6: the member parks the calling thread in a syscall (accept, a handler-less read, waitFor, sleep:, a blocking HTTP request), from `/// @blocking` above it. The compiler refuses the call from lane code — main, a loop handler, a subscribeAsync: body — in a program that has cross-lane bodies; an `offload:` body may call it."},
+        "query": {"type": "boolean", "description": "L2: a no-argument, const read with no side effect — a marked get_X getter, or a member with `/// @query` above it. Sent (`[x count]`), never read with a dot; the compiler evaluates it like a field (no ordering wrapper, no hoist)."},
+        "element_type": {"type": "string", "description": "L2: the element type of an Array a no-argument query returns ([r headers] is Array#String), as a property's element_type was."}
+      },
+      "patternProperties": {"^//": {}},
+      "additionalProperties": false
+    }
+  }
+}

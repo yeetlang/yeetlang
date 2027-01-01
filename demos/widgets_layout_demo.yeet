@@ -1,0 +1,358 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Button, Checkbox, Label, ProgressBar, RenderContext, Style, TextInput, UIElement, UIEvent,
+    VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Widgets Layout Demo — Yeet v0.43
+//
+// Prototype of enum-based layout system.
+//
+// LayoutSize enum controls how each dimension is resolved:
+//   fill        — take all available space in that dimension
+//   hug         — shrink to content (uses minWidth/minHeight)
+//   fixed(Int)  — exact pixel count
+//   fraction(Float) — proportion of parent (e.g. 0.5 = half)
+//
+// A LayoutRule pairs a width and height LayoutSize, plus optional margin.
+// Widgets are added with [container addChild:w layout:rule] instead of
+// [container addChild:w] — the container resolves frames at layout time.
+//
+// This is a PROTOTYPE — layout rules are simulated with computed values
+// since the compiler doesn't yet natively support this system.
+// The point is to validate that the syntax and mental model feel right.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Layout enums ─────────────────────────────────────────────────────────────
+
+enum LayoutSize {
+    fill
+    hug
+    fixed: {
+        Int px;
+    }
+    fraction: {
+        Float f;
+    }
+}
+
+// ── LayoutRule — a width+height+margin descriptor ───────────────────────────
+// In a real implementation this would be a built-in value struct.
+// Here we model it as a plain class so we can prototype the syntax.
+
+// A handler that runs later holds a read-only copy of an Array it captures, so state a
+// handler changes lives in a small object instead (objects are shared, not copied).
+class FloatCell {
+    Float v = 0.0;
+}
+
+class LayoutRule {
+    LayoutSize width;
+    LayoutSize height;
+    Int margin;
+
+    - initWithWidth:(LayoutSize)w height:(LayoutSize)h {
+        self.width  = w;
+        self.height = h;
+        self.margin = 0;
+    }
+
+    - initWithWidth:(LayoutSize)w height:(LayoutSize)h margin:(Int)m {
+        self.width  = w;
+        self.height = h;
+        self.margin = m;
+    }
+
+    // Resolve to a concrete pixel width given available parent width
+    - (Int) resolveWidth:(Int)available {
+        match self.width {
+            LayoutSize.fill:       return available - self.margin * 2;
+            LayoutSize.hug:        return 0;
+            LayoutSize.fixed v:    return v.px;
+            LayoutSize.fraction v: {
+                Float result = [available toFloat] * v.f;
+                return [result toInt] - self.margin * 2;
+            }
+        }
+    }
+
+    // Resolve to a concrete pixel height given available parent height
+    - (Int) resolveHeight:(Int)available {
+        match self.height {
+            LayoutSize.fill:       return available - self.margin * 2;
+            LayoutSize.hug:        return 0;
+            LayoutSize.fixed v:    return v.px;
+            LayoutSize.fraction v: {
+                Float result = [available toFloat] * v.f;
+                return [result toInt] - self.margin * 2;
+            }
+        }
+    }
+}
+
+// ── Shared layout rules ───────────────────────────────────────────────────────
+// Define once, reuse everywhere — like CSS classes.
+// Name them by role, not by visual appearance.
+
+class Layouts {
+    + (LayoutRule) fullWidth {
+        return [LayoutRule initWithWidth:LayoutSize.fill height:LayoutSize.hug];
+    }
+    + (LayoutRule) fullWidthFixed:(Int)h {
+        return [LayoutRule initWithWidth:LayoutSize.fill
+                                  height:LayoutSize {
+                                      fixed: {
+                                          px: h
+                                      }
+                                  }];
+    }
+    + (LayoutRule) panel {
+        return [LayoutRule initWithWidth:LayoutSize {
+            fraction: {
+                f: 0.5
+            }
+        }
+                                  height:LayoutSize.fill
+                                  margin:10];
+    }
+    + (LayoutRule) spacer:(Int)h {
+        return [LayoutRule initWithWidth:LayoutSize.fill
+                                  height:LayoutSize {
+                                      fixed: {
+                                          px: h
+                                      }
+                                  }];
+    }
+}
+
+// ── UI Components — unchanged from widgets_demo, no layout knowledge ──────────
+
+class SectionLabel <UIElement> {
+    String text;
+    - initWithText:(String)t {
+        self.text = t;
+    }
+    - (Int) minHeight {
+        return 32;
+    }
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.style.activeColor];
+        [ctx drawText:self.text x:self.style.padding y:22 size:11 color:self.style.hoverTextColor];
+    }
+}
+
+class StatusDisplay <UIElement> {
+    String text;
+    - init {
+        self.text = "—";
+    }
+    - (void) setText:(String)t {
+        self.text = t;
+        [self markDirty];
+    }
+    - (Int) minHeight {
+        return 36;
+    }
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        Int p = self.style.padding;
+        [ctx fillRect:0 y:0 width:w height:h color:self.style.backgroundColor];
+        [ctx fillRect:p y:h/2-1 width:w-p*2 height:1 color:self.style.borderColor != "" ? self.style.borderColor : "#2a3a4a"];
+        [ctx drawText:self.text x:p y:h/2+6 size:13 color:self.style.accentColor];
+    }
+}
+
+// ── WidgetPanel — uses LayoutRule to size its children ───────────────────────
+
+class WidgetPanel : VerticalList {
+    TextInput input;
+    ProgressBar progress;
+    Checkbox check1;
+    Checkbox check2;
+    StatusDisplay status;
+    String panelKey;
+    Int panelWidth;   // resolved at build time from LayoutRule
+
+    - initWithKey:(String)key width:(Int)w {
+        [super init];
+        self.status = [StatusDisplay init];   // every reference property is set in the initialiser
+        self.panelKey   = key;
+        self.panelWidth = w;
+        [self setGap:8];
+        [self setPadding:14];
+    }
+
+    - (void) buildUI {
+        // Each addChild call names a layout rule — no magic numbers here.
+        // The panel resolves the concrete size from the rule + its own width.
+
+        LayoutRule fw  = [Layouts fullWidth];
+        LayoutRule sp  = [Layouts spacer:4];
+
+        // LABEL section
+        [self addChild:[SectionLabel initWithText:"LABEL"]];
+        [self addChild:[Label initWithText:"Built-in Label widget"]];
+        [self addChild:[SectionLabel initWithText:"BUTTON"]];
+        String btnKey = (self.panelKey ++ ".clicked");
+        Button btn = [Button initWithLabel:"Click Me"];
+        [btn onClick:@(UIEvent)ev with:<btnKey> do:{
+            [ControlBus publish:btnKey payload:"clicked"];
+        }];
+        [self addChild:btn];
+        [self addChild:[SectionLabel initWithText:"PROGRESS BAR"]];
+        self.progress = [ProgressBar init];
+        [self.progress setValue:0.35];
+        [self addChild:self.progress];
+        [self addChild:[SectionLabel initWithText:"CHECKBOXES"]];
+        String chk1Key = (self.panelKey ++ ".check1");
+        String chk2Key = (self.panelKey ++ ".check2");
+        self.check1 = [Checkbox initWithLabel:"Enable notifications"];
+        [self.check1 onToggle:@(UIEvent)ev with:<chk1Key> do:{
+            [ControlBus publish:chk1Key payload:[ev.boolValue toString]];
+        }];
+        [self.check1 setChecked:true];
+        [self addChild:self.check1];
+        self.check2 = [Checkbox initWithLabel:"Dark mode"];
+        [self.check2 onToggle:@(UIEvent)ev with:<chk2Key> do:{
+            [ControlBus publish:chk2Key payload:[ev.boolValue toString]];
+        }];
+        [self addChild:self.check2];
+        [self addChild:[SectionLabel initWithText:"TEXT INPUT"]];
+        String inputKey = (self.panelKey ++ ".submitted");
+        self.input = [TextInput initWithPlaceholder:"Type something and press Return..."];
+        [self.input onChange:@(UIEvent)ev with:<inputKey> do:{
+            [ControlBus publish:inputKey payload:ev.stringValue];
+        }];
+        [self addChild:self.input];
+        [self addChild:[SectionLabel initWithText:"EVENTS"]];
+        [self addChild:self.status];
+    }
+
+    - (void) handleKey:(String)key {
+        [self.input handleKey:key];
+    }
+    - (void) setProgressValue:(Float)v {
+        [self.progress setValue:v];
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int winW = 800;
+        Int winH = 680;
+
+        Window win = [Window initWithTitle:"Widgets Layout Demo — Yeet v0.43" width:winW height:winH];
+        [win setBackground:"#070d18"];
+
+        // ── Resolve layout using LayoutRule ───────────────────────────────
+        // This is what the runtime would do automatically in the full system.
+        // For now we call resolveWidth:/resolveHeight: explicitly to show
+        // that the math is correct and the enum cases compose naturally.
+
+        LayoutRule panelRule = [Layouts panel];
+        Int pw = [panelRule resolveWidth:winW];
+        Int ph = [panelRule resolveHeight:winH];
+        Int mg = panelRule.margin;
+
+        // Demonstrate the enum cases working:
+        LayoutRule halfRule  = [LayoutRule initWithWidth:LayoutSize {
+            fraction: {
+                f: 0.5
+            }
+        }
+                                                  height:LayoutSize.fill];
+        LayoutRule fixedRule = [LayoutRule initWithWidth:LayoutSize {
+            fixed: {
+                px: 200
+            }
+        }
+                                                  height:LayoutSize {
+                                                      fixed: {
+                                                          px: 48
+                                                      }
+                                                  }];
+        LayoutRule hugRule   = [LayoutRule initWithWidth:LayoutSize.fill height:LayoutSize.hug];
+
+        [out writeLine:["panel width:  " cat:[[panelRule resolveWidth:winW]  toString]]];
+        [out writeLine:["panel height: " cat:[[panelRule resolveHeight:winH] toString]]];
+        [out writeLine:["fixed width:  " cat:[[fixedRule resolveWidth:winW]  toString]]];
+        [out writeLine:["fixed height: " cat:[[fixedRule resolveHeight:winH] toString]]];
+        [out writeLine:["half width:   " cat:[[halfRule  resolveWidth:winW]  toString]]];
+
+        // ── Build panels ──────────────────────────────────────────────────
+        WidgetPanel left  = [WidgetPanel initWithKey:"left"  width:pw];
+        WidgetPanel right = [WidgetPanel initWithKey:"right" width:pw];
+        [left  setStyle:[Style raised]];
+        [right setStyle:[Style dark]];
+        [left  buildUI];
+        [right buildUI];
+
+        // Position using resolved values from LayoutRule
+        [win addChild:left  atX:mg        y:mg width:pw height:ph];
+        [win addChild:right atX:mg*2+pw+mg y:mg width:pw height:ph];
+
+        // ── Key + event handlers (unchanged) ─────────────────────────────
+        FloatCell prog = [FloatCell init];
+        prog.v = 0.35;
+
+        [win onKey:@(UIEvent)event with:<left, right, prog, win> do:{
+            String key = event.stringValue;
+            [left  handleKey:key];
+            [right handleKey:key];
+            Float v = prog.v;
+            if (key == "Right") {
+                v = v + 0.05;
+                if (v > 1.0) {
+                    v = 1.0;
+                }
+                prog.v = v;
+                [left  setProgressValue:v];
+                [right setProgressValue:v];
+            }
+            if (key == "Left") {
+                v = v - 0.05;
+                if (v < 0.0) {
+                    v = 0.0;
+                }
+                prog.v = v;
+                [left  setProgressValue:v];
+                [right setProgressValue:v];
+            }
+            if (key == "Escape") {
+                [win close];
+            }
+        }];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<left, right> do:{
+            if (msg.key == "left.clicked")   {
+                [left.status  setText:"Button clicked!"];
+            }
+            if (msg.key == "right.clicked")  {
+                [right.status setText:"Button clicked!"];
+            }
+            String s = ("Submitted: " ++ msg.payload);
+            if (msg.key == "left.submitted")  {
+                [left.status  setText:s];
+            }
+            if (msg.key == "right.submitted") {
+                [right.status setText:s];
+            }
+            if (msg.key == "left.check1")  {
+                [left.status  setText:("Notifications: " ++ msg.payload)];
+            }
+            if (msg.key == "left.check2")  {
+                [left.status  setText:("Dark mode: " ++ msg.payload)];
+            }
+            if (msg.key == "right.check1") {
+                [right.status setText:("Notifications: " ++ msg.payload)];
+            }
+            if (msg.key == "right.check2") {
+                [right.status setText:("Dark mode: " ++ msg.payload)];
+            }
+        }];
+
+        [win run];
+    }
+}

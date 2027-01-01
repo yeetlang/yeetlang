@@ -1,0 +1,7 @@
+{
+  "runs": [ { "args": ["--ticks", "30", "--every", "20", "--clients", "6", "--size", "8192", "--limit", "262144", "--policy", "drop-oldest"], "lanes": [1, 2], "timeout": 120, "expect": "done: 30 ticks" },
+            { "args": ["--ticks", "20", "--every", "20", "--clients", "4", "--size", "4096", "--limit", "131072", "--policy", "disconnect"], "lanes": [1], "timeout": 120, "expect": "done: 20 ticks" },
+            { "//": "Homelane bundle 1 (HOMELANE-design §12 spike 2 Q3 / §13): half the chatty clients hang up mid-broadcast while main closes sockets a reactor is reading — the close/recv race D11 removed; the TSan matrix (YEET_GATE_DEMO_TSAN=1) must report nothing at 1 and 2 lanes.",
+              "args": ["--ticks", "30", "--every", "20", "--clients", "6", "--size", "8192", "--limit", "262144", "--policy", "disconnect", "--leave-at", "10"], "lanes": [1, 2], "timeout": 120, "expect": "done: 30 ticks" } ],
+  "tsan": { "lanes": [1, 2], "timeout": 900 }
+}

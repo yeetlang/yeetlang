@@ -1,0 +1,114 @@
+// container_subclass_test.yeet
+// Tests that user-defined subclasses of HorizontalList / VerticalList
+// are correctly recognised as container types by the message dispatcher,
+// so that [myRow addChild:elem] and [myRow setGap:n] compile and run.
+
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Foundation.Timer: WindowTimerHandler;
+import Yeet.Graphics.UI: HorizontalList, RenderContext, UIElement, VerticalList, Window;
+
+// ── A plain coloured cell ─────────────────────────────────────────────────────
+class Cell <UIElement> {
+    String color;
+    String label;
+
+    - initWithColor:(String)color label:(String)label {
+        self.color = color;
+        self.label = label;
+    }
+
+    - (Int) minWidth  {
+        return 60;
+    }
+    - (Int) minHeight {
+        return 40;
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.color];
+        [ctx drawText:self.label x:6 y:self.frameHeight/2 size:12 color:"#ffffff"];
+    }
+}
+
+// ── A custom HorizontalList subclass with a tinted background ─────────────────
+class TintedRow : HorizontalList {
+    String bgColor;
+
+    - initWithBg:(String)color {
+        self.bgColor = color;
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.bgColor];
+        [super render:ctx];
+    }
+}
+
+// ── A custom VerticalList subclass ────────────────────────────────────────────
+class LabelledColumn : VerticalList {
+    String title;
+
+    - initWithTitle:(String)title {
+        self.title = title;
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#1a1a3e"];
+        [super render:ctx];
+        [ctx drawText:self.title x:4 y:self.frameHeight - 12 size:10 color:"#888888"];
+    }
+}
+
+// ── Quit timer — fires once after 200ms then closes the window ────────────────
+class QuitTimer : WindowTimerHandler {
+    Window _win;
+
+    - initWithWindow:(Window)win {
+        self._win = win;
+    }
+
+    - (void) onTick {
+        [ControlBus publish:"quit" payload:""];
+    }
+
+    - (void) onWindowClose {
+        // nothing to clean up
+    }
+}
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Window win = [Window initWithTitle:"Container Subclass Test" width:640 height:400];
+        [win setBackground:"#0d0d1a"];
+
+        TintedRow row = [TintedRow initWithBg:"#1a1a40"];
+        [row setGap:4];
+        [row addChild:[Cell initWithColor:"#e94560" label:"A"]];
+        [row addChild:[Cell initWithColor:"#0f3460" label:"B"]];
+        [row addChild:[Cell initWithColor:"#533483" label:"C"]];
+        [win addChild:row atX:40 y:40 width:560 height:80];
+
+        LabelledColumn col = [LabelledColumn initWithTitle:"items"];
+        [col setGap:4];
+        [col addChild:[Cell initWithColor:"#e94560" label:"X"]];
+        [col addChild:[Cell initWithColor:"#0f3460" label:"Y"]];
+        [col addChild:[Cell initWithColor:"#533483" label:"Z"]];
+        [win addChild:col atX:40 y:160 width:200 height:200];
+
+        [out writeLine:"PASS: container subclass addChild dispatch compiled and ran"];
+
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<win> do:{
+            if (msg.key == "quit") {
+                [win close];
+            }
+        }];
+
+        QuitTimer qt = [QuitTimer initWithWindow:win];
+        [win registerTimer:qt withInterval:200];
+        [win startTimer:qt];
+
+        [win run];
+        [out writeLine:"PASS: window ran and closed"];
+    }
+}

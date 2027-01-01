@@ -1,0 +1,81 @@
+import Yeet.Foundation.OS: File, OS;
+
+
+// ── OSTest ────────────────────────────────────────────────────────────────────
+
+class OSTests : YeetTest {
+
+    - (void) testEnvironment {
+        const home = [OS environment:"HOME"] ?? "";
+        [self assert:([home length] > 0) message:"HOME is set"];
+        [self assert:([home startsWith:"/"]) message:"HOME starts with /"];
+        const missing = [OS environment:"YEET_TEST_MISSING_VAR_XYZ"] ?? "default";
+        [self assert:((missing) == ("default")) message:"missing env → default"];
+    }
+
+    // a name with a NUL (or an '=') in it names no variable. It used to be
+    // cut at the NUL, so "HOME\0X" answered with HOME's value.
+    - (void) testEnvironmentNameWithANulIsAbsent {
+        [self assert:(([OS environment:"HOME\x00X"] ?? "absent") == "absent") message:"a name cut by a NUL is not HOME"];
+        [self assert:(([OS environment:"HOME=x"] ?? "absent") == "absent") message:"a name with '=' in it is absent"];
+    }
+
+    - (void) testCurrentDirectoryExecutablePath {
+        const cwd = [OS currentDirectory];
+        [self assert:([cwd length] > 0) message:"cwd not empty"];
+        const exe = [OS executablePath];
+        [self assert:([exe length] > 0) message:"exe not empty"];
+    }
+
+    - (void) testMkdirFileExistence {
+        const testDir = "/tmp/yeet_os_test_dir";
+        [OS mkdir:testDir];
+        [self assert:([File exists:testDir]) message:"mkdir created"];
+        [File delete:testDir];
+    }
+
+    - (void) testCopyFileMoveFile {
+        const src = "/tmp/yeet_os_src.txt";
+        const dst = "/tmp/yeet_os_dst.txt";
+        const mv  = "/tmp/yeet_os_mv.txt";
+        [File write:"copy test" toFile:src];
+        [OS copyFile:src to:dst];
+        [self assert:([File exists:dst]) message:"copyFile — dst exists"];
+        [self assert:([File exists:src]) message:"copyFile — src still"];
+        [self assert:(([File readAll:dst]) == ("copy test")) message:"copyFile — contents"];
+        [OS moveFile:dst to:mv];
+        [self assert:(([File exists:dst]) == false) message:"moveFile — src gone"];
+        [self assert:([File exists:mv]) message:"moveFile — dst exists"];
+        [File delete:src];
+        [File delete:mv];
+    }
+
+    - (void) testSleepMs {
+        // Just confirm it doesn't crash
+        [OS sleepMs:1];
+        [self assert:(true) message:"sleepMs completes"];
+    }
+
+    - (void) testHomeDir {
+        // Use contains to avoid dispatch issues on const-inferred String
+        String homeDir = [OS homeDir];
+        [self assert:([homeDir contains:"/"]) message:"homeDir not empty"];
+        [self assert:([homeDir startsWith:"/"]) message:"homeDir starts with /"];
+    }
+
+    - (void) testExecStdoutStderr {
+        [OS exec:@["echo", "hello"] stdout:[ConsoleStream stdout] stderr:[ConsoleStream stderr]];
+        [self assert:(true) message:"exec completes"];
+    }
+
+    - (void) testConsoleStderrPrintErrPrintErrLine {
+        ConsoleStream err = [Console stderr];
+        // Smoke tests — we can't capture stderr in the suite, so we just
+        // verify these don't crash. Output goes to the terminal during the run.
+        [err writeText:"[stderr smoke test] "];
+        [err writeLine:"printErrLine ok"];
+        [self assert:(true) message:"printErr completes"];
+        [self assert:(true) message:"printErrLine completes"];
+    }
+}
+

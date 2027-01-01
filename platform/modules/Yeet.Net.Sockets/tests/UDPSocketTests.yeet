@@ -1,0 +1,36 @@
+import Yeet.Net.Sockets: Datagram, UDPSocket;
+
+// Covers UDPSocket gaps: new, boundToHost:port: (ported from udp_test.yeet),
+// plus the Datagram value type.
+
+class UDPSocketTests : YeetTest {
+
+    - (void) testByteExactRoundTrip {
+        UDPSocket rx = [UDPSocket boundToHost:"127.0.0.1" port:27691];
+        UDPSocket tx = [UDPSocket new];
+
+        Bytes payload = [Bytes empty];
+        [payload appendBytes:@[65, 0, 255, 90]];
+        Int sent = [tx sendBytes:payload toHost:"127.0.0.1" port:27691];
+        [self assert:(sent == 4) message:"sendBytes returns byte count"];
+
+        Datagram d = [rx receive];
+        Bytes got = d.bytes;
+        [self assert:(([got count]) == 4) message:"received length matches"];
+        [self assert:(([got byteAt:1]) == 0) message:"embedded NUL preserved"];
+        [self assert:(([got byteAt:2]) == 255) message:"high byte preserved"];
+        [self assert:(d.port > 0) message:"sender port populated"];
+
+        [rx close];
+        [tx close];
+    }
+
+    - (void) testDoubleCloseIdempotent {
+        Bool threw = [self didThrow:@with:<> do:{
+            UDPSocket s = [UDPSocket new];
+            [s close];
+            [s close];
+        }];
+        [self assert:(threw == false) message:"double close does not throw"];
+    }
+}

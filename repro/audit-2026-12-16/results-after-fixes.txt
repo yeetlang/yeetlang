@@ -1,0 +1,123 @@
+== language/closure_body_cxx_leak.yeet
+   check:   ✖  a closure's body is a block: 'do:' must be followed by '{ ... }' — write 'do:{ ... }' with the statements inside (a value is given back with 
+== language/closure_body_ice.yeet
+   check:   ✖  a closure's body is a block: 'do:' must be followed by '{ ... }' — write 'do:{ ... }' with the statements inside (a value is given back with 
+== language/closure_body_silent_noop.yeet
+   check:   ✖  a closure's body is a block: 'do:' must be followed by '{ ... }' — write 'do:{ ... }' with the statements inside (a value is given back with 
+== language/coalesce_chain.yeet
+   check:   ✓ coalesce_chain.yeet — OK (1 declaration)
+   | 1 3
+== language/copied_capture_mutation.yeet
+   check:   ✓ copied_capture_mutation.yeet — OK (1 declaration)
+   | after the handler ran: xs.count=0 seen.size=0
+== language/eval_order_ok.yeet
+   check:   ✓ eval_order_ok.yeet — OK (3 declarations)
+   | args      123  (want 123)
+   | minus     -1  (want -1)
+   | concat    123  (want 123)
+   | array     123  (want 123)
+   | interp    123  (want 123)
+   | compare   true  (want true)
+   | enumlit   r=1 l=2  (source order: r=1 l=2)
+   | nested    12345  (want 12345)
+   | arith     12  (want 12)
+   | shift     4  (want 4)
+   | bitor     18  (want 18)
+   | ternary   2  (want 2)
+== language/name_shadowing_ok.yeet
+   check:   ✓ name_shadowing_ok.yeet — OK (4 declarations)
+   | lower-case class: 7 1
+   | green
+   | static before shadow: 0
+   | instance after shadow: 1
+   | param shadow: 42
+   | inner shadow 5
+   | 7
+   | 4
+   | sS
+== language/nonoptional_property_null.yeet
+   check:   ✖  class Node declares the non-optional reference property 'next' (Node), but the class has no initialiser, so 'next' is null in every new Node un
+== language/nul_path_ok.yeet
+   check:   ✓ nul_path_ok.yeet — OK (1 declaration)
+   | length=18 endsWith .png=true
+   | exists=false
+   | readAll: readAll: the path contains a NUL character: /etc/hostname\0.png
+   | env=null
+== language/recursion_ok.yeet
+   check:   ✓ recursion_ok.yeet — OK (1 declaration)
+   | caught: recursion too deep (50640 frames) — the call stack is nearly exhausted. This is usually unbounded recursion; restructure it iteratively if the depth is intended.
+   | survived
+== observe/metrics_exposition.yeet
+   check:   ✓ metrics_exposition.yeet — OK (1 declaration)
+   | yeet: observe: `http_requests` is written `http_requests` in the Prometheus text, the same as the existing `http.requests`; the second one records nothing (reported once; later ones are only counted)
+   | yeet: observe: `lat` is a histogram, and `le` is the label its buckets carry; a histogram declared with a label key `le` records nothing (reported once; later ones are only counted)
+   | yeet: observe: `g` was declared with two label keys that are both written `a_b` in the Prometheus text; it records nothing (reported once; later ones are only counted)
+   | yeet: observe: `q`: adding an infinite value to its opposite would leave NaN; the add was dropped (reported once; later ones are only counted)
+   | yeet: observe: `hh` was given an infinite value; a histogram records finite values, and the recording was dropped (reported once; later ones are only counted)
+   | yeet: observe: `wrap` reached the largest value a counter can hold (9223372036854775807) and stays there; the increment that would have passed it was dropped (reported once; later ones are only counted)
+   | # HELP c help# TYPE evil counter
+   | # TYPE c counter
+   | c{k="ab��"} 1
+   | # TYPE hh histogram
+   | hh_bucket{le="5"} 0
+   | hh_bucket{le="10"} 0
+== observe/trace_parenting.yeet
+   check:   ✓ trace_parenting.yeet — OK (1 declaration)
+   | A trace=62d84102fcbcdc6aea937fbb88fe64f8 span=466cd8786948d133
+   | B trace=62d84102fcbcdc6aea937fbb88fe64f8 parent=466cd8786948d133
+   | dbA trace=62d84102fcbcdc6aea937fbb88fe64f8 parent=297acdc216357cde (B is 297acdc216357cde)
+   | inbound flags 00 -> outbound 00-0af7651916cd43dd8448eb211c80319c-90c8576b5105f6d4-00
+   | yeet: observe: the tracer's buffer is full (4096 finished spans waiting); spans that end now are dropped until it is exported. Export more often, raise setBufferLimit:, or record fewer spans (reported once each time the buffer fills; `dropped` counts them)
+   | finished=4096 dropped=5907
+== language/type_as_value.sh
+   [o writeLine:String];                          ✖  'String' is a type, not a value: the argument of 'writeLine:' needs a value.
+   [o writeLine:$"{[Main take:Int]}"];            ✖  'Int' is a type, not a value: the argument of 'take:' needs a value.
+   Int a = [xs get:Int];                          ✖  'Int' is a type, not a value: the argument of 'get:' needs a value.
+   [xs append:Int];                               ✖  'Int' is a type, not a value: the argument of 'append:' needs a value.
+   [m set:"k" to:Main];                           ✖  'Main' is a type, not a value: the argument of 'to:' needs a value.
+   Array#Int ys = @[Int, Main];                   ✖  'Int' is a type, not a value: an array element needs a value.
+   [o writeLine:$"{String}"];                     ✖  'String' is a type, not a value: an interpolation slot needs a value.
+   String s = [Main name] ++ String;              ✖  'String' is a type, not a value: '++' needs a value on each side.
+   Bool b = (xs == Array);                        ✖  'Array' is a type, not a value: '==' needs a value on each side.
+   Int c = xs.count + Int;                        ✖  'Int' is a type, not a value: '+' needs a value on each side.
+   [o writeLine:[String uppercased]];             ✖  'uppercased' is a method of a String value, and this sends it to the type String
+   Int d = Main ?? 3;                             ✖  'Main' is a type, not a value: an operand of '??' needs a value.
+== testing/RunnerTests.yeet  (seeds 1 and 2: the order the tests RUN in, and what a failure says)
+   seed 1|   ✓ Compiled test suite (1 tests + 1 src)  11.5s
+   seed 1| teardown still ran
+   seed 1|     ✓  testA  0ms
+   seed 1|     ✗  testThrows
+   seed 1|     ✓  testB  0ms
+   seed 1|     ✗  testNeverRuns
+   seed 1|     ✗  testPassesButTeardownThrows
+   seed 1|     ✗  testLater
+   seed 1|   2 passed  4 failed  (6 total)
+   seed 1|   ✗  DemoTests::testThrows
+   seed 1|     threw: boom
+   seed 1|   ✗  SetupFails::testNeverRuns
+   seed 1|     setup threw: no database
+   seed 1|   ✗  TeardownFails::testPassesButTeardownThrows
+   seed 1|     teardown threw: could not delete temp dir
+   seed 1|   ✗  TeardownFails::testLater
+   seed 1|     own failure wins over teardown's
+   seed 1|     at RunnerTests.yeet:16
+   seed 1|   seed: 1  (tests ran in this seed's order; use --seed N to run them so again)
+   seed 2|   ✓ Compiled test suite (1 tests + 1 src)  12.4s
+   seed 2| teardown still ran
+   seed 2|     ✗  testThrows
+   seed 2|     ✓  testB  0ms
+   seed 2|     ✓  testA  0ms
+   seed 2|     ✗  testNeverRuns
+   seed 2|     ✗  testLater
+   seed 2|     ✗  testPassesButTeardownThrows
+   seed 2|   2 passed  4 failed  (6 total)
+   seed 2|   ✗  DemoTests::testThrows
+   seed 2|     threw: boom
+   seed 2|   ✗  SetupFails::testNeverRuns
+   seed 2|     setup threw: no database
+   seed 2|   ✗  TeardownFails::testLater
+   seed 2|     own failure wins over teardown's
+   seed 2|     at RunnerTests.yeet:16
+   seed 2|   ✗  TeardownFails::testPassesButTeardownThrows
+   seed 2|     teardown threw: could not delete temp dir
+   seed 2|   seed: 2  (tests ran in this seed's order; use --seed N to run them so again)

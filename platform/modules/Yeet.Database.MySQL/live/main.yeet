@@ -1,0 +1,172 @@
+// yeet:allow-multiclass
+// mysql-live — the MySQL adapter against a real server, run only when you opt in.
+//
+// Credentials come from a config file next to this program, `mysql.local.json`
+// (gitignored; copy `mysql.local.json.example` and fill it in). With no config the
+// build's gate step skips this with a warning; with a config the gate builds and runs it
+// (live/run_live.py, module selection design §6).
+//
+// Safety rails, enforced here so a direct run is guarded too (P2-8, misuse prevention):
+//   • the host must be loopback (localhost / 127.0.0.1 / 127.* / ::1) or a unix socket
+//     path (a leading '/') — this test never points at a remote server;
+//   • the user must not be a privileged account (root / admin / mysql / sa).
+// A config that breaks either rule prints SKIP and exits 0 when run by hand; under the
+// gate it FAILS: a credentials file is the developer's request to test (§6).
+//
+// Coverage: connect/auth, scratch-DB DDL, parameterized insert, text + binary SELECT,
+// NULL vs empty string, a hostile quoted/escaped string round-trip, error recovery, and
+// teardown. TLS and caching_sha2_password assertions are added here as P2-8 lands them.
+
+import Yeet.Database.MySQL: MySQL, MySQLDB, MySQLException;
+import Yeet.Foundation.OS: OS, File;
+import Yeet.Foundation.Data: JSON, DataTree;
+
+class Check {
+    + (Bool) hostIsLocal:(String)host {
+        if (host == "localhost" || host == "127.0.0.1" || host == "::1") { return true; }
+        if ([host startsWith:"127."]) { return true; }   // loopback /8
+        if ([host startsWith:"/"]) { return true; }       // unix socket path
+        return false;
+    }
+    + (Bool) userIsPrivileged:(String)user {
+        const u = [user lowercased];
+        return (u == "root" || u == "admin" || u == "mysql" || u == "sa");
+    }
+}
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        const path = "mysql.local.json";
+
+        if (![File exists:path]) {
+            [out writeLine:"SKIP: no mysql.local.json (copy mysql.local.json.example to enable)"];
+            return;
+        }
+
+        DataTree? cfg = [JSON tryParse:[File readAll:path]];
+        if (cfg == null) {
+            [out writeLine:"SKIP: mysql.local.json is not valid JSON"];
+            return;
+        }
+        guard (cfg != null);
+
+        const host = [?[cfg at:"host"] stringValue] ?? "localhost";
+        const user = [?[cfg at:"user"] stringValue] ?? "";
+
+        if (![Check hostIsLocal:host]) {
+            [out writeLine:$"SKIP: host '{host}' is not loopback or a socket — this test only runs locally"];
+            return;
+        }
+        if ([Check userIsPrivileged:user]) {
+            [out writeLine:$"SKIP: user '{user}' is a privileged account — use a dedicated test user"];
+            return;
+        }
+
+        Int fails = 0;
+
+        MySQLDB? db = null;
+        try {
+            db = [MySQL connectFromConfig:cfg];
+        } catch:(MySQLException)e {
+            [out writeLine:"FAIL: could not connect — " ++ e.message];
+            [out writeLine:"(is the server running, and does the user exist with the given password?)"];
+            [OS exit:1];
+        }
+        guard (db != null);
+        [out writeLine:"PASS: connected"];
+
+        try {
+            [db exec:"DROP DATABASE IF EXISTS yeet_live_test"];
+            [db exec:"CREATE DATABASE yeet_live_test"];
+            [db exec:"USE yeet_live_test"];
+            [db exec:"CREATE TABLE t (id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(64), age INT, note TEXT NULL)"];
+            [out writeLine:"PASS: scratch database + ddl"];
+        } catch:(MySQLException)e {
+            [out writeLine:"FAIL: scratch db/ddl — " ++ e.message];
+            [out writeLine:"(the user needs CREATE/DROP DATABASE privileges)"];
+            [OS exit:1];
+        }
+
+        // parameterized insert, including a hostile quoted/escaped string
+        const hostile = "Bob's \"quoted\" na\\me";
+        try {
+            Array p1 = [Array initWithType:String];
+            [p1 append:"Alice"]; [p1 append:"30"];
+            [db exec:"INSERT INTO t (name, age, note) VALUES (?, ?, NULL)" params:p1];
+
+            Array p2 = [Array initWithType:String];
+            [p2 append:hostile]; [p2 append:"45"];
+            [db exec:"INSERT INTO t (name, age, note) VALUES (?, ?, '')" params:p2];
+            [out writeLine:"PASS: parameterized inserts"];
+        } catch:(MySQLException)e {
+            [out writeLine:"FAIL: insert — " ++ e.message]; fails = fails + 1;
+        }
+
+        // text-protocol count
+        const rows = [db query:"SELECT * FROM t ORDER BY id"];
+        if ([rows count] == 2) { [out writeLine:"PASS: text select, rows=2"]; }
+        else { [out writeLine:$"FAIL: expected 2 rows, got {[rows count]}"]; fails = fails + 1; }
+
+        // binary-protocol param select — hostile string must round-trip exactly
+        Array q = [Array initWithType:String];
+        [q append:hostile];
+        const r = [db queryOne:"SELECT age, note FROM t WHERE name = ?" params:q];
+        if (r == null) {
+            [out writeLine:"FAIL: hostile-string param did not match"]; fails = fails + 1;
+        } else {
+            const age = [r int:"age"] ?? -1;
+            const note = [r text:"note"] ?? "<null>";
+            if (age == 45) { [out writeLine:"PASS: hostile-string round-trip (age=45)"]; }
+            else { [out writeLine:$"FAIL: hostile round-trip age={age}"]; fails = fails + 1; }
+            // row 2's note is '' (empty), not NULL — the two must stay distinguishable
+            if (note == "") { [out writeLine:"PASS: empty string is not NULL"]; }
+            else { [out writeLine:$"FAIL: empty string came back '{note}'"]; fails = fails + 1; }
+        }
+
+        // error recovery: a bad query throws, and the connection stays usable
+        try {
+            [db exec:"SELECT FROM WHERE bogus"];
+            [out writeLine:"FAIL: bad sql did not throw"]; fails = fails + 1;
+        } catch:(MySQLException)e {
+            [out writeLine:"PASS: bad sql threw"];
+        }
+        try {
+            [db exec:"UPDATE t SET age = 31 WHERE name = 'Alice'"];
+            if ([db affectedRows] == 1) { [out writeLine:"PASS: connection usable after error"]; }
+            else { [out writeLine:"FAIL: update affected != 1"]; fails = fails + 1; }
+        } catch:(MySQLException)e {
+            [out writeLine:"FAIL: update after error — " ++ e.message]; fails = fails + 1;
+        }
+
+        // explicit encrypt-only TLS (P2-8): force ssl_mode=REQUIRED and reconnect through
+        // the same config path, then run one query over the encrypted tunnel.
+        [cfg set:"ssl_mode" to:"REQUIRED"];
+        try {
+            MySQLDB? tlsdb = [MySQL connectFromConfig:cfg];
+            guard (tlsdb != null);
+            const one = [tlsdb queryOne:"SELECT 1 AS n"];
+            if (one == null) {
+                [out writeLine:"FAIL: TLS query returned no row"]; fails = fails + 1;
+            } else {
+                const n = [one int:"n"] ?? 0;
+                if (n == 1) { [out writeLine:"PASS: encrypt-only TLS (ssl_mode=REQUIRED) connect + query"]; }
+                else { [out writeLine:$"FAIL: TLS query n={n}"]; fails = fails + 1; }
+            }
+            [tlsdb close];
+        } catch:(MySQLException)e {
+            [out writeLine:"FAIL: encrypt-only TLS (ssl_mode=REQUIRED) — " ++ e.message]; fails = fails + 1;
+        }
+
+        // teardown
+        try { [db exec:"DROP DATABASE IF EXISTS yeet_live_test"]; [out writeLine:"PASS: teardown"]; }
+        catch:(MySQLException)e { [out writeLine:"FAIL: teardown — " ++ e.message]; fails = fails + 1; }
+
+        if (fails == 0) {
+            [out writeLine:"ALL PASS"];
+        } else {
+            [out writeLine:$"FAILURES: {fails}"];
+            [OS exit:1];
+        }
+    }
+}

@@ -1,0 +1,50 @@
+// yeet:allow-multiclass
+// mutating an Array during a higher-order walk through any
+// indirection must stay memory-safe (was a heap use-after-free).
+//   1a — a method the body calls grows the SAME array (reallocation): the helpers
+//        iterate by index, re-reading size() each step and copying the element out.
+//   1b — the body replaces the object that OWNS the array: the call site pins the
+//        owner so the vector outlives the walk.
+
+class IterBag {
+    Array#Int xs;
+    Bool grown;
+    - init { self.xs = @[10, 20, 30, 40]; self.grown = false; }
+    - (void) growOnce { if (self.grown) { return; } self.grown = true; repeat 5000 as i { [self.xs append:i]; } }
+    - (Int) count { return [self.xs count]; }
+}
+
+class IterHolder {
+    IterBag bag;
+    - init { self.bag = [IterBag init]; }
+}
+
+class IterCounter {
+    Int n;
+    - init { self.n = 0; }
+    - (void) bump { self.n = self.n + 1; }
+    - (Int) value { return self.n; }
+}
+
+class IterSafetyTests : YeetTest {
+
+    // 1a: growing the iterated array from a method the body calls no longer reads
+    // freed storage; with re-read-size iteration the walk visits the appended
+    // elements too and terminates once growth stops.
+    - (void) test1aGrowDuringForEach {
+        IterBag b = [IterBag init];
+        IterCounter c = [IterCounter init];
+        [b.xs forEach:@(Int)x with:<b as me, c> do:{ [me growOnce]; [c bump]; }];
+        [self assert:([b count] == 5004) message:"array grew to 4 + 5000 without a crash"];
+        [self assert:([c value] == 5004) message:"walk saw every element (re-read size), no use-after-free"];
+    }
+
+    // 1b: replacing the array's owner mid-walk — the pinned owner keeps the
+    // original vector alive, so the walk completes over its original 4 elements.
+    - (void) test1bReplaceOwnerDuringForEach {
+        IterHolder h = [IterHolder init];
+        IterCounter c = [IterCounter init];
+        [h.bag.xs forEach:@(Int)x with:<h, c> do:{ h.bag = [IterBag init]; [c bump]; }];
+        [self assert:([c value] == 4) message:"owner replaced mid-walk: still walked the original 4, no use-after-free"];
+    }
+}

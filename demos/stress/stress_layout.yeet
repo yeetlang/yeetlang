@@ -1,0 +1,269 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, Checkbox, Divider, GridContainer, HorizontalList, Label, MultiLineTextInput,
+    SelectList, Slider, Spacer, Splitter, TabView, UIEvent, VerticalList, Window, ZStack;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// stress_layout.yeet — ZStack, Splitter & GridContainer Stress Test
+//
+// Covers:
+//   · ZStack absolute flex positioning (overlapping children, all four corners)
+//   · Splitter horizontal: sidebar | main, setSplitRatio, setMinFirst/Second
+//   · Splitter vertical: toolbar | content, setDividerWidth
+//   · Nested Splitter: 3-pane (sidebar | editor | inspector)
+//   · GridContainer: 2-col, 3-col, 5-col — different gap sizes
+//   · Resize the window — layout must reflow correctly at all sizes
+// ─────────────────────────────────────────────────────────────────────────────
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Layout Stress Test — Yeet" width:980 height:720];
+        [win setMinSize:700 height:540];
+        [ThemeRegistry loadFromFile:"stress_theme.json"];
+
+        TabView tabs = [TabView init];
+        [tabs applyRole:"tabView"];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 1 — ZStack absolute flex placement
+        // ══════════════════════════════════════════════════════════════════
+        ZStack zp = [ZStack init];
+        [zp applyRole:"panel"];
+
+        Label zbg = [Label initWithText:"ZStack — panels overlap intentionally. Corner panels render above centre."];
+        [zbg applyRole:"label"];
+        [zp addChild:zbg flexX:0.02 flexY:0.01 flexW:0.96 flexH:0.07];
+
+        // Centre panel (renders behind corners)
+        VerticalList cPanel = [VerticalList init];
+        [cPanel applyRole:"panel"];
+        [cPanel setBackgroundColor:"#0f2540"];
+        [cPanel setPadding:14];
+        Label cLbl = [Label initWithText:"Centre layer (behind corners)"];
+        [cLbl applyRole:"heading"];
+        [cPanel addChild:cLbl];
+        [cPanel addChild:[Spacer fixed:8]];
+        Label cSub = [Label initWithText:"This panel overlaps all four corners.\nCorner panels are added after → render on top."];
+        [cSub applyRole:"label"];
+        [cPanel addChild:cSub];
+        [cPanel addChild:[Spacer fixed:8]];
+        Label zStatus = [Label initWithText:"Interact with a corner widget…"];
+        [zStatus applyRole:"label"];
+        [cPanel addChild:zStatus];
+        [zp addChild:cPanel flexX:0.25 flexY:0.15 flexW:0.5 flexH:0.65];
+
+        // Corner panels (added after centre = render on top)
+        VerticalList tlPanel = [VerticalList init];
+        [tlPanel applyRole:"panel"]; [tlPanel setBackgroundColor:"#1a3a1a"]; [tlPanel setPadding:10];
+        Label tlLbl = [Label initWithText:"Top-Left"]; [tlLbl applyRole:"label"]; [tlPanel addChild:tlLbl];
+        Button tlBtn = [Button initWithRole:"primaryButton"];
+        [tlBtn setLabel:"TL Button"];
+        [tlBtn onClick:@(UIEvent)ev with:<zStatus> do:{
+            [zStatus setText:"Top-Left button clicked"];
+        }];
+        [tlPanel addChild:tlBtn];
+        [zp addChild:tlPanel flexX:0.0 flexY:0.08 flexW:0.38 flexH:0.32];
+
+        VerticalList trPanel = [VerticalList init];
+        [trPanel applyRole:"panel"]; [trPanel setBackgroundColor:"#3a1a1a"]; [trPanel setPadding:10];
+        Label trLbl = [Label initWithText:"Top-Right"]; [trLbl applyRole:"label"]; [trPanel addChild:trLbl];
+        Button trBtn = [Button initWithRole:"secondaryButton"];
+        [trBtn setLabel:"TR Button"];
+        [trBtn onClick:@(UIEvent)ev with:<zStatus> do:{
+            [zStatus setText:"Top-Right button clicked"];
+        }];
+        [trPanel addChild:trBtn];
+        [zp addChild:trPanel flexX:0.62 flexY:0.08 flexW:0.38 flexH:0.32];
+
+        VerticalList blPanel = [VerticalList init];
+        [blPanel applyRole:"panel"]; [blPanel setBackgroundColor:"#1a1a3a"]; [blPanel setPadding:10];
+        Label blLbl = [Label initWithText:"Bottom-Left"]; [blLbl applyRole:"label"]; [blPanel addChild:blLbl];
+        Slider blSlider = [Slider initWithRole:"slider"];
+        [blSlider setMin:0.0 max:100.0];
+        [blSlider setValue:40.0];
+        [blSlider onChange:@(UIEvent)ev with:<zStatus> do:{
+            Int d = [ev.floatValue toInt];
+            [zStatus setText:("Slider: " ++ [d toString])];
+        }];
+        [blPanel addChild:blSlider];
+        [zp addChild:blPanel flexX:0.0 flexY:0.6 flexW:0.38 flexH:0.32];
+
+        VerticalList brPanel = [VerticalList init];
+        [brPanel applyRole:"panel"]; [brPanel setBackgroundColor:"#2a1a2a"]; [brPanel setPadding:10];
+        Label brLbl = [Label initWithText:"Bottom-Right"]; [brLbl applyRole:"label"]; [brPanel addChild:brLbl];
+        Checkbox brCb = [Checkbox initWithLabel:"BR option"];
+        [brCb setChecked:true];
+        [brCb onToggle:@(UIEvent)ev with:<zStatus> do:{
+            [zStatus setText:("Checkbox: " ++ [ev.boolValue toString])];
+        }];
+        [brPanel addChild:brCb];
+        [zp addChild:brPanel flexX:0.62 flexY:0.6 flexW:0.38 flexH:0.32];
+
+        [tabs addTab:"ZStack" panel:zp];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 2 — 3-pane nested Splitter
+        // ══════════════════════════════════════════════════════════════════
+        ZStack sp = [ZStack init];
+
+        Splitter outerSplit = [Splitter initVertical];
+        [outerSplit setSplitRatio:0.08];
+        [outerSplit setMinFirst:40];
+        [outerSplit setMinSecond:200];
+        [outerSplit setDividerWidth:4];
+
+        Label insFile = [Label initWithText:"File: —"]; [insFile applyRole:"label"];
+
+        // Top pane: toolbar
+        HorizontalList spToolbar = [HorizontalList init];
+        [spToolbar applyRole:"toolbar"]; [spToolbar setGap:0]; [spToolbar setPadding:4];
+        Button stbNew  = [Button initWithRole:"toolbarButton"]; [stbNew  setLabel:"New"];
+        [stbNew  onClick:@(UIEvent)ev with:<insFile> do:{
+            [insFile setText:"New file"];
+        }];
+        [spToolbar addChild:stbNew];
+        Button stbOpen = [Button initWithRole:"toolbarButton"]; [stbOpen setLabel:"Open"];
+        [spToolbar addChild:stbOpen];
+        Button stbSave = [Button initWithRole:"toolbarButton"]; [stbSave setLabel:"Save"];
+        [stbSave onClick:@(UIEvent)ev with:<insFile> do:{
+            [insFile setText:"Saved"];
+        }];
+        [spToolbar addChild:stbSave];
+        [spToolbar addChild:[Divider initVertical]];
+        Button stbUndo = [Button initWithRole:"toolbarButton"]; [stbUndo setLabel:"Undo"]; [spToolbar addChild:stbUndo];
+        Button stbRedo = [Button initWithRole:"toolbarButton"]; [stbRedo setLabel:"Redo"]; [spToolbar addChild:stbRedo];
+        [spToolbar addChild:[Spacer init]];
+        [outerSplit setFirst:spToolbar];
+
+        // Inner: sidebar | editor | inspector
+        Splitter innerSplit = [Splitter initHorizontal];
+        [innerSplit setSplitRatio:0.2]; [innerSplit setMinFirst:100]; [innerSplit setMinSecond:200]; [innerSplit setDividerWidth:5];
+
+        VerticalList sidebar = [VerticalList init];
+        [sidebar applyRole:"panel"]; [sidebar setPadding:10]; [sidebar setGap:4];
+        Label sbTitle = [Label initWithText:"Files"]; [sbTitle applyRole:"heading"]; [sidebar addChild:sbTitle];
+        [sidebar addChild:[Divider init]]; [sidebar addChild:[Spacer fixed:4]];
+        SelectList sbList = [SelectList initWithRole:"selectList"];
+        [sbList addItem:"main.yeet"]; [sbList addItem:"ui.yeet"]; [sbList addItem:"db.yeet"];
+        [sbList addItem:"models.yeet"]; [sbList addItem:"config.yeet"]; [sbList addItem:"utils.yeet"];
+        [sbList addItem:"tests.yeet"];
+        [sbList onSelect:@(UIEvent)ev with:<insFile> do:{
+            [insFile setText:("File: " ++ ev.stringValue)];
+        }];
+        [sidebar addChild:sbList];
+        [innerSplit setFirst:sidebar];
+
+        Splitter rightSplit = [Splitter initHorizontal];
+        [rightSplit setSplitRatio:0.68]; [rightSplit setMinFirst:200]; [rightSplit setMinSecond:140]; [rightSplit setDividerWidth:5];
+
+        VerticalList editor = [VerticalList init];
+        [editor applyRole:"panel"]; [editor setPadding:14]; [editor setGap:8];
+        Label edTitle = [Label initWithText:"Editor"]; [edTitle applyRole:"heading"]; [editor addChild:edTitle];
+        MultiLineTextInput edInput = [MultiLineTextInput initWithRole:"multiLineTextInput"];
+        [edInput setPlaceholder:"Select a file from the sidebar...\n\nDrag the dividers to resize panes.\nThe three-pane layout should hold at all window sizes."];
+        [editor addChild:edInput];
+        [rightSplit setFirst:editor];
+
+        VerticalList inspector = [VerticalList init];
+        [inspector applyRole:"panel"]; [inspector setPadding:10]; [inspector setGap:6];
+        Label insTitle = [Label initWithText:"Inspector"]; [insTitle applyRole:"heading"]; [inspector addChild:insTitle];
+        [inspector addChild:[Divider init]]; [inspector addChild:[Spacer fixed:4]];
+        [inspector addChild:insFile];
+        Label insSize = [Label initWithText:"Size: —"]; [insSize applyRole:"label"]; [inspector addChild:insSize];
+        Label insLines = [Label initWithText:"Lines: —"]; [insLines applyRole:"label"]; [inspector addChild:insLines];
+        [inspector addChild:[Spacer init]];
+        Button insRefresh = [Button initWithRole:"secondaryButton"];
+        [insRefresh setLabel:"Refresh"];
+        [insRefresh onClick:@(UIEvent)ev with:<insFile> do:{
+            [insFile setText:"Refreshed"];
+        }];
+        [inspector addChild:insRefresh];
+        [rightSplit setSecond:inspector];
+
+        [innerSplit setSecond:rightSplit];
+        [outerSplit setSecond:innerSplit];
+        [sp addChild:outerSplit flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+        [tabs addTab:"3-Pane Splitter" panel:sp];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 3 — GridContainer variants
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList gp = [VerticalList init];
+        [gp applyRole:"panel"]; [gp setPadding:20]; [gp setGap:0];
+
+        Label gpTitle = [Label initWithText:"GridContainer Variants"];
+        [gpTitle applyRole:"heading"]; [gp addChild:gpTitle]; [gp addChild:[Spacer fixed:14]];
+
+        Label gStatus = [Label initWithText:"Click any grid cell"]; [gStatus applyRole:"label"];
+
+        // 2-column grid
+        Label g2lbl = [Label initWithText:"2 columns, gap=12:"]; [g2lbl applyRole:"label"]; [gp addChild:g2lbl]; [gp addChild:[Spacer fixed:6]];
+        GridContainer g2 = [GridContainer initWithColumns:2 gap:12];
+        Button ga = [Button initWithRole:"primaryButton"]; [ga setLabel:"Connect"];    [ga onClick:@(UIEvent)ev with:<gStatus> do:{
+            [gStatus setText:"Grid: Connect"];
+        }];    [g2 addChild:ga];
+        Button gb = [Button initWithRole:"primaryButton"]; [gb setLabel:"Disconnect"]; [gb onClick:@(UIEvent)ev with:<gStatus> do:{
+            [gStatus setText:"Grid: Disconnect"];
+        }]; [g2 addChild:gb];
+        Button gc = [Button initWithRole:"primaryButton"]; [gc setLabel:"Reconnect"];  [gc onClick:@(UIEvent)ev with:<gStatus> do:{
+            [gStatus setText:"Grid: Reconnect"];
+        }];  [g2 addChild:gc];
+        Button gd = [Button initWithRole:"primaryButton"]; [gd setLabel:"Settings"];   [gd onClick:@(UIEvent)ev with:<gStatus> do:{
+            [gStatus setText:"Grid: Settings"];
+        }];   [g2 addChild:gd];
+        [gp addChild:g2]; [gp addChild:[Spacer fixed:14]];
+
+        // 3-column grid
+        Label g3lbl = [Label initWithText:"3 columns, gap=8:"]; [g3lbl applyRole:"label"]; [gp addChild:g3lbl]; [gp addChild:[Spacer fixed:6]];
+        GridContainer g3 = [GridContainer initWithColumns:3 gap:8];
+        Button g3a = [Button initWithRole:"secondaryButton"]; [g3a setLabel:"Bold"];      [g3a onClick:@(UIEvent)ev with:<gStatus> do:{
+            [gStatus setText:"Grid: Bold"];
+        }];         [g3 addChild:g3a];
+        Button g3b = [Button initWithRole:"secondaryButton"]; [g3b setLabel:"Italic"];    [g3b onClick:@(UIEvent)ev with:<gStatus> do:{
+            [gStatus setText:"Grid: Italic"];
+        }];       [g3 addChild:g3b];
+        Button g3c = [Button initWithRole:"secondaryButton"]; [g3c setLabel:"Underline"]; [g3c onClick:@(UIEvent)ev with:<gStatus> do:{
+            [gStatus setText:"Grid: Underline"];
+        }];    [g3 addChild:g3c];
+        Button g3d = [Button initWithRole:"secondaryButton"]; [g3d setLabel:"Left"];      [g3d onClick:@(UIEvent)ev with:<gStatus> do:{
+            [gStatus setText:"Grid: Align Left"];
+        }];   [g3 addChild:g3d];
+        Button g3e = [Button initWithRole:"secondaryButton"]; [g3e setLabel:"Center"];    [g3e onClick:@(UIEvent)ev with:<gStatus> do:{
+            [gStatus setText:"Grid: Center"];
+        }];       [g3 addChild:g3e];
+        Button g3f = [Button initWithRole:"secondaryButton"]; [g3f setLabel:"Right"];     [g3f onClick:@(UIEvent)ev with:<gStatus> do:{
+            [gStatus setText:"Grid: Align Right"];
+        }];  [g3 addChild:g3f];
+        [gp addChild:g3]; [gp addChild:[Spacer fixed:14]];
+
+        // 5-column grid (loop — generic status)
+        Label g5lbl = [Label initWithText:"5 columns, gap=4:"]; [g5lbl applyRole:"label"]; [gp addChild:g5lbl]; [gp addChild:[Spacer fixed:6]];
+        GridContainer g5 = [GridContainer initWithColumns:5 gap:4];
+        repeat 20 as m {
+            Button gm = [Button initWithRole:"toolbarButton"];
+            Int mnum = m + 1;
+            [gm setLabel:[mnum toString]];
+            [gm onClick:@(UIEvent)ev with:<gStatus> do:{
+                [gStatus setText:"Grid: numpad"];
+            }];
+            [g5 addChild:gm];
+        }
+        [gp addChild:g5];
+
+        [gp addChild:[Spacer init]];
+        [gp addChild:[Divider init]];
+        [gp addChild:[Spacer fixed:8]];
+        [gp addChild:gStatus];
+
+        [tabs addTab:"GridContainer" panel:gp];
+
+        [win addChild:tabs flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        [win onKey:@(String)key with:<win> do:{
+            if (key == "Escape" || key == "Ctrl+Q" || key == "Ctrl+q") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

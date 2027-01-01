@@ -1,0 +1,90 @@
+import Yeet.Foundation.OS: Process, ProcessResult, Stdio, File;
+
+// PROC-4: a Process is first a DESCRIPTION — `[Process command:argv]` — whose three standard
+// streams are INHERITED unless routed (Stdio.Inherit / Capture / Discard), with a working
+// directory and environment overrides; `execute` runs it, `spawn` starts the handle. The one-shot
+// statics (`run:` …) are sugar over a description with every stream captured.
+class ProcessCommandTests : YeetTest {
+
+    - (void) testDefaultsInheritSoNothingIsCaptured {
+        // an inherited stream is not collected: the result's stdout is empty even though the child wrote
+        Process p = [Process command:@["sh", "-c", "echo to-the-inherited-stdout >/dev/null"]];
+        ProcessResult r = [p execute];
+        [self assert:([r exitCode] == 0) message:"ran"];
+        [self assert:([[r stdoutText] isEmpty]) message:"an inherited stream is not captured"];
+    }
+
+    - (void) testCaptureRoutesOneStreamAndNotTheOther {
+        Process p = [Process command:@["sh", "-c", "echo out; echo err 1>&2"]];
+        [p setStdout:Stdio.Capture];
+        [p setStderr:Stdio.Discard];
+        ProcessResult r = [p execute];
+        [self assert:([r stdoutText] == "out\n") message:"stdout captured"];
+        [self assert:([[r stderrText] isEmpty]) message:"stderr discarded, so nothing collected"];
+    }
+
+    - (void) testInheritKeepsATerminalATerminal {
+        // the child sees exactly our fds: under the test harness stdout is not a terminal, and the
+        // child's `test -t 1` agrees; routed through a pipe it is never a terminal
+        Process inherit = [Process command:@["sh", "-c", "test -t 1 && echo tty || echo notty"]];
+        [inherit setStdout:Stdio.Capture];   // we must capture to read the answer, so ask about stderr instead
+        Process probe = [Process command:@["sh", "-c", "if test -t 2; then echo tty; else echo notty; fi"]];
+        [probe setStdout:Stdio.Capture];
+        ProcessResult inherited = [probe execute];
+        Process piped = [Process command:@["sh", "-c", "if test -t 2; then echo tty; else echo notty; fi"]];
+        [piped setStdout:Stdio.Capture];
+        [piped setStderr:Stdio.Capture];
+        ProcessResult captured = [piped execute];
+        [self assert:([captured stdoutText] == "notty\n") message:"a captured stream is a pipe to the child"];
+        // inherited stderr: whatever OUR stderr is — the two agree
+        ConsoleStream err = [Console stderr];
+        String expect = [err isTerminal] ? "tty\n" : "notty\n";
+        [self assert:([inherited stdoutText] == expect) message:"an inherited stream is exactly the parent's"];
+    }
+
+    - (void) testDirectoryAndEnvironment {
+        String dir = [File makeTempDir];
+        Process p = [Process command:@["sh", "-c", "pwd; echo $FORGE_TOKEN; echo ${HOME:-nohome}"]];
+        [p setDirectory:dir];
+        [p setEnvironment:"FORGE_TOKEN" to:"abc123"];
+        [p setStdout:Stdio.Capture];
+        ProcessResult r = [p execute];
+        Array#String lines = [[r stdoutText] lines];
+        [self assert:([lines at:0] == dir) message:"runs in the directory"];
+        [self assert:([lines at:1] == "abc123") message:"the variable is set"];
+        [self assert:([lines at:2] != "nohome") message:"the inherited environment is kept"];
+    }
+
+    - (void) testSpawnGivesTheHandleAndCapturedStdinIsWritable {
+        Process p = [Process command:@["cat"]];
+        [p setStdin:Stdio.Capture];
+        [p setStdout:Stdio.Capture];
+        [p spawn];
+        [self assert:([p pid] > 0) message:"started"];
+        [p writeStdin:[Bytes fromString:"ping"]];
+        [p closeStdin];
+        String acc = "";
+        Bytes c = [p readStdout];
+        until ([c isEmpty]) { acc = acc ++ [c toString]; c = [p readStdout]; }
+        [self assert:(acc == "ping") message:"round trip through the captured pipes"];
+        [self assert:([p wait] == 0) message:"exit 0"];
+    }
+
+    - (void) testADescriptionRunsOnce {
+        Process p = [Process command:@["true"]];
+        ProcessResult r = [p execute];
+        [self assert:([r exitCode] == 0) message:"first run"];
+        Bool threw = [self didThrow:@with:<p> do:{ [p execute]; }];
+        [self assert:(threw) message:"a second run of the same description is refused"];
+    }
+
+    - (void) testTheStaticsAreTheCapturedDescription {
+        ProcessResult a = [Process run:@["echo", "same"]];
+        Process p = [Process command:@["echo", "same"]];
+        [p setStdin:Stdio.Capture];
+        [p setStdout:Stdio.Capture];
+        [p setStderr:Stdio.Capture];
+        ProcessResult b = [p execute];
+        [self assert:([a stdoutText] == [b stdoutText] && [a exitCode] == [b exitCode]) message:"run: is sugar for capture-all"];
+    }
+}

@@ -1,0 +1,58 @@
+import Yeet.Database.MySQL: MySQL, MySQLDB, MySQLException;
+import Yeet.Foundation.Data: DataTree;
+
+// ── MySQLFacadeTests ──────────────────────────────────────────────────────────
+// `MySQL` is a static facade over MySQLDB (imports design step 2c, contract R0).
+// These run without a server: an unreachable server must THROW MySQLException
+// (null-safety follow-up 5 — a failed connect is an error with a reason, never a
+// nil) through both entry points, and the result type is MySQLDB, not MySQLDB?.
+// Live queries stay in demos/mysql_*.yeet.
+// Port 1 on loopback is a privileged port nothing listens on in a test run.
+
+class MySQLFacadeTests : YeetTest {
+
+    - (void) testConnectRefusedThrows {
+        Bool threw = [self didThrow:@with:<> do:{
+            MySQLDB db = [MySQL connect:"127.0.0.1" port:1 database:"d" user:"u" password:"p"];
+            [db close];
+        }];
+        [self assert:threw message:"a refused connection throws MySQLException"];
+    }
+
+    // e.code is MySQL's error number when the server sent the error, nil when it
+    // happened on this side — a refused connection never reached a server. (The numbers a
+    // server sends, 1045/1062/1064, are checked in tests/cpp/test_mysql_review_20261205.cpp.)
+    - (void) testAnErrorNotFromTheServerHasNoCode {
+        Bool caught = false;
+        Int? code = 0;
+        try {
+            MySQLDB db = [MySQL connect:"127.0.0.1" port:1 database:"d" user:"u" password:"p"];
+            [db close];
+        } catch:(MySQLException)e {
+            caught = true;
+            code = e.code;
+        }
+        [self assert:caught message:"a refused connection throws MySQLException"];
+        [self assert:(code == null) message:"... with no code: the server never answered"];
+    }
+
+    - (void) testConnectUnresolvableHostThrows {
+        Bool threw = [self didThrow:@with:<> do:{
+            MySQLDB db = [MySQL connect:"no-such-host.invalid" port:3306 database:"d" user:"u" password:"p"];
+            [db close];
+        }];
+        [self assert:threw message:"an unresolvable host throws MySQLException"];
+    }
+
+    - (void) testConnectFromConfigReadsHostAndPort {
+        Bool threw = [self didThrow:@with:<> do:{
+            const cfg = [DataTree init];
+            [cfg set:"host" to:"127.0.0.1"];
+            [cfg set:"port" to:"1"];
+            [cfg set:"database" to:"d"];
+            MySQLDB db = [MySQL connectFromConfig:cfg];
+            [db close];
+        }];
+        [self assert:threw message:"a config pointing at a closed port throws MySQLException"];
+    }
+}

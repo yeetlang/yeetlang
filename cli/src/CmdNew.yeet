@@ -1,0 +1,198 @@
+// yeet CLI — CmdNew
+import Yeet.CLI: ProjectFile, Validator, Write;
+import Yeet.Foundation.OS: Args, File, OS;
+
+class CmdNew {
+    + (Int) run:(Args)args {
+        ConsoleStream out = [Console stdout];
+        ConsoleInputStream consoleIn = [Console stdin];
+        if ([args count] < 2) {
+            [out writeLines:@[
+                "  Error: missing template (cli, gui, lib)",
+                "  Usage: yeet new <template> [name]"
+            ]];
+            return 1;
+        }
+
+        String tmpl = [args at:1];
+        String nameArg = [args at:2];
+        Bool inPlace = [args flag:"--in-place"];
+        Bool force   = [args flag:"--force"];
+
+        if ([nameArg length] == 0) {
+            nameArg = tmpl;
+        }
+        // Use just the last path component as the project name
+        Int lastSlash = [nameArg lastIndexOf:"/"];
+        String name = lastSlash > 0 ? [nameArg substringFrom:lastSlash + 1 to:[nameArg length]] : nameArg;
+
+        // Namespace: --ns flag, or prompt interactively
+        String ns = [args option:"--ns"];
+        if ([ns length] == 0) {
+            [out writeAll:@["  Namespace [", name, "]: "]];
+            String input = [consoleIn readLine];
+            ns = [input length] > 0 ? input : name;
+        }
+        // The root namespace every folder under src/ extends, and the C++
+        // namespace the code is emitted in (imports v0.14 M2/M4/M9): every
+        // segment capitalised, never bare `Yeet`. A lowercase name is capitalised.
+        String rootErr = [Validator appRootError:ns];
+        if ([rootErr length] > 0) {
+            String fixed = [Validator suggestRoot:ns];
+            if (fixed != ns) {
+                [out writeAll:@["  Note: namespace '", ns, "' → '", fixed, "' (every segment of a namespace is capitalised)\n"]];
+                ns = fixed;
+            } else {
+                [out writeAll:@["  Error: ", rootErr, "\n"]];
+                return 1;
+            }
+        }
+
+        Array options = @["cli", "gui", "lib"];
+        if (![options contains:tmpl]) {
+            [out writeAll:@[" Error: unknown template '", tmpl, "'\n", "  Available: cli, gui, lib\n"]];
+            return 1;
+        }
+
+        String target = "";
+        if (inPlace) {
+            target = ".";
+        } else {
+            target = nameArg;
+            if ([File exists:target] && !force) {
+                [out writeAll:@["  Error: directory '", target, "' already exists. Use --force.", "\n"]];
+                return 1;
+            }
+            [OS mkdir:target];
+        }
+
+        match tmpl {
+            "cli": { return [CmdNew buildCli:name ns:ns target:target]; }
+            "gui": { return [CmdNew buildGui:name ns:ns target:target]; }
+            "lib": { return [CmdNew buildLib:name ns:ns target:target]; }
+            _:     { return 1; }
+        }
+    }
+
+    // Apply {{token}} substitutions to a template string
+    + (String) apply:(String)tmpl name:(String)name ns:(String)ns libNs:(String)libNs {
+        String s = [tmpl replaceAll:"{{name}}"  with:name];
+        s = [s replaceAll:"{{ns}}"    with:[ProjectFile classStem:ns]];
+        s = [s replaceAll:"{{libNs}}" with:libNs];
+        return s;
+    }
+
+    + (void) writeJson:(String)path name:(String)name ns:(String)ns entry:(Bool)hasEntry {
+        ProjectFile pf = [ProjectFile create:path name:name ns:ns entry:hasEntry];
+        [pf save];
+    }
+
+    + (void) printCreated:(String)tmpl name:(String)name target:(String)target files:(Array)files {
+        ConsoleStream out = [Console stdout];
+        [out writeLine:""];
+        [out writeAll:@["  ✓ Created ", tmpl, " project '", name, "'", "\n"]];
+        [files forEach:@(String)f do:{
+            ConsoleStream out = [Console stdout];
+            [out writeAll:@["    ", f, "\n"]];
+        }];
+        [out writeLine:""];
+    }
+
+    + (Int) buildCli:(String)name ns:(String)ns target:(String)target {
+        ConsoleStream out = [Console stdout];
+        [OS mkdir:(target ++ "/src")];
+        [OS mkdir:(target ++ "/tests")];
+        [CmdNew writeJson:(target ++ "/yeet.json") name:name ns:ns entry:true];
+
+        String main = [CmdNew apply:[Payload file:"templates/cli_main.yeet"] name:name ns:ns libNs:ns];
+        [Write fileIfMissing:(target ++ "/src/main.yeet") contents:main];
+
+        String stub = [CmdNew apply:[Payload file:"templates/test_stub.yeet"] name:name ns:ns libNs:ns];
+        String testPath = [target join:@["/tests/", [ProjectFile classStem:ns], "Tests.yeet"]];
+        [Write fileIfMissing:testPath contents:stub];
+
+        [CmdNew printCreated:"CLI" name:name target:target files:@[
+            (target ++ "/yeet.json"),
+            (target ++ "/src/main.yeet"),
+            testPath
+        ]];
+        if (target != ".") {
+            [out writeAll:@["    cd ", target, "\n"]];
+        }
+        [out writeLines:@[
+            "    yeet run          — run the CLI",
+            "    yeet test         — run tests",
+            ""
+        ]];
+        return 0;
+    }
+
+    + (Int) buildGui:(String)name ns:(String)ns target:(String)target {
+        ConsoleStream out = [Console stdout];
+        [OS mkdir:(target ++ "/src")];
+        [OS mkdir:(target ++ "/tests")];
+        [CmdNew writeJson:(target ++ "/yeet.json") name:name ns:ns entry:true];
+
+        String main = [CmdNew apply:[Payload file:"templates/gui_main.yeet"] name:name ns:ns libNs:ns];
+        [Write fileIfMissing:(target ++ "/src/main.yeet") contents:main];
+
+        String stub = [CmdNew apply:[Payload file:"templates/test_stub.yeet"] name:name ns:ns libNs:ns];
+        String testPath = [target join:@["/tests/", [ProjectFile classStem:ns], "Tests.yeet"]];
+        [Write fileIfMissing:testPath contents:stub];
+
+        [CmdNew printCreated:"GUI" name:name target:target files:@[
+            (target ++ "/yeet.json"),
+            (target ++ "/src/main.yeet"),
+            testPath
+        ]];
+        if (target != ".") {
+            [out writeAll:@["    cd ", target, "\n"]];
+        }
+        [out writeLines:@[
+            "    yeet run          — launch the app",
+            "    yeet test         — run tests headless",
+            ""
+        ]];
+        return 0;
+    }
+
+    + (Int) buildLib:(String)name ns:(String)ns target:(String)target {
+        ConsoleStream out = [Console stdout];
+        [OS mkdir:(target ++ "/src")];
+        [OS mkdir:(target ++ "/tests")];
+
+        String libNs = ns;
+        if (![ns contains:"."]) {
+            libNs = ("Org." ++ ns);
+            [out writeAll:@["  Note: namespace set to '", libNs, "' — edit yeet.json to change", "\n"]];
+        }
+
+        [CmdNew writeJson:(target ++ "/yeet.json") name:name ns:libNs entry:false];
+
+        String src = [CmdNew apply:[Payload file:"templates/lib_src.yeet"] name:name ns:ns libNs:libNs];
+        [Write fileIfMissing:[target join:@["/src/", [ProjectFile classStem:ns], ".yeet"]] contents:src];
+
+        String tests = [CmdNew apply:[Payload file:"templates/lib_tests.yeet"] name:name ns:ns libNs:libNs];
+        String testPath = [target join:@["/tests/", [ProjectFile classStem:ns], "Tests.yeet"]];
+        [Write fileIfMissing:testPath contents:tests];
+
+        String readme = [CmdNew apply:[Payload file:"templates/lib_readme.md"] name:name ns:ns libNs:libNs];
+        [Write fileIfMissing:(target ++ "/README.md") contents:readme];
+
+        [CmdNew printCreated:"library" name:name target:target files:@[
+            (target ++ "/yeet.json"),
+            [target join:@["/src/", [ProjectFile classStem:ns], ".yeet"]],
+            testPath,
+            (target ++ "/README.md")
+        ]];
+        if (target != ".") {
+            [out writeAll:@["    cd ", target, "\n"]];
+        }
+        [out writeLines:@[
+            "    yeet test         — run the test suite",
+            "    yeet publish      — publish this project to a git repository",
+            ""
+        ]];
+        return 0;
+    }
+}

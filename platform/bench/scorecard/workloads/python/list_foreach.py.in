@@ -1,0 +1,13 @@
+# Scorecard fixture — python.list_foreach. The Python twin of collections.array_foreach: one
+# pass over 1 024 elements summing into a local, per iteration, as an explicit loop.
+# @N@ is substituted.
+def main():
+    xs = list(range(1024))
+    total = 0
+    for _ in range(@N@):
+        for v in xs:
+            total += v
+    print(f"loop {total}")
+
+
+main()

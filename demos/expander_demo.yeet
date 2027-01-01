@@ -1,0 +1,106 @@
+// expander_demo.yeet — collapsible sections, Blender-style.
+//
+// The point of this demo is the SIBLING REFLOW: collapsing a section must
+// close the gap, not leave a hole. Expander reports a real minHeight (header
+// alone when shut, header + content when open) and the parent VerticalList's
+// layout is minHeight-driven, so the sections below slide up on their own.
+// Watch the third section move when you collapse the first.
+//
+// Indentation of a nested section is the CALLER's job -- there is no depth
+// tracking in the widget. "Advanced" below is nested by putting it inside a
+// padded VerticalList, which is all the nesting support that is wanted.
+import Yeet.Foundation.ControlBus: ControlBus;
+import Yeet.Graphics.UI: Checkbox, Expander, Label, NumberInput, Slider, Spacer, Toggle, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Expander Demo" width:420 height:560];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:20];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Object Properties"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+        [root addChild:[Spacer fixed:14]];
+
+        // ── Section 1: starts open ────────────────────────────────────────
+        Expander s1 = [Expander initWithTitle:"Transform"];
+        [s1 setGap:6];
+        [s1 onToggle:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"section.transform" payload:[ev.boolValue toString]];
+        }];
+
+        NumberInput nx = [NumberInput initWithRole:"numberInput"];
+        [nx setMin:-999.0 max:999.0];
+        [nx setValue:0.0];
+        [s1 addChild:nx];
+
+        NumberInput ny = [NumberInput initWithRole:"numberInput"];
+        [ny setMin:-999.0 max:999.0];
+        [ny setValue:0.0];
+        [s1 addChild:ny];
+
+        NumberInput nz = [NumberInput initWithRole:"numberInput"];
+        [nz setMin:-999.0 max:999.0];
+        [nz setValue:0.0];
+        [s1 addChild:nz];
+
+        [root addChild:s1];
+        [root addChild:[Spacer fixed:8]];
+
+        // ── Section 2: starts collapsed ───────────────────────────────────
+        // Content added to a collapsed Expander stays hidden until it opens,
+        // so this does not flash on the first frame.
+        Expander s2 = [Expander initWithTitle:"Shading" expanded:false];
+        [s2 setGap:6];
+
+        Checkbox c1 = [Checkbox initWithLabel:"Smooth"];
+        [s2 addChild:c1];
+        Checkbox c2 = [Checkbox initWithLabel:"Backface culling"];
+        [s2 addChild:c2];
+        Checkbox c3 = [Checkbox initWithLabel:"Cast shadows"];
+        [s2 addChild:c3];
+
+        [root addChild:s2];
+        [root addChild:[Spacer fixed:8]];
+
+        // ── Section 3: contains a NESTED section ──────────────────────────
+        Expander s3 = [Expander initWithTitle:"Modifiers"];
+        [s3 setGap:6];
+
+        Toggle m1 = [Toggle init];
+        [m1 setLabel:"Subdivision"];
+        [m1 setOn:true];
+        [s3 addChild:m1];
+
+        // Nesting = wrap the inner expander in a padded container. The inner
+        // one is an ordinary Expander with no knowledge of its depth.
+        VerticalList indent = [VerticalList init];
+        [indent setPadding:14];
+        [indent setGap:0];
+
+        Expander s3a = [Expander initWithTitle:"Advanced" expanded:false];
+        [s3a setGap:6];
+        Slider sl1 = [Slider initWithRole:"slider"];
+        [sl1 setMin:0.0 max:100.0];
+        [sl1 setValue:35.0];
+        [s3a addChild:sl1];
+        Checkbox c4 = [Checkbox initWithLabel:"Optimal display"];
+        [s3a addChild:c4];
+        [indent addChild:s3a];
+
+        [s3 addChild:indent];
+        [root addChild:s3];
+
+        [root addChild:[Spacer init]];
+
+        Label hint = [Label initWithText:"Click a header triangle to collapse."];
+        [root addChild:hint];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+        [win run];
+    }
+}

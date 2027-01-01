@@ -1,0 +1,16 @@
+// yeet:allow-multiclass
+// Finding 3 — `Array a = @[];` as a LOCAL is a std::vector<int>: appended values are
+// narrowed to 32-bit int with no error. The same declaration as a PROPERTY is fine.
+// Expected 1.5,3000000000 on both lines; the local prints 1,-1294967296.
+class Shelf { Array items; - init { self.items = @[]; } }
+class Main {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Shelf s = [Shelf init];
+        [s.items append:1.5]; [s.items append:3000000000];
+        [out writeLine:$"property: {[s.items join:","]}"];
+        Array a = @[];
+        [a append:1.5]; [a append:3000000000];
+        [out writeLine:$"local:    {[a join:","]}"];
+    }
+}

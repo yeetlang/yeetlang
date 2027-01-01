@@ -1,0 +1,6 @@
+class Main {
+    + (void) main {
+        try { throw "a string"; } catch:(Exception)e { [[Console stdout] writeLine:"caught: " ++ e.message]; }
+        try { throw 5; } catch:(Exception)e { [[Console stdout] writeLine:"caught: " ++ e.message]; }
+    }
+}

@@ -1,0 +1,3 @@
+
+240 mutants: caught 189, valid 51
+EXIT 0

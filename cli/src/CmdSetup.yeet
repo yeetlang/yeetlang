@@ -1,0 +1,94 @@
+// yeet CLI — CmdSetup
+// Registers the transpiler location in ~/.config/yeet/config so the yeet
+// binary can find yeetc.py regardless of where it is installed.
+//
+// Usage:
+//   yeet setup                              — auto-detect from cwd
+//   yeet setup --transpiler /absolute/path/to/transpiler
+import Yeet.Foundation.OS: Args, File, OS;
+
+class CmdSetup {
+
+    + (String) configDir {
+        return ([OS homeDir] ++ "/.config/yeet");
+    }
+
+    + (String) configPath {
+        return ([CmdSetup configDir] ++ "/config");
+    }
+
+    // Read key=value config file into a Map
+    + (Map) readConfig {
+        Map cfg = [Map initWithKeys:String withValues:String];
+        String path = [CmdSetup configPath];
+        if (![File exists:path]) { return cfg; }
+        const f     = [File open:path];
+        const lines = [f readLines];
+        [f close];
+        [lines forEach:@(String)ln with:<cfg> do:{
+            Int eq = [ln indexOf:"="];
+            if (eq > 0) {
+                String k = [[ln substring:0 length:eq] trimmed];
+                String v = [[ln substringFrom:(eq + 1) to:[ln length]] trimmed];
+                [cfg set:k to:v];
+            }
+        }];
+        return cfg;
+    }
+
+    + (Int) run:(Args)args {
+        ConsoleStream out = [Console stdout];
+        String transpilerDir = [args option:"--transpiler"];
+
+        if ([transpilerDir length] == 0) {
+            // Auto-detect: look for platform/transpiler/yeetc.py from cwd upward
+            String cwd      = [OS currentDirectory];
+            String parent   = [File dirname:cwd];
+            String try1     = (cwd    ++ "/platform/transpiler/yeetc.py");
+            String try2     = (parent ++ "/platform/transpiler/yeetc.py");
+
+            if ([File exists:try1]) {
+                transpilerDir = (cwd ++ "/platform/transpiler");
+            } else if ([File exists:try2]) {
+                transpilerDir = (parent ++ "/platform/transpiler");
+            } else {
+                [out writeLines:@[
+                    "",
+                    "  Error: could not find platform/transpiler/yeetc.py automatically.",
+                    "  Run 'yeet setup' from your yeet project root, or pass the path:",
+                    "    yeet setup --transpiler /path/to/platform/transpiler",
+                    ""
+                ]];
+                return 1;
+            }
+        }
+
+        // Validate
+        String yeetcPath = (transpilerDir ++ "/yeetc.py");
+        if (![File exists:yeetcPath]) {
+            [out writeAll:@["  Error: yeetc.py not found at: ", yeetcPath, "\n"]];
+            return 1;
+        }
+
+        Map cfg = [CmdSetup readConfig];
+        [cfg set:"transpiler_dir" to:transpilerDir];
+        // Write config inline (Map cannot be passed as a method parameter)
+        StringBuilder sb = [StringBuilder init];
+        [[cfg entries] forEach:@(Entry)entry with:<sb> do:{
+            [sb appendAll:@[entry.key, "=", entry.value, "\n"]];
+        }];
+        [OS mkdir:[CmdSetup configDir]];
+        [File write:[sb toString] toFile:[CmdSetup configPath]];
+
+        [out writeLines:@[
+            "",
+            ("  ✓ Config written to " ++ [CmdSetup configPath]),
+            ("    transpiler_dir = " ++ transpilerDir),
+            "",
+            "  The yeet binary will now find yeetc.py automatically.",
+            "  Run:  yeet run <file.yeet>",
+            ""
+        ]];
+        return 0;
+    }
+}

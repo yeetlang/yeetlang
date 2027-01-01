@@ -1,0 +1,10 @@
+class Counter {
+    Int n = 0;
+    - (void) bump { self.n = self.n + 1; }
+}
+class Main {
+    + (void) main {
+        Counter c = [Counter init];
+        [c bumpTwice];
+    }
+}

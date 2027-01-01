@@ -1,0 +1,22 @@
+== a nil handler / sink
+   HTTPStream stream:… handler:nil: threw: HTTPStream.stream: the handler is nil: http://127.0.0.1:18801/sse
+   HTTPStream streamRequest:… sink:nil: threw: HTTPStream.streamRequest: the sink is nil: http://127.0.0.1:18801/x
+== a header whose value follows a TAB and has trailing spaces (RFC 9110 allows both)
+   header:"Location" -> [/landing]
+   following it -> status 200
+== isSelfSigned on a certificate whose subject equals its issuer but which another key signed
+   isSelfSigned -> 0   (verifyAgainstCA: itself -> 0)
+== verifyAgainstCA: where the 'CA' is a certificate marked CA:FALSE
+   the issuer certificate: isCA -> 0
+   a leaf it signed: verifyAgainstCA -> 0
+== spellings of an over-the-ceiling cost that the ceiling check might not read
+   $argon2id$v=19$m=1100000,t=3,p=1 -> threw (refused) in 4.8977e-05 s
+   $argon2id$m=1100000,t=3,p=1 -> threw (refused) in 5.301e-06 s
+   $argon2id$v=19$m=00000001100000,t=3,p=1 -> false in 2.448e-06 s
+   $argon2id$m=00000001100000,t=3,p=1 -> false in 2.87e-07 s
+   $argon2id$v=19$m=1100000,t=00000000003,p=1 -> false in 3.74e-07 s
+   $argon2id$m=1100000,t=00000000003,p=1 -> false in 2.84e-07 s
+   $argon2id$v=19$m=1100000, t=3,p=1 -> false in 1.89e-07 s
+   $argon2id$m=1100000, t=3,p=1 -> false in 2.55e-07 s
+   $argon2id$v=19$m=+1100000,t=3,p=1 -> false in 1.65e-07 s
+   $argon2id$m=+1100000,t=3,p=1 -> false in 1.5e-07 s

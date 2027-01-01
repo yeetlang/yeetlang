@@ -1,0 +1,1 @@
+class M { + (void) main { Map#Int m = @{}; [m forEach:@(Int)x do:{ }]; } }

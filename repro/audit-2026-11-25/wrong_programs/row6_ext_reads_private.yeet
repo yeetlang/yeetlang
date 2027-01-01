@@ -1,0 +1,14 @@
+// yeet:allow-multiclass
+// #9 row6: an extension method may read only public/protected members of the
+// type it extends; reading a private property is a compile error.
+class Box {
+    Int shown;
+    private { Int secret; }
+    - init { self.shown = 1; self.secret = 3; }
+}
+
+extend Box+Peek {
+    - (Int) readSecret { return self.secret; }
+}
+
+class M { + (void) main { Box b = [Box init]; [b readSecret]; } }

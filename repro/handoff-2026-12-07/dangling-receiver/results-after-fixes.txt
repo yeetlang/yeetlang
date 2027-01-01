@@ -1,0 +1,17 @@
+##### handoff_repro.yeet
+   hello, world
+   exit status 0
+##### operands_of_fresh_objects.yeet
+   hello, world
+   10
+   10
+   hello, world
+   hello, hello, 
+   exit status 0
+##### owner_closure_over_field.yeet
+   total=15
+   exit status 0
+##### owner_evaluated_twice.yeet
+   forEach over [self makeBox].items: makeBox ran 1 time(s), total 6
+   [s take:[self makeBox].items]: makeBox ran 1 time(s), count 3
+   exit status 0

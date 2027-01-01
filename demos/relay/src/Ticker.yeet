@@ -1,0 +1,97 @@
+import Yeet.Foundation.Timer: BackgroundTimer, TimerHandler;
+import Yeet.Foundation.OS: OS;
+import Relay: Hub, Server, Client, Protocol;
+
+// Ticker — the program's clock and root (it owns everything). Each tick: every chatty client SAYs a
+// padded line (so the fan-out is clients × size bytes per tick, and the slow client's buffers fill
+// in a few ticks), then the HUD. After `ticks` ticks it tears everything down and cancels itself;
+// the loop empties and the program exits.
+class Ticker : TimerHandler {
+    Hub hub;
+    Server server;
+    Array#Client clients;
+    Int tick = 0;
+    Int ticks = 40;
+    Int size = 2048;
+    Int talkers = 0;
+    Int leaveAt = 0;                      // spike Q3: at this tick, half the chatty clients hang up mid-broadcast
+    ConsoleStream out;
+
+    - initWithHub:(Hub)h server:(Server)s clients:(Array#Client)c ticks:(Int)n size:(Int)sz {
+        self.hub = h;
+        self.server = s;
+        self.clients = c;
+        self.ticks = n;
+        self.size = sz;
+        self.out = [Console stdout];
+        [self.out enterAlternateScreen];     // the HUD redraws in place on stdout's alternate screen; the summary lands on the normal screen
+    }
+
+    - (void) onTick {
+        self.tick = self.tick + 1;
+        if (self.tick > self.ticks) {
+            [self finish];
+            return;
+        }
+        Int t = self.tick;
+        Int size = self.size;
+        if (self.leaveAt > 0 && self.tick >= self.leaveAt) {
+            Int k = 0;
+            until (k >= [self.clients count]) {
+                Client c = [self.clients at:k];
+                if (!c.slow && [c isUp] && (k % 2 == 1)) {
+                    [c disconnect];
+                }
+                k = k + 1;
+            }
+        }
+        [self.clients forEach:@(Client)c with:<t, size> do:{
+            if (!c.slow) {
+                [c say:[Protocol padded:$"hello from {c.name} at tick {t}" to:size]];
+            }
+        }];
+        [self draw];
+    }
+
+    - (String) frame {
+        StringBuilder sb = [StringBuilder init];
+        String lanes = [OS environment:"YEET_LANES"] ?? "1";
+        [sb appendLine:$"  RELAY   tick {self.tick} of {self.ticks}   members {[self.hub members]}   lanes: {lanes}"];
+        [sb appendLine:$"  broadcasts {self.hub.broadcasts}   lines out {self.hub.linesOut}   bytes out {self.hub.bytesOut / 1024} KB   write failures {self.hub.writeFailures}   shed {self.hub.shed}"];
+        String bound = (self.hub.limit > 0) ? $"{self.hub.limit / 1024} KB, {self.hub.policy}" : "none (unbounded queue)";
+        [sb appendLine:$"  outbound bound per connection: {bound}"];
+        [sb appendLine:""];
+        [[self.hub memberLines] forEach:@(String)l with:<sb> do:{
+            [sb appendLine:l];
+        }];
+        [sb appendLine:""];
+        [self.clients forEach:@(Client)c with:<sb> do:{
+            String kind = c.slow ? "SLOW (never reads)" : "reads";
+            String state = c.up ? "up" : "gone";
+            [sb appendLine:$"  {c.name}  {kind}  {state}  {c.lines} lines  {c.bytes / 1024} KB"];
+        }];
+        if (![self.hub.lastFailure isEmpty]) {
+            [sb appendLine:""];
+            [sb appendLine:$"  last write failure: {self.hub.lastFailure}"];
+        }
+        return [sb toString];
+    }
+
+    // In place on the terminal's alternate screen while the ticks run (plain text when piped).
+    - (void) draw {
+        [self.out drawFrame:[self frame]];
+    }
+
+    - (void) finish {
+        [BackgroundTimer cancel:self];
+        [self.clients forEach:@(Client)c do:{
+            [c disconnect];
+        }];
+        [self.hub closeAll];
+        [self.server stop];
+        [self.out leaveAlternateScreen];         // the last frame and the summary land on the normal screen
+        [self.out writeText:[self frame]];
+        [self.out writeLine:""];
+        [self.out writeLine:$"  done: {self.ticks} ticks."];
+    }
+}

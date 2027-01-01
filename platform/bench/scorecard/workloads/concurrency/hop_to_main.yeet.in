@@ -1,0 +1,34 @@
+// yeet:allow-multiclass
+// Scorecard fixture — concurrency.hop_main_*. One iteration is one cross-lane call that waits
+// for its answer (a hop): a unit on a worker lane reads a method of an object homed on the
+// main lane, which is in the loop-driven join (drainMainLane + sleepMs).
+// Checksum: "loop <3 * N>". @N@ is substituted.
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.OS: OS;
+class Box {
+    Int a = 3;
+    - (Int) getA { return self.a; }
+}
+class Reader : Invocation {
+    Box home; Int n = 0;
+    - initWith:(Box)h count:(Int)n { [self setLabel:"reader"]; self.home = h; self.n = n; }
+    - (String) run {
+        Int total = 0; Int i = 0;
+        until (i >= self.n) { total = total + [self.home getA]; i = i + 1; }
+        return [total toString];
+    }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Box home = [Box init];
+        Coordinator c = [Coordinator on:[Broker init]];
+        [c register:[Reader initWith:home count:@N@]];
+        [c execute];
+        until ([c isDone]) { [ControlBus drainMainLane]; [OS sleepMs:1]; }
+        InvocationResultSet r = [c resultSet];
+        [out writeLine:$"loop {[r valueNamed:"reader"]}"];
+        [ControlBus shutdown];
+    }
+}

@@ -1,0 +1,369 @@
+// Tests for CmdModule (yeet-platform add / remove / list / deps) — the
+// deterministic logic over a synthetic platform tree, plus the platform-module
+// Validator and the extern/+tests/ content hash. No network, no build (add and
+// remove build nothing since 2026-12-23: they change only the tree); here we drive
+// the helpers that decide what those commands do.
+import Yeet.CLI: CmdModule, Fetcher, LockFile, Package, Validator, WadInfo;
+import Yeet.Foundation.Data: JSON;
+import Yeet.Foundation.OS: File, OS, Process;
+
+class CmdModuleTests : YeetTest {
+
+    // A synthetic platform/modules tree under a temp root; returns the modules dir.
+    - (String) _tree {
+        String root = "/tmp/yeet_cmdmod/modules";
+        [Process run:@["rm", "-rf", "/tmp/yeet_cmdmod"]];
+        [OS mkdir:root];
+        // Yeet.Core — lib yeet_core, no deps, exports String/Int, has tests
+        [self _mod:root ns:"Yeet.Core"
+             json:"{\"module\":\"Yeet.Core\",\"path\":\"Yeet.Core\",\"cpp\":{\"lib\":\"yeet_core\"},\"build\":{\"dependencies\":[],\"system_libraries\":[]},\"exports\":[\"String\",\"Int\"]}"
+             ver:"0.100.9" tests:true];
+        // Yeet.Media.Audio — lib yeet_media_audio, dep yeet_core, syslib asound, exports Audio
+        [self _mod:root ns:"Yeet.Media.Audio"
+             json:"{\"module\":\"Yeet.Media.Audio\",\"path\":\"Yeet.Media.Audio\",\"cpp\":{\"lib\":\"yeet_media_audio\"},\"build\":{\"dependencies\":[\"yeet_core\"],\"system_libraries\":[\"asound\"]},\"exports\":[\"Audio\",\"AudioClip\"]}"
+             ver:"0.100.9" tests:true];
+        // Yeet.Graphics.Render — depends on yeet_media_audio (so Audio has a dependent), no tests
+        [self _mod:root ns:"Yeet.Graphics.Render"
+             json:"{\"module\":\"Yeet.Graphics.Render\",\"path\":\"Yeet.Graphics.Render\",\"cpp\":{\"lib\":\"yeet_graphics_render\"},\"build\":{\"dependencies\":[\"yeet_core\",\"yeet_media_audio\"],\"system_libraries\":[]},\"exports\":[\"GLWindow\"]}"
+             ver:"0.100.9" tests:false];
+        // A bare directory with no manifest — not a module.
+        [OS mkdir:(root ++ "/NotAModule")];
+        return root;
+    }
+
+    - (void) _mod:(String)root ns:(String)ns json:(String)json ver:(String)ver tests:(Bool)tests {
+        String dir = (root ++ ("/" ++ ns));
+        [OS mkdir:(dir ++ "/extern/manifests")];
+        [File write:json toFile:(dir ++ "/extern/manifests/m.manifest.json")];
+        [File write:$"{{\"name\":\"n\",\"namespace\":\"{ns}\",\"version\":\"{ver}\"}}"
+              toFile:(dir ++ "/yeet.json")];
+        if (tests) {
+            [OS mkdir:(dir ++ "/tests")];
+            [File write:"class T : YeetTest {}\n" toFile:(dir ++ "/tests/SomeTests.yeet")];
+        }
+    }
+
+    - (void) testIsCompulsory {
+        [self assert:[CmdModule isCompulsory:"Yeet.Core"]                    message:"Core is compulsory"];
+        [self assert:[CmdModule isCompulsory:"Yeet.Foundation.OS"]           message:"Foundation.OS is compulsory"];
+        [self assert:(![CmdModule isCompulsory:"Yeet.Graphics.UI"])  message:"UI is optional"];
+        [self assert:(![CmdModule isCompulsory:"Yeet.Media.Audio"])  message:"Audio is optional"];
+    }
+
+    - (void) testInstalledModulesSkipsNonModuleDirs {
+        Array m = [CmdModule installedModulesIn:[self _tree]];
+        [self assert:([m count] == 3)                       message:"three modules (NotAModule skipped)"];
+        [self assert:([m at:0] == "Yeet.Core")            message:"sorted: Core first"];
+        [self assert:([m at:1] == "Yeet.Graphics.Render") message:"sorted: Render second"];
+        [self assert:([m at:2] == "Yeet.Media.Audio")     message:"sorted: Audio third"];
+    }
+
+    - (void) testManifestReads {
+        String t = [self _tree];
+        [self assert:([CmdModule libOf:t ns:"Yeet.Media.Audio"] == "yeet_media_audio") message:"lib read"];
+        Array deps = [CmdModule dependenciesOf:t ns:"Yeet.Graphics.Render"];
+        [self assert:([deps count] == 2)              message:"Render has two deps"];
+        [self assert:([deps at:1] == "yeet_media_audio") message:"Render deps include Audio's lib"];
+        Array sys = [CmdModule systemLibrariesOf:t ns:"Yeet.Media.Audio"];
+        [self assert:([sys count] == 1 && [sys at:0] == "asound") message:"Audio system lib is asound"];
+        Array ex = [CmdModule exportsOf:t ns:"Yeet.Media.Audio"];
+        [self assert:([ex count] == 2)                message:"Audio exports two types"];
+        [self assert:([CmdModule versionOf:t ns:"Yeet.Core"] == "0.100.9") message:"version read from yeet.json"];
+    }
+
+    - (void) testHasTests {
+        String t = [self _tree];
+        [self assert:[CmdModule hasTests:t ns:"Yeet.Core"]                     message:"Core has tests"];
+        [self assert:(![CmdModule hasTests:t ns:"Yeet.Graphics.Render"]) message:"Render has no tests"];
+    }
+
+    - (void) testDependentsOf {
+        String t = [self _tree];
+        Array d = [CmdModule dependentsOf:"Yeet.Media.Audio" in:t];
+        [self assert:([d count] == 1 && [d at:0] == "Yeet.Graphics.Render")
+              message:"Render depends on Audio's library"];
+        Array none = [CmdModule dependentsOf:"Yeet.Graphics.Render" in:t];
+        [self assert:([none count] == 0) message:"nothing depends on Render"];
+    }
+
+    - (void) testMarkdownTableExcludesCoreAndSorts {
+        String t = [self _tree];
+        String tbl = [CmdModule renderMarkdownTable:t];
+        [self assert:[tbl contains:"| Module | Types |"]              message:"has the header"];
+        [self assert:(![tbl contains:"| `Yeet.Core`"])        message:"Core (the prelude) is left out"];
+        [self assert:[tbl contains:"| `Yeet.Media.Audio` | Audio, AudioClip |"] message:"Audio row, exports sorted"];
+        [self assert:[tbl contains:"| `Yeet.Graphics.Render` | GLWindow |"]     message:"Render row"];
+    }
+
+    - (void) testSpliceReadmeReplacesBetweenMarkers {
+        String b = [CmdModule beginMarker];
+        String e = [CmdModule endMarker];
+        String readme = ("intro\n" ++ (b ++ ("\nOLD TABLE\n" ++ (e ++ "\noutro\n"))));
+        String out = [CmdModule spliceReadme:readme table:"NEW TABLE"];
+        [self assert:[out contains:"NEW TABLE"]           message:"the new table is spliced in"];
+        [self assert:(![out contains:"OLD TABLE"]) message:"the old table is gone"];
+        [self assert:[out contains:"intro"]               message:"text before the markers is kept"];
+        [self assert:[out contains:"outro"]               message:"text after the markers is kept"];
+    }
+
+    - (void) testSpliceReadmeNoMarkersUnchanged {
+        String r = "a readme with no markers at all\n";
+        [self assert:([CmdModule spliceReadme:r table:"X"] == r) message:"no markers => unchanged"];
+    }
+
+    // ── the platform-module Validator ──────────────────────────────────────────
+    - (void) testValidatePlatformModuleAcceptsGood {
+        String t = [self _tree];
+        WadInfo w = [Validator validatePlatformModule:(t ++ "/Yeet.Media.Audio")];
+        [self assert:w.ok                              message:"a well-formed platform module is accepted"];
+        [self assert:(w.ns == "Yeet.Media.Audio")      message:"... namespace discovered"];
+        [self assert:(w.version == "0.100.9")          message:"... version discovered"];
+    }
+
+    - (void) testValidatePlatformModuleRejectsNonYeet {
+        String dir = "/tmp/yeet_cmdmod_bad/Bob.Gizmo";
+        [Process run:@["rm", "-rf", "/tmp/yeet_cmdmod_bad"]];
+        [OS mkdir:(dir ++ "/extern/manifests")];
+        [File write:"{\"name\":\"w\",\"namespace\":\"Bob.Gizmo\",\"version\":\"1.0.0\"}" toFile:(dir ++ "/yeet.json")];
+        [File write:"{\"path\":\"Bob.Gizmo\"}" toFile:(dir ++ "/extern/manifests/g.manifest.json")];
+        WadInfo w = [Validator validatePlatformModule:dir];
+        [self assert:(!w.ok)                 message:"a non-Yeet namespace is rejected for the platform"];
+        [self assert:[w.error contains:"Yeet."]      message:"the error names the Yeet. rule"];
+    }
+
+    - (void) testValidatePlatformModuleRejectsPathMismatch {
+        String dir = "/tmp/yeet_cmdmod_mm/Yeet.Media.Audio";
+        [Process run:@["rm", "-rf", "/tmp/yeet_cmdmod_mm"]];
+        [OS mkdir:(dir ++ "/extern/manifests")];
+        [File write:"{\"name\":\"w\",\"namespace\":\"Yeet.Media.Audio\",\"version\":\"1.0.0\"}" toFile:(dir ++ "/yeet.json")];
+        [File write:"{\"path\":\"Yeet.Media.Different\"}" toFile:(dir ++ "/extern/manifests/a.manifest.json")];
+        WadInfo w = [Validator validatePlatformModule:dir];
+        [self assert:(!w.ok)                 message:"module path must equal the namespace"];
+    }
+
+    - (void) testValidatePlatformModuleRejectsTwoModules {
+        String dir = "/tmp/yeet_cmdmod_two/Yeet.Media.Audio";
+        [Process run:@["rm", "-rf", "/tmp/yeet_cmdmod_two"]];
+        [OS mkdir:(dir ++ "/extern/manifests")];
+        [File write:"{\"name\":\"w\",\"namespace\":\"Yeet.Media.Audio\",\"version\":\"1.0.0\"}" toFile:(dir ++ "/yeet.json")];
+        [File write:"{\"path\":\"Yeet.Media.Audio\"}" toFile:(dir ++ "/extern/manifests/a.manifest.json")];
+        [File write:"{\"path\":\"Yeet.Media.Extra\"}" toFile:(dir ++ "/extern/manifests/b.manifest.json")];
+        WadInfo w = [Validator validatePlatformModule:dir];
+        [self assert:(!w.ok)                 message:"a platform module is exactly one native module"];
+    }
+
+    // ── the content hash (extern/ + tests/) ─────────────────────────────────────
+    - (void) testContentHashPlatformDeterministicAndSensitive {
+        String d = "/tmp/yeet_cmdmod_hash/mod";
+        [Process run:@["rm", "-rf", "/tmp/yeet_cmdmod_hash"]];
+        [OS mkdir:(d ++ "/extern")];
+        [OS mkdir:(d ++ "/tests")];
+        [File write:"int x = 1;\n" toFile:(d ++ "/extern/a.cpp")];
+        [File write:"class T {}\n"  toFile:(d ++ "/tests/BTests.yeet")];
+        String h1 = [Fetcher contentHashPlatform:d];
+        String h2 = [Fetcher contentHashPlatform:d];
+        [self assert:(h1 == h2)            message:"the hash is deterministic"];
+        [self assert:([h1 length] > 0)       message:"the hash is non-empty"];
+        [File write:"int x = 2;\n" toFile:(d ++ "/extern/a.cpp")];
+        [self assert:([Fetcher contentHashPlatform:d] != h1) message:"a changed extern file changes the hash"];
+    }
+
+    // ── add (fetch→validate→materialise→lock), without the build ────────────────
+    // A local git repo of a valid-shaped platform module (need not compile — the
+    // build is a separate step the platform gate covers).
+    - (String) _repo {
+        String dir = "/tmp/yeet_cmdmod_repo/hello";
+        [Process run:@["rm", "-rf", "/tmp/yeet_cmdmod_repo"]];
+        [OS mkdir:(dir ++ "/extern/manifests")];
+        [File write:"{\"name\":\"yeet-extra-hello\",\"namespace\":\"Yeet.Extra.Hello\",\"version\":\"0.3.0\"}"
+              toFile:(dir ++ "/yeet.json")];
+        [File write:"{\"module\":\"Yeet.Extra.Hello\",\"path\":\"Yeet.Extra.Hello\",\"cpp\":{\"lib\":\"yeet_extra_hello\"},\"exports\":[\"Hello\"],\"build\":{\"dependencies\":[\"yeet_core\"]}}"
+              toFile:(dir ++ "/extern/manifests/h.manifest.json")];
+        [File write:"// yeet_extra_hello.h\n" toFile:(dir ++ "/extern/yeet_extra_hello.h")];
+        [Process run:@["git", "init", "-q"] directory:dir];
+        [Process run:@["git", "add", "-A"] directory:dir];
+        [Process run:@["git", "-c", "user.email=a@b.c", "-c", "user.name=t", "commit", "-qm", "init"] directory:dir];
+        return dir;
+    }
+
+    - (void) testAddIntoFromLocalRepo {
+        String tree = "/tmp/yeet_cmdmod_add/modules";
+        String lock = "/tmp/yeet_cmdmod_add/modules.lock";
+        [Process run:@["rm", "-rf", "/tmp/yeet_cmdmod_add"]];
+        [OS mkdir:tree];
+        Int rc = [CmdModule addInto:tree lock:lock platformVersion:"0.100.9" url:[self _repo] ref:""];
+        [self assert:(rc == 0)                                           message:"add succeeds from a local repo"];
+        [self assert:[OS isDirectory:(tree ++ "/Yeet.Extra.Hello")]      message:"the module is installed under its path"];
+        [self assert:[File exists:(tree ++ "/Yeet.Extra.Hello/extern/manifests/h.manifest.json")] message:"its manifest landed"];
+        [self assert:(![OS isDirectory:(tree ++ "/.staging")])   message:"the staging dir is gone"];
+        LockFile lf = [LockFile loadOrCreate:lock];
+        [self assert:[lf hasNamespace:"Yeet.Extra.Hello"]                message:"it is recorded in the lock"];
+        [self assert:([[lf sha256For:"Yeet.Extra.Hello"] length] > 0)      message:"... with a content hash"];
+        [self assert:([[lf commitFor:"Yeet.Extra.Hello"] length] > 0)      message:"... and the resolved commit"];
+        [self assert:([lf entryField:"Yeet.Extra.Hello" key:"platformVersion"] == "0.100.9") message:"... and the platform version it was built into"];
+    }
+
+    // (2026-12-23) a module's yeet.json may say which platforms it works on; add refuses one
+    // the tree's version doesn't satisfy (yeet-platform commands spec)
+    - (void) testPlatformRangeIsCheckedAgainstTheTree {
+        String d = "/tmp/yeet_cmdmod_range";
+        [Process run:@["rm", "-rf", d]];
+        [OS mkdir:d];
+        [self assert:([[CmdModule platformRangeProblem:d version:"0.100.9"] length] == 0)
+             message:"no yeet.json: nothing to check"];
+        [File write:"{\"name\":\"n\",\"namespace\":\"Yeet.X.Y\",\"version\":\"1.0.0\"}" toFile:(d ++ "/yeet.json")];
+        [self assert:([[CmdModule platformRangeProblem:d version:"0.100.9"] length] == 0)
+             message:"no range: a module targets the tree it is in"];
+        [File write:"{\"name\":\"n\",\"namespace\":\"Yeet.X.Y\",\"version\":\"1.0.0\",\"platform\":\"^0.100\"}" toFile:(d ++ "/yeet.json")];
+        [self assert:([[CmdModule platformRangeProblem:d version:"0.100.9"] length] == 0)
+             message:"^0.100 takes 0.100.9"];
+        [self assert:([[CmdModule platformRangeProblem:d version:"0.101.0"] contains:"works on platform ^0.100"])
+             message:"... and not 0.101.0, saying which it needs"];
+        [File write:"{\"name\":\"n\",\"namespace\":\"Yeet.X.Y\",\"version\":\"1.0.0\",\"platform\":\">=1, <2\"}" toFile:(d ++ "/yeet.json")];
+        [self assert:([[CmdModule platformRangeProblem:d version:"1.5.0"] contains:"not a version range"])
+             message:"a range written another way is refused, not guessed at"];
+    }
+
+    - (void) testAddIntoRejectsAlreadyInstalled {
+        String tree = "/tmp/yeet_cmdmod_dup/modules";
+        String lock = "/tmp/yeet_cmdmod_dup/modules.lock";
+        [Process run:@["rm", "-rf", "/tmp/yeet_cmdmod_dup"]];
+        [OS mkdir:tree];
+        String repo = [self _repo];
+        [self assert:([CmdModule addInto:tree lock:lock platformVersion:"x" url:repo ref:""] == 0) message:"first add ok"];
+        [self assert:([CmdModule addInto:tree lock:lock platformVersion:"x" url:repo ref:""] != 0) message:"a second add of the same module is refused"];
+    }
+
+    - (void) testAddIntoRejectsInvalidModule {
+        String tree = "/tmp/yeet_cmdmod_bad2/modules";
+        String bad = "/tmp/yeet_cmdmod_bad2/repo";
+        [Process run:@["rm", "-rf", "/tmp/yeet_cmdmod_bad2"]];
+        [OS mkdir:tree];
+        [OS mkdir:(bad ++ "/extern/manifests")];
+        [File write:"{\"name\":\"x\",\"namespace\":\"Bob.Gizmo\",\"version\":\"1.0.0\"}" toFile:(bad ++ "/yeet.json")];
+        [File write:"{\"path\":\"Bob.Gizmo\"}" toFile:(bad ++ "/extern/manifests/g.manifest.json")];
+        [Process run:@["git", "init", "-q"] directory:bad];
+        [Process run:@["git", "add", "-A"] directory:bad];
+        [Process run:@["git", "-c", "user.email=a@b.c", "-c", "user.name=t", "commit", "-qm", "i"] directory:bad];
+        [self assert:([CmdModule addInto:tree lock:(tree ++ ".lock") platformVersion:"x" url:bad ref:""] != 0)
+              message:"a non-Yeet module is refused"];
+        [self assert:(![OS isDirectory:(tree ++ "/Bob.Gizmo")]) message:"nothing is installed on a rejected add"];
+    }
+
+    // ── remove (refusals→delete→record), without the build ──────────────────────
+    // The synthetic tree's lock, recording `fetched` as add-ed modules: remove only
+    // deletes a fetched module (module selection design §3.9).
+    - (String) _lockWith:(Array)fetched {
+        String lock = "/tmp/yeet_cmdmod/modules.lock";
+        LockFile lf = [LockFile loadOrCreate:lock];
+        repeat [fetched count] as i {
+            String ns = [fetched at:i];
+            Package pkg = [Package initWithNs:ns source:("https://example.invalid/" ++ ns) ref:""];
+            [lf addPackage:pkg path:("modules/" ++ ns)];
+        }
+        [lf save];
+        return lock;
+    }
+
+    - (void) testRemoveFromRefusesTreeModule {
+        String t = [self _tree];
+        String lock = [self _lockWith:@[]];
+        Int rc = [CmdModule removeFrom:t lock:lock ns:"Yeet.Graphics.Render" force:false];
+        [self assert:(rc != 0)                                            message:"a module of the tree (not in modules.lock) is not deleted"];
+        [self assert:[OS isDirectory:(t ++ "/Yeet.Graphics.Render")]      message:"... and its files stay"];
+        Int rf = [CmdModule removeFrom:t lock:lock ns:"Yeet.Graphics.Render" force:true];
+        [self assert:(rf != 0)                                            message:"--force does not delete a module of the tree either"];
+        [self assert:[OS isDirectory:(t ++ "/Yeet.Graphics.Render")]      message:"... and its files still stay"];
+    }
+
+    - (void) testRemoveFromRefusesCompulsory {
+        String t = [self _tree];
+        String lock = [self _lockWith:@["Yeet.Core"]];
+        Int rc = [CmdModule removeFrom:t lock:lock ns:"Yeet.Core" force:false];
+        [self assert:(rc != 0)                            message:"removing Core is refused"];
+        [self assert:[OS isDirectory:(t ++ "/Yeet.Core")] message:"... and Core is still installed"];
+    }
+
+    - (void) testRemoveFromRefusesDependedOn {
+        String t = [self _tree];
+        String lock = [self _lockWith:@["Yeet.Media.Audio"]];
+        Int rc = [CmdModule removeFrom:t lock:lock ns:"Yeet.Media.Audio" force:false];
+        [self assert:(rc != 0)                                   message:"removing a depended-on module is refused"];
+        [self assert:[OS isDirectory:(t ++ "/Yeet.Media.Audio")] message:"... and it is still installed"];
+    }
+
+    - (void) testRemoveFromDeletesFetchedLeaf {
+        String t = [self _tree];
+        String lock = [self _lockWith:@["Yeet.Graphics.Render"]];
+        Int rc = [CmdModule removeFrom:t lock:lock ns:"Yeet.Graphics.Render" force:false];
+        [self assert:(rc == 0)                                            message:"a fetched optional leaf removes cleanly"];
+        [self assert:(![OS isDirectory:(t ++ "/Yeet.Graphics.Render")]) message:"... and its directory is gone"];
+        [self assert:(![[LockFile loadOrCreate:lock] hasNamespace:"Yeet.Graphics.Render"]) message:"... and its lock entry"];
+    }
+
+    - (void) testRemoveFromForceOverrides {
+        String t = [self _tree];
+        String lock = [self _lockWith:@["Yeet.Media.Audio"]];
+        Int rc = [CmdModule removeFrom:t lock:lock ns:"Yeet.Media.Audio" force:true];
+        [self assert:(rc == 0)                                   message:"--force removes a fetched module another needs"];
+        [self assert:(![OS isDirectory:(t ++ "/Yeet.Media.Audio")]) message:"... and its directory is gone"];
+    }
+
+    // ── list / deps from the driver's `modules --json` (module selection design §3.9) ──
+    - (String) _selectionJson {
+        return "{\"source\": \"/tmp/yeet_cmdmod/modules.local.json\", \"excluded\": [\"Yeet.Media.Audio\"], \"modules\": [" ++
+               ("{\"path\": \"Yeet.Core\", \"selected\": true, \"compulsory\": true, \"system_libraries\": []}, " ++
+               ("{\"path\": \"Yeet.Graphics.Render\", \"selected\": true, \"compulsory\": false, \"system_libraries\": [{\"name\": \"EGL\", \"present\": false}]}, " ++
+                "{\"path\": \"Yeet.Media.Audio\", \"selected\": false, \"compulsory\": false, \"system_libraries\": [{\"name\": \"asound\", \"present\": true}]}]}"));
+    }
+
+    - (void) testRenderListTagsExcluded {
+        String t = [self _tree];
+        String text = [CmdModule renderList:t lock:[self _lockWith:@[]] selection:[JSON parse:[self _selectionJson]]];
+        [self assert:[text contains:"2 of 3 selected"]                         message:"the count of selected modules"];
+        [self assert:[text contains:"Excluded (platform/modules.local.json): Yeet.Media.Audio"] message:"the excluded ones named"];
+        [self assert:[text contains:"(excluded)"]                              message:"the excluded module is tagged in its row"];
+        [self assert:[text contains:"EGL ✗"]                                   message:"presence comes from the driver"];
+        [self assert:[text contains:"0.100.9"]                                 message:"the version is still read from yeet.json"];
+    }
+
+    - (void) testRenderDepsSelectedOnly {
+        String text = [CmdModule renderDeps:[JSON parse:[self _selectionJson]]];
+        [self assert:[text contains:"Yeet.Graphics.Render"]                   message:"a selected module's libraries are listed"];
+        [self assert:(![text contains:"asound"])                              message:"an excluded module's libraries are not"];
+        [self assert:[text contains:"Not needed — excluded (platform/modules.local.json): Yeet.Media.Audio"] message:"the excluded module is named once"];
+        [self assert:[text contains:"Missing: EGL"]                           message:"the missing library is reported"];
+    }
+
+    // ── libPresent: (audit 2026-12-16 T3: no shell) ──
+
+    // libc is on every Linux host, in ldconfig's cache or under /usr/lib/<arch>.
+    - (void) testLibPresentFindsLibc {
+        [self assert:[CmdModule libPresent:"c"] message:"libc is found"];
+    }
+
+    - (void) testLibPresentMissingLibrary {
+        [self assert:(![CmdModule libPresent:"yeet_no_such_library_t3"]) message:"an absent library is not found"];
+    }
+
+    // A name outside [A-Za-z0-9._+-] is refused before anything runs.
+    - (void) testLibPresentRefusesUnsafeNames {
+        [self assert:(![CmdModule libPresent:""])         message:"empty name refused"];
+        [self assert:(![CmdModule libPresent:"c;true"])   message:"shell metacharacter refused"];
+        [self assert:(![CmdModule libPresent:"../c"])     message:"path separator refused"];
+        [self assert:(![CmdModule libPresent:"*"])        message:"glob character refused"];
+    }
+
+    // The directory probe compares names as plain strings: a pattern is never expanded.
+    - (void) testDirEntryPrefixIsPlainString {
+        String d = "/tmp/yeet_cmdmod_libdir";
+        [Process run:@["rm", "-rf", d]];
+        [OS mkdir:d];
+        [File write:"" toFile:(d ++ "/libfoo.so.1")];
+        [self assert:[CmdModule dir:d hasEntryStartingWith:"libfoo.so"]   message:"a real prefix matches"];
+        [self assert:(![CmdModule dir:d hasEntryStartingWith:"lib*.so"])  message:"a glob is not expanded"];
+        [self assert:(![CmdModule dir:d hasEntryStartingWith:"libbar.so"]) message:"another name does not match"];
+        [self assert:(![CmdModule dir:(d ++ "/missing") hasEntryStartingWith:"lib"]) message:"a missing directory is false"];
+        [Process run:@["rm", "-rf", d]];
+    }
+}

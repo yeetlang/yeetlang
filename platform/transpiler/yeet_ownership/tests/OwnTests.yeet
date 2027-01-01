@@ -1,0 +1,341 @@
+// Tests for Own, the ownership analysis: which reference becomes weak, why, and
+// which cycles it cannot resolve. Each test builds a class graph the way App does
+// from the digest (addClass / addProp / addExplicit), runs analyse, and reads the
+// decisions. Run with `yeet test` in this folder; the platform build runs them in
+// its `tools` phase.
+import Yeet.Ownership: App, Json, OEdge, Own;
+
+class OwnTests : YeetTest {
+
+    // a scalar reference  Class.prop : Type
+    - (void) ref:(Own)o from:(String)c prop:(String)p to:(String)t {
+        [o addProp:c name:p type:t elem:"" isConst:false kw:"" coll:false];
+    }
+    // … declared const / readonly
+    - (void) fixedRef:(Own)o from:(String)c prop:(String)p to:(String)t kw:(String)kw {
+        [o addProp:c name:p type:t elem:"" isConst:true kw:kw coll:false];
+    }
+    // a typed collection  Class.prop : Array#Elem
+    - (void) list:(Own)o from:(String)c prop:(String)p of:(String)e {
+        [o addProp:c name:p type:"Array" elem:e isConst:false kw:"" coll:true];
+    }
+
+    - (Own) graph:(Array#String)classes {
+        Own o = [Own init];
+        repeat [classes count] as i { [o addClass:[classes at:i]]; }
+        return o;
+    }
+
+    // the decision recorded for a key ("weak" / "strong"), or "" if none
+    - (String) decision:(Own)o key:(String)k {
+        repeat [o.ownKeys count] as i {
+            if ([o.ownKeys at:i] == k) { return [o.ownVals at:i]; }
+        }
+        return "";
+    }
+    - (String) reason:(Own)o key:(String)k {
+        repeat [o.reasonKeys count] as i {
+            if ([o.reasonKeys at:i] == k) { return [o.reasonVals at:i]; }
+        }
+        return "";
+    }
+
+    - (void) testNoCycleDecidesNothing {
+        Own o = [self graph:@["A", "B"]];
+        [self ref:o from:"A" prop:"b" to:"B"];
+        [o addProp:"A" name:"n" type:"Int" elem:"" isConst:false kw:"" coll:false];
+        [o analyse];
+        [self assert:([o.ownKeys count] == 0 && [o.notes count] == 0 && [o.unresLabels count] == 0) message:"a one-way reference needs no decision"];
+        [self assert:([o.edges count] == 1 && [o.edges at:0].key == "A.b" && [o.edges at:0].kind == "scalar") message:"only the class-typed property is an edge"];
+    }
+
+    - (void) testCollectionOwnerWeakensTheBackReference {
+        Own o = [self graph:@["Parent", "Child"]];
+        [self list:o from:"Parent" prop:"kids" of:"Child"];
+        [self ref:o from:"Child" prop:"parent" to:"Parent"];
+        [o analyse];
+        [self assert:([self decision:o key:"Child.parent"] == "weak") message:"the child's reference back to its collection owner is weak"];
+        [self assert:([self reason:o key:"Child.parent"] == "tier1: 'Parent' owns collection of 'Child'") message:"… for the tier-1 reason"];
+        [self assert:([o.notes count] == 1 && [[o.notes at:0] startsWith:"note: auto-weakened 'Child.parent'"]) message:"… with one note saying so"];
+        [self assert:([o.unresLabels count] == 0) message:"nothing is left unresolved"];
+        [self assert:([o.edges at:0].kind == "collection" && [o.edges at:0].dst == "Child") message:"the collection is an edge to its element type"];
+    }
+
+    - (void) testConstOwnerWeakensTheOtherSide {
+        Own o = [self graph:@["A", "B"]];
+        [self fixedRef:o from:"A" prop:"b" to:"B" kw:"const"];
+        [self ref:o from:"B" prop:"a" to:"A"];
+        [o analyse];
+        [self assert:([self decision:o key:"B.a"] == "weak") message:"the reference back to a const owner is weak"];
+        [self assert:([self reason:o key:"B.a"] == "tier2: 'A.b' is const owner") message:"… for the tier-2 reason, naming the keyword"];
+        [self assert:([self decision:o key:"A.b"] == "") message:"the const edge itself is not decided"];
+    }
+
+    - (void) testTwoPlainReferencesAreUnresolved {
+        Own o = [self graph:@["A", "B"]];
+        [self ref:o from:"A" prop:"b" to:"B"];
+        [self ref:o from:"B" prop:"a" to:"A"];
+        [o analyse];
+        [self assert:([o.ownKeys count] == 0) message:"with nothing to infer from, no edge is weakened"];
+        [self assert:([o.unresLabels count] == 1 && [o.unresLabels at:0] == "cycle among [A, B] — could not infer which edge to weaken") message:"the cycle is reported as unresolved"];
+        [self assert:([o.unresNodes at:0] == "A,B") message:"… with its classes, sorted"];
+    }
+
+    - (void) testExplicitWeakResolvesTheCycle {
+        Own o = [self graph:@["A", "B"]];
+        [self ref:o from:"A" prop:"b" to:"B"];
+        [self ref:o from:"B" prop:"a" to:"A"];
+        [o addExplicit:"B.a" val:"weak"];
+        [o analyse];
+        [self assert:([self decision:o key:"B.a"] == "weak" && [self reason:o key:"B.a"] == "explicit weak { }") message:"a weak { } annotation is the decision and the reason"];
+        [self assert:([o.unresLabels count] == 0 && [o.notes count] == 0) message:"… and the cycle is neither unresolved nor noted"];
+    }
+
+    - (void) testExplicitStrongIsRecorded {
+        Own o = [self graph:@["A", "B"]];
+        [self ref:o from:"A" prop:"b" to:"B"];
+        [o addExplicit:"A.b" val:"strong"];
+        [o analyse];
+        [self assert:([self decision:o key:"A.b"] == "strong" && [self reason:o key:"A.b"] == "explicit strong { }") message:"a strong { } annotation is recorded"];
+    }
+
+    - (void) testAllFixedEdgesCannotBeBroken {
+        Own o = [self graph:@["A", "B"]];
+        [self fixedRef:o from:"A" prop:"b" to:"B" kw:"readonly"];
+        [self fixedRef:o from:"B" prop:"a" to:"A" kw:"const"];
+        [o analyse];
+        [self assert:([o.ownKeys count] == 0) message:"const and readonly edges are never weakened"];
+        [self assert:([o.unresLabels count] == 1 && [[o.unresLabels at:0] contains:"no weakenable reference"]) message:"the cycle is unresolved, and says why"];
+        [self assert:([o.edges at:0].fixedKw == "readonly" && [o.edges at:1].fixedKw == "const") message:"each edge keeps the keyword that fixed it"];
+    }
+
+    - (void) testASingleSelfReferenceIsNotACycleToBreak {
+        Own o = [self graph:@["Node"]];
+        [self ref:o from:"Node" prop:"next" to:"Node"];
+        [o analyse];
+        [self assert:([o.ownKeys count] == 0 && [o.unresLabels count] == 0 && [o.notes count] == 0) message:"a linked list's `next` stays strong, with no warning"];
+    }
+
+    // two references to the class's own type are a
+    // tree's children as often as prev/next; the types cannot tell which.
+    - (void) testTwoSelfReferencesAskWhichKindTheyAre {
+        Own o = [self graph:@["T"]];
+        [self ref:o from:"T" prop:"l" to:"T"];
+        [self ref:o from:"T" prop:"r" to:"T"];
+        [o analyse];
+        [self assert:([o.ownKeys count] == 0) message:"neither is weakened by guesswork"];
+        [self assert:([o.unresLabels count] == 1) message:"it is reported once"];
+        String lbl = [o.unresLabels at:0];
+        [self assert:[lbl startsWith:"'T.l' and 'T.r' both refer to their own class 'T'"] message:"the report names both and the class"];
+        [self assert:([lbl contains:"'weak { }'"] && [lbl contains:"'strong { }'"]) message:"… and offers both answers, not only weak"];
+    }
+
+    - (void) testATreeMarkedStrongIsNotReported {
+        Own o = [self graph:@["T"]];
+        [self ref:o from:"T" prop:"l" to:"T"];
+        [self ref:o from:"T" prop:"r" to:"T"];
+        [o addExplicit:"T.l" val:"strong"];
+        [o addExplicit:"T.r" val:"strong"];
+        [o analyse];
+        [self assert:([o.unresLabels count] == 0 && [o.notes count] == 0) message:"both children strong { } is the author's decision: no warning"];
+        [self assert:([self decision:o key:"T.l"] == "strong" && [self decision:o key:"T.r"] == "strong") message:"… and both stay strong"];
+    }
+
+    - (void) testOneOfTwoSelfReferencesMarkedStrongIsStillReported {
+        Own o = [self graph:@["T"]];
+        [self ref:o from:"T" prop:"prev" to:"T"];
+        [self ref:o from:"T" prop:"next" to:"T"];
+        [o addExplicit:"T.next" val:"strong"];
+        [o analyse];
+        [self assert:([o.unresLabels count] == 1) message:"marking only one leaves the other undecided"];
+    }
+
+    - (void) testThreeClassCycleBreaksAtTheFirstBreakableEdge {
+        Own o = [self graph:@["A", "B", "C"]];
+        [self list:o from:"A" prop:"bs" of:"B"];
+        [self ref:o from:"B" prop:"c" to:"C"];
+        [self ref:o from:"C" prop:"a" to:"A"];
+        [o analyse];
+        [self assert:([self decision:o key:"B.c"] == "weak") message:"the smallest breakable key is weakened"];
+        [self assert:([self reason:o key:"B.c"] == "tier1/2: broke cycle [A, B, C]") message:"… and the reason names the whole cycle"];
+        [self assert:([self decision:o key:"C.a"] == "") message:"only one edge is weakened"];
+    }
+
+    - (void) testUntypedCollectionHeuristic {
+        Own o = [self graph:@["A", "Bag"]];
+        [self ref:o from:"A" prop:"bag" to:"Bag"];
+        [o addProp:"Bag" name:"items" type:"Array" elem:"" isConst:false kw:"" coll:true];
+        [o analyse];
+        [self assert:([self decision:o key:"A.bag"] == "weak") message:"a reference to a class holding an untyped collection is assumed to be a back-reference"];
+        [self assert:([[self reason:o key:"A.bag"] startsWith:"tier1 (heuristic)"]) message:"… and the reason marks it a heuristic"];
+    }
+
+    - (void) testExplicitStrongOverridesTheHeuristic {
+        Own o = [self graph:@["A", "Bag"]];
+        [self ref:o from:"A" prop:"bag" to:"Bag"];
+        [o addProp:"Bag" name:"items" type:"Array" elem:"" isConst:false kw:"" coll:true];
+        [o addExplicit:"A.bag" val:"strong"];
+        [o analyse];
+        [self assert:([self decision:o key:"A.bag"] == "strong" && [o.notes count] == 0) message:"strong { } wins over the heuristic, with no note"];
+    }
+
+    - (void) testPropertiesOfAnUnknownClassAreIgnored {
+        Own o = [self graph:@["A"]];
+        [self ref:o from:"Ghost" prop:"a" to:"A"];
+        [self ref:o from:"A" prop:"g" to:"Ghost"];
+        [o analyse];
+        [self assert:([o.edges count] == 0) message:"a property of an undeclared class, or pointing at one, is not an edge"];
+        [self assert:([o isUserClass:"A"] && [o isUserClass:"Ghost"] == false && [o classIndex:"Ghost"] == (0 - 1)) message:"isUserClass / classIndex"];
+    }
+
+    - (void) testSortStrings {
+        Own o = [Own init];
+        Array#String got = [o sortStrings:@["pear", "apple", "fig"]];
+        [self assert:([got count] == 3 && [got at:0] == "apple" && [got at:1] == "fig" && [got at:2] == "pear") message:"sortStrings orders names"];
+    }
+
+    - (void) testDigestColumnHelpers {
+        [self assert:([App isFixed:"1"] && [App isFixed:"2"] && [App isFixed:"0"] == false) message:"column 5: 1 and 2 are fixed, 0 is not"];
+        [self assert:([App fixedKw:"1"] == "const" && [App fixedKw:"2"] == "readonly" && [App fixedKw:"0"] == "") message:"… and name their keyword"];
+        [self assert:([App isOne:"1"] && [App isOne:"0"] == false) message:"column 6: 1 is a collection"];
+    }
+
+    - (void) testJsonRecord {
+        Own empty = [Own init];
+        [empty analyse];
+        [self assert:([App buildJson:empty] == "{\"ownership\":{},\"reasons\":{},\"notes\":[],\"unresolved\":[],\"ref_edges\":[]}") message:"an empty graph is the empty record"];
+
+        Own o = [self graph:@["A", "B"]];
+        [self ref:o from:"A" prop:"b" to:"B"];
+        [self ref:o from:"B" prop:"a" to:"A"];
+        [o analyse];
+        String want = "{\"ownership\":{},\"reasons\":{},\"notes\":[],"
+                   ++ "\"unresolved\":[{\"nodes\":[\"A\",\"B\"],\"label\":\"cycle among [A, B] — could not infer which edge to weaken\"}],"
+                   ++ "\"ref_edges\":[{\"key\":\"A.b\",\"src\":\"A\",\"dst\":\"B\",\"prop\":\"b\",\"kind\":\"scalar\",\"is_const\":false,\"fixed\":\"\"},"
+                   ++ "{\"key\":\"B.a\",\"src\":\"B\",\"dst\":\"A\",\"prop\":\"a\",\"kind\":\"scalar\",\"is_const\":false,\"fixed\":\"\"}]}";
+        [self assert:([App buildJson:o] == want) message:"the record the bridge reads, field for field"];
+    }
+
+    - (void) testJsonQuote {
+        [self assert:([Json quote:"a\"b\\c"] == "\"a\\\"b\\\\c\"") message:"quote and backslash are escaped"];
+        [self assert:([Json quote:"a\nb"] == "\"a\\nb\"")          message:"newline is escaped"];
+        [self assert:([Json hex2:31] == "1f")                      message:"hex2"];
+    }
+
+    // ── : the lookups went from linear searches to Maps and precomputed
+    //    adjacency. The decisions and their order must be what they were. ──
+
+    - (void) testSortsAtEverySizeAndShape {
+        Own o = [Own init];
+        // every length 0..40 (so every merge width, odd and even tails), three shapes each
+        repeat 41 as n {
+            Array#String down = [Array initWithType:String];
+            Array#String mixed = [Array initWithType:String];
+            Array#Int nums = [Array initWithType:Int];
+            repeat n as i {
+                [down append:$"k{100 - i}"];
+                [mixed append:$"m{(i * 7) % 11}"];           // duplicates
+                [nums append:((i * 37) % 23) - 11];           // duplicates and negatives
+            }
+            Array#String sd = [o sortStrings:down];
+            Array#String sm = [o sortStrings:mixed];
+            Array#Int sn = [o sortInts:nums];
+            Bool ok = ([sd count] == n && [sm count] == n && [sn count] == n);
+            repeat n as i {
+                if (i > 0) {
+                    if ([sd at:i] < [sd at:(i - 1)]) { ok = false; }
+                    if ([sm at:i] < [sm at:(i - 1)]) { ok = false; }
+                    if ([sn at:i] < [sn at:(i - 1)]) { ok = false; }
+                }
+            }
+            // the same multiset: every input element is found in the output
+            Int sumIn = 0; Int sumOut = 0;
+            repeat n as i { sumIn = sumIn + [nums at:i]; sumOut = sumOut + [sn at:i]; }
+            if (sumIn != sumOut) { ok = false; }
+            [self assert:ok message:$"sorted, same length and same sum at length {n}"];
+            [self assert:([down count] == n && (n == 0 || [down at:0] == "k100")) message:"the input array is not modified"];
+        }
+        Array#String s = [o sortStrings:@["b", "a", "b", "", "ab", "B"]];
+        [self assert:([s at:0] == "" && [s at:1] == "B" && [s at:2] == "a" && [s at:3] == "ab" && [s at:4] == "b" && [s at:5] == "b") message:"byte order, duplicates kept"];
+    }
+
+    - (void) testFirstDeclarationWinsForARepeatedName {
+        // a class declared twice, and an annotation given twice: a search by name found the
+        // first of each, and so does the Map
+        Own o = [self graph:@["A", "B", "A"]];
+        [self ref:o from:"A" prop:"b" to:"B"];
+        [self ref:o from:"B" prop:"a" to:"A"];
+        [o addExplicit:"B.a" val:"weak"];
+        [o addExplicit:"B.a" val:"strong"];
+        [self assert:([o classIndex:"A"] == 0 && [o classIndex:"B"] == 1 && [o classIndex:"C"] == (0 - 1)) message:"classIndex is the first declaration"];
+        [self assert:([o explicitGet:"B.a"] == "weak" && [o explicitGet:"A.b"] == "") message:"explicitGet is the first annotation"];
+        [o analyse];
+        [self assert:([o.unresLabels count] == 0) message:"the first annotation (weak) resolved the cycle"];
+        [self assert:([self decision:o key:"B.a"] == "strong") message:"applying the annotations in order leaves the last one recorded, as before"];
+        [self assert:([o.ownKeys count] == 1) message:"one key, updated in place"];
+    }
+
+    - (void) testDecisionsKeepDeclarationOrder {
+        // three independent parent/children pairs, declared C, A, B: the notes and decisions
+        // come out in the order Tarjan reaches them (sorted roots), each key once
+        Own o = [self graph:@["Cp", "Cc", "Ap", "Ac", "Bp", "Bc"]];
+        [self list:o from:"Cp" prop:"kids" of:"Cc"];  [self ref:o from:"Cc" prop:"parent" to:"Cp"];
+        [self list:o from:"Ap" prop:"kids" of:"Ac"];  [self ref:o from:"Ac" prop:"parent" to:"Ap"];
+        [self list:o from:"Bp" prop:"kids" of:"Bc"];  [self ref:o from:"Bc" prop:"parent" to:"Bp"];
+        [o analyse];
+        [self assert:([o.ownKeys count] == 3 && [o.notes count] == 3 && [o.unresLabels count] == 0) message:"three back-references weakened"];
+        [self assert:([o.ownKeys at:0] == "Ac.parent" && [o.ownKeys at:1] == "Bc.parent" && [o.ownKeys at:2] == "Cc.parent") message:"in sorted-root order"];
+        [self assert:([o.edges count] == 6 && ([o.edges at:0]).key == "Cp.kids" && ([o.edges at:5]).key == "Bc.parent") message:"ref_edges stay in declaration order"];
+    }
+
+    - (void) testAComponentsEdgesComeBackInEdgeOrder {
+        // a three-class cycle whose properties are added out of class order, plus edges that
+        // leave the cycle: the edge chosen is the smallest key among the cycle's own edges
+        Own o = [self graph:@["X", "Y", "Z", "Out"]];
+        [self ref:o from:"Z" prop:"toX" to:"X"];
+        [self ref:o from:"X" prop:"toOut" to:"Out"];
+        [self ref:o from:"Y" prop:"toZ" to:"Z"];
+        [self list:o from:"X" prop:"all" of:"Y"];
+        [self ref:o from:"X" prop:"toY" to:"Y"];
+        [self ref:o from:"Out" prop:"back" to:"Out"];
+        [o analyse];
+        [self assert:([self decision:o key:"X.toY"] == "weak") message:"X.toY is the smallest breakable key inside the cycle"];
+        [self assert:([self decision:o key:"X.toOut"] == "" && [o.ownKeys count] == 1) message:"an edge leaving the cycle is not a candidate"];
+        [self assert:([self reason:o key:"X.toY"] == "tier1/2: broke cycle [X, Y, Z]") message:"the reason names the cycle, sorted"];
+        Array#OEdge inside = [o intraAll:@["Z", "Y", "X"] scc:([o.sccOf at:0])];
+        // edges are numbered class by class, a class's properties in the order given; the
+        // nodes are passed here in the opposite order to show the result does not follow it
+        [self assert:([inside count] == 4 && ([inside at:0]).key == "X.all" && ([inside at:1]).key == "X.toY" && ([inside at:2]).key == "Y.toZ" && ([inside at:3]).key == "Z.toX") message:"the cycle's four edges, in edge order"];
+    }
+
+    - (void) testALargeGraphIsAnalysedInFull {
+        // 3,000 rings of four (12,000 classes). Before this size took most of a
+        // minute; the assertion here is only that every ring gets its one decision.
+        Own o = [Own init];
+        repeat 3000 as g {
+            repeat 4 as j { [o addClass:$"G{g}_{j}"]; }
+        }
+        repeat 3000 as g {
+            repeat 4 as j {
+                [self ref:o from:$"G{g}_{j}" prop:"next" to:$"G{g}_{(j + 1) % 4}"];
+                [self list:o from:$"G{g}_{j}" prop:"items" of:$"G{g}_{(j + 2) % 4}"];
+            }
+        }
+        [o analyse];
+        [self assert:([o.ownKeys count] == 3000) message:"one weak edge per ring"];
+        [self assert:([o.unresLabels count] == 0 && [o.edges count] == 24000) message:"nothing unresolved, every edge recorded"];
+        [self assert:([self decision:o key:"G2999_0.next"] == "weak" && [self decision:o key:"G0_0.next"] == "weak") message:"the smallest key of each ring"];
+        // and one cycle through every class of a 5,000-class chain
+        Own c = [Own init];
+        repeat 5000 as i { [c addClass:$"N{i}"]; }
+        repeat 5000 as i { [self ref:c from:$"N{i}" prop:"next" to:$"N{(i + 1) % 5000}"]; }
+        [self list:c from:"N0" prop:"items" of:"N2500"];
+        [c analyse];
+        [self assert:([c.ownKeys count] == 1 && [self decision:c key:"N0.next"] == "weak") message:"one 5,000-class cycle, broken at its smallest key"];
+    }
+
+    - (void) testEdgeKey {
+        OEdge e = [OEdge initSrc:"A" dst:"B" prop:"b" kind:"scalar" isConst:false kw:""];
+        [self assert:(e.key == "A.b") message:"an edge's key is Class.prop"];
+    }
+}

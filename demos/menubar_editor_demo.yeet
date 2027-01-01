@@ -1,0 +1,192 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: ToastOverlay, Button, Divider, HorizontalList, Menu, MenuBar, MultiLineTextInput, StatusBar, UIEvent, Window,
+    ZStack;
+
+// A minimal text editor demonstrating a fully wired MenuBar.
+//
+// Features:
+//   - File menu: New, Save (toast), Quit
+//   - Edit menu: Cut/Copy/Paste notes, Select All, Undo/Redo stubs
+//   - View menu: live theme switching, word wrap toggle (checked item)
+//   - Help menu: keyboard shortcuts toast, About toast
+//   - Toolbar with New / Save / Undo / Redo buttons
+//   - StatusBar showing theme name and document state
+//   - Full keyboard: Ctrl+C/X/V work natively via clipboard
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Yeet Editor" width:860 height:560];
+        ToastOverlay toasts = [ToastOverlay init];
+        [win attach:toasts];
+        [win setMinSize:600 height:400];
+
+        // ── MenuBar ──────────────────────────────────────────────────────────
+        MenuBar bar = [MenuBar init];
+
+        Menu fileMenu = [Menu initWithTitle:"File"];
+        [fileMenu addItem:"New"         itemKey:"file.new"    shortcut:"Ctrl+N"];
+        [fileMenu addSeparator];
+        [fileMenu addItem:"Save"        itemKey:"file.save"   shortcut:"Ctrl+S"];
+        [fileMenu addItem:"Save As..."  itemKey:"file.saveAs" shortcut:"Ctrl+Shift+S"];
+        [fileMenu addSeparator];
+        [fileMenu addItem:"Quit"        itemKey:"file.quit"   shortcut:"Ctrl+Q"];
+        [bar addMenu:fileMenu];
+
+        Menu editMenu = [Menu initWithTitle:"Edit"];
+        [editMenu addItem:"Undo"       itemKey:"edit.undo"      shortcut:"Ctrl+Z"];
+        [editMenu addItem:"Redo"       itemKey:"edit.redo"      shortcut:"Ctrl+Y"];
+        [editMenu addSeparator];
+        [editMenu addItem:"Cut"        itemKey:"edit.cut"       shortcut:"Ctrl+X"];
+        [editMenu addItem:"Copy"       itemKey:"edit.copy"      shortcut:"Ctrl+C"];
+        [editMenu addItem:"Paste"      itemKey:"edit.paste"     shortcut:"Ctrl+V"];
+        [editMenu addSeparator];
+        [editMenu addItem:"Select All" itemKey:"edit.selectAll" shortcut:"Ctrl+A"];
+        [bar addMenu:editMenu];
+
+        Menu viewMenu = [Menu initWithTitle:"View"];
+        [viewMenu addItem:"Dark Theme"     itemKey:"theme.dark"];
+        [viewMenu addItem:"Light Theme"    itemKey:"theme.light"];
+        [viewMenu addItem:"Ocean Theme"    itemKey:"theme.ocean"];
+        [viewMenu addItem:"Warm Theme"     itemKey:"theme.warm"];
+        [viewMenu addItem:"Terminal Theme" itemKey:"theme.terminal"];
+        [viewMenu addItem:"Rose Theme"     itemKey:"theme.rose"];
+        [viewMenu addSeparator];
+        [viewMenu addItem:"Word Wrap"  itemKey:"view.wordwrap"];
+        [viewMenu setItemChecked:"view.wordwrap" checked:false];
+        [bar addMenu:viewMenu];
+
+        Menu helpMenu = [Menu initWithTitle:"Help"];
+        [helpMenu addItem:"Keyboard Shortcuts" itemKey:"help.keys"];
+        [helpMenu addSeparator];
+        [helpMenu addItem:"About"              itemKey:"help.about"];
+        [bar addMenu:helpMenu];
+
+        [win setMenuBar:bar];
+
+        // ── Toolbar ───────────────────────────────────────────────────────────
+        HorizontalList toolbar = [HorizontalList init];
+        [toolbar applyRole:"toolbar"];
+        [toolbar setGap:0];
+        [toolbar setPadding:4];
+
+        Button newBtn  = [Button initWithRole:"toolbarButton"]; [newBtn  setLabel:"New"];  [newBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"file.new" payload:""];
+        }];
+        Button saveBtn = [Button initWithRole:"toolbarButton"]; [saveBtn setLabel:"Save"]; [saveBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"file.save" payload:""];
+        }];
+        Button undoBtn = [Button initWithRole:"toolbarButton"]; [undoBtn setLabel:"Undo"]; [undoBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"edit.undo" payload:""];
+        }];
+        Button redoBtn = [Button initWithRole:"toolbarButton"]; [redoBtn setLabel:"Redo"]; [redoBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"edit.redo" payload:""];
+        }];
+        [toolbar addChild:newBtn];
+        [toolbar addChild:saveBtn];
+        [toolbar addChild:[Divider initVertical]];
+        [toolbar addChild:undoBtn];
+        [toolbar addChild:redoBtn];
+
+        // ── Editor ────────────────────────────────────────────────────────────
+        MultiLineTextInput editor = [MultiLineTextInput initWithRole:"textInput"];
+        [editor setPlaceholder:"Start typing..."];
+        [editor setText:"Welcome to Yeet Editor!\n\nThis demo shows a fully wired MenuBar.\n\nTry:\n  • Edit menu or Ctrl+C / Ctrl+X / Ctrl+V\n  • View menu to switch themes live\n  • File → New to clear, File → Quit to exit\n  • Ctrl+A to select all\n  • Word Wrap in View menu (checked item demo)"];
+
+        // ── Status bar ────────────────────────────────────────────────────────
+        StatusBar sb = [StatusBar init];
+        [sb applyRole:"statusBar"];
+        [sb setText:"Ready"];
+        [sb addSection:"Dark Theme"];
+        [sb addSection:"Unsaved"];
+
+        // ── Layout ────────────────────────────────────────────────────────────
+        // Toolbar 36px top, statusbar 28px bottom, editor fills the rest
+        ZStack root = [ZStack init];
+        [root addChild:toolbar atX:0 y:0   width:860 height:36];
+        [root addChild:editor  atX:0 y:36  width:860 height:496];
+        [root addChild:sb      atX:0 y:532 width:860 height:28];
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+        // ── Handlers ──────────────────────────────────────────────────────────
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<win, sb, editor, viewMenu, toasts> do:{
+            // File
+            if (msg.key == "file.new") {
+                [editor setText:""];
+                [sb setText:"New document"];
+                [sb setSectionAt:1 text:"Unsaved"];
+            }
+            if (msg.key == "file.save") {
+                [toasts show:"Saved" color:"#16a34a"];
+                [sb setText:"Saved"];
+                [sb setSectionAt:1 text:"Saved"];
+            }
+            if (msg.key == "file.saveAs") {
+                [toasts show:"Save As... (not implemented in demo)"];
+            }
+            if (msg.key == "file.quit") {
+                [win close];
+            }
+
+            // Edit — real work is done by Ctrl+X/C/V shortcuts natively
+            if (msg.key == "edit.cut")       {
+                [toasts show:"Use Ctrl+X to cut"];
+            }
+            if (msg.key == "edit.copy")      {
+                [toasts show:"Use Ctrl+C to copy"];
+            }
+            if (msg.key == "edit.paste")     {
+                [toasts show:"Use Ctrl+V to paste"];
+            }
+            if (msg.key == "edit.selectAll") {
+                [toasts show:"Use Ctrl+A to select all"];
+            }
+            if (msg.key == "edit.undo")      {
+                [sb setText:"Undo — not yet implemented"];
+            }
+            if (msg.key == "edit.redo")      {
+                [sb setText:"Redo — not yet implemented"];
+            }
+
+            // View — live theme switching
+            if (msg.key == "theme.dark")     {
+                [win reloadTheme:"dark_theme.json"];
+                [sb setSectionAt:0 text:"Dark Theme"];
+            }
+            if (msg.key == "theme.light")    {
+                [win reloadTheme:"light_theme.json"];
+                [sb setSectionAt:0 text:"Light Theme"];
+            }
+            if (msg.key == "theme.ocean")    {
+                [win reloadTheme:"ocean_theme.json"];
+                [sb setSectionAt:0 text:"Ocean Theme"];
+            }
+            if (msg.key == "theme.warm")     {
+                [win reloadTheme:"warm_theme.json"];
+                [sb setSectionAt:0 text:"Warm Theme"];
+            }
+            if (msg.key == "theme.terminal") {
+                [win reloadTheme:"terminal_theme.json"];
+                [sb setSectionAt:0 text:"Terminal Theme"];
+            }
+            if (msg.key == "theme.rose")     {
+                [win reloadTheme:"rose_theme.json"];
+                [sb setSectionAt:0 text:"Rose Theme"];
+            }
+
+            // View — word wrap toggle (demonstrates checked menu items)
+            if (msg.key == "view.wordwrap") {
+                [viewMenu toggleItemChecked:"view.wordwrap"];
+                [sb setText:"Word wrap toggled (visual only — coming soon)"];
+            }
+
+            // Help
+            if (msg.key == "help.keys") {
+                [toasts show:"Ctrl+A  Select All\nCtrl+C  Copy\nCtrl+X  Cut\nCtrl+V  Paste\nCtrl+S  Save\nCtrl+N  New\nCtrl+Q  Quit" duration:6000];
+            }
+            if (msg.key == "help.about") {
+                [toasts show:"Yeet Editor" body:"MenuBar + Clipboard demo  •  v0.64" color:"#7c3aed" duration:4000];
+            }
+        }];
+
+        [win run];
+    }
+}

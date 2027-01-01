@@ -1,0 +1,15 @@
+== a verifying TLS client, connecting by IP address, shown a valid certificate for SOMEONE ELSE
+   connect:"localhost" -> refused: TLSStream: TLS handshake failed: error:0A000086:SSL routines::certificate verify failed (certificate verify: h
+   connect:"127.0.0.1" -> refused: TLSStream: TLS handshake failed: error:0A000086:SSL routines::certificate verify failed (certificate verify: I
+== reading and writing a TLS stream after close
+   writeString -> threw: TLSStream.writeBytes: the stream is closed
+   readBytes -> threw: TLSStream.readBytes: the stream is closed
+   TLSSocket writeString -> threw: TLSSocket.writeBytes: the socket is closed
+   TLSSocket readBytes -> threw: TLSSocket.readBytes: the socket is closed
+== a TLS peer that drops the TCP connection without close_notify
+   first read -> "partial"
+   second read -> threw: TLSStream.readSome: TLS protocol error: error:0A000126:SSL routines::unexpected eof while reading
+== a connect with a timeout, and acceptTimeoutMs:, in a process holding more than 1024 descriptors
+   (highest descriptor now 1103; FD_SETSIZE is 1024)
+   Socket connect:port:timeoutMs:: connected, fd 1104
+   acceptTimeoutMs: on a listener opened after them: nil (nothing arrived), listener fd 1104

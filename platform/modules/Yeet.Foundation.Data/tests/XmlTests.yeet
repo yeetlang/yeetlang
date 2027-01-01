@@ -1,0 +1,45 @@
+import Yeet.Foundation.Data: XML;
+
+class XmlTests : YeetTest {
+    - (void) testElementTextContent {
+        const d = [XML parse:"<book><title>Clean Code</title><author>Robert Martin</author></book>"];
+        [self assert:(([?[d at:"book.title"] stringValue] ?? "") == "Clean Code") message:"nested element text"];
+        [self assert:(([?[d at:"book.author"] stringValue] ?? "") == "Robert Martin") message:"sibling element text"];
+    }
+    - (void) testAttributes {
+        const d = [XML parse:"<catalog><book id=\"b1\" lang=\"en\"><title>Dune</title></book></catalog>"];
+        [self assert:(([?[d at:"catalog.book.title"] stringValue] ?? "") == "Dune") message:"deep path text"];
+        [self assert:(([?[?[d at:"catalog.book"] attribute:"id"] stringValue] ?? "") == "b1") message:"attribute id"];
+        [self assert:(([?[?[d at:"catalog.book"] attribute:"lang"] stringValue] ?? "") == "en") message:"attribute lang"];
+    }
+    - (void) testSiblingsIndexed {
+        const d = [XML parse:"<items><item>First</item><item>Second</item><item>Third</item></items>"];
+        [self assert:(([?[d at:"items.item.0"] stringValue] ?? "") == "First") message:"indexed sibling 0"];
+        [self assert:(([?[d at:"items.item.2"] stringValue] ?? "") == "Third") message:"indexed sibling 2"];
+    }
+    - (void) testSelfClosingAttributes {
+        const d = [XML parse:"<config><debug enabled=\"true\"/><timeout value=\"30\"/></config>"];
+        [self assert:(([?[?[d at:"config.debug"] attribute:"enabled"] stringValue] ?? "") == "true") message:"self-closing attr enabled"];
+        [self assert:(([?[?[d at:"config.timeout"] attribute:"value"] stringValue] ?? "") == "30") message:"self-closing attr value"];
+    }
+    - (void) testCdataAndEntities {
+        const c = [XML parse:"<note><text><![CDATA[Hello & <world>]]></text></note>"];
+        [self assert:(([?[c at:"note.text"] stringValue] ?? "") == "Hello & <world>") message:"CDATA preserved literally"];
+        const e = [XML parse:"<msg><body>a &amp; b &lt; c &gt; d</body></msg>"];
+        [self assert:(([?[e at:"msg.body"] stringValue] ?? "") == "a & b < c > d") message:"entity references decoded"];
+    }
+    - (void) testDeclarationCommentsAndIntValue {
+        const d = [XML parse:"<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- ignore me --><root><val>42</val></root>"];
+        [self assert:(([?[d at:"root.val"] stringValue] ?? "") == "42") message:"declaration and comments ignored"];
+        [self assert:((([?[d at:"root.val"] intValue] ?? 0)) == 42) message:"intValue parses number"];
+    }
+    - (void) testNamespaceStripping {
+        const d = [XML parse:"<soap:Envelope><soap:Body><r>OK</r></soap:Body></soap:Envelope>"];
+        [self assert:(([?[d at:"Envelope.Body.r"] stringValue] ?? "") == "OK") message:"namespace prefix stripped"];
+    }
+    - (void) testStringifyRoundTrip {
+        const d = [XML parse:"<person><n>Ada</n><age>36</age></person>"];
+        const out = [XML stringify:d];
+        [self assert:([out contains:"Ada"] && [out contains:"36"]) message:"stringify includes values"];
+    }
+}

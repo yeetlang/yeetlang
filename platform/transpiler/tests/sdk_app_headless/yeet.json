@@ -1,0 +1,6 @@
+{
+  "name": "sdk-app-headless",
+  "namespace": "Yeet.SdkAppHeadless",
+  "version": "0.1.0",
+  "entry": "main.yeet"
+}

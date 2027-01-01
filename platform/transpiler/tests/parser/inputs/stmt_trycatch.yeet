@@ -1,0 +1,12 @@
+class T {
+    - (Int) f {
+        try {
+            [self risky];
+        } catch:(IOError)e {
+            return 1;
+        } catch:(Exception)ex {
+            return 2;
+        }
+        return 0;
+    }
+}

@@ -1,0 +1,27 @@
+// yeet:allow-multiclass
+// Findings 3 and 14 — untyped empty arrays, and capture semantics: an immediate closure appends
+// to the enclosing Array; a deferred one appends to a silent private copy.
+import Yeet.Foundation.OS: OS;
+class Shelf { Array items; Array#Float prices; - init { self.items = @[]; self.prices = @[]; } }
+class Main {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Shelf s = [Shelf init];
+        [s.items append:1.5]; [s.items append:3000000000]; [s.prices append:2.5];
+        [out writeLine:$"prop: {[s.items join:","]} {[s.prices join:","]}"];
+        Array a = @[];
+        [a append:1.5]; [a append:3000000000];
+        [out writeLine:$"local Array = @[]: {[a join:","]}"];
+        const b = @[];
+        Array#Float c = @[];
+        [c append:1.5];
+        [out writeLine:$"typed: {[c join:","]}"];
+        // deferred closure: mutation of a captured collection
+        Array#Int log = @[1];
+        [log forEach:@(Int)x with:<c> do:{ [c append:9.5]; }];
+        [out writeLine:$"immediate closure appended to captured c: count={[c count]}"];
+        [OS after:5 do:@with:<c> do:{ [c append:7.5]; [[Console stdout] writeLine:$"inside deferred: count={[c count]}"]; }];
+        [OS sleepMs:60];
+        [out writeLine:$"after deferred closure ran: count={[c count]}"];
+    }
+}

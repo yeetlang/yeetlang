@@ -1,0 +1,50 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, Label, Spacer, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window headlessWidth:420 height:360];
+        [ThemeRegistry loadFromFile:"themes/blendy_theme.json"];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:24];
+        [root setGap:0];
+
+        Label h = [Label initWithText:"Grouped, clipped"];
+        [h applyRole:"heading"];
+        [root addChild:h];
+        [root addChild:[Spacer fixed:10]];
+
+        // Cropping ON — corners of the first and last button should be cut
+        // by the group, not by the buttons themselves.
+        VerticalList g1 = [VerticalList init];
+        [g1 applyRole:"buttonGroup"];
+        [g1 setGap:0];
+        [g1 setClipsChildren:true];
+        Button a1 = [Button initWithRole:"groupedButton"]; [a1 setLabel:"New Document"];  [g1 addChild:a1];
+        Button a2 = [Button initWithRole:"groupedButton"]; [a2 setLabel:"Open File"];     [g1 addChild:a2];
+        Button a3 = [Button initWithRole:"groupedButton"]; [a3 setLabel:"Save"];          [g1 addChild:a3];
+        Button a4 = [Button initWithRole:"groupedButton"]; [a4 setLabel:"Export as PDF"]; [g1 addChild:a4];
+        [root addChild:g1];
+
+        [root addChild:[Spacer fixed:20]];
+
+        Label h2 = [Label initWithText:"Same group, cropping OFF"];
+        [h2 applyRole:"label"];
+        [root addChild:h2];
+        [root addChild:[Spacer fixed:6]];
+
+        // Control group — identical but without setClipsChildren, so the
+        // square button corners should overrun the group's rounded corners.
+        VerticalList g2 = [VerticalList init];
+        [g2 applyRole:"buttonGroup"];
+        [g2 setGap:0];
+        Button b1 = [Button initWithRole:"groupedButton"]; [b1 setLabel:"New Document"];  [g2 addChild:b1];
+        Button b2 = [Button initWithRole:"groupedButton"]; [b2 setLabel:"Export as PDF"]; [g2 addChild:b2];
+        [root addChild:g2];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+        [win renderToPng:"/tmp/group_probe.png"];
+    }
+}

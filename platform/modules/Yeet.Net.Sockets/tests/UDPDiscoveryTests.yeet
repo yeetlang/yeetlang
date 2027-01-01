@@ -1,0 +1,117 @@
+import Yeet.Net.Sockets: UDPSocket, Datagram, Socket;
+
+// ── UDPDiscoveryTests ─────────────────────────────────────────────────────────
+// NET-7 (kavik #1/#2b/#3): the LAN-discovery building blocks — multicast
+// membership, SO_BROADCAST, OS-assigned ports read back with localPort, and a
+// bounded receive (setReceiveTimeoutMs:) so a discovery client's wait can't
+// hang. The round-trip test is kavik's beacon in miniature: a responder joins
+// the group; a client multicasts "who-is <name>"; the responder answers
+// unicast to Datagram.host:port with its TCP port.
+
+class UDPDiscoveryTests : YeetTest {
+
+    - (void) testMulticastWhoIsRoundTrip {
+        String group = "239.255.77.77";
+
+        // Responder: join the group on an OS-assigned port (kavik #3 on UDP).
+        UDPSocket responder = [UDPSocket boundToHost:"0.0.0.0" port:0];
+        [responder joinMulticastGroup:group];
+        [responder setReceiveTimeoutMs:2000];
+        Int discoveryPort = [responder localPort];
+        [self assert:(discoveryPort > 0) message:"bind port 0 and read the OS-assigned port back"];
+
+        // Client: multicast the question (link-local TTL, loopback on so one
+        // host can test itself), then wait — bounded — for the unicast answer.
+        UDPSocket client = [UDPSocket boundToHost:"0.0.0.0" port:0];
+        [client setMulticastTTL:1];
+        [client setMulticastLoopback:true];
+        [client setReceiveTimeoutMs:2000];
+        Int sent = [client sendBytes:[Bytes fromString:"who-is kavik"] toHost:group port:discoveryPort];
+        [self assert:(sent == 12) message:"the question multicasts"];
+
+        Datagram q = [responder receive];
+        [self assert:([q.bytes toString] == "who-is kavik") message:"the responder hears the group question"];
+
+        Int answered = [responder sendBytes:[Bytes fromString:"kavik@49201"] toHost:q.host port:q.port];
+        [self assert:(answered > 0) message:"the responder answers the asker directly"];
+
+        Datagram a = [client receive];
+        [self assert:([a.bytes toString] == "kavik@49201") message:"the client hears the unicast answer"];
+
+        [responder leaveMulticastGroup:group];
+        [responder close];
+        [client close];
+    }
+
+    - (void) testBroadcastNeedsTheFlag {
+        UDPSocket listener = [UDPSocket boundToHost:"0.0.0.0" port:0];
+        [listener setReceiveTimeoutMs:2000];
+        Int port = [listener localPort];
+
+        UDPSocket sender = [UDPSocket new];
+        // Without SO_BROADCAST the kernel refuses a broadcast send (EACCES)…
+        Bool refused = [self didThrow:@with:<sender, port> do:{
+            [sender sendBytes:[Bytes fromString:"x"] toHost:"255.255.255.255" port:port];
+        }];
+        [self assert:(refused == true) message:"broadcast without setBroadcast:true is refused by the kernel"];
+
+        // …and with it the datagram goes out and is heard.
+        [sender setBroadcast:true];
+        Int sent = [sender sendBytes:[Bytes fromString:"beacon"] toHost:"255.255.255.255" port:port];
+        [self assert:(sent == 6) message:"broadcast sends once enabled"];
+        Datagram d = [listener receive];
+        [self assert:([d.bytes toString] == "beacon") message:"the broadcast datagram arrives"];
+
+        [sender close];
+        [listener close];
+    }
+
+    - (void) testReceiveTimeoutThrows {
+        UDPSocket quiet = [UDPSocket boundToHost:"127.0.0.1" port:0];
+        [quiet setReceiveTimeoutMs:100];
+        Bool timedOut = [self didThrow:@with:<quiet> do:{
+            Datagram d = [quiet receive];
+        }];
+        [self assert:(timedOut == true) message:"a bounded receive throws instead of blocking forever"];
+        [quiet close];
+    }
+
+    - (void) testMulticastArgumentValidation {
+        UDPSocket u = [UDPSocket boundToHost:"0.0.0.0" port:0];
+        Bool notMulticast = [self didThrow:@with:<u> do:{
+            [u joinMulticastGroup:"10.0.0.1"];
+        }];
+        [self assert:(notMulticast == true) message:"a unicast address is not a joinable group"];
+        Bool notAnAddress = [self didThrow:@with:<u> do:{
+            [u joinMulticastGroup:"not-an-ip"];
+        }];
+        [self assert:(notAnAddress == true) message:"a non-address is refused up front"];
+        Bool badTtl = [self didThrow:@with:<u> do:{
+            [u setMulticastTTL:300];
+        }];
+        [self assert:(badTtl == true) message:"TTL beyond 255 is refused"];
+        [u close];
+    }
+
+    - (void) testTcpLocalEndReadback {
+        // kavik #3: the TCP listener's OS-assigned port, and (#2b) its local address.
+        Socket lis = [Socket listenOnPort:0];
+        [self assert:([lis localPort] > 0) message:"a port-0 TCP listener reads back its assigned port"];
+        [self assert:([lis localAddress] == "127.0.0.1") message:"listenOnPort: binds loopback and says so"];
+
+        Socket any = [Socket listenOnHost:"0.0.0.0" port:0];
+        [self assert:([any localPort] > 0) message:"and on all interfaces too"];
+        [self assert:([any localAddress] == "0.0.0.0") message:"with the wildcard address reported honestly"];
+
+        // The two ends of a loopback connection see each other's ports.
+        Socket client = [Socket connect:"127.0.0.1" port:[lis localPort]];
+        Socket? served = [lis acceptTimeoutMs:2000];
+        [self assert:(served != null) message:"the listener accepts"];
+        [self assert:([client localPort] > 0) message:"a connected socket knows its local (ephemeral) port"];
+        [self assert:([client localAddress] == "127.0.0.1") message:"and its local address"];
+        [client close];
+        [served close];
+        [any close];
+        [lis close];
+    }
+}

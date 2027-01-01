@@ -1,0 +1,11 @@
+// Before AND after: refused (correct). Label and Button are siblings under UIElement.
+import Yeet.Graphics.UI: Button, Label;
+class App {
+    + (Button) make {
+        Label l = [Label init];
+        return l;
+    }
+    + (void) main {
+        Button b = [App make];
+    }
+}

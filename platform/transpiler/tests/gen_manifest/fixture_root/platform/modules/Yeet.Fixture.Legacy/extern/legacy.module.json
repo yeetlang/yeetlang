@@ -1,0 +1,12 @@
+{
+  "//": "Null-safety (Option A) NEGATIVE fixture: derive_ptr_nullability is ABSENT on purpose. Since the",
+  "//2": "rollout retired the legacy mode, the generator must refuse this stub (exit 2) rather than fall back",
+  "//3": "to bare -> non-optional. The self-test also regenerates this header under a flagged stub copy to",
+  "//4": "pin that its YEET_NULLABLE marks are refused (the label is retired everywhere).",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_fixture_legacy.h", "sources": ["yeet_fixture_legacy.cpp"], "lib": "yeet_fixture_legacy" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "Table": "ptr", "Row": "ptr", "Pt": "value" }
+}

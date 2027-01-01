@@ -1,0 +1,9 @@
+extend String+Checks {
+    - (Bool) isOctal {
+        return true;
+    }
+
+    - (void) shout {
+        return;
+    }
+}

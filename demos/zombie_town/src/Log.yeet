@@ -1,0 +1,49 @@
+// Log — the HUD's scrolling event log and fault ledger. A SERIALIZED object: handlers on
+// any Broker lane may `say:` into it (a void send, queued to its home lane when it comes
+// from another lane), and the main lane reads `render` when it draws the frame. That is
+// the whole cross-lane story for this object: mutate from anywhere, read where it lives.
+
+class Log {
+    Array#String lines = @[];
+    Int keep = 7;
+    Int faults = 0;
+    String lastFault = "-";
+    String radio = "-";
+
+    - (void) say:(String)s {
+        [self.lines append:s];
+        until ([self.lines count] <= self.keep) {
+            [self.lines removeAt:0];
+        }
+    }
+
+    // A BrokerFault routed here by a Broker's construction-time fault handler (§9.5).
+    - (void) fault:(String)topic message:(String)m {
+        self.faults = self.faults + 1;
+        self.lastFault = $"{topic}: {m}";
+        [self say:$"!! fault on '{topic}': {m}"];
+    }
+
+    - (Int) faultCount {
+        return self.faults;
+    }
+    - (String) lastFaultText {
+        return self.lastFault;
+    }
+
+    // The radio: the last groan that got through the bounded mailbox.
+    - (void) heard:(String)s {
+        self.radio = s;
+    }
+    - (String) lastHeard {
+        return self.radio;
+    }
+
+    - (String) render {
+        StringBuilder sb = [StringBuilder init];
+        [self.lines forEach:@(String)l with:<sb> do:{
+            [sb appendLine:("  " ++ l)];
+        }];
+        return [sb toString];
+    }
+}

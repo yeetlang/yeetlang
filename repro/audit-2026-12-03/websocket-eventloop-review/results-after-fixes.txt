@@ -1,0 +1,20 @@
+== a ws:// URL carrying CR LF in its path
+   connect threw: WebSocket.connect: not a ws:// or wss:// URL: "ws://127.0.0.…
+   the server received nothing (no connection was made)
+== plain ws://, the other side connects and then says nothing
+   client: WebSocket connect: to a server that never answers: threw: WebSocket handshake: Socket.readSome: read timed out
+   server: WebSocket accept: on a client that never sends a request: threw: WebSocket handshake: Socket.readSome: read timed out
+== after close / refuse, is the TCP connection actually closed?
+   refuse: the client got "HTTP/1.1 403 Forbidden…"; then the connection closed
+   conn close: the client got a close frame; then the connection closed (isOpen says 0)
+== frames a peer must not send
+   a continuation frame with nothing to continue -> refused (nil)
+   a frame with a reserved opcode (0x3) -> refused (nil)
+   a new text frame in the middle of a fragmented message -> refused (nil)
+   text that is not UTF-8 -> refused (nil)
+== EventLoop: a descriptor closed without removeFd:, and its number reused
+   old fd 5, new fd 5 (the same number); addFd: on the new one -> registered
+== a socket whose onClose: handler throws
+   in 300 ms: onClose: was called 1 time(s) over 5 loop passes (it should be once)
+== wss://, the server sends its first message after 34 s of silence
+   receive returned after 33.9528 s: the message "still here"

@@ -1,0 +1,7 @@
+{
+  "about": "Weights of the optional index (`yeetp bench run --index`, D3). One weight per category; a category not listed counts 1; 0 leaves it out. The index is 100 x the weighted geometric mean of baseline/current over the exact metrics only.",
+  "weights": {
+    "arithmetic": 1,
+    "codegen": 1
+  }
+}

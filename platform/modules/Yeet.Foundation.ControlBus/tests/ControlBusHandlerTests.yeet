@@ -1,0 +1,126 @@
+// ControlBusHandlerTests — the ControlBus pub/sub surface via <PacketHandler> classes:
+// publish/subscribe delivery, subscriberCount, explicit unsubscribe, a one-shot
+// subscriber that self-removes during dispatch, and the audit log.
+// The bus is global (no instance is ever held), so these tests use unique
+// "msgtest.*" topic names to stay isolated from other suites and always clean up
+// their own subscriptions.
+// Migrated from platform/tests/messaging_test.yeet (app-style -> YeetTest).
+
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, PacketHandler;
+
+// A no-op subscriber used to occupy a subscription slot for count assertions.
+class MsgLogger <PacketHandler> {
+    String name;
+    - initWithName:(String)n { self.name = n; }
+    - (void) handlePacket:(ControlBusPacket)packet { }
+}
+
+// Counts messages whose topic matches the one it watches.
+class MsgCounter <PacketHandler> {
+    String watchTopic;
+    Int count;
+    - initWatching:(String)topic {
+        self.watchTopic = topic;
+        self.count = 0;
+    }
+    - (void) handlePacket:(ControlBusPacket)packet {
+        String topic = packet.key;
+        if (topic == self.watchTopic) {
+            self.count = self.count + 1;
+        }
+    }
+}
+
+// Unsubscribes itself after receiving once — self-removal via handler:self.
+class OneShot <PacketHandler> {
+    String label;
+    Bool fired;
+    - initWithLabel:(String)lbl {
+        self.label = lbl;
+        self.fired = false;
+    }
+    - (void) handlePacket:(ControlBusPacket)packet {
+        String topic = packet.key;
+        if (self.fired == false) {
+            self.fired = true;
+            [ControlBus unsubscribe:topic handler:self];
+        }
+    }
+}
+
+class ControlBusHandlerTests : YeetTest {
+
+    // a subscriber receives every matching publish
+    - (void) testPublishCountsToSubscriber {
+        const counter = [MsgCounter initWatching:"msgtest.login"];
+        [ControlBus subscribe:"msgtest.login" handler:counter];
+        [ControlBus publish:"msgtest.login" payload:"alice"];
+        [ControlBus publish:"msgtest.login" payload:"bob"];
+        [self assert:(counter.count == 2) message:"counter saw both matching messages"];
+        [ControlBus unsubscribe:"msgtest.login" handler:counter];
+    }
+
+    // subscriberCount reflects subscribe and unsubscribe
+    - (void) testSubscriberCountAndUnsubscribe {
+        const logger = [MsgLogger initWithName:"L"];
+        const counter = [MsgCounter initWatching:"msgtest.evt"];
+        [ControlBus subscribe:"msgtest.evt" handler:logger];
+        [ControlBus subscribe:"msgtest.evt" handler:counter];
+        [self assert:([ControlBus subscriberCount:"msgtest.evt"] == 2) message:"two subscribers on the topic"];
+
+        [ControlBus unsubscribe:"msgtest.evt" handler:logger];
+        [self assert:([ControlBus subscriberCount:"msgtest.evt"] == 1) message:"one subscriber after unsubscribe"];
+
+        [ControlBus unsubscribe:"msgtest.evt" handler:counter];
+        [self assert:([ControlBus subscriberCount:"msgtest.evt"] == 0) message:"no subscribers after full cleanup"];
+    }
+
+    // a one-shot subscriber fires once then self-unsubscribes during dispatch
+    - (void) testOneShotSelfUnsubscribe {
+        const shot = [OneShot initWithLabel:"promo"];
+        [ControlBus subscribe:"msgtest.promo" handler:shot];
+        [ControlBus publish:"msgtest.promo" payload:"first"];    // fires + self-removes
+        [ControlBus publish:"msgtest.promo" payload:"second"];   // ignored
+        [self assert:(shot.fired == true) message:"one-shot fired on the first message"];
+        [self assert:([ControlBus subscriberCount:"msgtest.promo"] == 0) message:"one-shot self-unsubscribed"];
+    }
+
+    // the audit log grows with publishes and recentLog respects its cap
+    - (void) testAuditLog {
+        const before = [ControlBus logCount];
+        const tmp = [MsgLogger initWithName:"audit"];
+        [ControlBus subscribe:"msgtest.audit" handler:tmp];
+        [ControlBus publish:"msgtest.audit" payload:"e1"];
+        [ControlBus publish:"msgtest.audit" payload:"e2"];
+        const after = [ControlBus logCount];
+        [self assert:(after >= (before + 2)) message:"audit log grew by at least the published events"];
+
+        const recent = [ControlBus recentLog:4];
+        [self assert:([recent count] <= 4) message:"recentLog respects the requested cap"];
+        [ControlBus unsubscribe:"msgtest.audit" handler:tmp];
+    }
+
+    // the log keeps at most `logPayloadLimit` bytes of each payload,
+    // settable at run time; a longer payload is cut and marked.
+    - (void) testLogPayloadLimitIsSettableAtRunTime {
+        const was = [ControlBus logPayloadLimit];
+        [ControlBus setLogPayloadLimit:4];
+        [self assert:(([ControlBus logPayloadLimit]) == 4) message:"the limit reads back"];
+        [ControlBus publish:"msgtest.limit" payload:"abcdefghij"];
+        Array cut = [ControlBus recentLog:1];
+        String cutLine = [cut at:0];
+        [self assert:([cutLine endsWith:"|msgtest.limit|abcd…(+6 more bytes)"]) message:"cut at the limit and marked"];
+
+        [ControlBus setLogPayloadLimit:1000];
+        [ControlBus publish:"msgtest.limit" payload:"abcdefghij"];
+        Array whole = [ControlBus recentLog:1];
+        String wholeLine = [whole at:0];
+        [self assert:([wholeLine endsWith:"|msgtest.limit|abcdefghij"]) message:"within the limit: whole, no marker"];
+
+        Bool refused = false;
+        try { [ControlBus setLogPayloadLimit:-1]; } catch:(Exception)e { refused = true; }
+        [self assert:(refused) message:"a negative limit raises"];
+        [self assert:(([ControlBus logPayloadLimit]) == 1000) message:"a refused limit changes nothing"];
+        [ControlBus setLogPayloadLimit:was];
+    }
+}

@@ -1,0 +1,54 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.OS: File;
+import Yeet.Graphics.Bitmap: Bitmap;
+import Yeet.Graphics.UI: Button, Label, UIEvent, Window;
+
+// ── click_demo ────────────────────────────────────────────────────────────────
+// Interactive UI, driven from Yeet, proven headless. A button click is delivered
+// via [ui fireClick:y:] (the same call a GLWindow event loop would make), a
+// subscribed handler updates a label, and renderToBitmap() captures the result.
+// Writes click_before.png / click_after.png so the state change is visible.
+//
+// Build + run headless (no display, needs Blend2D):
+//   yeetc build click_demo.yeet --headless -o click_demo && ./click_demo
+//
+// Top-level widgets (addChild:atX:y:width:height:) so the click hit-tests directly.
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Window ui = [Window headlessWidth:480 height:320];
+
+        Label status = [Label initWithText:"clicks: 0"];
+        [ui addChild:status atX:24 y:24 width:432 height:28];
+
+        Button btn = [Button initWithRole:"primaryButton"];
+        [btn setLabel:"Click me"];
+        [btn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.clicked" payload:""];
+        }];
+        [ui addChild:btn atX:24 y:80 width:160 height:44];
+
+        // Mutable capture box for the counter.
+        Array count = [Array initWithType:Int];
+        [count append:0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<status, count> do:{
+            if (msg.key == "btn.clicked") {
+                [count set:([count get:0] + 1) at:0];
+                [status setText:$"clicks: {[count get:0]}"];
+            }
+        }];
+
+        Bitmap before = [ui renderToBitmap];
+        [File writeBytes:[before toBytes:"png"] toFileAtomically:"click_before.png"];
+
+        // Deliver a click at the centre of the button.
+        [ui fireClick:100 y:100];
+
+        Bitmap after = [ui renderToBitmap];
+        [File writeBytes:[after toBytes:"png"] toFileAtomically:"click_after.png"];
+
+        [out writeText:"fired click at (100,100) — wrote click_before.png and click_after.png"];
+    }
+}

@@ -1,0 +1,45 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription, Broker, BrokerFault;
+
+// ── FaultOwnerTests ───────────────────────────────────────────────────────────
+// Closures as objects, : a
+// REFERENCE owner. Inside `[b onError:s handler:…]`, `self` IS the Subscription whose
+// faults the handler takes: the handler is an object (a ClosureFaultHandler subclass)
+// stored on that subscription's mailbox, holding a WEAK back-reference the Broker sets
+// when it installs the override. The one thing a fault handler most wants to say about
+// its own subscription — "that's enough: [self deactivate]" — needs no capture.
+
+class FaultOwnerSeen {
+    Int n = 0;
+    Bool wasActive = false;
+    - (void) bump { self.n = self.n + 1; }
+    - (void) sawActive:(Bool)a { self.wasActive = a; }
+    - (Int) count { return self.n; }
+    - (Bool) active { return self.wasActive; }
+}
+
+class FaultOwnerTests : YeetTest {
+
+    // self is the overridden subscription: [self active] reads it, [self deactivate] ends it.
+    - (void) testSelfIsTheOverriddenSubscriptionAndCanDeactivateItself {
+        Broker b = [Broker init];
+        FaultOwnerSeen seen = [FaultOwnerSeen init];
+        FaultOwnerSeen faults = [FaultOwnerSeen init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<seen> do:{
+            [seen bump];
+            throw [Exception initWithMessage:"boom"];
+        }];
+        [b onError:s handler:@(BrokerFault)f with:<faults> do:{
+            [faults sawActive:[self active]];
+            [faults bump];
+            [self deactivate];                     // self: the subscription whose fault this is
+        }];
+        [b publish:"t" payload:"x"];
+        [ControlBus drainMainLane];
+        [b publish:"t" payload:"y"];
+        [ControlBus drainMainLane];
+        [self assert:([faults count] == 1) message:"the override ran for the first fault"];
+        [self assert:([faults active]) message:"inside the override, self was the live subscription"];
+        [self assert:([seen count] == 1) message:"[self deactivate] inside the override ended delivery: the second message never arrived"];
+        [self assert:(([s active]) == false) message:"...and the subscription handle agrees"];
+    }
+}

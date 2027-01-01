@@ -1,0 +1,93 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Divider, Label, Spacer, Toggle, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Toggle Demo — Yeet v0.44" width:480 height:420];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:28];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Settings"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        // ── Toggles ───────────────────────────────────────────────────────
+        Toggle t1 = [Toggle initWithRole:"toggle"];
+        [t1 setLabel:"Enable notifications"];
+        [t1 setOn:true];
+        [t1 onToggle:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"notif.changed" payload:[ev.boolValue toString]];
+        }];
+        [root addChild:t1];
+
+        [root addChild:[Spacer fixed:12]];
+
+        Toggle t2 = [Toggle initWithRole:"toggle"];
+        [t2 setLabel:"Dark mode"];
+        [t2 setOn:false];
+        [t2 onToggle:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"dark.changed" payload:[ev.boolValue toString]];
+        }];
+        [root addChild:t2];
+
+        [root addChild:[Spacer fixed:12]];
+
+        Toggle t3 = [Toggle initWithRole:"toggle"];
+        [t3 setLabel:"Auto-save"];
+        [t3 setOn:true];
+        [t3 onToggle:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"save.changed" payload:[ev.boolValue toString]];
+        }];
+        [root addChild:t3];
+
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        // ── Status label ──────────────────────────────────────────────────
+        Label status = [Label initWithText:"Notifications: on  |  Dark mode: off  |  Auto-save: on"];
+        [status applyRole:"label"];
+        [root addChild:status];
+
+        [root addChild:[Spacer init]];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        // ── State arrays ──────────────────────────────────────────────────
+        Array notifArr = [Array initWithType:String];
+        [notifArr append:"on"];
+        Array darkArr = [Array initWithType:String];
+        [darkArr append:"off"];
+        Array saveArr = [Array initWithType:String];
+        [saveArr append:"on"];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<status, notifArr, darkArr, saveArr> do:{
+            if (msg.key == "notif.changed") {
+                String v = msg.payload == "true" ? "on" : "off";
+                [notifArr set:v at:0];
+            }
+            if (msg.key == "dark.changed") {
+                String v = msg.payload == "true" ? "on" : "off";
+                [darkArr set:v at:0];
+            }
+            if (msg.key == "save.changed") {
+                String v = msg.payload == "true" ? "on" : "off";
+                [saveArr set:v at:0];
+            }
+            String n = [notifArr get:0];
+            String d = [darkArr get:0];
+            String s = [saveArr get:0];
+            String txt = "Notifications: " ++ n ++ "  |  Dark mode: " ++ d ++ "  |  Auto-save: " ++ s;
+            [status setText:txt];
+        }];
+
+        [win run];
+    }
+}

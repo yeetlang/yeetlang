@@ -1,0 +1,67 @@
+// ── StringRadix ───────────────────────────────────────────────────────────────
+// Hex / octal numeric parsing for the lexer, added to String as an extension.
+//
+//   [c hexVal]       — value (0–15) of a single hex digit character
+//   [s hexToInt]     — parse a whole hex-digit string into an Int
+//   [s octalToInt]   — parse a whole octal-digit string into an Int
+//
+// These assume their characters are valid for the radix (the lexer only ever
+// passes digits it has already classified with the StringClassify predicates),
+// mirroring the original parseHex / parseOctal / hexVal helpers exactly.
+
+extend String+Radix {
+
+    // Value of a single hex digit. Receiver is one character.
+    - (Int) hexVal {
+        const v = [self asciiValue];
+        if ((v >= 48) && (v <= 57)) {
+            return v - 48;
+        }
+        if ((v >= 97) && (v <= 102)) {
+            return v - 87;
+        }
+        return v - 55;
+    }
+
+    - (Int) hexToInt {
+        Int acc = 0;
+        Int i = 0;
+        const n = [self length];
+        // A hex literal is a 64-bit two's-complement bit pattern (0xFFFFFFFFFFFFFFFF is -1),
+        // so the high bit sets the sign; build it with wrapping arithmetic. The checked
+        // '* 16' used to throw on any literal with the top bit set — a crash on a documented
+        // value. The caller range-guards (<= 16 hex digits).
+        unchecked {
+            until (i >= n) {
+                acc = (acc * 16) + [[self charAt:i] hexVal];
+                i = i + 1;
+            }
+        }
+        return acc;
+    }
+
+    - (Int) octalToInt {
+        Int acc = 0;
+        Int i = 0;
+        const n = [self length];
+        until (i >= n) {
+            acc = (acc * 8) + ([[self charAt:i] asciiValue] - 48);
+            i = i + 1;
+        }
+        return acc;
+    }
+
+    // Parse a binary-digit string ('0'/'1') into an Int. The lexer range-checks the
+    // digit count first (<= 63 significant bits), so acc stays within a positive Int64
+    // and never overflows.
+    - (Int) binToInt {
+        Int acc = 0;
+        Int i = 0;
+        const n = [self length];
+        until (i >= n) {
+            acc = (acc * 2) + ([[self charAt:i] asciiValue] - 48);
+            i = i + 1;
+        }
+        return acc;
+    }
+}

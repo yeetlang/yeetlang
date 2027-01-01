@@ -1,0 +1,39 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Wrap' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          body:
+            VarDecl name='h' is_const=False @L3:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L3:9
+              value: IntLiteral value=1 @L3:17
+            UncheckedBlock @L4:9
+              body:
+                VarDecl name='h' type_annotation=None is_const=False @L5:13
+                  value: BinaryOp op='+' @L5:24
+                    left: BinaryOp op='*' @L5:19
+                      left: NameExpr name='h' @L5:17
+                      right: IntLiteral value=31 @L5:21
+                    right: IntLiteral value=7 @L5:26
+                VarDecl name='h' type_annotation=None is_const=False @L6:13
+                  value: UnaryOp op='-' @L6:17
+                    operand: NameExpr name='h' @L6:18
+                VarDecl name='h' type_annotation=None is_const=False @L7:13
+                  value: BinaryOp op='<<' @L7:19
+                    left: NameExpr name='h' @L7:17
+                    right: IntLiteral value=64 @L7:22
+                UncheckedBlock @L8:13
+                  body:
+                    VarDecl name='h' type_annotation=None is_const=False @L9:17
+                      value: BinaryOp op='-' @L9:23
+                        left: NameExpr name='h' @L9:21
+                        right: IntLiteral value=1 @L9:25
+                VarDecl name='q' is_const=False @L11:13
+                  type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L11:13
+                  value: BinaryOp op='/' @L11:23
+                    left: NameExpr name='h' @L11:21
+                    right: IntLiteral value=2 @L11:25
+            UncheckedBlock body=[] @L13:9
+            ReturnStatement @L15:9
+              value: NameExpr name='h' @L15:16

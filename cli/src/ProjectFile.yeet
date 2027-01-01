@@ -1,0 +1,156 @@
+// yeet CLI — ProjectFile  (typed wrapper around yeet.json)
+//
+// The wads a project depends on are an object keyed by dotted namespace, in
+// the project file's "wad" section (platform modules design v0.1, step P3b):
+//
+//   "wad": {
+//     "dependencies": {
+//       "Alice.Charts": { "source": "git+https://github.com/alice/charts.git",
+//                         "version": "^1.2" },          // a SemVer range (M11), or
+//       "Bob.Util":     { "source": "git+https://github.com/bob/util.git",
+//                         "ref": "v0.4.1" }             // an exact ref
+//     }
+//   }
+//
+// That is the one kind of dependency yeet.json declares: what `yeet wad load`
+// fetches into vendor/remote (flat dotted slots, M10) and locks. The key is
+// the wad's root namespace, which its own yeet.json declares (M4). The
+// project's own `namespace` is its root namespace: the one its src/ folders
+// extend and its C++ is emitted under (M2/M9). A native module's link dependencies
+// are its manifest's `build.dependencies` (extern/manifests/*.manifest.json),
+// never here; a platform module has no "wad" section (installed = present).
+// The old top-level "dependencies" is refused with a pointer: `yeet migrate`
+// rewrites it.
+//
+// Dotted keys are written/removed with the literal-key DataTree API
+// (setChild:/childKey:/removeChild:/hasKey:) so the dots are never treated as a
+// path separator. All those selectors null-check their receiver, so the
+// get-or-create dance below is safe.
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File, OS;
+
+class ProjectFile {
+    String   _path;
+    DataTree _tree;
+
+    // ── Factories ─────────────────────────────────────────────────────────────
+    + (ProjectFile) load:(String)path {
+        ProjectFile pf = [ProjectFile init];
+        pf._path = path;
+        pf._tree = [JSON parse:[File readAll:path]];
+        if ([pf._tree hasKey:"dependencies"]) {
+            ConsoleStream err = [Console stderr];
+            [err writeAll:@["  Error: ", path, ": `dependencies` is now `wad.dependencies` (the wads the project ",
+                            "depends on; a native module's link dependencies are its manifest's ",
+                            "`build.dependencies`) — run `yeet migrate` to rewrite it\n"]];
+            [OS exit:1];
+        }
+        return pf;
+    }
+
+    // Class-name stem for a namespace: its last dotted segment ("Yeet.CLI" ->
+    // "CLI"). Scaffolded class and file names use it, since a class name can't
+    // contain dots.
+    + (String) classStem:(String)ns {
+        Array parts = [ns split:"."];
+        return [parts at:([parts count] - 1)];
+    }
+
+    + (ProjectFile) create:(String)path
+                      name:(String)name
+                        ns:(String)ns
+                     entry:(Bool)hasEntry {
+        ProjectFile pf = [ProjectFile init];
+        pf._path = path;
+        DataTree t = [DataTree init];
+        [t set:"name"      to:name];
+        [t set:"namespace" to:ns];
+        [t set:"version"   to:"0.1.0"];
+        [t set:"src"       to:"src"];
+        [t set:"tests"     to:"tests"];
+        if (hasEntry) { [t set:"entry" to:"src/main.yeet"]; }
+        // The "wad" section is created lazily on first addDep — an empty
+        // project has none, which all readers treat as "no wads".
+        pf._tree = t;
+        return pf;
+    }
+
+    // ── Accessors (top-level fields are never dotted, so at: is fine) ─────────
+    - (String) name      { return [?[self._tree at:"name"]      stringValue] ?? ""; }
+    - (String) namespace { return [?[self._tree at:"namespace"] stringValue] ?? ""; }
+    - (String) version   { return [?[self._tree at:"version"]   stringValue] ?? "0.1.0"; }
+    - (String) src       { return [?[self._tree at:"src"]       stringValue] ?? "src"; }
+    - (String) tests     { return [?[self._tree at:"tests"]     stringValue] ?? "tests"; }
+    - (String) entry     { return [?[self._tree at:"entry"]     stringValue] ?? ""; }
+    - (String) path      { return self._path; }
+    // wad.dependencies, or an empty tree when the project declares no wads
+    // (callers read it as a non-null tree: `[deps keys]`, `[deps hasKey:…]`).
+    - (DataTree) deps    { return [?[self._tree childKey:"wad"] childKey:"dependencies"] ?? [DataTree init]; }
+
+    // ── Targets (what `yeet run` executes; the same rules as the driver's build) ──
+    // A target's input: `targets.<name>.input`, else the legacy `entry`; "" when there is none.
+    // The default target is "_".
+    - (String) targetInput:(String)name {
+        DataTree? t = [?[self._tree childKey:"targets"] childKey:name];
+        String fromTarget = [?[?t at:"input"] stringValue] ?? "";
+        if (![fromTarget isEmpty]) { return fromTarget; }
+        return [self entry];
+    }
+    // A target's output path relative to the project root: `targets.<name>.output`, else the input's stem.
+    - (String) targetOutput:(String)name {
+        DataTree? t = [?[self._tree childKey:"targets"] childKey:name];
+        String out = [?[?t at:"output"] stringValue] ?? "";
+        if (![out isEmpty]) { return out; }
+        String input = [self targetInput:name];
+        if ([input isEmpty]) { return ""; }
+        return [File stem:input];
+    }
+    - (Bool) hasTarget:(String)name {
+        if (name == "_") { return ![[self targetInput:name] isEmpty]; }
+        return [?[self._tree childKey:"targets"] childKey:name] != null;
+    }
+
+    // ── Dependency mutation (literal dotted-key writes) ──────────────────────
+    - (void) addDep:(String)ns source:(String)source ref:(String)ref {
+        [self addDep:ns source:source version:"" ref:ref];
+    }
+
+    // `version` is a SemVer range (M11) and `ref` an exact ref; a dependency
+    // carries whichever the author wrote (both empty = the default branch).
+    - (void) addDep:(String)ns source:(String)source version:(String)range ref:(String)ref {
+        if (![self._tree hasKey:"wad"]) {
+            DataTree section = [DataTree init];
+            [self._tree setChild:"wad" to:section];
+        }
+        DataTree? wad = [self._tree childKey:"wad"];
+        if (!([?wad hasKey:"dependencies"] ?? false)) {   // `![?x …]` negates the optional, not the Bool
+            DataTree fresh = [DataTree init];
+            [?wad setChild:"dependencies" to:fresh];
+        }
+        DataTree? deps  = [?wad childKey:"dependencies"];
+        DataTree entry = [DataTree init];
+        [entry set:"source" to:source];
+        if ([range length] > 0) { [entry set:"version" to:range]; }
+        if ([ref length] > 0 || [range length] == 0) { [entry set:"ref" to:ref]; }
+        [?deps setChild:ns to:entry];
+    }
+
+    - (void) removeDep:(String)ns {
+        DataTree deps = [self deps];
+        if (deps != null) {
+            [deps removeChild:ns];
+        }
+    }
+
+    - (Bool) hasDep:(String)ns {
+        DataTree deps = [self deps];
+        if (deps == null) { return false; }
+        return [deps hasKey:ns];
+    }
+
+    // ── Persistence ───────────────────────────────────────────────────────────
+    - (void) save {
+        String json = [JSON stringify:self._tree indent:2];
+        [File write:(json ++ "\n") toFile:self._path];
+    }
+}

@@ -1,0 +1,64 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Ctrl' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          body:
+            IfStatement @L3:9
+              condition: NameExpr name='x' @L3:13
+              body:
+                ReturnStatement @L4:13
+                  value: IntLiteral value=1 @L4:20
+              else_ifs:
+                ElseIf @L0:0
+                  condition: NameExpr name='y' @L5:20
+                  body:
+                    ReturnStatement @L6:13
+                      value: IntLiteral value=2 @L6:20
+              else_body:
+                ReturnStatement @L8:13
+                  value: IntLiteral value=3 @L8:20
+            GuardStatement cleanup=None throw_expr=None @L10:9
+              condition: NameExpr name='a' @L10:16
+              else_body:
+                ReturnStatement @L11:13
+                  value: IntLiteral value=0 @L11:20
+            GuardStatement else_body=None @L13:9
+              condition: NameExpr name='b' @L13:16
+              cleanup:
+                ExprStatement @L13:21
+                  expression: MessageSend optional=False @L13:21
+                    receiver: SelfExpr @L13:22
+                    parts:
+                      MessagePart selector='log' argument=None
+              throw_expr: NameExpr name='err' @L13:43
+            GuardStatement cleanup=None throw_expr=None else_body=None @L14:9
+              condition: NameExpr name='c' @L14:16
+            RepeatStatement index_name=None @L15:9
+              count: IntLiteral value=3 @L15:16
+              body:
+                ExprStatement @L16:13
+                  expression: MessageSend optional=False @L16:13
+                    receiver: SelfExpr @L16:14
+                    parts:
+                      MessagePart selector='step' argument=None
+            RepeatStatement index_name='i' @L18:9
+              count: NameExpr name='n' @L18:16
+              body:
+                ExprStatement @L19:13
+                  expression: MessageSend optional=False @L19:13
+                    receiver: SelfExpr @L19:14
+                    parts:
+                      MessagePart selector='stepIndex'
+                        argument: NameExpr name='i' @L19:29
+            UntilStatement @L21:9
+              condition: NameExpr name='done' @L21:16
+              body:
+                ExprStatement @L22:13
+                  expression: MessageSend optional=False @L22:13
+                    receiver: SelfExpr @L22:14
+                    parts:
+                      MessagePart selector='tick' argument=None
+            ReturnStatement @L24:9
+              value: IntLiteral value=9 @L24:16

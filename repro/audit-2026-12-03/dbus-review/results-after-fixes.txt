@@ -1,0 +1,30 @@
+##### db1
+== a message that arrives in two pieces, either side of a timeout
+   waitSignal:100, then waitSignal:2000 twice                 -> nothing; signal First("one"); signal Second("two")
+== a big-endian message (the format allows either byte order), then a little-endian one
+   waitSignal:2000 twice                                      -> signal Big("endian"); signal Little("endian")
+== hostile bodies
+   an array of empty structs, signature a(), 8 bytes          -> not delivered
+   an array of 32 MiB of bytes, signature ay                  -> delivered; memory grew by 183 MiB for a 32 MiB message
+   signature ss, but the body holds one string                -> not delivered
+   a header that is not a D-Bus message at all                -> nothing; isConnected=false
+== timeouts
+   waitSignal:0 on a quiet connection                         -> nothing after 7 ms
+   waitSignal:300 while replies to nobody keep arriving       -> nothing after 305 ms
+   connecting to a socket that accepts and says nothing       -> raises after 5223 ms
+== the peer goes away
+   emitSignal … send after the bus has closed the connection -> raises: DBus emitSignal send: the connection is closed
+##### db2
+== arguments the bus does not accept
+   addString: text with a NUL byte in it              -> raises: DBus addString: the text has a NUL byte or is not valid UTF-8 (the bus would close the connection)
+   addString: bytes that are not UTF-8                -> raises: DBus addString: the text has a NUL byte or is not valid UTF-8 (the bus would close the connection)
+   addObjectPath: "not a path"                        -> raises: DBus addObjectPath: "not a path" is not an object path ("/", or /-separated parts of letters, digits and _)
+   call … member "Bad Member!"                      -> raises: DBus call:member: "Bad Member!" is not a valid member name (letters, digits and _, not starting with a digit)
+   emitSignal on interface "nodots"                   -> raises: DBus emitSignal:interface: "nodots" is not a valid interface name (two or more parts of letters, digits and _, separated by '.')
+   addByte:300, addInt32:5000000000                   -> raises: DBus addByte: 300 is outside 0..255
+   addMatch: "this is not a rule"                     -> raises: DBus addMatch: "this is not a rule" was not accepted (org.freedesktop.DBus.Error.MatchRuleInvalid)
+== a call that arrives while its target is waiting for something else
+   B calls A while A is in waitSignal:, then A nextCall: -> A gets the call; B's call is answered after 726 ms
+##### dbfuzz
+   100000 messages: 2451 delivered, 100000 connections ended; no crash, no hang
+   exit status 0

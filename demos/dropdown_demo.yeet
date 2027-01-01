@@ -1,0 +1,110 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Divider, Dropdown, Label, Spacer, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Dropdown Demo — Yeet v0.46" width:520 height:420];
+        [win setMinSize:400 height:320];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:28];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Dropdown / ComboBox"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        [root addChild:[Spacer fixed:8]];
+        Label sub = [Label initWithText:"Click a dropdown to open it. Click outside or select to close."];
+        [sub applyRole:"label"];
+        [root addChild:sub];
+
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        // Language dropdown
+        Label langLabel = [Label initWithText:"Language:"];
+        [langLabel applyRole:"label"];
+        [root addChild:langLabel];
+        [root addChild:[Spacer fixed:6]];
+
+        Dropdown langDrop = [Dropdown initWithRole:"dropdown"];
+        [langDrop setPlaceholder:"Select language..."];
+        [langDrop onSelect:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"lang.changed" payload:ev.stringValue];
+        }];
+        [langDrop addItem:"English"];
+        [langDrop addItem:"French"];
+        [langDrop addItem:"German"];
+        [langDrop addItem:"Spanish"];
+        [langDrop addItem:"Japanese"];
+        [langDrop addItem:"Portuguese"];
+        [langDrop addItem:"Chinese"];
+        [root addChild:langDrop];
+
+        [root addChild:[Spacer fixed:20]];
+
+        // Theme dropdown
+        Label themeLabel = [Label initWithText:"Theme:"];
+        [themeLabel applyRole:"label"];
+        [root addChild:themeLabel];
+        [root addChild:[Spacer fixed:6]];
+
+        Dropdown themeDrop = [Dropdown initWithRole:"dropdown"];
+        [themeDrop setPlaceholder:"Select theme..."];
+        [themeDrop onSelect:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"theme.changed" payload:ev.stringValue];
+        }];
+        [themeDrop addItem:"Dark"];
+        [themeDrop addItem:"Light"];
+        [themeDrop addItem:"High Contrast"];
+        [themeDrop addItem:"Solarized"];
+        [root addChild:themeDrop];
+
+        [root addChild:[Spacer fixed:20]];
+
+        // Font size dropdown  
+        Label fontLabel = [Label initWithText:"Font size:"];
+        [fontLabel applyRole:"label"];
+        [root addChild:fontLabel];
+        [root addChild:[Spacer fixed:6]];
+
+        Dropdown fontDrop = [Dropdown initWithRole:"dropdown"];
+        [fontDrop setPlaceholder:"Select size..."];
+        [fontDrop onSelect:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"font.changed" payload:ev.stringValue];
+        }];
+        [fontDrop setMaxRows:4];
+        [fontDrop addItem:"Small (11pt)"];
+        [fontDrop addItem:"Medium (13pt)"];
+        [fontDrop addItem:"Large (16pt)"];
+        [fontDrop addItem:"Extra Large (20pt)"];
+        [root addChild:fontDrop];
+
+        [root addChild:[Spacer init]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:10]];
+
+        Label status = [Label initWithText:"No selection yet"];
+        [status applyRole:"label"];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<status> do:{
+            if (msg.key == "lang.changed") {
+                [status setText:("Language: " ++ msg.payload)];
+            }
+            if (msg.key == "theme.changed") {
+                [status setText:("Theme: " ++ msg.payload)];
+            }
+            if (msg.key == "font.changed") {
+                [status setText:("Font: " ++ msg.payload)];
+            }
+        }];
+
+        [win run];
+    }
+}

@@ -1,0 +1,59 @@
+== credentials in the URL, redirect to another host (no caller headers)
+   Location: http://localhost:18701/landing
+     landed on landing; Authorization not sent
+   Location: //localhost:18701/landing
+     landed on landing; Authorization not sent
+== Location values a real server sends
+   Location: /landing page -> status 200, server saw {"path": "/landing%20page", "host": "127
+       (libcurl following by itself: status 200)
+   Location: /café -> status 200, server saw {"path": "/caf%c3%a9", "host": "127.0.0.
+       (libcurl following by itself: status 200)
+   Location: /a?q=x y -> status 200, server saw {"path": "/a?q=x+y", "host": "127.0.0.1:
+       (libcurl following by itself: status 200)
+   Location: /ok#frag -> status 200, server saw {"path": "/ok", "host": "127.0.0.1:18701
+       (libcurl following by itself: status 200)
+== what an exception message shows of the URL
+   http://alice:pa?ss@127.0.0.1:1/x
+     -> URL using bad/illegal format or missing URL: http://127.0.0.1:1/x
+   http://alice:pa#ss@127.0.0.1:1/x
+     -> URL using bad/illegal format or missing URL: http://127.0.0.1:1/x
+   http://alice:pa/ss@127.0.0.1:1/x
+     -> URL using bad/illegal format or missing URL: http://127.0.0.1:1/x
+   http://alice:hunter2@127.0.0.1:1/x?k=v
+     -> Couldn't connect to server: http://127.0.0.1:1/x?…
+   http://127.0.0.1:1/x;jsessionid=SECRET
+     -> Couldn't connect to server: http://127.0.0.1:1/x;jsessionid=SECRET
+   http://127.0.0.1:1/reset/TOKEN123
+     -> Couldn't connect to server: http://127.0.0.1:1/reset/TOKEN123
+== downloadToFile over an existing file: is its mode kept?
+   umask 022: was 0664, now 0664
+   umask 077: was 0664, now 0664
+== sibling reached through the parent: api.example.localhost -> example.localhost -> cdn.example.localhost
+   landed host "host": "cdn.example.localhost:18701", "heade; X-API-Key SENT
+== a caller-supplied Host header, redirect example.localhost -> api.example.localhost (same site)
+   connected to api.example.localhost; the request there carried "host": "api.example.localhost:18701", "
+== stream with maxResponseBytes 1024, redirect carrying a 2 MiB body
+   threw: response exceeded maxResponseBytes (1024): http://127.0.0.1:18701/bigredirect
+== HTTPStream.stream to a closed port
+   ConnectionException
+== header {"x":{"alg":"HS256"},"alg":"none"}, correctly signed
+   verifyHS256 -> 0
+== Password verify: against a stored PBKDF2 hash that names its own cost
+   1,000,000 iterations, 32-byte hash: 0.341948 s
+   the accepted ceiling is 100,000,000 iterations: about 34.1948 s per verify
+   100,000 iterations, a 3,200-byte stored hash: 2.4929e-05 s (before the fix this cost grew with the hash's length: 3.1 s; now refused over 64 bytes)
+== Certificate selfSignedWith: days near the documented limit
+   days 2900000 -> ok, notAfter Nov  9 22:12:28 9966 GMT
+   days 3000000 -> Certificate.selfSignedWith: days is too large (an X.509 date cannot go past year 9999)
+   days 3650000 -> Certificate.selfSignedWith: days is too large (an X.509 date cannot go past year 9999)
+   days 3650001 -> Certificate.selfSignedWith: days is too large (an X.509 date cannot go past year 9999)
+== JWT: which "alg" does the header check read?
+   (control) a normal HS256 token verifies: 1
+== imported RSA key sizes
+   a 512-bit RSA public key: accepted (RSA); encrypt: works
+   generateRSA(1024): KeyPair.generateRSA: bits must be between 2048 and 8192
+== Password verify: against a stored argon2id hash that names its own cost
+   a real hash: $argon2id$v=19$m=19456,t=2,p=1$CyM…
+   verifying it: 0.0242461 s, peak RSS 24 MiB
+   stored hash says m=1048576,t=3,p=1: verify -> 0 after 3.88813 s, peak RSS 1048 MiB
+   stored hash says m=2097152,t=8,p=1: verify -> 0 after 19.7876 s, peak RSS 2072 MiB

@@ -1,0 +1,18 @@
+// Built with `yeet build --headless` against the freshly installed SDK by
+// build-platform (test_sdk_app.py): a headless program links the SDK's headless
+// UI library — yeet_graphics_ui_headless, Blend2D, no XCB — in UI's place, as
+// `yeet test` does for a UI suite (COMPILE_REUSE W3). It renders offscreen, so it
+// runs with no display: the pixel it prints is opaque (0xFF......).
+import Yeet.Graphics.UI: Label, Window;
+
+class App {
+    + (Int) main {
+        ConsoleStream out = [Console stdout];
+        Window win = [Window headlessWidth:8 height:8];
+        Label l = [Label initWithText:"x"];
+        [win addChild:l atX:0 y:0 width:8 height:8];
+        [win renderToPng:"snap.png"];
+        [out writeLine:$"headless pixel: {[win pixelAt:0 y:0]}"];
+        return 0;
+    }
+}

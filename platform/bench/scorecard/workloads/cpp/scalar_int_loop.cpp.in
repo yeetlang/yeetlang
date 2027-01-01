@@ -1,0 +1,13 @@
+// Scorecard fixture — cpp.scalar_int_loop. The C++ twin of arithmetic.scalar_int_loop as a C++
+// programmer would write it: plain int64_t arithmetic, no overflow checks. (The baseline in
+// arithmetic/ adds the checks Yeet makes, to isolate the carrier; this one does not, so the
+// comparison includes what Yeet's checked arithmetic costs.) @N@ is substituted.
+#include <cstdint>
+#include <cstdio>
+
+int main() {
+    int64_t total = 0;
+    for (int64_t i = 0; i < @N@LL; ++i) total = (total + i * 7) % 1000003;
+    std::printf("loop %lld\n", (long long)total);
+    return 0;
+}

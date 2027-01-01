@@ -1,0 +1,324 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Badge, Button, Checkbox, Divider, Dropdown, HorizontalList, Label, NumberInput, ProgressBar,
+    RadioGroup, ScrollView, SelectList, Slider, Spacer, TabView, TextInput, Toggle, UIEvent, VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// stress_tabview.yeet — TabView Stress Test
+//
+// Covers:
+//   · 8 tabs — overflow (tab strip wider than title bar?)
+//   · Each tab contains a different combination of widgets
+//   · Rapid tab switching — markDirty + content redraw stress
+//   · Tab-level state independence (slider on tab 2 ≠ slider on tab 5)
+//   · Nested TabView (tabs-within-a-tab)
+//   · Tab with a ScrollView, Tab with a Splitter
+//   · setTabHeight variation
+// ─────────────────────────────────────────────────────────────────────────────
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"TabView Stress Test — Yeet" width:940 height:700];
+        [win setMinSize:720 height:540];
+        [ThemeRegistry loadFromFile:"stress_theme.json"];
+
+        TabView tabs = [TabView init];
+        [tabs applyRole:"tabView"];
+        [tabs setTabHeight:38];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 1 — Controls sampler
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p1 = [VerticalList init];
+        [p1 applyRole:"panel"]; [p1 setPadding:20]; [p1 setGap:0];
+        Label p1h = [Label initWithText:"Controls Sampler"]; [p1h applyRole:"heading"]; [p1 addChild:p1h];
+        [p1 addChild:[Spacer fixed:12]];
+
+        Label p1status = [Label initWithText:"Tab 1 — ready"]; [p1status applyRole:"label"];
+
+        Checkbox p1cb1 = [Checkbox initWithLabel:"Option A"];
+        [p1cb1 setChecked:true];
+        [p1cb1 onToggle:@(UIEvent)ev with:<p1status> do:{
+            [p1status setText:("Option A: " ++ [ev.boolValue toString])];
+        }];
+        [p1 addChild:p1cb1];
+        Checkbox p1cb2 = [Checkbox initWithLabel:"Option B"];
+        [p1 addChild:p1cb2];
+
+        [p1 addChild:[Spacer fixed:10]];
+        Slider p1sl = [Slider initWithRole:"slider"];
+        [p1sl setMin:0.0 max:100.0]; [p1sl setValue:30.0];
+        [p1sl setTooltip:"Tab 1 slider — independent from other tabs"];
+        [p1sl onChange:@(UIEvent)ev with:<p1status> do:{
+            Int d = [ev.floatValue toInt];
+            [p1status setText:("Tab1 slider: " ++ [d toString])];
+        }];
+        [p1 addChild:p1sl];
+
+        [p1 addChild:[Spacer fixed:10]];
+        TextInput p1ti = [TextInput initWithPlaceholder:"Tab 1 input..."];
+        [p1 addChild:p1ti];
+
+        [p1 addChild:[Spacer init]];
+        [p1 addChild:p1status];
+
+        [tabs addTab:"Controls" panel:p1];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 2 — Slider bank
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p2 = [VerticalList init];
+        [p2 applyRole:"panel"]; [p2 setPadding:20]; [p2 setGap:0];
+        Label p2h = [Label initWithText:"Slider Bank"]; [p2h applyRole:"heading"]; [p2 addChild:p2h];
+        [p2 addChild:[Spacer fixed:12]];
+
+        Label p2status = [Label initWithText:"Tab 2 — EQ ready"]; [p2status applyRole:"label"];
+
+        Label p2l1 = [Label initWithText:"Treble: 60"]; [p2l1 applyRole:"label"]; [p2 addChild:p2l1]; [p2 addChild:[Spacer fixed:4]];
+        Slider p2s1 = [Slider initWithRole:"slider"]; [p2s1 setMin:0.0 max:100.0]; [p2s1 setValue:60.0];
+        [p2s1 onChange:@(UIEvent)ev with:<p2status, p2l1> do:{
+            Int d = [ev.floatValue toInt];
+            [p2l1 setText:("Treble: " ++ [d toString])];
+            [p2status setText:("Treble: " ++ [d toString])];
+        }];
+        [p2 addChild:p2s1]; [p2 addChild:[Spacer fixed:12]];
+
+        Label p2l2 = [Label initWithText:"Mid: 50"]; [p2l2 applyRole:"label"]; [p2 addChild:p2l2]; [p2 addChild:[Spacer fixed:4]];
+        Slider p2s2 = [Slider initWithRole:"slider"]; [p2s2 setMin:0.0 max:100.0]; [p2s2 setValue:50.0];
+        [p2s2 onChange:@(UIEvent)ev with:<p2status, p2l2> do:{
+            Int d = [ev.floatValue toInt];
+            [p2l2 setText:("Mid: " ++ [d toString])];
+            [p2status setText:("Mid: " ++ [d toString])];
+        }];
+        [p2 addChild:p2s2]; [p2 addChild:[Spacer fixed:12]];
+
+        Label p2l3 = [Label initWithText:"Bass: 70"]; [p2l3 applyRole:"label"]; [p2 addChild:p2l3]; [p2 addChild:[Spacer fixed:4]];
+        Slider p2s3 = [Slider initWithRole:"slider"]; [p2s3 setMin:0.0 max:100.0]; [p2s3 setValue:70.0];
+        [p2s3 onChange:@(UIEvent)ev with:<p2status, p2l3> do:{
+            Int d = [ev.floatValue toInt];
+            [p2l3 setText:("Bass: " ++ [d toString])];
+            [p2status setText:("Bass: " ++ [d toString])];
+        }];
+        [p2 addChild:p2s3];
+
+        [p2 addChild:[Spacer init]]; [p2 addChild:p2status];
+        [tabs addTab:"Sliders" panel:p2];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 3 — RadioGroups
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p3 = [VerticalList init];
+        [p3 applyRole:"panel"]; [p3 setPadding:20]; [p3 setGap:0];
+        Label p3h = [Label initWithText:"Radio Groups"]; [p3h applyRole:"heading"]; [p3 addChild:p3h];
+        [p3 addChild:[Spacer fixed:12]];
+
+        Label p3status = [Label initWithText:"Tab 3 — priority=Normal  status=Draft"]; [p3status applyRole:"label"];
+
+        HorizontalList rgRow3 = [HorizontalList init]; [rgRow3 setGap:30];
+
+        VerticalList rg3c1 = [VerticalList init]; [rg3c1 setGap:4];
+        Label rg3l1 = [Label initWithText:"Priority:"]; [rg3l1 applyRole:"label"]; [rg3c1 addChild:rg3l1];
+        RadioGroup rg3a = [RadioGroup initWithRole:"radioGroup"];
+        [rg3a addOption:"Low"]; [rg3a addOption:"Normal"]; [rg3a addOption:"High"]; [rg3a addOption:"Critical"];
+        [rg3a setSelected:1];
+        [rg3a onSelect:@(UIEvent)ev with:<p3status> do:{
+            [p3status setText:("Priority: " ++ ev.stringValue)];
+        }];
+        [rg3c1 addChild:rg3a]; [rgRow3 addChild:rg3c1];
+
+        VerticalList rg3c2 = [VerticalList init]; [rg3c2 setGap:4];
+        Label rg3l2 = [Label initWithText:"Status:"]; [rg3l2 applyRole:"label"]; [rg3c2 addChild:rg3l2];
+        RadioGroup rg3b = [RadioGroup initWithRole:"radioGroup"];
+        [rg3b addOption:"Draft"]; [rg3b addOption:"Review"]; [rg3b addOption:"Published"];
+        [rg3b setSelected:0];
+        [rg3b onSelect:@(UIEvent)ev with:<p3status> do:{
+            [p3status setText:("Status: " ++ ev.stringValue)];
+        }];
+        [rg3c2 addChild:rg3b]; [rgRow3 addChild:rg3c2];
+
+        [p3 addChild:rgRow3]; [p3 addChild:[Spacer init]]; [p3 addChild:p3status];
+        [tabs addTab:"RadioGroups" panel:p3];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 4 — Toggles + NumberInputs
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p4 = [VerticalList init];
+        [p4 applyRole:"panel"]; [p4 setPadding:20]; [p4 setGap:0];
+        Label p4h = [Label initWithText:"Toggles & Numbers"]; [p4h applyRole:"heading"]; [p4 addChild:p4h];
+        [p4 addChild:[Spacer fixed:12]];
+
+        Label p4status = [Label initWithText:"Tab 4 — ready"]; [p4status applyRole:"label"];
+
+        Toggle p4t1 = [Toggle initWithRole:"toggle"]; [p4t1 setLabel:"Feature flag A"]; [p4t1 setOn:true];
+        [p4t1 onToggle:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:("Flag A: " ++ [ev.boolValue toString])];
+        }];
+        [p4 addChild:p4t1]; [p4 addChild:[Spacer fixed:8]];
+
+        Toggle p4t2 = [Toggle initWithRole:"toggle"]; [p4t2 setLabel:"Feature flag B"]; [p4t2 setOn:false];
+        [p4t2 onToggle:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:("Flag B: " ++ [ev.boolValue toString])];
+        }];
+        [p4 addChild:p4t2]; [p4 addChild:[Spacer fixed:8]];
+
+        Toggle p4t3 = [Toggle initWithRole:"toggle"]; [p4t3 setLabel:"Feature flag C"]; [p4t3 setOn:true];
+        [p4t3 onToggle:@(UIEvent)ev with:<p4status> do:{
+            [p4status setText:("Flag C: " ++ [ev.boolValue toString])];
+        }];
+        [p4 addChild:p4t3];
+
+        [p4 addChild:[Spacer fixed:16]]; [p4 addChild:[Divider init]]; [p4 addChild:[Spacer fixed:12]];
+
+        Label p4nl = [Label initWithText:"Timeout (seconds, 1–300):"]; [p4nl applyRole:"label"]; [p4 addChild:p4nl];
+        [p4 addChild:[Spacer fixed:4]];
+        NumberInput p4ni = [NumberInput initWithRole:"numberInput"];
+        [p4ni setMin:1.0 max:300.0]; [p4ni setValue:30.0]; [p4ni setStep:1.0];
+        [p4ni onChange:@(UIEvent)ev with:<p4status> do:{
+            Int d = [ev.floatValue toInt];
+            [p4status setText:("Timeout: " ++ [d toString] ++ "s")];
+        }];
+        [p4 addChild:p4ni];
+
+        [p4 addChild:[Spacer init]]; [p4 addChild:p4status];
+        [tabs addTab:"Toggles" panel:p4];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 5 — Dropdown + SelectList
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p5 = [VerticalList init];
+        [p5 applyRole:"panel"]; [p5 setPadding:20]; [p5 setGap:0];
+        Label p5h = [Label initWithText:"Dropdowns & Lists"]; [p5h applyRole:"heading"]; [p5 addChild:p5h];
+        [p5 addChild:[Spacer fixed:12]];
+
+        Label p5status = [Label initWithText:"Tab 5 — ready"]; [p5status applyRole:"label"];
+
+        Label p5dl = [Label initWithText:"Category:"]; [p5dl applyRole:"label"]; [p5 addChild:p5dl];
+        [p5 addChild:[Spacer fixed:4]];
+        Dropdown p5dd = [Dropdown initWithRole:"dropdown"];
+        [p5dd setPlaceholder:"Select category..."];
+        [p5dd addItem:"Hardware"]; [p5dd addItem:"Software"]; [p5dd addItem:"Networking"];
+        [p5dd addItem:"Security"]; [p5dd addItem:"Performance"]; [p5dd addItem:"UX/UI"];
+        [p5dd onSelect:@(UIEvent)ev with:<p5status> do:{
+            [p5status setText:("Category: " ++ ev.stringValue)];
+        }];
+        [p5 addChild:p5dd];
+
+        [p5 addChild:[Spacer fixed:16]];
+        Label p5sl = [Label initWithText:"Assignee:"]; [p5sl applyRole:"label"]; [p5 addChild:p5sl];
+        [p5 addChild:[Spacer fixed:4]];
+        SelectList p5list = [SelectList initWithRole:"selectList"];
+        [p5list addItem:"Alice"]; [p5list addItem:"Bob"]; [p5list addItem:"Carol"];
+        [p5list addItem:"Dave"]; [p5list addItem:"Eve"]; [p5list addItem:"Frank"];
+        [p5list addItem:"Grace"]; [p5list addItem:"Heidi"];
+        [p5list onSelect:@(UIEvent)ev with:<p5status> do:{
+            [p5status setText:("Assignee: " ++ ev.stringValue)];
+        }];
+        [p5 addChild:p5list];
+
+        [p5 addChild:[Spacer init]]; [p5 addChild:p5status];
+        [tabs addTab:"Lists" panel:p5];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 6 — ScrollView in a tab
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p6 = [VerticalList init];
+        [p6 applyRole:"panel"]; [p6 setPadding:16]; [p6 setGap:0];
+        Label p6h = [Label initWithText:"ScrollView in Tab"]; [p6h applyRole:"heading"]; [p6 addChild:p6h];
+        [p6 addChild:[Spacer fixed:8]];
+
+        ScrollView p6sv = [ScrollView init];
+        [p6sv setContentHeight:1200]; [p6sv setStep:30];
+        VerticalList p6content = [VerticalList init];
+        [p6content applyRole:"panel"]; [p6content setPadding:8]; [p6content setGap:4];
+        repeat 30 as si {
+            Int snum = si + 1;
+            Label srow = [Label initWithText:("Item " ++ [snum toString] ++ " — scroll down to see all 30 items")];
+            [srow applyRole:"label"]; [p6content addChild:srow];
+        }
+        [p6sv setChild:p6content]; [p6 addChild:p6sv];
+        [tabs addTab:"ScrollView" panel:p6];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 7 — Nested TabView
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p7 = [VerticalList init];
+        [p7 applyRole:"panel"]; [p7 setPadding:16]; [p7 setGap:0];
+        Label p7h = [Label initWithText:"Nested TabView"]; [p7h applyRole:"heading"]; [p7 addChild:p7h];
+        [p7 addChild:[Spacer fixed:8]];
+
+        TabView innerTabs = [TabView init];
+        [innerTabs applyRole:"tabView"]; [innerTabs setTabHeight:32];
+
+        VerticalList ip1 = [VerticalList init];
+        [ip1 applyRole:"panel"]; [ip1 setPadding:16];
+        Label ip1l = [Label initWithText:"Inner Tab A — nested inside outer Tab 7"];
+        [ip1l applyRole:"label"]; [ip1 addChild:ip1l]; [ip1 addChild:[Spacer fixed:8]];
+        Button ip1btn = [Button initWithRole:"primaryButton"];
+        [ip1btn setLabel:"Inner Action A"];
+        [ip1 addChild:ip1btn];
+        [innerTabs addTab:"Inner A" panel:ip1];
+
+        VerticalList ip2 = [VerticalList init];
+        [ip2 applyRole:"panel"]; [ip2 setPadding:16];
+        Label ip2l = [Label initWithText:"Inner Tab B"]; [ip2l applyRole:"label"]; [ip2 addChild:ip2l];
+        [ip2 addChild:[Spacer fixed:8]];
+        Checkbox ip2cb = [Checkbox initWithLabel:"Inner checkbox"];
+        [ip2cb setChecked:true]; [ip2 addChild:ip2cb];
+        [innerTabs addTab:"Inner B" panel:ip2];
+
+        VerticalList ip3 = [VerticalList init];
+        [ip3 applyRole:"panel"]; [ip3 setPadding:16];
+        Label ip3l = [Label initWithText:"Inner Tab C"]; [ip3l applyRole:"label"]; [ip3 addChild:ip3l];
+        [ip3 addChild:[Spacer fixed:8]];
+        Slider ip3sl = [Slider initWithRole:"slider"];
+        [ip3sl setMin:0.0 max:100.0]; [ip3sl setValue:50.0]; [ip3 addChild:ip3sl];
+        [innerTabs addTab:"Inner C" panel:ip3];
+
+        [p7 addChild:innerTabs];
+        [tabs addTab:"Nested Tabs" panel:p7];
+
+        // ══════════════════════════════════════════════════════════════════
+        // TAB 8 — Progress & Badges
+        // ══════════════════════════════════════════════════════════════════
+        VerticalList p8 = [VerticalList init];
+        [p8 applyRole:"panel"]; [p8 setPadding:20]; [p8 setGap:0];
+        Label p8h = [Label initWithText:"Progress & Badges"]; [p8h applyRole:"heading"]; [p8 addChild:p8h];
+        [p8 addChild:[Spacer fixed:12]];
+
+        Label p8pbl = [Label initWithText:"Progress bars at 0%, 25%, 50%, 75%, 100%:"];
+        [p8pbl applyRole:"label"]; [p8 addChild:p8pbl]; [p8 addChild:[Spacer fixed:8]];
+
+        ProgressBar pb0   = [ProgressBar init]; [pb0   applyRole:"progressBar"]; [pb0   setValue:0.0];  [pb0   setShowLabel:true]; [p8 addChild:pb0];   [p8 addChild:[Spacer fixed:4]];
+        ProgressBar pb25  = [ProgressBar init]; [pb25  applyRole:"progressBar"]; [pb25  setValue:0.25]; [pb25  setShowLabel:true]; [p8 addChild:pb25];  [p8 addChild:[Spacer fixed:4]];
+        ProgressBar pb50  = [ProgressBar init]; [pb50  applyRole:"progressBar"]; [pb50  setValue:0.5];  [pb50  setShowLabel:true]; [p8 addChild:pb50];  [p8 addChild:[Spacer fixed:4]];
+        ProgressBar pb75  = [ProgressBar init]; [pb75  applyRole:"progressBar"]; [pb75  setValue:0.75]; [pb75  setShowLabel:true]; [p8 addChild:pb75];  [p8 addChild:[Spacer fixed:4]];
+        ProgressBar pb100 = [ProgressBar init]; [pb100 applyRole:"progressBar"]; [pb100 setValue:1.0];  [pb100 setShowLabel:true]; [p8 addChild:pb100];
+
+        [p8 addChild:[Spacer fixed:16]];
+        Label p8bl = [Label initWithText:"Badges:"]; [p8bl applyRole:"label"]; [p8 addChild:p8bl];
+        [p8 addChild:[Spacer fixed:6]];
+        HorizontalList p8badges = [HorizontalList init]; [p8badges setGap:8];
+        [p8badges addChild:[Badge initWithText:"New"        color:"#16a34a"]];
+        [p8badges addChild:[Badge initWithText:"7 issues"   color:"#dc2626"]];
+        [p8badges addChild:[Badge initWithText:"Beta"       color:"#2563eb"]];
+        [p8badges addChild:[Badge initWithText:"Deprecated" color:"#b45309"]];
+        [p8badges addChild:[Badge initWithText:"v0.48"      color:"#7c3aed"]];
+        [p8badges addChild:[Badge initWithText:"Stable"     color:"#0891b2"]];
+        [p8 addChild:p8badges];
+
+        [p8 addChild:[Spacer init]];
+        Label p8status = [Label initWithText:"Tab 8 — all progress bars and badges visible"];
+        [p8status applyRole:"label"]; [p8 addChild:p8status];
+
+        [tabs addTab:"Progress" panel:p8];
+
+        [win addChild:tabs flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        [win onKey:@(String)key with:<win> do:{
+            if (key == "Escape" || key == "Ctrl+Q" || key == "Ctrl+q") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

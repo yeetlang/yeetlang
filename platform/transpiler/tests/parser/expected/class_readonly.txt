@@ -1,0 +1,26 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Animal' protocols=[] superclass=None @L1:1
+      members:
+        PropertyDecl name='species' is_const=False is_readonly=True default_value=None is_class_const=False @L2:14
+          type_annotation: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L2:14
+        PropertyDecl name='MAX_AGE' is_const=True is_readonly=False is_class_const=True @L3:11
+          type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L3:11
+          default_value: IntLiteral value=120 @L3:25
+        VisibilityBlock visibility='private' @L4:5
+          members:
+            PropertyDecl name='tag' is_const=False is_readonly=True default_value=None is_class_const=False @L5:18
+              type_annotation: TypeAnnotation name='Int' nullable=True is_do=False element_type='' @L5:18
+        InitDecl selector_parts=['initWithSpecies'] visibility='public' @L8:5
+          params:
+            MethodParam keyword='initWithSpecies' name='spec'
+              type_annotation: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L8:24
+          body:
+            Assignment @L9:9
+              target: DotAccess property_name='species' optional=False @L9:9
+                receiver: SelfExpr @L9:9
+              value: NameExpr name='spec' @L9:24
+            Assignment @L10:9
+              target: DotAccess property_name='tag' optional=False @L10:9
+                receiver: SelfExpr @L10:9
+              value: NullLiteral @L10:20

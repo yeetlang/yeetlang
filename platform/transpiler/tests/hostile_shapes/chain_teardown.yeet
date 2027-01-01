@@ -1,0 +1,19 @@
+// shape: debug release
+// A 400,000-node singly linked chain, dropped from the head.
+// ~Node releases `next`, whose destructor releases its `next` —
+// one set of C++ frames per node — and the stack runs out (debug from ~20,000 nodes, release
+// from ~200,000). SIGSEGV, not catchable. The ownership analysis blesses this structure.
+// yeet:allow-multiclass
+class Node { Node? next; Int v; }
+class Main {
+    + (void) main {
+        Node head = [Node init];
+        Node cur = head;
+        repeat 400000 as i { Node n = [Node init]; n.v = i; cur.next = n; cur = n; }
+        Int last = cur.v;
+        head = [Node init];
+        cur = head;
+        [[Console stdout] writeLine:$"freed a chain ending in {last}"];
+        [[Console stdout] writeLine:"ok"];
+    }
+}

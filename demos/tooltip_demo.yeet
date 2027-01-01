@@ -1,0 +1,103 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Button, Checkbox, Divider, HorizontalList, Label, Slider, Spacer, Toggle, UIEvent,
+    VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Tooltip Demo — Yeet v0.45" width:520 height:380];
+        [win setMinSize:400 height:300];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:28];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Tooltip Demo"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        [root addChild:[Spacer fixed:8]];
+        Label sub = [Label initWithText:"Hover any control — tooltip appears after 600ms."];
+        [sub applyRole:"label"];
+        [root addChild:sub];
+
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:20]];
+
+        // Buttons with tooltips
+        HorizontalList row = [HorizontalList init];
+        [row setGap:12];
+
+        Button b1 = [Button initWithRole:"primaryButton"];
+        [b1 setLabel:"New"];
+        [b1 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.clicked" payload:""];
+        }];
+        [b1 setTooltip:"Create a new document"];
+        [row addChild:b1];
+
+        Button b2 = [Button initWithRole:"primaryButton"];
+        [b2 setLabel:"Open"];
+        [b2 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.clicked" payload:""];
+        }];
+        [b2 setTooltip:"Open an existing file"];
+        [row addChild:b2];
+
+        Button b3 = [Button initWithRole:"primaryButton"];
+        [b3 setLabel:"Save"];
+        [b3 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.clicked" payload:""];
+        }];
+        [b3 setTooltip:"Save the current document"];
+        [row addChild:b3];
+
+        Button b4 = [Button initWithRole:"primaryButton"];
+        [b4 setLabel:"Undo"];
+        [b4 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.clicked" payload:""];
+        }];
+        [b4 setTooltip:"Undo the last action (Ctrl+Z)"];
+        [row addChild:b4];
+
+        [root addChild:row];
+        [root addChild:[Spacer fixed:20]];
+
+        // Other widgets with tooltips
+        Checkbox cb = [Checkbox initWithLabel:"Auto-save"];
+        [cb setTooltip:"Saves automatically every 30 seconds"];
+        [root addChild:cb];
+
+        [root addChild:[Spacer fixed:12]];
+
+        Toggle tog = [Toggle initWithRole:"toggle"];
+        [tog setLabel:"Spell check"];
+        [tog setTooltip:"Shows spell-check suggestions while typing"];
+        [root addChild:tog];
+
+        [root addChild:[Spacer fixed:12]];
+
+        Slider sl = [Slider initWithRole:"slider"];
+        [sl setMin:0.0 max:100.0];
+        [sl setValue:50.0];
+        [sl setTooltip:"Drag to adjust volume (0-100)"];
+        [root addChild:sl];
+
+        [root addChild:[Spacer init]];
+
+        Label status = [Label initWithText:"Click a button to see its label"];
+        [status applyRole:"label"];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<status> do:{
+            if (msg.key == "btn.clicked") {
+                [status setText:("Clicked: " ++ msg.payload)];
+            }
+        }];
+
+        [win run];
+    }
+}

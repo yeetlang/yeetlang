@@ -1,0 +1,34 @@
+// yeet:allow-multiclass
+// Scorecard fixture — concurrency.tell_main. One iteration is one cross-lane call that does
+// not wait (a void send, posted to the object's home lane); after N of them the unit asks
+// for the count, which must have seen every one. Checksum: "loop <N>". @N@ is substituted.
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.OS: OS;
+class Counter {
+    Int a = 0;
+    - (void) bump { self.a = self.a + 1; }
+    - (Int) getA { return self.a; }
+}
+class Teller : Invocation {
+    Counter home; Int n = 0;
+    - initWith:(Counter)h count:(Int)n { [self setLabel:"teller"]; self.home = h; self.n = n; }
+    - (String) run {
+        Int i = 0;
+        until (i >= self.n) { [self.home bump]; i = i + 1; }
+        return [[self.home getA] toString];
+    }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Counter home = [Counter init];
+        Coordinator c = [Coordinator on:[Broker init]];
+        [c register:[Teller initWith:home count:@N@]];
+        [c execute];
+        until ([c isDone]) { [ControlBus drainMainLane]; [OS sleepMs:1]; }
+        InvocationResultSet r = [c resultSet];
+        [out writeLine:$"loop {[r valueNamed:"teller"]}"];
+        [ControlBus shutdown];
+    }
+}

@@ -1,0 +1,12 @@
+// Scorecard fixture — strings.regex_many_matches. One iteration finds all 2 000 matches in a
+// 22 KB subject: scan plus the cost of marshalling each match into a MatchResult.
+// Checksum: "loop <2000 * N>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        String subject = ["0123456789 " repeat:2000];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { total = total + ([subject matches:"/[0-9]+/"]).count; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

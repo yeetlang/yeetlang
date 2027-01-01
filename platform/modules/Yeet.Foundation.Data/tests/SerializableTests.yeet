@@ -1,0 +1,85 @@
+// ── Reflection-based JSON serialization ─────────────────────────────────────
+// A class declared `<Serializable>` gets a codegen-generated `toJSON` (encode)
+// and a static `fromJSON:` (decode), built from its fields. Supports primitive
+// fields, their nullable forms, and nested <Serializable> objects.
+
+import Yeet.Foundation.Data: Serializable;
+
+class SerCfg <Serializable> {
+    String host;
+    Int port;
+    Bool tls;
+    Float ratio;
+
+    - initWithHost:(String)h port:(Int)p tls:(Bool)t ratio:(Float)r {
+        self.host = h;
+        self.port = p;
+        self.tls = t;
+        self.ratio = r;
+    }
+}
+
+class SerPoint <Serializable> {
+    Int x;
+    Int y;
+}
+
+// Nested types must be declared before the classes that embed them.
+class SerAddr <Serializable> {
+    String city;
+    Int zip;
+}
+
+class SerPerson <Serializable> {
+    String name;
+    Int? age;
+    String? nick;
+    SerAddr home = [SerAddr init];     // not optional, so it has a value from the start; fromJSON replaces it
+}
+
+class SerializableTests : YeetTest {
+
+    - (void) testEncode {
+        SerCfg c = [SerCfg initWithHost:"example.com" port:8080 tls:true ratio:0.5];
+        String j = [c toJSON];
+        [self assert:((j) == ("{\"host\":\"example.com\",\"port\":8080,\"tls\":true,\"ratio\":0.5}")) message:"encode primitives"];
+    }
+
+    - (void) testRoundTrip {
+        SerCfg c = [SerCfg initWithHost:"db.local" port:5432 tls:false ratio:1.25];
+        SerCfg c2 = [SerCfg fromJSON:[c toJSON]];
+        [self assert:(([c2 toJSON]) == ([c toJSON])) message:"encode/decode round-trip"];
+    }
+
+    - (void) testStringEscaping {
+        SerCfg c = [SerCfg initWithHost:"a\"b\\c" port:1 tls:true ratio:0.0];
+        SerCfg c2 = [SerCfg fromJSON:[c toJSON]];
+        [self assert:(([c2 toJSON]) == ([c toJSON])) message:"quotes and backslashes survive round-trip"];
+    }
+
+    - (void) testMissingFieldDefaults {
+        SerPoint p = [SerPoint fromJSON:"{\"x\":7}"];
+        [self assert:(([p toJSON]) == ("{\"x\":7,\"y\":0}")) message:"missing field defaults"];
+    }
+
+    - (void) testWrongTypeFallsBackToDefault {
+        SerCfg c = [SerCfg fromJSON:"{\"host\":\"h\",\"port\":\"oops\",\"tls\":true,\"ratio\":2}"];
+        [self assert:(([c toJSON]) == ("{\"host\":\"h\",\"port\":0,\"tls\":true,\"ratio\":2}")) message:"wrong-typed field falls back"];
+    }
+
+    - (void) testNullablePresent {
+        SerPerson p = [SerPerson fromJSON:"{\"name\":\"Alice\",\"age\":30,\"nick\":\"Al\",\"home\":{\"city\":\"Portland\",\"zip\":97201}}"];
+        [self assert:(([p toJSON]) == ("{\"name\":\"Alice\",\"age\":30,\"nick\":\"Al\",\"home\":{\"city\":\"Portland\",\"zip\":97201}}")) message:"nested + nullable present"];
+    }
+
+    - (void) testNullableNullAndAbsent {
+        SerPerson p = [SerPerson fromJSON:"{\"name\":\"Bob\",\"age\":null,\"home\":{\"city\":\"Salem\",\"zip\":97301}}"];
+        [self assert:(([p toJSON]) == ("{\"name\":\"Bob\",\"age\":null,\"nick\":null,\"home\":{\"city\":\"Salem\",\"zip\":97301}}")) message:"nullable null/absent"];
+    }
+
+    - (void) testNestedRoundTrip {
+        SerPerson p  = [SerPerson fromJSON:"{\"name\":\"Cara\",\"age\":41,\"nick\":\"C\",\"home\":{\"city\":\"Bend\",\"zip\":97701}}"];
+        SerPerson p2 = [SerPerson fromJSON:[p toJSON]];
+        [self assert:(([p2 toJSON]) == ([p toJSON])) message:"nested object round-trip"];
+    }
+}

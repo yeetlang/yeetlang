@@ -1,0 +1,67 @@
+import Yeet.Foundation.Crypto: Hash, HashAlgorithm;
+
+// ── CryptoHashTests ─────────────────────────────────────────────────────────
+// CRYPTO: the Bytes digest / HMAC API dispatched by HashAlgorithm
+// (SHA-1/256/384/512 + MD5), raw bytes in and out. SHA-1 and MD5 are exposed for
+// interop only (e.g. HOTP/TOTP authenticate with HMAC-SHA1). Vectors are the
+// FIPS 180-4 / RFC 1321 "abc" digests and RFC 2202 HMAC-SHA1 test case 1; the
+// new HMAC-SHA256 is also cross-checked against the legacy hex hmacSha256:.
+
+class CryptoHashTests : YeetTest {
+
+    // Lowercase-hex of a Bytes, via a nibble lookup table (no charAt needed).
+    + (String) hex:(Bytes)b {
+        Array#String d = @["0", "1", "2", "3", "4", "5", "6", "7",
+                           "8", "9", "a", "b", "c", "d", "e", "f"];
+        String out = "";
+        repeat [b count] as i {
+            Int v = [b byteAt:i];
+            out = out ++ [d get:(v / 16)] ++ [d get:(v % 16)];
+        }
+        return out;
+    }
+
+    - (void) testShaAndMd5VectorsForAbc {
+        Bytes m = [Bytes fromString:"abc"];
+        [self assert:([CryptoHashTests hex:[Hash digest:m using:HashAlgorithm.Sha1]]
+                      == "a9993e364706816aba3e25717850c26c9cd0d89d")
+               message:"SHA-1(abc)"];
+        [self assert:([CryptoHashTests hex:[Hash digest:m using:HashAlgorithm.Sha256]]
+                      == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+               message:"SHA-256(abc)"];
+        [self assert:([CryptoHashTests hex:[Hash digest:m using:HashAlgorithm.Sha384]]
+                      == "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7")
+               message:"SHA-384(abc)"];
+        [self assert:([CryptoHashTests hex:[Hash digest:m using:HashAlgorithm.Sha512]]
+                      == "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")
+               message:"SHA-512(abc)"];
+        [self assert:([CryptoHashTests hex:[Hash digest:m using:HashAlgorithm.Md5]]
+                      == "900150983cd24fb0d6963f7d28e17f72")
+               message:"MD5(abc)"];
+    }
+
+    - (void) testHmacSha1Rfc2202Case1 {
+        Bytes key = [Bytes empty];
+        repeat 20 as i { [key appendByte:0x0b]; }
+        Bytes mac = [Hash hmac:[Bytes fromString:"Hi There"] key:key using:HashAlgorithm.Sha1];
+        [self assert:([CryptoHashTests hex:mac] == "b617318655057264e28bc0b6fb378c8ef146be00")
+               message:"HMAC-SHA1 (RFC 2202 test case 1)"];
+    }
+
+    - (void) testNewHmacSha256AgreesWithLegacyHex {
+        Bytes mac = [Hash hmac:[Bytes fromString:"message"] key:[Bytes fromString:"key"]
+                          using:HashAlgorithm.Sha256];
+        [self assert:([CryptoHashTests hex:mac] == [Hash hmacSha256:"message" key:"key"])
+               message:"Bytes HMAC-SHA256 hex-encodes to the legacy hmacSha256: result"];
+    }
+
+    - (void) testDigestAndBlockSizes {
+        [self assert:([Hash digestBytesFor:HashAlgorithm.Sha256] == 32) message:"SHA-256 digest is 32 bytes"];
+        [self assert:([Hash digestBytesFor:HashAlgorithm.Sha512] == 64) message:"SHA-512 digest is 64 bytes"];
+        [self assert:([Hash digestBytesFor:HashAlgorithm.Sha1] == 20) message:"SHA-1 digest is 20 bytes"];
+        [self assert:([Hash blockBytesFor:HashAlgorithm.Sha256] == 64) message:"SHA-256 block is 64 bytes"];
+        [self assert:([Hash blockBytesFor:HashAlgorithm.Sha512] == 128) message:"SHA-512 block is 128 bytes"];
+        Bytes d = [Hash digest:[Bytes fromString:"abc"] using:HashAlgorithm.Sha512];
+        [self assert:([d count] == [Hash digestBytesFor:HashAlgorithm.Sha512]) message:"digest length matches digestBytesFor:"];
+    }
+}

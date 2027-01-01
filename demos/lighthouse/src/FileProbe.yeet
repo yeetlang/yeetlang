@@ -1,0 +1,24 @@
+import Yeet.Foundation.OS: File, OS;
+
+// FileProbe — a different kind of unit in the same group: is the status file the monitor itself
+// writes present and non-empty? (On round 1 it is not there yet: the probe reports that, and the
+// round's result set shows one failure that clears on round 2.) Values only as fields.
+class FileProbe : Invocation {
+    String path = "";
+
+    - initWithPath:(String)p {
+        self.path = p;
+        [self setLabel:"status-file"];
+    }
+
+    - (String) run {
+        if (![File exists:self.path]) {
+            throw [Exception initWithMessage:$"no status file at {self.path}"];
+        }
+        Int size = [OS fileSize:self.path];
+        if (size == 0) {
+            throw [Exception initWithMessage:"the status file is empty"];
+        }
+        return $"ok:{size}:0";
+    }
+}

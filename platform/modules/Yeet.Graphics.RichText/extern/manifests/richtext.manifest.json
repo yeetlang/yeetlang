@@ -1,0 +1,439 @@
+{
+  "module": "Yeet.Graphics.RichText",
+  "path": "Yeet.Graphics.RichText",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "RichText"
+  ],
+  "cpp": {
+    "header": "yeet_graphics_richtext.h",
+    "sources": [
+      "yeet_graphics_richtext.cpp"
+    ],
+    "lib": "yeet_graphics_richtext"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "RichText": {
+      "cpp": "::std::shared_ptr<::Yeet::Graphics::RichText::RichText>",
+      "form": "ptr",
+      "lane_kind": "data"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "RichText",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "create",
+          "call": "::Yeet::Graphics::RichText::RichText::create().shared()",
+          "returns": "RichText",
+          "description": "A new, empty rich-text model."
+        }
+      ]
+    },
+    {
+      "receiver_type": "RichText",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "append:",
+          "call": "{recv}->append({0})",
+          "returns": "void",
+          "description": "Append a plain (unstyled) run.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "appendBold:",
+          "call": "{recv}->appendBold({0})",
+          "returns": "void",
+          "description": "Append a bold run.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "appendItalic:",
+          "call": "{recv}->appendItalic({0})",
+          "returns": "void",
+          "description": "Append an italic run.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "appendBoldItalic:",
+          "call": "{recv}->appendBoldItalic({0})",
+          "returns": "void",
+          "description": "Append a bold-italic run.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "appendUnderlined:",
+          "call": "{recv}->appendUnderlined({0})",
+          "returns": "void",
+          "description": "Append an underlined run.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "appendStruck:",
+          "call": "{recv}->appendStruck({0})",
+          "returns": "void",
+          "description": "Append a struck-through run.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "appendColored:color:",
+          "call": "{recv}->appendColored({0}, {1})",
+          "returns": "void",
+          "description": "Append a run with the given foreground color.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "appendHighlighted:background:",
+          "call": "{recv}->appendHighlighted({0}, {1})",
+          "returns": "void",
+          "description": "Append a run with the given background (highlight) color.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "appendRun:bold:italic:underline:strike:color:background:",
+          "call": "{recv}->appendRun({0}, {1}, {2}, {3}, {4}, {5}, {6})",
+          "returns": "void",
+          "description": "Append a run with full control over the common inline attributes.",
+          "param_types": [
+            "String",
+            "Bool",
+            "Bool",
+            "Bool",
+            "Bool",
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "setLastSize:",
+          "call": "{recv}->setLastSize({0})",
+          "returns": "void",
+          "description": "Set the inline font size on the most recently appended run (0 = inherit). Raises if there is no run yet, or the size is negative.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setLastFont:",
+          "call": "{recv}->setLastFont({0})",
+          "returns": "void",
+          "description": "Set the inline font on the most recently appended run (\"\" = inherit). Raises if there is no run yet.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "clear",
+          "call": "{recv}->clear()",
+          "returns": "void",
+          "description": "Remove all runs."
+        },
+        {
+          "selector": "count",
+          "call": "{recv}->count()",
+          "returns": "Int",
+          "description": "The number of runs."
+        },
+        {
+          "selector": "length",
+          "call": "{recv}->length()",
+          "returns": "Int",
+          "description": "The total length of the text across all runs, in UTF-8 bytes (as String.length counts)."
+        },
+        {
+          "selector": "plainText",
+          "call": "{recv}->plainText()",
+          "returns": "String",
+          "description": "The concatenated text with styling stripped."
+        },
+        {
+          "selector": "isEmpty",
+          "call": "{recv}->isEmpty()",
+          "returns": "Bool",
+          "description": "Whether the model has no runs."
+        },
+        {
+          "selector": "textAt:",
+          "call": "{recv}->textAt({0})",
+          "returns": "String",
+          "description": "The text of the run at the given index. Raises if the index is out of range.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "boldAt:",
+          "call": "{recv}->boldAt({0})",
+          "returns": "Bool",
+          "description": "Whether the run at the given index is bold. Raises if the index is out of range.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "italicAt:",
+          "call": "{recv}->italicAt({0})",
+          "returns": "Bool",
+          "description": "Whether the run at the given index is italic. Raises if the index is out of range.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "underlineAt:",
+          "call": "{recv}->underlineAt({0})",
+          "returns": "Bool",
+          "description": "Whether the run at the given index is underlined. Raises if the index is out of range.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "strikeAt:",
+          "call": "{recv}->strikeAt({0})",
+          "returns": "Bool",
+          "description": "Whether the run at the given index is struck through. Raises if the index is out of range.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "colorAt:",
+          "call": "{recv}->colorAt({0})",
+          "returns": "String",
+          "description": "The foreground color of the run at the given index; \"\" if inherited. Raises if the index is out of range.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "backgroundAt:",
+          "call": "{recv}->bgColorAt({0})",
+          "returns": "String",
+          "description": "The background color of the run at the given index; \"\" if none. Raises if the index is out of range.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "sizeAt:",
+          "call": "{recv}->sizeAt({0})",
+          "returns": "Int",
+          "description": "The inline font size of the run at the given index; 0 if inherited. Raises if the index is out of range.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "fontAt:",
+          "call": "{recv}->fontAt({0})",
+          "returns": "String",
+          "description": "The inline font of the run at the given index; \"\" if inherited. Raises if the index is out of range.",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    }
+  ],
+  "members": {
+    "RichText": {
+      "methods": {
+        "append": [
+          [
+            1,
+            1
+          ]
+        ],
+        "appendBold": [
+          [
+            1,
+            1
+          ]
+        ],
+        "appendBoldItalic": [
+          [
+            1,
+            1
+          ]
+        ],
+        "appendColored": [
+          [
+            2,
+            2
+          ]
+        ],
+        "appendHighlighted": [
+          [
+            2,
+            2
+          ]
+        ],
+        "appendItalic": [
+          [
+            1,
+            1
+          ]
+        ],
+        "appendRun": [
+          [
+            7,
+            7
+          ]
+        ],
+        "appendStruck": [
+          [
+            1,
+            1
+          ]
+        ],
+        "appendUnderlined": [
+          [
+            1,
+            1
+          ]
+        ],
+        "bgColorAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "boldAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "clear": [
+          [
+            0,
+            0
+          ]
+        ],
+        "colorAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "count": [
+          [
+            0,
+            0
+          ]
+        ],
+        "create": [
+          [
+            0,
+            0
+          ]
+        ],
+        "fontAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isEmpty": [
+          [
+            0,
+            0
+          ]
+        ],
+        "italicAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "length": [
+          [
+            0,
+            0
+          ]
+        ],
+        "plainText": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setLastFont": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setLastSize": [
+          [
+            1,
+            1
+          ]
+        ],
+        "sizeAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "strikeAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "textAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "underlineAt": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "TextRun": {
+      "methods": {},
+      "bases": []
+    }
+  }
+}

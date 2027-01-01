@@ -1,0 +1,11 @@
+// Before: g++ "expected primary-expression before '+' token". Now: "'Thing' is a type, not
+// a value: '+' needs a value on each side."
+class Thing {
+    Int n = 2;
+}
+class Main {
+    + (Int) main {
+        Int x = Thing + 1;
+        return x;
+    }
+}

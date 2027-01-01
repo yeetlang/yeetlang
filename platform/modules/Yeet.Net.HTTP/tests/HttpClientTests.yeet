@@ -1,0 +1,91 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.OS: OS;
+import Yeet.Net.HTTP: HTTP, HTTPResponse;
+import Yeet.Net.Sockets: Socket;
+
+
+// ── HttpClientTests ───────────────────────────────────────────────────────────
+// Exercises the HTTP client surface (get:, get:headers:, post:body:, put:body:,
+// delete:, and a non-2xx path) end to end against a tiny raw-HTTP server written
+// in Yeet. The server runs one accept on a background ControlBus thread while the
+// main thread issues the client request, then both sides close.
+//
+// The server is a fixture: each test gives it a canned response and asserts on
+// the parsed HTTPResponse, which proves the client method reached a listener and
+// the reply parsed. Response fields are read via dot access (r.status / r.ok /
+// r.body); note the C++ exposes `status`, not `statusCode`.
+//
+// Requires libcurl (the HTTP module) + sockets; all over loopback, no network.
+//
+// The fixed ports are below 32768 on purpose: 32768-60999 is the range the OS hands out
+// for outgoing connections, and one of those sat on 39002 during a gate run.
+
+class HttpClientTests : YeetTest {
+
+    // Start a one-shot raw-HTTP server on `port` that replies with `response`,
+    // armed by publishing `key`. Returns after giving it time to bind.
+    - (void) serveOnce:(Int)port respond:(String)response key:(String)key {
+        Subscription rHttp = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<port, response, key> do:{
+            if (msg.key == key) {
+                Socket server = [Socket listenOnPort:port];     // throws if the port is taken
+                Socket? conn = [server acceptTimeoutMs:3000];   // nil only if no client arrived in time
+                if (conn != null) {
+                    String reqLine = [conn readLine];
+                    [conn writeString:response];
+                    [conn close];
+                }
+                [server close];
+            }
+        }];
+        [OS sleepMs:20];
+        [ControlBus publish:key payload:"go"];
+        [OS sleepMs:200];
+    }
+
+    - (void) testGet {
+        [self serveOnce:19001 respond:"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello" key:"srv.get"];
+        HTTPResponse r = [HTTP get:"http://127.0.0.1:19001/"];
+        [self assert:([r status] == 200) message:"get: status 200"];
+        [self assert:([r ok] == true) message:"get: ok is true on 2xx"];
+        [self assert:([r body] == "hello") message:"get: body round-trips"];
+    }
+
+    - (void) testGetWithHeaders {
+        [self serveOnce:19002 respond:"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi" key:"srv.geth"];
+        Array headers = [Array initWithType:String];
+        [headers append:"X-Test: yeet"];
+        HTTPResponse r = [HTTP get:"http://127.0.0.1:19002/" headers:headers];
+        [self assert:([r status] == 200) message:"get:headers: status 200"];
+        [self assert:([r body] == "hi") message:"get:headers: body round-trips"];
+    }
+
+    - (void) testPostBody {
+        [self serveOnce:19003 respond:"HTTP/1.1 201 Created\r\nContent-Length: 7\r\nConnection: close\r\n\r\ncreated" key:"srv.post"];
+        HTTPResponse r = [HTTP post:"http://127.0.0.1:19003/" body:"name=rex"];
+        [self assert:([r status] == 201) message:"post:body: status 201"];
+        [self assert:([r ok] == true) message:"post:body: ok is true on 201"];
+        [self assert:([r body] == "created") message:"post:body: body round-trips"];
+    }
+
+    - (void) testPutBody {
+        [self serveOnce:19004 respond:"HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nupdated" key:"srv.put"];
+        HTTPResponse r = [HTTP put:"http://127.0.0.1:19004/" body:"age=5"];
+        [self assert:([r status] == 200) message:"put:body: status 200"];
+        [self assert:([r body] == "updated") message:"put:body: body round-trips"];
+    }
+
+    - (void) testDelete {
+        [self serveOnce:19005 respond:"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" key:"srv.del"];
+        HTTPResponse r = [HTTP delete:"http://127.0.0.1:19005/"];
+        [self assert:([r status] == 204) message:"delete: status 204"];
+        [self assert:([r ok] == true) message:"delete: 204 counts as ok"];
+    }
+
+    - (void) testNonTwoXxNotOk {
+        [self serveOnce:19006 respond:"HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\nConnection: close\r\n\r\nnot found" key:"srv.404"];
+        HTTPResponse r = [HTTP get:"http://127.0.0.1:19006/"];
+        [self assert:([r status] == 404) message:"non-2xx status surfaces as 404"];
+        [self assert:([r ok] == false) message:"ok is false on 404"];
+        [self assert:([r body] == "not found") message:"error body still readable"];
+    }
+}

@@ -1,0 +1,21 @@
+// yeet:allow-multiclass
+// Scorecard fixture — concurrency.copy_box. One iteration copies a small four-field object
+// on its own lane and reads the copy: the price of the alternative to a hop.
+// Checksum: "loop <3 * N>". @N@ is substituted.
+class Box {
+    Int a = 3; Int b = 5; Int c = 7; Int d = 9;
+    - (Box) clone {
+        Box x = [Box init];
+        x.a = self.a; x.b = self.b; x.c = self.c; x.d = self.d;
+        return x;
+    }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Box home = [Box init];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { Box x = [home clone]; total = total + x.a; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

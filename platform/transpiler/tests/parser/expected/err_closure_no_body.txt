@@ -1,0 +1,1 @@
+ParseError: this closure has no body: a closure argument ends with 'do:{ ... }' (or 'async:{ ... }' for a body that runs on another lane) @ L4:13 [IDENTIFIER 'forEach']

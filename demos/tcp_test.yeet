@@ -1,0 +1,243 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Foundation.OS: OS;
+import Yeet.Net.Sockets: Socket;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// tcp_test.yeet — localhost TCP socket tests
+//
+// Uses ControlBus async subscribers so server and client run on separate threads.
+// The server binds on localhost, the client connects, they exchange data.
+//
+// Tests:
+//   1. String round-trip  — client sends, server echoes, client reads back
+//   2. Bytes round-trip   — binary data exchange
+//   3. Multi-message      — multiple sends on one connection
+//   4. Concurrent clients — two clients connect and exchange simultaneously
+// ─────────────────────────────────────────────────────────────────────────────
+
+class TestState {
+    Int passed;
+    Int failed;
+    Bool done;
+
+    - init {
+        self.passed = 0;
+        self.failed = 0;
+        self.done   = false;
+    }
+
+    - (void) pass:(String)name {
+        ConsoleStream out = [Console stdout];
+        self.passed = self.passed + 1;
+        [out writeLine:"  PASS  " ++ name];
+    }
+
+    - (void) fail:(String)name got:(String)got expected:(String)expected {
+        ConsoleStream out = [Console stdout];
+        self.failed = self.failed + 1;
+        [out writeLine:"  FAIL  " ++ name ++ " — got: " ++ got ++ " expected: " ++ expected];
+    }
+}
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        TestState ts = [TestState init];
+
+        [out writeLine:"=== Yeet TCP Socket Tests ==="];
+        [out writeLine:""];
+
+        // ── Test 1: String round-trip on port 19001 ───────────────────────────
+        [out writeLine:"--- Test 1: String round-trip ---"];
+
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<ts> do:{
+            if (msg.key == "test1.start") {
+                // Server side — listen, accept one client, echo back, close
+                try {
+                    Socket server = [Socket listenOnPort:19001];   // throws SocketException if the port is taken
+                    Socket? client = [server acceptTimeoutMs:3000];
+                    if (client == null) {
+                        [ts fail:"server accept" got:"null" expected:"connection"];
+                    } else {
+                        String line = [client readLine];
+                        [client writeString:line ++ "\n"];
+                        [client close];
+                        [ts pass:"server echo"];
+                    }
+                    [server close];
+                } catch:(Exception)e {
+                    [ts fail:"server listen" got:e.message expected:"net"];
+                }
+                [ControlBus publish:"test1.server.done" payload:""];
+            }
+        }];
+
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<ts> do:{
+            if (msg.key == "test1.server.ready") {
+                // Client side — connect, send, read echo
+                [OS sleepMs:50];
+                try {
+                    Socket sock = [Socket connect:"127.0.0.1" port:19001 timeoutMs:2000];   // throws SocketException on refusal/timeout
+                    [sock writeString:"hello yeet\n"];
+                    String echo = [sock readLine];
+                    if (echo == "hello yeet") {
+                        [ts pass:"string round-trip"];
+                    } else {
+                        [ts fail:"string round-trip" got:echo expected:"hello yeet"];
+                    }
+                    [sock close];
+                } catch:(Exception)e {
+                    [ts fail:"client connect" got:e.message expected:"net"];
+                }
+                [ControlBus publish:"test1.client.done" payload:""];
+            }
+        }];
+
+        // ── Test 2: Bytes round-trip on port 19002 ────────────────────────────
+        [out writeLine:"--- Test 2: Bytes round-trip ---"];
+
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<ts> do:{
+            if (msg.key == "test2.start") {
+                try {
+                    Socket server = [Socket listenOnPort:19002];   // throws SocketException if the port is taken
+                    Socket? client = [server acceptTimeoutMs:3000];
+                    if (client == null) {
+                        [ts fail:"bytes server accept" got:"null" expected:"connection"];
+                    } else {
+                        // Read 4 bytes and echo them back
+                        Bytes data = [client readBytes:4];
+                        [client writeBytes:data];
+                        [client close];
+                        [ts pass:"bytes server echo"];
+                    }
+                    [server close];
+                } catch:(Exception)e {
+                    [ts fail:"bytes server listen" got:e.message expected:"net"];
+                }
+                [ControlBus publish:"test2.server.done" payload:""];
+            }
+        }];
+
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<ts> do:{
+            if (msg.key == "test2.server.ready") {
+                [OS sleepMs:50];
+                try {
+                    Socket sock = [Socket connect:"127.0.0.1" port:19002 timeoutMs:2000];   // throws SocketException on refusal/timeout
+                    Bytes send = [Bytes withLength:4];
+                    [send setByte:0xDE at:0];
+                    [send setByte:0xAD at:1];
+                    [send setByte:0xBE at:2];
+                    [send setByte:0xEF at:3];
+                    [sock writeBytes:send];
+                    Bytes recv = [sock readBytes:4];
+                    Int b0 = [recv byteAt:0];
+                    Int b1 = [recv byteAt:1];
+                    Int b2 = [recv byteAt:2];
+                    Int b3 = [recv byteAt:3];
+                    if (b0 == 222 && b1 == 173 && b2 == 190 && b3 == 239) {
+                        [ts pass:"bytes round-trip"];
+                    } else {
+                        [ts fail:"bytes round-trip"
+                             got:$"{b0} {b1} {b2} {b3}"
+                             expected:"222 173 190 239"];
+                    }
+                    [sock close];
+                } catch:(Exception)e {
+                    [ts fail:"bytes client connect" got:e.message expected:"net"];
+                }
+                [ControlBus publish:"test2.client.done" payload:""];
+            }
+        }];
+
+        // ── Test 3: Multi-message on port 19003 ──────────────────────────────
+        [out writeLine:"--- Test 3: Multi-message ---"];
+
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<ts> do:{
+            if (msg.key == "test3.start") {
+                try {
+                    Socket server = [Socket listenOnPort:19003];   // throws SocketException if the port is taken
+                    Socket? client = [server acceptTimeoutMs:3000];
+                    if (client == null) {
+                        [ts fail:"multi server accept" got:"null" expected:"connection"];
+                    } else {
+                        // Read 3 lines and send back their count
+                        String l1 = [client readLine];
+                        String l2 = [client readLine];
+                        String l3 = [client readLine];
+                        Int total = [l1 length] + [l2 length] + [l3 length];
+                        [client writeString:$"{total}" ++ "\n"];
+                        [client close];
+                        [ts pass:"multi server received 3 lines"];
+                    }
+                    [server close];
+                } catch:(Exception)e {
+                    [ts fail:"multi server listen" got:e.message expected:"net"];
+                }
+                [ControlBus publish:"test3.server.done" payload:""];
+            }
+        }];
+
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<ts> do:{
+            if (msg.key == "test3.server.ready") {
+                [OS sleepMs:50];
+                try {
+                    Socket sock = [Socket connect:"127.0.0.1" port:19003 timeoutMs:2000];   // throws SocketException on refusal/timeout
+                    [sock writeString:"one\n"];
+                    [sock writeString:"two\n"];
+                    [sock writeString:"three\n"];
+                    String reply = [sock readLine];
+                    // "one"=3 + "two"=3 + "three"=5 = 11
+                    if (reply == "11") {
+                        [ts pass:"multi-message exchange"];
+                    } else {
+                        [ts fail:"multi-message exchange" got:reply expected:"11"];
+                    }
+                    [sock close];
+                } catch:(Exception)e {
+                    [ts fail:"multi client connect" got:e.message expected:"net"];
+                }
+                [ControlBus publish:"test3.client.done" payload:""];
+            }
+        }];
+
+        // ── Coordinator — sequences the tests ────────────────────────────────
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<ts> do:{
+            ConsoleStream out = [Console stdout];
+            if (msg.key == "run.tests") {
+                // Start test 1: server first, then signal client when ready
+                [ControlBus publish:"test1.start" payload:""];
+                [OS sleepMs:100];
+                [ControlBus publish:"test1.server.ready" payload:""];
+            }
+            if (msg.key == "test1.server.done") {
+                [OS sleepMs:100];
+                [ControlBus publish:"test2.start" payload:""];
+                [OS sleepMs:100];
+                [ControlBus publish:"test2.server.ready" payload:""];
+            }
+            if (msg.key == "test2.server.done") {
+                [OS sleepMs:100];
+                [ControlBus publish:"test3.start" payload:""];
+                [OS sleepMs:100];
+                [ControlBus publish:"test3.server.ready" payload:""];
+            }
+            if (msg.key == "test3.server.done") {
+                [OS sleepMs:200];
+                [out writeLine:""];
+                [out writeLine:$"=== Results: {ts.passed} passed, {ts.failed} failed ==="];
+                ts.done = true;
+            }
+        }];
+
+        // Kick off
+        [OS sleepMs:100];
+        [ControlBus publish:"run.tests" payload:""];
+
+        // Wait for completion
+        until (ts.done) {
+            [OS sleepMs:100];
+        }
+
+        [ControlBus shutdown];
+    }
+}

@@ -1,0 +1,44 @@
+import Yeet.Foundation.OS: File, Path;
+
+// Covers File path/metadata gaps: basename, dirname, extension, stem, list, open.
+// normalize/absolute are Path operations (Path::normalize / Path::absolute),
+// not File — they're exercised in testPathNormalizeAbsolute below.
+
+class FilePathTests : YeetTest {
+
+    - (void) testBasenameDirname {
+        [self assert:(([File basename:"/a/b/c.txt"]) == "c.txt") message:"basename"];
+        [self assert:(([File dirname:"/a/b/c.txt"]) == "/a/b") message:"dirname"];
+    }
+
+    - (void) testExtensionStem {
+        String ext = [File extension:"/a/b/c.txt"];
+        [self assert:((ext == "txt") || (ext == ".txt")) message:"extension is txt"];
+        [self assert:(([File stem:"/a/b/c.txt"]) == "c") message:"stem strips dir and extension"];
+    }
+
+    - (void) testPathNormalizeAbsolute {
+        // normalize/absolute live on Path (Path::normalize / Path::absolute),
+        // not File. normalize lexically canonicalizes; absolute roots a relative
+        // path at the cwd (so the result differs from the input).
+        [self assert:(([Path normalize:"/a/b/../c"]) == "/a/c") message:"Path normalize lexical"];
+        [self assert:(([Path normalize:"/a/./b"]) == "/a/b") message:"Path normalize strips dot"];
+        String abs = [Path absolute:"rel/foo.txt"];
+        [self assert:((abs) != ("rel/foo.txt")) message:"Path absolute roots relative path"];
+    }
+
+    - (void) testOpenAndList {
+        String p = "/tmp/yeet_filepath_open.txt";
+        File w = [File openForWriting:p];
+        [w write:"hello"];
+        [w close];
+
+        File f = [File open:p];
+        [self assert:(f != null) message:"open returns a File"];
+        [f close];
+
+        Array entries = [File list:"/tmp"];
+        [self assert:([entries count] > 0) message:"list returns directory entries"];
+        [File delete:p];
+    }
+}

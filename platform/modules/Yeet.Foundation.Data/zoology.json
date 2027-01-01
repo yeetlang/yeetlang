@@ -1,0 +1,59 @@
+{
+  "kingdom": "Animalia",
+  "estimated_species": 8700000,
+  "peer_reviewed": true,
+  "phyla": {
+    "chordata": {
+      "vertebrate": true,
+      "class_count": 5,
+      "mammalia": {
+        "common_name": "Mammals",
+        "approx_species": 5500,
+        "avg_mass_kg": 40.5,
+        "warm_blooded": true
+      },
+      "aves": {
+        "common_name": "Birds",
+        "approx_species": 10000,
+        "avg_mass_kg": 0.75,
+        "warm_blooded": true
+      },
+      "reptilia": {
+        "common_name": "Reptiles",
+        "approx_species": 10000,
+        "avg_mass_kg": 8.2,
+        "warm_blooded": false
+      }
+    },
+    "arthropoda": {
+      "vertebrate": false,
+      "class_count": 4,
+      "insecta": {
+        "common_name": "Insects",
+        "approx_species": 1000000,
+        "avg_mass_kg": 0.001,
+        "warm_blooded": false
+      }
+    },
+    "mollusca": {
+      "vertebrate": false,
+      "class_count": 8,
+      "bivalvia": {
+        "common_name": "Bivalves",
+        "approx_species": 15000,
+        "avg_mass_kg": 0.05,
+        "warm_blooded": false
+      }
+    }
+  },
+  "featured": [
+    {"name": "Gray Wolf",         "phylum": "Chordata",   "class": "Mammalia",    "mass_kg": 40.0,  "endangered": false},
+    {"name": "Peregrine Falcon",  "phylum": "Chordata",   "class": "Aves",        "mass_kg": 0.75,  "endangered": false},
+    {"name": "Komodo Dragon",     "phylum": "Chordata",   "class": "Reptilia",    "mass_kg": 70.0,  "endangered": true},
+    {"name": "Monarch Butterfly", "phylum": "Arthropoda", "class": "Insecta",     "mass_kg": 0.001, "endangered": false},
+    {"name": "Giant Squid",       "phylum": "Mollusca",   "class": "Cephalopoda", "mass_kg": 150.0, "endangered": false}
+  ],
+  "iucn_categories": ["LC", "NT", "VU", "EN", "CR", "EW", "EX"],
+  "unclassified": {},
+  "discovery_year": null
+}

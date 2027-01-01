@@ -1,0 +1,17 @@
+<snippet>
+  <content><![CDATA[
+class ${1:MyWidget} <UIElement> {
+    ${2:// properties}
+
+    - render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        [ctx fillRect:0 y:0 width:w height:h color:"${3:#1a1a2e}"];
+        ${0}
+    }
+}
+]]></content>
+  <tabTrigger>class-ui</tabTrigger>
+  <scope>source.yeet</scope>
+  <description>Yeet custom UIElement</description>
+</snippet>

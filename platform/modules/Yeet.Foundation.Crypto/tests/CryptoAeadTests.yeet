@@ -1,0 +1,79 @@
+import Yeet.Foundation.Crypto: AES, Random;
+
+// ── CryptoAeadTests ───────────────────────────────────────────────────────────
+// CRYPTO-6: raw-key AEAD (AES-256-GCM) — the per-frame wire primitive, distinct
+// from the passphrase at-rest pair (encrypt:/decrypt:, which run a KDF per call).
+// aeadSeal: returns ciphertext||tag(16); aeadOpen: throws on any authentication
+// failure (wrong key, nonce or AAD, or tampered bytes). Keys/nonces here come
+// from Random.secureBytes: — in real use, derive the key once per session
+// (Crypto.pbkdf2 or KeyPair ECDH) and use a fresh nonce per frame.
+
+class CryptoAeadTests : YeetTest {
+
+    - (void) testSealOpenRoundTrip {
+        const key   = [Random secureBytes:32];
+        const nonce = [Random secureBytes:12];
+        const aad   = [Bytes fromString:"frame-1"];
+        const pt    = [Bytes fromString:"hello over the wire"];
+
+        const box = [AES aeadSeal:pt key:key nonce:nonce aad:aad];
+        [self assert:([box count] == [pt count] + 16) message:"box is ciphertext plus a 16-byte tag"];
+
+        const back = [AES aeadOpen:box key:key nonce:nonce aad:aad];
+        [self assert:([back toString] == "hello over the wire") message:"round-trips the plaintext"];
+    }
+
+    - (void) testEmptyPlaintextAndEmptyAad {
+        const key   = [Random secureBytes:32];
+        const nonce = [Random secureBytes:12];
+        const box = [AES aeadSeal:[Bytes empty] key:key nonce:nonce aad:[Bytes empty]];
+        [self assert:([box count] == 16) message:"an empty plaintext seals to just the tag"];
+        const back = [AES aeadOpen:box key:key nonce:nonce aad:[Bytes empty]];
+        [self assert:([back count] == 0) message:"and opens back to empty"];
+    }
+
+    - (void) testTamperedBoxThrows {
+        const key   = [Random secureBytes:32];
+        const nonce = [Random secureBytes:12];
+        Bytes box = [AES aeadSeal:[Bytes fromString:"payload"] key:key nonce:nonce aad:[Bytes empty]];
+        [box setByte:(([box byteAt:0] + 1) % 256) at:0];   // flip the first ciphertext byte
+        Bool threw = false;
+        try {
+            const back = [AES aeadOpen:box key:key nonce:nonce aad:[Bytes empty]];
+            [self assert:([back count] >= 0) message:"unreachable"];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:threw message:"a tampered box fails authentication"];
+    }
+
+    - (void) testWrongAadThrows {
+        const key   = [Random secureBytes:32];
+        const nonce = [Random secureBytes:12];
+        const box = [AES aeadSeal:[Bytes fromString:"payload"] key:key nonce:nonce aad:[Bytes fromString:"frame-1"]];
+        Bool threw = false;
+        try {
+            const back = [AES aeadOpen:box key:key nonce:nonce aad:[Bytes fromString:"frame-2"]];
+            [self assert:([back count] >= 0) message:"unreachable"];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:threw message:"a different AAD fails authentication"];
+    }
+
+    - (void) testBadKeyOrNonceSizeThrows {
+        Bool threwKey = false;
+        try {
+            const b = [AES aeadSeal:[Bytes fromString:"x"] key:[Random secureBytes:16] nonce:[Random secureBytes:12] aad:[Bytes empty]];
+            [self assert:([b count] >= 0) message:"unreachable"];
+        } catch:(Exception)e { threwKey = true; }
+        [self assert:threwKey message:"a 16-byte key is rejected (AES-256-GCM wants 32)"];
+
+        Bool threwNonce = false;
+        try {
+            const b = [AES aeadSeal:[Bytes fromString:"x"] key:[Random secureBytes:32] nonce:[Random secureBytes:16] aad:[Bytes empty]];
+            [self assert:([b count] >= 0) message:"unreachable"];
+        } catch:(Exception)e { threwNonce = true; }
+        [self assert:threwNonce message:"a 16-byte nonce is rejected (GCM wire format here is 12)"];
+    }
+}

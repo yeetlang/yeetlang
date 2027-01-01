@@ -1,0 +1,12 @@
+// yeet:allow-multiclass
+// Finding 13 — a non-optional class-typed slot is null by default; using it is a SIGSEGV
+// that try/catch cannot intercept. "done" is never printed.
+class P { Int v; - (Int) get { return self.v; } }
+class Main {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        P p;
+        try { [out writeLine:[[p get] toString]]; } catch:(Exception)e { [out writeLine:"caught: " ++ e.message]; }
+        [out writeLine:"done"];
+    }
+}

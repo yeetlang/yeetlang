@@ -1,0 +1,21 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Chain' protocols=[] superclass=None @L2:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f', 'b'] visibility='public' @L3:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L3:8
+          params:
+            MethodParam keyword='f' name='a'
+              type_annotation: TypeAnnotation name='Int' nullable=True is_do=False element_type='' @L3:16
+            MethodParam keyword='b' name='b'
+              type_annotation: TypeAnnotation name='Int' nullable=True is_do=False element_type='' @L3:26
+          body:
+            VarDecl name='x' is_const=False @L4:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L4:9
+              value: OrExpr @L4:17
+                value: NameExpr name='a' @L4:17
+                default: OrExpr @L4:22
+                  value: NameExpr name='b' @L4:22
+                  default: IntLiteral value=3 @L4:27
+            ReturnStatement @L5:9
+              value: NameExpr name='x' @L5:16

@@ -1,0 +1,62 @@
+import Yeet.Foundation.OS: File, OS;
+
+class FsTests : YeetTest {
+    - (String) dir { return "/tmp/yeet_fstests"; }
+
+    - (void) testMkdirAndIsDirectory {
+        const d = [self dir];
+        [OS mkdir:d];
+        [self assert:([OS isDirectory:d]) message:"mkdir then isDirectory is true"];
+        [self assert:(([OS isDirectory:(d ++ "/does_not_exist")]) == false) message:"isDirectory false for missing path"];
+    }
+
+    - (void) testWriteFileSizeAndCopy {
+        const d = [self dir];
+        [OS mkdir:d];
+        const a = d ++ "/a.txt";
+        File f = [File openForWriting:a];
+        [f writeLine:"Hello from Yeet"];
+        [f close];
+        const size = [OS fileSize:a];
+        [self assert:(size > 0) message:"fileSize positive after write"];
+        const b = d ++ "/b.txt";
+        [OS copyFile:a to:b];
+        [self assert:([OS fileSize:b] == size) message:"copyFile preserves size"];
+    }
+
+    - (void) testMoveFile {
+        const d = [self dir];
+        [OS mkdir:d];
+        const src = d ++ "/m_src.txt";
+        const dst = d ++ "/m_dst.txt";
+        File f = [File openForWriting:src];
+        [f writeLine:"move me"];
+        [f close];
+        [OS moveFile:src to:dst];
+        [self assert:(([File exists:src]) == false) message:"source gone after move"];
+        [self assert:([File exists:dst]) message:"dest exists after move"];
+    }
+
+    - (void) testListDirCount {
+        const d = [self dir] ++ "/listing";
+        [OS mkdir:d];
+        File f1 = [File openForWriting:(d ++ "/one.txt")];
+        [f1 writeLine:"1"];
+        [f1 close];
+        File f2 = [File openForWriting:(d ++ "/two.txt")];
+        [f2 writeLine:"2"];
+        [f2 close];
+        const entries = [OS listDir:d];
+        [self assert:([entries count] == 2) message:"listDir counts the two created files"];
+    }
+
+    - (void) testFilesystemExceptionOnMissingDir {
+        Int caught = 0;
+        try {
+            const bad = [OS listDir:"/tmp/yeet_no_such_dir_xyz123"];
+        } catch:(FilesystemException)e {
+            caught = 1;
+        }
+        [self assert:(caught == 1) message:"listDir on missing dir throws FilesystemException"];
+    }
+}

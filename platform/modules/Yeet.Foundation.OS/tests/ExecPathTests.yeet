@@ -1,0 +1,51 @@
+import Yeet.Foundation.OS: OS, Path;
+
+class ExecPathTests : YeetTest {
+
+    - (void) testMain {
+        // shellCapture — capture stdout of a command
+        const out = [OS shellCapture:"echo hello_yeet"];
+        [self assert:(out == "hello_yeet") message:"shellCapture basic"];
+
+        // shellCapture — multiword command
+        const uname = [OS shellCapture:"uname -s"];
+        [self assert:([uname startsWith:"Linux"]) message:"shellCapture uname"];
+
+        // shell — returns exit code
+        const code = [OS shell:"true"];
+        [self assert:(code == 0) message:"shell exit code 0"];
+
+        // Path — join
+        const p1 = [Path join:"/home/user" with:"docs/file.txt"];
+        [self assert:(p1 == "/home/user/docs/file.txt") message:"Path join"];
+
+        // Path — basename
+        const b = [Path basename:"/home/user/docs/file.txt"];
+        [self assert:(b == "file.txt") message:"Path basename"];
+
+        // Path — dirname
+        const d = [Path dirname:"/home/user/docs/file.txt"];
+        [self assert:(d == "/home/user/docs") message:"Path dirname"];
+
+        // Path — extension
+        const e = [Path extension:"/home/user/docs/file.txt"];
+        [self assert:(e == ".txt") message:"Path extension"];
+
+        // Path — stem
+        const s = [Path stem:"/home/user/docs/file.txt"];
+        [self assert:(s == "file") message:"Path stem"];
+
+        // Path — exists on a real path
+        const ex = [Path exists:"/tmp"];
+        [self assert:(ex) message:"Path exists /tmp"];
+
+        // Path — isDirectory
+        const isDir = [Path isDirectory:"/tmp"];
+        [self assert:(isDir) message:"Path isDirectory /tmp"];
+
+        // Path — isFile on a non-file
+        const isFile = [Path isFile:"/tmp"];
+        [self assert:(!isFile) message:"Path isFile /tmp = false"];
+    }
+}
+

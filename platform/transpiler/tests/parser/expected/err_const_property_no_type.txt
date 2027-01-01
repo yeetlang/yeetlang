@@ -1,0 +1,1 @@
+ParseError: class constant 'SIDES' has no type. A const declared in a class states its type explicitly: const Type SIDES = …; @ L2:5 [CONST 'const']

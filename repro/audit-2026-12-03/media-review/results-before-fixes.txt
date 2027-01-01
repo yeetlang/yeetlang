@@ -1,0 +1,32 @@
+##### au1
+== WAV decode: float samples outside -1..1
+   float 0.5, 2.0, -2.0, 1e30, -1e30                    -> 8000 Hz, 1 ch, 5 frames: 16384 32767 -32768 -32768 -32768
+   float NaN, +inf, -inf                                -> 8000 Hz, 1 ch, 3 frames: -32768 -32768 -32768
+== WAV decode: sample sizes the decoder has no rule for
+   12-bit integer PCM (bits = 12)                       -> 8000 Hz, 1 ch, 4 frames: -28672 -24576 -20480 -16384
+   40-bit integer PCM (bits = 40)                       -> 8000 Hz, 1 ch, 2 frames: 0 0
+   16-bit FLOAT (format 3, bits = 16)                   -> 8000 Hz, 1 ch, 2 frames: 0 0
+== WAV decode: header values
+   sample rate 4,000,000,000                            -> -294967296 Hz, 1 ch, 2 frames: 257 257  durationSeconds=-0.000000
+   65,535 channels                                      -> 8000 Hz, 65535 ch, 1 frames: 0 0 0 0 0 0  play=false
+== paths
+   fromWavFile:"/dev/zero"                              -> OUT OF MEMORY (native std::bad_alloc under a 2 GiB limit)
+   fromFile:"/dev/zero"                                 -> raises: Audio.fromFile: unrecognised audio format (only WAV is supported)
+   fromWavFile: a directory                             -> NATIVE C++ exception, not a Yeet one: basic_filebuf::underflow error reading the file: Is a directory
+   fromWavFile: "<good file>\0.mp3"                     -> 8000 Hz, 1 ch, 2 frames: 257 257
+== playback (to ALSA's file device)
+   play 4 frames of 16-bit stereo                       -> play=true, device received 16 bytes, identical to the samples
+   play an empty clip                                   -> play=false
+== MIDI encoders (bytes in hex)
+   noteOn:60 velocity:100 channel:0                     -> 90 3C 64 
+   noteOn:200 velocity:300 channel:16                   -> 90 48 2C  (note 72, velocity 44, channel 0)
+   noteOn:60 velocity:128 channel:0                     -> 90 3C 00  (velocity 0: a Note On with velocity 0 is a Note OFF)
+   controlChange:7 value:-1 channel:0                   -> B0 07 7F 
+   pitchBend:999999 channel:0                           -> E0 7F 7F  (clamped, where the others wrap)
+== MIDI send
+   send: when the port takes 2 bytes of a 3-byte message -> send=true, port received: 90 3C 
+   send: bytes 0x00 0xFF 0x80 pass through unchanged    -> F0 00 FF 80 F7 
+   open:"hw:99,99,99"                                   -> raises: MIDI.open: cannot open port 'hw:99,99,99' (Invalid argument)
+##### wavfuzz
+/tmp/before33/Yeet.Media.Audio/extern/yeet_media_audio.cpp:32:34: runtime error: -inf is outside the range of representable values of type 'int'
+   exit status 1

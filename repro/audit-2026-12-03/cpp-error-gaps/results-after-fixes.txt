@@ -1,0 +1,19 @@
+LEAK     operator changed  (line 52: + (void) main {  ->  - (void) main {)
+          15.6s 
+⠦ Compiling main.yeet...  15.7s 
+⠧ Compiling main.yeet...  15.8s 
+                                    
+/usr/bin/ld: /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/Scrt1.o: in function `_start':
+(.text+0x1b): undefined reference to `main'
+co
+LEAK     return type changed  (line 6: - (Float) area  ->  - (Map) area)
+         ✖  virtual function cannot have deduced return type
+LEAK     return of another type  (line 37: - (Counter?) maybe:(Bool)yes { if (yes) { return self; } return null;   ->  - (Counter?) maybe:(Bool)yes { if (yes) { return @[1]; } return null; )
+         ✖  could not convert 'Array<long int>(std::initializer_list<long int>{((long int*)(& long int [1]{1})), 1}, std::allocator<long int>())' from 'Array<long int>' to 'Main::Counter'
+LEAK     literal of another type  (line 69: [ages set:"ann" to:30];  ->  [ages set:"ann" to:[Counter init]];)
+         ✖  no matching function for call to 'Map::set_to(char [4], Main::Counter)'
+LEAK     literal of another type  (line 69: [ages set:"ann" to:30];  ->  [ages set:[Counter init] to:30];)
+         ✖  no matching function for call to 'Map::set_to(Main::Counter, Int)'
+
+240 mutants: LEAK 5, caught 183, valid 52
+EXIT 0

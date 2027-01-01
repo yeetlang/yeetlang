@@ -1,0 +1,6 @@
+class App {
+    + (void) main {
+        String until = "x";
+        [[Console stdout] writeLine:until];
+    }
+}

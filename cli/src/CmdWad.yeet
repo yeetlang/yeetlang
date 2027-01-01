@@ -1,0 +1,751 @@
+// yeet:allow-multiclass
+// yeet CLI — CmdWad  (the `wad` command group: load / list / unload / bake / check / interface)
+//
+//   yeet wad load <git-url> [ref|range]   fetch+validate+vendor one managed wad
+//   yeet wad load                         re-materialise every declared dep
+//   yeet wad list                         show managed (remote) + hand-placed (local)
+//   yeet wad unload <ns>                  drop a managed dep + its vendor/remote slot
+//   yeet wad bake <ns>                    convert a remote wad into a local one
+//   yeet wad check [dir]                  the native wad contract checks T1–T5 on a wad
+//                                         (T6; the driver runs them: Transpiler)
+//   yeet wad interface [dir]              write a wad's generated interface,
+//                                         extern/interfaces/<Namespace>.yeeti, from its
+//                                         manifests (imports step 3-13; the driver)
+//
+// Managed deps are git-only and live under vendor/remote/<Namespace>/ — one
+// flat, dotted slot per wad, named after the root namespace the wad's own
+// yeet.json declares (imports design v0.14 M4, M10). The flow is
+// validate-then-record with atomic staging: fetch into vendor/.staging,
+// validate + resolve commit + hash, and only on success move into vendor/remote
+// and write yeet.json + yeet.lock. Any failure cleans the staging dir and
+// touches nothing.
+//
+// Recursive (transitive) resolution — fetch-time half (M10, M11):
+//   When a wad is materialised, its own yeet.json `wad.dependencies` are read and
+//   each one recursively vendored into THIS project's vendor tree, flat, so the
+//   tree becomes the full flattened closure. The project's yeet.json still
+//   records only the direct deps; the lockfile records the whole closure, each
+//   entry tagged with who requires it and what each requirer asked for
+//   (LockFile requiredBy). One version per namespace: each dependency names a
+//   SemVer `version` range (^1.2, ~0.4.1, 1.0.0) or an exact `ref`, and a
+//   namespace resolves to the highest published version (a vX.Y.Z tag)
+//   satisfying every requirer's constraint. When a later requirer's constraint
+//   is not met by the version already vendored, the wad is re-fetched at the
+//   highest version satisfying all of them (and its dependencies re-walked);
+//   when no version does, that is a hard error naming the requirers and their
+//   constraints. Dependency cycles are reported as errors with the cycle path.
+//   The recursive walk is driven by WadResolver (below), which holds the visited
+//   and active-path sets as instance state — Array method parameters are passed
+//   const, so the shared sets cannot live as threaded arguments.
+import Yeet.CLI: Fetcher, LockFile, Package, Project, ProjectFile, Transpiler, Validator, Version, WadConflict, WadGuard, WadInfo;
+import Yeet.Foundation.Data: DataTree;
+import Yeet.Foundation.OS: Args, File, OS;
+
+// ── WadResolver ───────────────────────────────────────────────────────────────
+// Pure state holder for one recursive-resolution pass (one per `yeet wad load`).
+// The walk logic lives in CmdWad; this object just carries the mutable sets,
+// passed in as an object parameter so mutations persist (Array *parameters* are
+// const, but object fields reached through a shared parameter are not).
+//
+//   _visited  every namespace already recursed into (recurse each once — until
+//             it is re-fetched at another version, which clears it)
+//   _path     the active DFS stack — membership means "currently resolving",
+//             which is exactly a dependency cycle
+class WadResolver {
+    Array _visited;   // String
+    Array _path;      // String
+    WadConflict? conflict;   // set by a failing resolve site; read by the top-level caller
+
+    - init {
+        self._visited = [Array initWithType:String];
+        self._path    = [Array initWithType:String];
+    }
+
+    // Membership tested by index over the field directly: element-type tracking
+    // is keyed on the field name (self._visited / self._path), so [.. at:i]
+    // yields String. Passing the array through a parameter would erase that and
+    // leave an any-typed vector that a typed closure can't iterate.
+    - (Bool) seen:(String)ns {
+        repeat [self._visited count] as i {
+            if ([self._visited at:i] == ns) { return true; }
+        }
+        return false;
+    }
+    - (void) markSeen:(String)ns {
+        if (![self seen:ns]) { [self._visited append:ns]; }
+    }
+    // Forget that ns was walked: it was re-fetched at another version, whose
+    // dependencies may differ, so the next ensureDep walks it again.
+    - (void) unmarkSeen:(String)ns {
+        Array kept = [Array initWithType:String];
+        repeat [self._visited count] as i {
+            String v = [self._visited at:i];
+            if (v != ns) { [kept append:v]; }
+        }
+        self._visited = kept;
+    }
+    - (Bool) onPath:(String)ns {
+        repeat [self._path count] as i {
+            if ([self._path at:i] == ns) { return true; }
+        }
+        return false;
+    }
+    - (void) pushPath:(String)ns { [self._path append:ns]; }
+    - (void) popPath             { [self._path removeLast]; }
+    - (String) trailWith:(String)ns {
+        // The active path, then `ns`: "a → b → ns" ("ns" alone on an empty path).
+        if ([self._path count] == 0) { return ns; }
+        return ([self._path join:" → "] ++ (" → " ++ ns));
+    }
+}
+
+class CmdWad {
+    + (Int) run:(Args)args {
+        String sub = [args count] > 1 ? [args at:1] : "";
+        match sub {
+            "load":   { return [CmdWad load:args]; }
+            "list":   { return [CmdWad list:args]; }
+            "unload": { return [CmdWad unload:args]; }
+            "bake":   { return [CmdWad bake:args]; }
+            "check":  { return [Transpiler delegate:"wad" args:args]; }
+            "interface": { return [Transpiler delegate:"wad" args:args]; }
+            _: {
+                ConsoleStream out = [Console stdout];
+                [out writeLines:@[
+                    "  Usage:",
+                    "    yeet wad load <git-url> [ref|range]   add a managed wad (range: ^1.2, ~0.4.1, 1.0.0)",
+                    "    yeet wad load                         re-materialise all deps",
+                    "    yeet wad list                         list installed wads",
+                    "    yeet wad unload <namespace>           remove a managed wad",
+                    "    yeet wad bake <namespace>             convert remote wad to local",
+                    "    yeet wad check [dir]                  check a wad's native modules (T1–T5)",
+                    "    yeet wad interface [dir]              write a wad's interface (.yeeti) from its manifests"
+                ]];
+                return [sub length] == 0 ? 0 : 1;
+            }
+        }
+        return 0;
+    }
+
+    // ── slots (M10) ───────────────────────────────────────────────────────────
+    + (String) remoteDir:(String)ns under:(String)projRoot { return [Package slotOf:ns under:projRoot lane:"remote"]; }
+    + (String) localDir:(String)ns under:(String)projRoot  { return [Package slotOf:ns under:projRoot lane:"local"]; }
+
+    // ── recursive resolution (fetch-time) ──────────────────────────────────
+    // Resolve the transitive closure of an already-materialised wad `ownerNs`.
+    + (Int) resolveClosureOf:(String)ownerNs projRoot:(String)projRoot
+                        lock:(LockFile)lf state:(WadResolver)st {
+        [st markSeen:ownerNs];
+        [st pushPath:ownerNs];
+        Int rc = [CmdWad recurseDeps:ownerNs dir:[CmdWad remoteDir:ownerNs under:projRoot]
+                           projRoot:projRoot lock:lf state:st];
+        [st popPath];
+        return rc;
+    }
+
+    // Walk one wad's declared dependencies, resolving each.
+    + (Int) recurseDeps:(String)ownerNs dir:(String)ownerDir projRoot:(String)projRoot
+                   lock:(LockFile)lf state:(WadResolver)st {
+        String manifest = (ownerDir ++ "/yeet.json");
+        if (![File exists:manifest]) { return 0; }   // nothing to resolve
+
+        ProjectFile wf = [ProjectFile load:manifest];
+        DataTree deps  = [wf deps];
+        Array keys = [deps keys];
+
+        Int failed = 0;
+        repeat [keys count] as i {
+            String depNs = [keys at:i];
+            DataTree? spec = [deps childKey:depNs];
+            String src   = [?[?spec childKey:"source"]  stringValue] ?? "";
+            String rf    = [?[?spec childKey:"ref"]     stringValue] ?? "";
+            String range = [?[?spec childKey:"version"] stringValue] ?? "";
+            Int rc = [CmdWad ensureDep:depNs source:src version:range ref:rf requiredBy:ownerNs
+                             projRoot:projRoot lock:lf state:st];
+            if (rc != 0) { failed = failed + 1; }
+        }
+        return failed > 0 ? 1 : 0;
+    }
+
+    // The ref-only form (no range).
+    + (Int) ensureDep:(String)ns source:(String)src ref:(String)ref requiredBy:(String)requirer
+            projRoot:(String)projRoot lock:(LockFile)lf state:(WadResolver)st {
+        return [CmdWad ensureDep:ns source:src version:"" ref:ref requiredBy:requirer
+                        projRoot:projRoot lock:lf state:st];
+    }
+
+    // Ensure one dependency is present + recorded, then recurse into it.
+    //   • cycle detection: ns already on the active path → error with the path
+    //   • one-version-per-namespace (M10/M11): a second source for an existing
+    //     namespace is an irreconcilable conflict (error); a constraint the
+    //     vendored version doesn't satisfy re-resolves the wad to the highest
+    //     published version satisfying every requirer's constraint, or fails
+    //     naming them all; a non-version ref (a branch, a commit) that differs
+    //     from the locked one is kept as locked, with a warning
+    //   • a hand-placed vendor/local wad satisfies the dep in source-merge mode:
+    //     it is not fetched and not lock-tracked, but its own remote deps are
+    //     still vendored
+    + (Int) ensureDep:(String)ns source:(String)src version:(String)range ref:(String)ref
+           requiredBy:(String)requirer projRoot:(String)projRoot lock:(LockFile)lf state:(WadResolver)st {
+        ConsoleStream out = [Console stdout];
+        // Cycle: ns is already being resolved further up the stack.
+        if ([st onPath:ns]) {
+            [out writeAll:@["  ✗ dependency cycle detected: ", [st trailWith:ns], "\n"]];
+            return 1;
+        }
+
+        String remoteDir = [CmdWad remoteDir:ns under:projRoot];
+        String localDir  = [CmdWad localDir:ns under:projRoot];
+        Bool   isLocal   = [OS isDirectory:localDir];
+        String constraint = [range length] > 0 ? range : ref;
+
+        if (!isLocal && ![OS isDirectory:remoteDir]) {
+            // Not present — fetch it into the closure.
+            // ADV-§6 High (lock verify-before-use): consult the lock BEFORE fetching.
+            String lockedSrc    = [lf sourceFor:ns];
+            String lockedCommit = [lf commitFor:ns];
+            String lockedSha    = [lf sha256For:ns];
+            // Refuse a source that disagrees with the lock (even on a fresh clone,
+            // before the slot exists) — a transitive dep can't redirect a locked ns.
+            if ([lockedSrc length] > 0 && [src length] > 0 && lockedSrc != src) {
+                [out writeAll:@["  ✗ ", ns, ": source disagrees with yeet.lock —\n"]];
+                [out writeAll:@["       locked:    ", lockedSrc, "\n"]];
+                [out writeAll:@["       requested: ", src, " (by ", requirer, ")\n"]];
+                return 1;
+            }
+            // Pin to the locked commit when there is one, so a mutable tag can't
+            // substitute different code; otherwise use the declared ref/range.
+            String fetchRef   = [lockedCommit length] > 0 ? lockedCommit : ref;
+            String fetchRange = [lockedCommit length] > 0 ? "" : range;
+            WadInfo info = [CmdWad fetch:src ref:fetchRef range:fetchRange projRoot:projRoot];
+            if (!info.ok) {
+                [out writeAll:@["  ✗ ", ns, ": ", info.error, "\n"]];
+                return 1;
+            }
+            if (info.ns != ns) {
+                [out writeAll:@["  ✗ ", ns, ": the wad at ", src, " declares namespace '", info.ns,
+                                "' in its yeet.json (a dependency is keyed by the wad's root namespace, M4)\n"]];
+                [Fetcher removeTree:[CmdWad remoteDir:info.ns under:projRoot]];
+                return 1;
+            }
+            // Verify the fetched content hash against the lock before trusting it.
+            if ([lockedSha length] > 0 && info.sha256 != lockedSha) {
+                [out writeAll:@["  ✗ ", ns, ": content hash does not match yeet.lock (integrity check failed)\n"]];
+                [out writeAll:@["       locked:   ", lockedSha, "\n"]];
+                [out writeAll:@["       fetched:  ", info.sha256, "\n"]];
+                [Fetcher removeTree:[CmdWad remoteDir:info.ns under:projRoot]];
+                return 1;
+            }
+            Package pkg = [Package initWithNs:info.ns source:src ref:ref];
+            pkg.range   = range;
+            pkg.version = info.version;
+            pkg.commit  = info.commit;
+            pkg.sha256  = info.sha256;
+            [lf addPackage:pkg path:[pkg remoteRelPath]];
+            [out writeAll:@["  ✓ loaded ", [pkg display], "  (required by ", requirer, ")\n"]];
+        } else if (!isLocal) {
+            // Already present (remote) — reconcile to one version per namespace.
+            String lockedSrc = [lf sourceFor:ns];
+            if ([lockedSrc length] > 0 && [src length] > 0 && lockedSrc != src) {
+                [out writeAll:@["  ✗ ", ns, ": required from two different sources —\n"]];
+                [out writeAll:@["       locked:    ", lockedSrc, "\n"]];
+                [out writeAll:@["       requested: ", src, " (by ", requirer, ")\n"]];
+                [out writeLine:"     one version per namespace per project — resolve the conflict."];
+                return 1;
+            }
+            Int rc = [CmdWad reconcile:ns constraint:constraint requiredBy:requirer
+                              source:([src length] > 0 ? src : lockedSrc) projRoot:projRoot lock:lf state:st];
+            if (rc != 0) { return rc; }
+        }
+
+        // Record the requirer edge, with what it asked for (lock tracks remote wads only).
+        if (!isLocal) { [lf addRequirer:ns by:requirer constraint:constraint]; }
+
+        // Recurse into ns exactly once per load operation (again after a re-fetch).
+        if ([st seen:ns]) { return 0; }
+        [st markSeen:ns];
+        [st pushPath:ns];
+        String ownerDir = isLocal ? localDir : remoteDir;
+        Int rc = [CmdWad recurseDeps:ns dir:ownerDir projRoot:projRoot lock:lf state:st];
+        [st popPath];
+        return rc;
+    }
+
+    // A wad is vendored and locked; a requirer asks for `constraint` (M11):
+    //   • "" or satisfied by the locked version → nothing to do
+    //   • a range, or a vX.Y.Z tag, the locked version doesn't satisfy → pick
+    //     the highest published version satisfying every requirer's constraint
+    //     plus this one, re-fetch at it, update the lock; none → hard error
+    //   • another kind of ref (a branch, a commit) → kept as locked, warned
+    + (Int) reconcile:(String)ns constraint:(String)constraint requiredBy:(String)requirer
+               source:(String)src projRoot:(String)projRoot lock:(LockFile)lf state:(WadResolver)st {
+        ConsoleStream out = [Console stdout];
+        if ([constraint length] == 0) { return 0; }
+        String locked = [lf versionFor:ns];
+        Bool asRange = [Version isRange:constraint] || ([constraint startsWith:"v"] && [Version isVersion:constraint]);
+        if (!asRange) {
+            String lockedRef = [lf refFor:ns];
+            if ([lockedRef length] > 0 && lockedRef != constraint) {
+                [out writeAll:@["  ! ", ns, ": ", requirer, " asks for ref '", constraint,
+                                   "' but '", lockedRef, "' is already locked — keeping the locked version.\n"]];
+            }
+            return 0;
+        }
+        if ([locked length] > 0 && [Version version:locked satisfies:constraint]) { return 0; }
+
+        // Every constraint on this namespace, this one included.
+        Array wants = [lf constraintsFor:ns];
+        [wants append:constraint];
+        if ([src length] == 0) {
+            [out writeAll:@["  ✗ ", ns, ": ", requirer, " wants ", constraint, " but ",
+                            ([locked length] > 0 ? locked : "the vendored version"),
+                            " is locked, and no source is known to re-fetch it from\n"]];
+            return 1;
+        }
+        [out writeAll:@["  … ", ns, ": ", requirer, " wants ", constraint, "; ",
+                        ([locked length] > 0 ? locked : "the vendored version"), " doesn't satisfy it — re-resolving\n"]];
+        WadInfo info = [CmdWad fetch:src ref:"" ranges:wants projRoot:projRoot];
+        if (!info.ok) {
+            // Structured conflict (C01.1): name every requirer and its ask, carry it
+            // out on the resolver state, and render the same prose we always printed.
+            WadConflict c = [WadConflict kind:"Unsatisfiable" namespace:ns];
+            Array who = [lf requirersOf:ns];
+            repeat [who count] as ri {
+                String r = [who at:ri];
+                [c addRequirer:r constraint:[lf constraintFor:ns by:r] source:""];
+            }
+            [c addRequirer:requirer constraint:constraint source:src];
+            [c setDetail:"fetch_error" to:info.error];
+            c.remedy = "loosen a constraint, or publish the incompatible major under its own namespace (M12)";
+            st.conflict = c;
+            [out writeLines:[c humanLines]];
+            return 1;
+        }
+        Package pkg = [Package initWithNs:info.ns source:src ref:""];   // checked out at a tag, not a pinned ref
+        pkg.range   = constraint;
+        pkg.version = info.version;
+        pkg.commit  = info.commit;
+        pkg.sha256  = info.sha256;
+        [lf addPackage:pkg path:[pkg remoteRelPath]];       // requiredBy is preserved
+        [out writeAll:@["  ✓ re-resolved ", [pkg display], "\n"]];
+        [st unmarkSeen:ns];                                  // its dependencies may have changed
+        return 0;
+    }
+
+    // ── load ──────────────────────────────────────────────────────────────────
+    + (Int) load:(Args)args {
+        ConsoleStream out = [Console stdout];
+        String projFile = [Project findFile];
+        if ([projFile length] == 0) {
+            [out writeLine:"  Error: no yeet.json found. Run 'yeet init' first."];
+            return 1;
+        }
+        String projRoot = [File dirname:projFile];
+
+        if ([args count] <= 2) {
+            return [CmdWad loadAll:projRoot projFile:projFile];
+        }
+        String url = [args at:2];
+        String want = [args count] > 3 ? [args at:3] : "";
+        // The third argument is a range (^1.2, ~0.4.1, 1.0.0, 1.2) or an exact
+        // ref (a tag, branch or commit); a tag written vX.Y.Z is a ref.
+        String range = ([Version isRange:want] && ![want startsWith:"v"]) ? want : "";
+        String ref   = [range length] > 0 ? "" : want;
+        return [CmdWad loadOne:url ref:ref range:range projRoot:projRoot projFile:projFile json:[args flag:"--json"]];
+    }
+
+    + (Int) loadOne:(String)url ref:(String)ref projRoot:(String)projRoot projFile:(String)projFile {
+        return [CmdWad loadOne:url ref:ref range:"" projRoot:projRoot projFile:projFile json:false];
+    }
+
+    + (Int) loadOne:(String)url ref:(String)ref range:(String)range projRoot:(String)projRoot projFile:(String)projFile json:(Bool)json {
+        ConsoleStream out = [Console stdout];
+        WadInfo info = [CmdWad fetch:url ref:ref range:range projRoot:projRoot];
+        if (!info.ok) {
+            [out writeAll:@["  Error: ", info.error, "\n"]];
+            return 1;
+        }
+        String lockPath = [Project lockFile:projFile];
+        Package pkg = [Package initWithNs:info.ns source:url ref:ref];
+        pkg.range   = range;
+        pkg.version = info.version;
+        pkg.commit  = info.commit;
+        pkg.sha256  = info.sha256;
+
+        // The explicitly-loaded wad is a DIRECT dependency: record it in
+        // yeet.json (only direct deps live there) and tag it <root> in the lock.
+        ProjectFile pf = [ProjectFile load:projFile];
+        [pf addDep:info.ns source:url version:range ref:ref];
+        [pf save];
+
+        LockFile lf = [LockFile loadOrCreate:lockPath];
+        [lf addPackage:pkg path:[pkg remoteRelPath]];
+        [lf addRequirer:info.ns by:[LockFile rootRequirer] constraint:[pkg constraint]];
+
+        [out writeAll:@["  ✓ loaded ", [pkg display], "\n"]];
+        [out writeAll:@["     slot:   ", [pkg remoteRelPath], "\n"]];
+        [out writeAll:@["     commit: ", info.commit, "\n"]];
+        [out writeAll:@["     sha256: ", info.sha256, "\n"]];
+
+        // Say what was just trusted (adversarial audit 2026-11-22 §5). The lock pins
+        // the commit and the content hash from here on, but on THIS fetch there was
+        // nothing to verify against: trust-on-first-use, no signature, no publisher
+        // identity. And a wad with an extern/ tree is C++ compiled into the program —
+        // the contract tools check its shape, not its intent.
+        String remoteDir = [CmdWad remoteDir:info.ns under:projRoot];
+        [out writeAll:@["     trust:  first use — pinned to this commit and hash from now on; ",
+                        "nothing verified the source itself (no signatures yet)\n"]];
+        if ([OS isDirectory:(remoteDir ++ "/extern")]) {
+            [out writeAll:@["     native: this wad ships C++ (extern/) that is compiled into your binary ",
+                            "and runs with your program's full privilege — review it as you would any dependency's source\n"]];
+        }
+
+        // Vendor its transitive closure into this project (flat, M10).
+        WadResolver st = [WadResolver init];
+        Int rc = [CmdWad resolveClosureOf:info.ns projRoot:projRoot lock:lf state:st];
+        if (rc != 0 && json) {
+            WadConflict? cf = st.conflict;
+            String cj = [?cf json] ?? "";
+            if ([cj length] > 0) { [out writeLine:cj]; }
+        }
+        [lf save];
+        return rc;
+    }
+
+    + (Int) loadAll:(String)projRoot projFile:(String)projFile {
+        ConsoleStream out = [Console stdout];
+        ProjectFile pf  = [ProjectFile load:projFile];
+        DataTree    deps = [pf deps];
+        Array keys = [deps keys];
+        if ([keys count] == 0) {
+            [out writeLine:"  No wad dependencies declared (yeet.json wad.dependencies)."];
+            return 0;
+        }
+        String lockPath = [Project lockFile:projFile];
+        LockFile lf = [LockFile loadOrCreate:lockPath];
+
+        // One resolver (state) shared across all direct deps, so a shared
+        // transitive dep is fetched and recursed into exactly once.
+        WadResolver st = [WadResolver init];
+
+        Int failed = 0;
+        repeat [keys count] as i {
+            String ns = [keys at:i];
+            DataTree? spec = [deps childKey:ns];
+            String src   = [?[?spec childKey:"source"]  stringValue] ?? "";
+            String rf    = [?[?spec childKey:"ref"]     stringValue] ?? "";
+            String range = [?[?spec childKey:"version"] stringValue] ?? "";
+            // A declared dependency is a direct (<root>) requirement.
+            Int rc = [CmdWad ensureDep:ns source:src version:range ref:rf requiredBy:[LockFile rootRequirer]
+                             projRoot:projRoot lock:lf state:st];
+            if (rc != 0) { failed = failed + 1; }
+        }
+        // ADV-§6 High: never persist a lock produced by a failed resolution — a
+        // partial or source-mismatched tree must not become the recorded state.
+        if (failed == 0) { [lf save]; }
+        return failed > 0 ? 1 : 0;
+    }
+
+    // ── Core fetch: stage → pick version → validate → collision → hash → move ─
+    // Returns a WadInfo carrying ns/version/commit/sha256 on success, else an
+    // error. On any failure the staging dir is removed and nothing is recorded.
+    // `ref` checks out an exact ref; `range` (when non-empty) picks the highest
+    // published version (vX.Y.Z tag) satisfying it (M11). Both empty: HEAD of
+    // the default branch.
+    + (WadInfo) fetch:(String)url ref:(String)ref projRoot:(String)projRoot {
+        return [CmdWad fetch:url ref:ref range:"" projRoot:projRoot];
+    }
+
+    + (WadInfo) fetch:(String)url ref:(String)ref range:(String)range projRoot:(String)projRoot {
+        Array ranges = [Array initWithType:String];
+        if ([range length] > 0) { [ranges append:range]; }
+        return [CmdWad fetch:url ref:ref ranges:ranges projRoot:projRoot];
+    }
+
+    // `ranges`: every constraint the version must satisfy (empty = none).
+    + (WadInfo) fetch:(String)url ref:(String)ref ranges:(Array)ranges projRoot:(String)projRoot {
+        ConsoleStream out = [Console stdout];
+        String staging = (projRoot ++ "/vendor/.staging");
+        [Fetcher mkdirParents:(projRoot ++ "/vendor")];
+        [Fetcher removeTree:staging];
+
+        [out writeAll:@["  fetching ", url, " ...\n"]];
+        if ([ref length] > 0) { [out writeAll:@["    ref: ", ref, "\n"]]; }
+        Int rc = [Fetcher clone:url ref:ref into:staging];
+        if (rc != 0) {
+            [Fetcher removeTree:staging];
+            return [WadInfo failure:$"git clone failed for {url}"];
+        }
+
+        // A version range: the highest published version satisfying every constraint.
+        String chosen = "";
+        if ([ranges count] > 0) {
+            Array published = [Version versionsOfTags:[Fetcher tags:staging]];
+            chosen = [Version highestOf:published satisfyingAll:ranges];
+            if ([chosen length] == 0) {
+                String tags = "";
+                [published forEach:@(String)v with:<tags> do:{
+                    String sep = [tags length] > 0 ? ", " : "";
+                    tags = (tags ++ (sep ++ v));
+                }];
+                String wanted = "";
+                [ranges forEach:@(String)r with:<wanted> do:{
+                    String sep = [wanted length] > 0 ? ", " : "";
+                    wanted = (wanted ++ (sep ++ r));
+                }];
+                [Fetcher removeTree:staging];
+                return [WadInfo failure:$"no published version of {url} satisfies {wanted}; its vX.Y.Z tags: {([tags length] > 0 ? tags : "(none)")}"];
+            }
+            [out writeAll:@["    version: ", chosen, "\n"]];
+            rc = [Fetcher checkout:staging ref:("v" ++ chosen)];
+            if (rc != 0) {
+                [Fetcher removeTree:staging];
+                return [WadInfo failure:$"git checkout of tag v{chosen} failed for {url}"];
+            }
+        }
+
+        WadInfo info = [Validator validate:staging];
+        if (!info.ok) {
+            [Fetcher removeTree:staging];
+            return info;
+        }
+        if ([chosen length] > 0) {
+            if (info.version != chosen) {
+                [out writeAll:@["    note: tag v", chosen, " declares version ", info.version, " in its yeet.json\n"]];
+            }
+            info.version = chosen;
+        }
+
+        String remoteDir = [CmdWad remoteDir:info.ns under:projRoot];
+        String localDir  = [CmdWad localDir:info.ns under:projRoot];
+
+        // Collision: same namespace must not already be a local wad.
+        if ([OS isDirectory:localDir]) {
+            [Fetcher removeTree:staging];
+            return [WadInfo failure:$"'{info.ns}' already exists under vendor/local — resolve the collision first"];
+        }
+
+        // Trust-on-first-use: if remote already holds this namespace from a
+        // different source, refuse rather than clobber.
+        if ([OS isDirectory:remoteDir]) {
+            String lockPath = (projRoot ++ "/yeet.lock");
+            LockFile existing = [LockFile loadOrCreate:lockPath];
+            String prevSrc = [?[[existing nodeFor:info.ns] childKey:"source"] stringValue] ?? "";
+            if ([prevSrc length] > 0 && prevSrc != url) {
+                [Fetcher removeTree:staging];
+                return [WadInfo failure:$"'{info.ns}' already vendored from a different source ({prevSrc})"];
+            }
+        }
+
+        info.commit = [Fetcher resolveCommit:staging];
+        info.sha256 = [Fetcher contentHash:staging];
+        [Fetcher stripGit:staging];
+
+        // Atomic move into the flat slot.
+        [Fetcher mkdirParents:[File dirname:remoteDir]];
+        [Fetcher removeTree:remoteDir];
+        Int mv = [Fetcher move:staging to:remoteDir];
+        if (mv != 0) {
+            [Fetcher removeTree:staging];
+            return [WadInfo failure:$"could not move staged wad into {remoteDir}"];
+        }
+        return info;
+    }
+
+    // ── unload ──────────────────────────────────────────────────────────────
+    // Drop the <root> (direct) edge for `ns`, then garbage-collect every wad in
+    // the closure that has become an orphan (no remaining requirers). A wad that
+    // is still required transitively by another present wad is intentionally
+    // left in place.
+    + (Int) unload:(Args)args {
+        ConsoleStream out = [Console stdout];
+        if ([args count] < 3) {
+            [out writeLine:"  Usage: yeet wad unload <namespace>"];
+            return 1;
+        }
+        String ns = [args at:2];
+        String projFile = [Project findFile];
+        if ([projFile length] == 0) {
+            [out writeLine:"  Error: no yeet.json found."];
+            return 1;
+        }
+        String projRoot = [File dirname:projFile];
+        String remoteDir = [CmdWad remoteDir:ns under:projRoot];
+
+        ProjectFile pf = [ProjectFile load:projFile];
+        if (![pf hasDep:ns] && ![OS isDirectory:remoteDir]) {
+            [out writeAll:@["  Error: '", ns, "' is not a managed dependency.\n"]];
+            return 1;
+        }
+        if ([pf hasDep:ns]) {
+            [pf removeDep:ns];
+            [pf save];
+        }
+
+        LockFile lf = [LockFile loadOrCreate:[Project lockFile:projFile]];
+        // Migrate a legacy entry into the GC model, then drop its direct edge.
+        [lf ensureRequiredBy:ns];
+        [lf removeRequirer:ns by:[LockFile rootRequirer]];
+        [CmdWad collectOrphans:lf projRoot:projRoot];
+        [lf save];
+
+        if ([lf hasNamespace:ns]) {
+            [out writeAll:@["  ✓ unloaded ", ns, " (still required transitively — kept on disk)\n"]];
+        } else {
+            [out writeAll:@["  ✓ unloaded ", ns, "\n"]];
+        }
+        return 0;
+    }
+
+    // Repeatedly drop orphaned lock entries (requiredBy present and empty),
+    // removing each wad's vendor/remote slot and releasing its own requirer edges
+    // so the collection cascades. Bounded pass count avoids any unbounded loop;
+    // each productive pass removes at least one entry.
+    + (void) collectOrphans:(LockFile)lf projRoot:(String)projRoot {
+        ConsoleStream out = [Console stdout];
+        Bool changed = true;
+        repeat 256 as pass {
+            if (changed) {
+                changed = false;
+                Array names = [lf namespaces];
+                repeat [names count] as i {
+                    String ns = [names at:i];
+                    if ([lf requirerCount:ns] == 0) {
+                        String dir = [CmdWad remoteDir:ns under:projRoot];
+                        // Release this wad's edges on its own deps BEFORE deleting.
+                        String manifest = (dir ++ "/yeet.json");
+                        if ([File exists:manifest]) {
+                            ProjectFile wf = [ProjectFile load:manifest];
+                            DataTree wdeps = [wf deps];
+                            Array dkeys = [wdeps keys];
+                            repeat [dkeys count] as j {
+                                [lf removeRequirer:[dkeys at:j] by:ns];
+                            }
+                        }
+                        [Fetcher removeTree:dir];
+                        [lf removeByNamespace:ns];
+                        [out writeAll:@["  ✓ removed orphaned wad ", ns, "\n"]];
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // ── bake ──────────────────────────────────────────────────────────────────
+    + (Int) bake:(Args)args {
+        ConsoleStream out = [Console stdout];
+        if ([args count] < 3) {
+            [out writeLine:"  Usage: yeet wad bake <namespace>"];
+            return 1;
+        }
+        String ns = [args at:2];
+        String projFile = [Project findFile];
+        if ([projFile length] == 0) {
+            [out writeLine:"  Error: no yeet.json found."];
+            return 1;
+        }
+        String projRoot = [File dirname:projFile];
+        String remoteDir = [CmdWad remoteDir:ns under:projRoot];
+        String localDir  = [CmdWad localDir:ns under:projRoot];
+
+        if (![OS isDirectory:remoteDir]) {
+            [out writeAll:@["  Error: '", ns, "' is not materialised under vendor/remote.\n"]];
+            [out writeLine:"  Run 'yeet wad load' first."];
+            return 1;
+        }
+
+        // Verify against the lock before freezing — never bake tampered bytes.
+        LockFile lf = [LockFile loadOrCreate:[Project lockFile:projFile]];
+        String expected = [lf sha256For:ns];
+        if ([expected length] == 0) {
+            [out writeAll:@["  Error: no lock entry for '", ns, "' — cannot verify before baking.\n"]];
+            return 1;
+        }
+        String actual = [Fetcher contentHash:remoteDir];
+        if (expected != actual) {
+            [out writeAll:@["  Error: hash mismatch for '", ns, "' — refusing to bake possibly-tampered wad.\n"]];
+            [WadGuard refetchHint:ns];
+            return 1;
+        }
+
+        if ([OS isDirectory:localDir]) {
+            [out writeAll:@["  Error: vendor/local already holds '", ns, "' — resolve the collision first.\n"]];
+            return 1;
+        }
+
+        [Fetcher mkdirParents:[File dirname:localDir]];
+        Int mv = [Fetcher move:remoteDir to:localDir];
+        if (mv != 0) {
+            [out writeAll:@["  Error: could not move '", ns, "' into vendor/local.\n"]];
+            return 1;
+        }
+
+        // The wad is now developer-owned (source-merge). Drop its own lock entry
+        // and direct declaration. Its transitive deps stay remote/locked — the
+        // now-local wad still imports them — so their requirer edges are left
+        // intact (the baked wad's namespace simply no longer has a lock entry).
+        ProjectFile pf = [ProjectFile load:projFile];
+        [pf removeDep:ns];
+        [pf save];
+        [lf removeByNamespace:ns];
+        [lf save];
+
+        [out writeAll:@["  ✓ baked ", ns, " → vendor/local (now developer-owned)\n"]];
+        return 0;
+    }
+
+    // ── list ──────────────────────────────────────────────────────────────────
+    + (Int) list:(Args)args {
+        ConsoleStream out = [Console stdout];
+        String projFile = [Project findFile];
+        if ([projFile length] == 0) {
+            [out writeLine:"  Error: no yeet.json found."];
+            return 1;
+        }
+        String projRoot = [File dirname:projFile];
+
+        [out writeLines:@["", "  Managed wads (vendor/remote)", ""]];
+        LockFile lf = [LockFile loadOrCreate:[Project lockFile:projFile]];
+        DataTree pkgs = [lf packages];
+        Array keys = [pkgs keys];
+        if ([keys count] == 0) {
+            [out writeLine:"    (none)"];
+        } else {
+            [keys forEach:@(String)ns with:<pkgs, projRoot, lf> do:{
+                ConsoleStream out = [Console stdout];
+                DataTree? n = [pkgs childKey:ns];
+                String src     = [?[?n childKey:"source"]  stringValue] ?? "?";
+                String commit  = [?[?n childKey:"commit"]  stringValue] ?? "";
+                String version = [?[?n childKey:"version"] stringValue] ?? "";
+                Bool present  = [OS isDirectory:[CmdWad remoteDir:ns under:projRoot]];
+                String mark   = present ? "✓" : "✗";
+                String shortc = [commit length] >= 7 ? [commit substring:0 length:7] : commit;
+                Bool direct = false;
+                if ([?n hasKey:"requiredBy"] ?? false) {
+                    DataTree? rb = [?n childKey:"requiredBy"];
+                    direct = [?rb hasKey:"<root>"] ?? false;
+                }
+                String kind = direct ? "direct" : "transitive";
+                String ver = [version length] > 0 ? ("@" ++ version) : "";
+                [out writeAll:@["    ", mark, "  ", ns, ver, "  (", shortc, ")  [", kind, "]\n"]];
+                [out writeAll:@["       ", src, "\n"]];
+                String who = [lf describeRequirersOf:ns];
+                if ([who length] > 0) { [out writeAll:@[who]]; }
+            }];
+        }
+
+        [out writeLines:@["", "  Local wads (vendor/local)", ""]];
+        Array local = [WadGuard namespacesUnder:(projRoot ++ "/vendor/local")];
+        if ([local count] == 0) {
+            [out writeLine:"    (none)"];
+        } else {
+            [local forEach:@(String)ns do:{
+                ConsoleStream out = [Console stdout];
+                [out writeAll:@["    •  ", ns, "\n"]];
+            }];
+        }
+        [out writeLine:""];
+        return 0;
+    }
+}

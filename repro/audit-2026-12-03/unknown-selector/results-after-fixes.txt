@@ -1,0 +1,40 @@
+##### user_class.yeet: [c bumpTwice];
+--- yeet check
+  ✖  'Counter' has no method 'bumpTwice'
+  →  did you mean 'bump'?
+--- yeet build
+  ╭── compile error  user_class.yeet  line 8, col 9  ──╮
+  ✖  'Counter' has no method 'bumpTwice'
+  →  did you mean 'bump'?
+##### file.yeet: [f flushAndSync];
+--- yeet check
+  ✖  'File' has no method 'flushAndSync'
+  →  check the spelling, and the type of the receiver
+--- yeet build
+  ╭── compile error  file.yeet  line 7, col 9  ──╮
+  ✖  'File' has no method 'flushAndSync'
+  →  check the spelling, and the type of the receiver
+##### widget.yeet: [b setLable:"OK"];
+--- yeet check
+  ✖  'Button' has no method 'setLable:'
+  →  did you mean 'setLabel:' or 'setEnabled:' or 'setVisible:'?
+--- yeet build
+  ╭── compile error  widget.yeet  line 7, col 9  ──╮
+  ✖  'Button' has no method 'setLable:'
+  →  did you mean 'setLabel:' or 'setEnabled:' or 'setVisible:'?
+##### too_few_arguments.yeet: [b setTooltip];
+--- yeet check
+  ✖  'Button' has no method 'setTooltip'
+  →  'setTooltip:' takes 1 argument
+--- yeet build
+  ╭── compile error  too_few_arguments.yeet  line 6, col 9  ──╮
+  ✖  'Button' has no method 'setTooltip'
+  →  'setTooltip:' takes 1 argument
+##### too_many_arguments.yeet: [b markDirty:5];
+--- yeet check
+  ✖  'Button' has no method 'markDirty:'
+  →  did you mean 'markDirty'?
+--- yeet build
+  ╭── compile error  too_many_arguments.yeet  line 6, col 9  ──╮
+  ✖  'Button' has no method 'markDirty:'
+  →  did you mean 'markDirty'?

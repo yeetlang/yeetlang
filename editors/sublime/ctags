@@ -1,0 +1,15 @@
+--langdef=Yeet
+--map-Yeet=.yeet
+--map-Yeet=.yeeti
+
+; Type declarations
+--regex-Yeet=/^[ \t]*class[ \t]+([A-Za-z_][A-Za-z0-9_]*)/\1/c,class/
+--regex-Yeet=/^[ \t]*protocol[ \t]+([A-Za-z_][A-Za-z0-9_]*)/\1/p,protocol/
+--regex-Yeet=/^[ \t]*enum[ \t]+([A-Za-z_][A-Za-z0-9_]*)/\1/e,enum/
+--regex-Yeet=/^[ \t]*struct[ \t]+([A-Za-z_][A-Za-z0-9_]*)/\1/s,struct/
+
+; Methods with a return type:   - (Int) minWidth     + (Button) initWithLabel:
+--regex-Yeet=/^[ \t]*[-+][ \t]*\([A-Za-z_][A-Za-z0-9_]*\)[ \t]*([A-Za-z_][A-Za-z0-9_]*)/\1/m,method/
+
+; Methods without a return type:   - onClick:(UIEvent)event     - setText:
+--regex-Yeet=/^[ \t]*[-+][ \t]+([A-Za-z_][A-Za-z0-9_]*)/\1/m,method/

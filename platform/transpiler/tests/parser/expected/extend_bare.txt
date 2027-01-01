@@ -1,0 +1,13 @@
+Program imports=[] @L0:0
+  declarations:
+    ExtendDecl target='String' category='Checks' protocols=[] @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['isOctal'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L2:8
+          body:
+            ReturnStatement @L3:9
+              value: BoolLiteral value=True @L3:16
+        MethodDecl is_class_method=False selector_parts=['shout'] params=[] visibility='public' @L6:5
+          return_type: TypeAnnotation name='void' nullable=False is_do=False element_type='' @L6:8
+          body:
+            ReturnStatement value=None @L7:9

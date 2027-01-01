@@ -1,0 +1,99 @@
+// Collection covariance through protocols (for Array; Set and Map,
+// 1.0 readiness handoff L4). A collection of a class that conforms to a protocol converts,
+// by copy, to a collection of that protocol: at a declaration, an argument and a return.
+// A collection of a subclass does NOT convert to one of its base class; `check` refuses
+// that (tests/test_collection_covariance_l4.py), so it is not exercised here.
+
+protocol CovSpeaks {
+    - (String) speak
+}
+
+class CovDog <CovSpeaks> {
+    String name;
+    - initWithName:(String)n {
+        self.name = n;
+    }
+    - (String) speak {
+        return $"{self.name} says woof";
+    }
+}
+
+class CovCat <CovSpeaks> {
+    - (String) speak {
+        return "meow";
+    }
+}
+
+class CovKennel {
+    - (Int) loudSet:(Set#CovSpeaks)s {
+        return [s count];
+    }
+    - (String) firstOf:(Map#CovSpeaks)m key:(String)k {
+        CovSpeaks? a = [m get:k];
+        return [?a speak] ?? "none";
+    }
+    - (Set#CovSpeaks) setOf:(Set#CovDog)dogs {
+        return dogs;
+    }
+    - (Map#CovSpeaks) mapOf:(Map#CovDog)dogs {
+        return dogs;
+    }
+    - (Array#CovSpeaks) arrayOf:(Array#CovDog)dogs {
+        return dogs;
+    }
+}
+
+class CollectionCovarianceTests : YeetTest {
+
+    - (void) testArrayOfDogsIsAnArrayOfSpeakers {
+        Array#CovDog dogs = @[[CovDog initWithName:"rex"], [CovDog initWithName:"fido"]];
+        Array#CovSpeaks all = dogs;
+        [all append:[CovCat init]];
+        [self assert:([all count] == 3) message:"the copy takes a Cat"];
+        [self assert:([dogs count] == 2) message:"the Dog array is unchanged: the crossing copied it"];
+        [self assert:([[all at:0] speak] == "rex says woof") message:"elements keep their own behaviour"];
+        Array#CovSpeaks back = [[CovKennel init] arrayOf:dogs];
+        [self assert:([back count] == 2) message:"a return crossing converts too"];
+    }
+
+    - (void) testSetOfDogsIsASetOfSpeakers {
+        CovDog rex = [CovDog initWithName:"rex"];
+        Set#CovDog dogs = [Set initWithType:CovDog];
+        [dogs add:rex];
+        [dogs add:[CovDog initWithName:"fido"]];
+        Set#CovSpeaks all = dogs;
+        [self assert:([all count] == 2) message:"a declaration crossing copies every element"];
+        [self assert:[all contains:rex] message:"membership survives the copy (identity)"];
+        [all add:[CovCat init]];
+        [self assert:([all count] == 3) message:"the copy takes a Cat"];
+        [self assert:([dogs count] == 2) message:"the Dog set is unchanged"];
+        CovKennel k = [CovKennel init];
+        [self assert:([k loudSet:dogs] == 2) message:"an argument crossing converts"];
+        Set#CovSpeaks back = [k setOf:dogs];
+        [self assert:[back contains:rex] message:"a return crossing converts"];
+    }
+
+    - (void) testMapOfDogsIsAMapOfSpeakers {
+        Map#CovDog dogs = [Map initWithKeys:String withValues:CovDog];
+        [dogs set:"b" to:[CovDog initWithName:"rex"]];
+        [dogs set:"a" to:[CovDog initWithName:"fido"]];
+        Map#CovSpeaks all = dogs;
+        [self assert:([all count] == 2) message:"a declaration crossing copies every entry"];
+        Array#String ks = [all keys];
+        [self assert:([ks at:0] == "b" && [ks at:1] == "a") message:"insertion order is kept"];
+        [all set:"c" to:[CovCat init]];
+        [self assert:([all count] == 3) message:"the copy takes a Cat"];
+        [self assert:([dogs count] == 2) message:"the Dog map is unchanged"];
+        CovKennel k = [CovKennel init];
+        [self assert:([k firstOf:dogs key:"b"] == "rex says woof") message:"an argument crossing converts"];
+        Map#CovSpeaks back = [k mapOf:dogs];
+        [self assert:([k firstOf:back key:"a"] == "fido says woof") message:"a return crossing converts"];
+    }
+
+    - (void) testClosureBindingByProtocol {
+        Array#CovDog dogs = @[[CovDog initWithName:"rex"]];
+        Array#String said = [dogs map:@(CovSpeaks)s do:{ return [s speak]; }];
+        [self assert:([said count] == 1 && [said at:0] == "rex says woof")
+              message:"an element may be bound by a protocol its class conforms to"];
+    }
+}

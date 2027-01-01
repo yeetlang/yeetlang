@@ -1,0 +1,119 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.OS: OS;
+
+
+// ── ControlBusTests ────────────────────────────────────────────────────────────
+
+class ControlBusTests : YeetTest {
+
+    - (void) testBasicPublishSubscribe {
+        MutableString received = [MutableString init];
+
+        Subscription rReceived = [ControlBus subscribe:@(ControlBusPacket)msg with:<received> do:{
+            if (msg.key == "test.basic") {
+                [received setTo:msg.payload];
+            }
+        }];
+
+        [OS sleepMs:10];
+        [ControlBus publish:"test.basic" payload:"hello"];
+        [OS sleepMs:50];
+        [self assert:(([received toString]) == ("hello")) message:"received payload"];
+    }
+
+    - (void) testMultipleMessagesOnlyLatestCaptured {
+        MutableString last = [MutableString init];
+        Subscription rLast = [ControlBus subscribe:@(ControlBusPacket)msg with:<last> do:{
+            if (msg.key == "test.multi") {
+                [last setTo:msg.payload];
+            }
+        }];
+
+        [OS sleepMs:10];
+        [ControlBus publish:"test.multi" payload:"first"];
+        [OS sleepMs:20];
+        [ControlBus publish:"test.multi" payload:"second"];
+        [OS sleepMs:20];
+        [ControlBus publish:"test.multi" payload:"third"];
+        [OS sleepMs:50];
+        [self assert:(([last toString]) == ("third")) message:"last received"];
+    }
+
+    - (void) testKeyFilteringSubscriberIgnoresWrongKey {
+        MutableString filtered = [MutableString init];
+        Subscription rFiltered = [ControlBus subscribe:@(ControlBusPacket)msg with:<filtered> do:{
+            if (msg.key == "test.targeted") {
+                [filtered setTo:"TARGETED"];
+            }
+            if (msg.key == "test.other") {
+                [filtered setTo:"OTHER"];
+            }
+        }];
+
+        [OS sleepMs:10];
+        [ControlBus publish:"test.other" payload:"ignore"];
+        [OS sleepMs:30];
+        [self assert:(([filtered toString]) == ("OTHER")) message:"filtered — got other"];
+        [ControlBus publish:"test.targeted" payload:"match"];
+        [OS sleepMs:30];
+        [self assert:(([filtered toString]) == ("TARGETED")) message:"filtered — got targeted"];
+    }
+
+    - (void) testFanOutMultipleSubscribersReceiveSameMessage {
+        MutableString s1 = [MutableString init];
+        MutableString s2 = [MutableString init];
+
+        Subscription rS1 = [ControlBus subscribe:@(ControlBusPacket)msg with:<s1> do:{
+            if (msg.key == "test.fanout") {
+                [s1 setTo:msg.payload];
+            }
+        }];
+        Subscription rS2 = [ControlBus subscribe:@(ControlBusPacket)msg with:<s2> do:{
+            if (msg.key == "test.fanout") {
+                [s2 setTo:msg.payload];
+            }
+        }];
+
+        [OS sleepMs:10];
+        [ControlBus publish:"test.fanout" payload:"broadcast"];
+        [OS sleepMs:60];
+        [self assert:(([s1 toString]) == ("broadcast")) message:"fanout s1"];
+        [self assert:(([s2 toString]) == ("broadcast")) message:"fanout s2"];
+    }
+
+    - (void) testPayloadRoundTripNumericString {
+        MutableString numResult = [MutableString init];
+        Subscription rNum = [ControlBus subscribe:@(ControlBusPacket)msg with:<numResult> do:{
+            if (msg.key == "test.numeric") {
+                [numResult setTo:msg.payload];
+            }
+        }];
+        [OS sleepMs:10];
+        [ControlBus publish:"test.numeric" payload:[42 toString]];
+        [OS sleepMs:50];
+        [self assert:(([[numResult toString] toInt] ?? -1) == (42)) message:"numeric payload toInt"];
+    }
+
+    // Review : a handler that publishes the topic it handles recurses without end.
+    // The call-depth guard turns that into an exception the dispatch reports (once), not a
+    // stack overflow that kills the process; the bus keeps delivering afterwards.
+    - (void) testHandlerPublishingItsOwnTopicDoesNotKillTheProcess {
+        MutableString depth = [MutableString init];
+        Subscription loop = [ControlBus subscribe:@(ControlBusPacket)msg with:<depth> do:{
+            if (msg.key == "test.selfloop") {
+                [depth append:"x"];
+                [ControlBus publish:"test.selfloop" payload:""];
+            }
+        }];
+        [ControlBus publish:"test.selfloop" payload:""];
+        [self assert:(([[depth toString] length]) > 1) message:"the handler re-entered"];
+        [loop deactivate];
+
+        MutableString after = [MutableString init];
+        Subscription rAfter = [ControlBus subscribe:@(ControlBusPacket)msg with:<after> do:{
+            if (msg.key == "test.afterloop") { [after setTo:msg.payload]; }
+        }];
+        [ControlBus publish:"test.afterloop" payload:"still here"];
+        [self assert:(([after toString]) == ("still here")) message:"the bus still delivers"];
+    }
+}

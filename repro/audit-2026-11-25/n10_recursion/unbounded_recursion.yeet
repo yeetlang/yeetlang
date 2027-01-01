@@ -1,0 +1,8 @@
+class M {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        try { Int r = [self recurse:0]; [out writeLine:$"returned {r}"]; }
+        catch:(Exception)e { [out writeLine:$"caught: {e.message}"]; }
+    }
+    + (Int) recurse:(Int)n { return [self recurse:n + 1]; }
+}

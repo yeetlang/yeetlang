@@ -1,0 +1,24 @@
+class Node {
+    Int value;
+
+    private {
+        Int _secret;
+    }
+
+    protected {
+        Int _shared;
+    }
+
+    weak {
+        Node parent;
+    }
+
+    strong {
+        Node child;
+    }
+
+    computed Int doubled {
+        get { return value; }
+        set(v) { value = v; }
+    }
+}

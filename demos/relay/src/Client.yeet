@@ -1,0 +1,68 @@
+import Yeet.Net.Sockets: Socket;
+import Relay: Protocol;
+
+// Client — one simulated chat client in the same process, on the same loop (a connection to the
+// server over loopback). A normal client reads: its readable handler counts lines and bytes. A SLOW
+// client never registers a readable handler and never reads — its kernel buffers fill, then the
+// server's, and the server's next write to it is where the backpressure question is asked.
+class Client {
+    String name = "";
+    Int port = 0;
+    Bool slow = false;
+    Socket sock;
+    Int lines = 0;
+    Int bytes = 0;
+    String partial = "";
+    Bool up = false;
+
+    - initWithName:(String)n port:(Int)p slow:(Bool)s {
+        self.name = n;
+        self.port = p;
+        self.slow = s;
+    }
+
+    - (void) connect {
+        self.sock = [Socket connect:"127.0.0.1" port:self.port timeoutMs:500];
+        self.up = true;
+        [self.sock writeString:[Protocol join:self.name]];
+        if (self.slow) {
+            return;
+        }           // never reads: no handler, no readLine
+        Client me = self;
+        [self.sock onReadable:@(Bytes)data with:<me> do:{
+            [me took:[data toString]];
+        }];
+        [self.sock onClose:@with:<me> do:{
+            [me dropped];
+        }];
+    }
+
+    - (void) took:(String)chunk {
+        Array#String parts = [Protocol linesFrom:chunk buffer:self.partial];
+        self.partial = [parts at:0];
+        self.lines = self.lines + [parts count] - 1;
+        self.bytes = self.bytes + [chunk length];
+    }
+
+    - (void) dropped {
+        self.up = false;
+    }
+
+    - (void) say:(String)text {
+        if (!self.up) {
+            return;
+        }
+        [self.sock writeString:[Protocol say:text]];
+    }
+
+    - (void) disconnect {
+        if (self.up) {
+            [self.sock close];
+            self.up = false;
+        }
+    }
+
+    - (Bool) isUp {
+        return self.up;
+    }
+}

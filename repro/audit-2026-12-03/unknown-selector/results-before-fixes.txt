@@ -1,0 +1,35 @@
+##### user_class.yeet: [c bumpTwice];
+--- yeet check
+  ✓ user_class.yeet — OK (2 declarations)
+--- yeet build
+  ╭── compile error  repro/audit-2026-12-03/unknown-selector/user_class.yeet  line 8  ──╮
+  ✖  'using std::__shared_ptr_access<Main::Counter, __gnu_cxx::_S_atomic, false, false>::element_type = class Main::Counter' has no member named 'bumpTwice'
+  →  'bumpTwice' is not a method or property on this type. Check the spelling or the receiver type.
+##### file.yeet: [f flushAndSync];
+--- yeet check
+  ✓ file.yeet — OK (1 declaration)
+--- yeet build
+  ╭── compile error  repro/audit-2026-12-03/unknown-selector/file.yeet  line 7  ──╮
+  ✖  'using std::__shared_ptr_access<File, __gnu_cxx::_S_atomic, false, false>::element_type = class File' has no member named 'flushAndSync'
+  →  'flushAndSync' is not a method or property on this type. Check the spelling or the receiver type.
+##### widget.yeet: [b setLable:"OK"];
+--- yeet check
+  ✓ widget.yeet — OK (1 declaration)
+--- yeet build
+  ╭── compile error  repro/audit-2026-12-03/unknown-selector/widget.yeet  line 7  ──╮
+  ✖  'using std::__shared_ptr_access<Button, __gnu_cxx::_S_atomic, false, false>::element_type = class Button' has no member named 'setLable'; did you mean 'setLabel'?
+  →  'setLable' is not a method or property on this type. Check the spelling or the receiver type.
+##### too_few_arguments.yeet: [b setTooltip];
+--- yeet check
+Traceback (most recent call last):
+IndexError: Replacement index 0 out of range for positional args tuple
+--- yeet build
+Traceback (most recent call last):
+IndexError: Replacement index 0 out of range for positional args tuple
+##### too_many_arguments.yeet: [b markDirty:5];
+--- yeet check
+  ✓ too_many_arguments.yeet — OK (1 declaration)
+--- yeet build
+  ╭── compile error  repro/audit-2026-12-03/unknown-selector/too_many_arguments.yeet  line 6  ──╮
+  ✖  no matching function for call to 'Button::markDirty(Int)'
+  →  Argument types don't match what 'Button::markDirty(Int)' expects. Check the types being passed.

@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later WITH Yeet-Runtime-Library-Exception-1.0
+// Part of the Yeet Runtime Library: GPLv3 with the Yeet Runtime Library Exception
+// (LICENSE.RUNTIME-EXCEPTION at the repository root). A program built with Yeet may
+// include this code and be distributed under terms of its author's choice.
+// ModalOverlay — a confirm/alert dialog as a capturing overlay.
+//
+// The first INPUT-CAPTURING overlay: it
+// draws a scrim over the whole window plus a centered panel with a message and
+// OK/Cancel buttons, blocks input to the widgets below, and dismisses itself when
+// a button is clicked (or Esc/Enter) — which detaches it and lets OverlayStack
+// promote the next queued modal. It is the piece that makes the modal queue flow:
+//
+//   ModalOverlay m = [ModalOverlay initWithMessage:"Delete file?"];
+//   [window attach:m];     // if another modal is up, this stands in line
+//   // … m.choice is 1 (OK) or 0 (Cancel) once dismissed; the app reads it, or
+//   //    wires a continuation, in m's onDismiss.
+//
+// It implements the Overlay protocol's input hooks: capturesInput → true, onClick/
+// onKey → handle the buttons and mark done, wantsDismiss → done. (`Overlay` is the
+// native, user-subclassable UI base; see the overlay header.)
+//
+// HOST NOTE: overriding the C++ input virtuals (onClick/onKey/wantsDismiss) from a
+// Yeet subclass is newer ground than `render:` — the proven custom-element path
+// (RenderContextTests) only overrides `render:`. If the build reports the override
+// isn't dispatched, that's the mechanism to validate (same `self as the subclass`
+// wiring as render:), not a logic bug here. Drawing uses confirmed RenderContext
+// primitives only.
+
+import Yeet.Graphics.UI: Overlay, RenderContext, UIEvent;
+
+class ModalOverlay <Overlay> {
+    String message;
+    String okLabel     = "OK";
+    String cancelLabel = "Cancel";
+
+    Int choice = 0 - 1;   // -1 pending, 0 = cancel, 1 = OK
+    Bool done  = false;
+
+    // Button rects in window-absolute coords, recorded during render for hit-test.
+    Int okX = 0;     Int okY = 0;     Int okW = 0;     Int okH = 0;
+    Int cancelX = 0; Int cancelY = 0; Int cancelW = 0; Int cancelH = 0;
+
+    // Layout
+    Int panelW = 360;
+    Int panelH = 160;
+    Int btnW   = 96;
+    Int btnH   = 34;
+    Int pad    = 20;
+    Int fs     = 14;
+
+    - initWithMessage:(String)m {
+        self.message = m;
+    }
+
+    // A modal blocks the widgets below it.
+    - (Bool) capturesInput { return true; }
+
+    // Dismissed once a choice is made — OverlayStack then detaches it and presents
+    // the next modal in the queue.
+    - (Bool) wantsDismiss { return self.done; }
+
+    - (void) render:(RenderContext)ctx {
+        Int w = [ctx width];
+        Int h = [ctx height];
+
+        // Scrim over the whole window.
+        [ctx fillRect:0 y:0 width:w height:h color:"#0000008c"];
+
+        // Centered panel.
+        Int px = (w - self.panelW) / 2;
+        Int py = (h - self.panelH) / 2;
+        [ctx fillRoundedRect:px y:py width:self.panelW height:self.panelH radius:10 color:"#2a2a2a"];
+        [ctx drawRoundedRect:px y:py width:self.panelW height:self.panelH radius:10 strokeWidth:1 color:"#454545"];
+        [ctx drawTextWrapped:self.message x:(px + self.pad) y:(py + self.pad + self.fs) maxWidth:(self.panelW - (self.pad * 2)) lineHeight:(self.fs + 6) size:self.fs color:"#f0f0f0"];
+
+        // Buttons, bottom-right: Cancel then OK.
+        Int by = py + self.panelH - self.pad - self.btnH;
+        self.okX = px + self.panelW - self.pad - self.btnW;
+        self.okY = by; self.okW = self.btnW; self.okH = self.btnH;
+        self.cancelX = self.okX - self.pad - self.btnW;
+        self.cancelY = by; self.cancelW = self.btnW; self.cancelH = self.btnH;
+
+        [ctx fillRoundedRect:self.cancelX y:self.cancelY width:self.cancelW height:self.cancelH radius:6 color:"#3a3a3a"];
+        [ctx drawText:self.cancelLabel x:(self.cancelX + 24) y:(self.cancelY + self.btnH / 2 + self.fs / 3) size:self.fs color:"#e0e0e0"];
+        [ctx fillRoundedRect:self.okX y:self.okY width:self.okW height:self.okH radius:6 color:"#3d6fb0"];
+        [ctx drawText:self.okLabel x:(self.okX + 36) y:(self.okY + self.btnH / 2 + self.fs / 3) size:self.fs color:"#ffffff"];
+    }
+
+    - (Bool) onClick:(UIEvent)e {
+        Int x = e.wx;
+        Int y = e.wy;
+        if (x >= self.okX && x < (self.okX + self.okW) && y >= self.okY && y < (self.okY + self.okH)) {
+            self.choice = 1; self.done = true;
+        }
+        if (x >= self.cancelX && x < (self.cancelX + self.cancelW) && y >= self.cancelY && y < (self.cancelY + self.cancelH)) {
+            self.choice = 0; self.done = true;
+        }
+        return true;   // a modal consumes all clicks, even outside the panel (scrim)
+    }
+
+    - (Bool) onKey:(UIEvent)e {
+        if (e.stringValue == "Escape") { self.choice = 0; self.done = true; }
+        if (e.stringValue == "Return") { self.choice = 1; self.done = true; }
+        return true;
+    }
+}

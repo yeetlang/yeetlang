@@ -1,0 +1,36 @@
+import YeetCoin: Difficulty;
+
+// Verifier — re-derives one block's hash from its header and checks the chain link and the
+// difficulty it was minted at. A tampered block THROWS; the audit Coordinator runs with
+// setFailFast: so the first bad block cancels the rest of the audit. Values only as fields.
+class Verifier : Invocation {
+    Int index = 0;
+    String prev = "";
+    String payload = "";
+    Int nonce = 0;
+    String hash = "";
+    Int zeros = 1;
+    Int nibble = 16;
+
+    - initWithIndex:(Int)i prev:(String)p payload:(String)pl nonce:(Int)n hash:(String)h zeros:(Int)z nibble:(Int)nb {
+        self.index = i;
+        self.prev = p;
+        self.payload = pl;
+        self.nonce = n;
+        self.hash = h;
+        self.zeros = z;
+        self.nibble = nb;
+        [self setLabel:$"block-{i}"];
+    }
+
+    - (String) run {
+        String h = [Difficulty hashOf:[Difficulty header:self.index prev:self.prev payload:self.payload nonce:self.nonce]];
+        if (h != self.hash) {
+            throw [Exception initWithMessage:$"block {self.index}: hash does not match its header"];
+        }
+        if (![Difficulty hash:h meetsZeros:self.zeros nibble:self.nibble]) {
+            throw [Exception initWithMessage:$"block {self.index}: hash does not meet its difficulty"];
+        }
+        return $"ok:{self.index}";
+    }
+}

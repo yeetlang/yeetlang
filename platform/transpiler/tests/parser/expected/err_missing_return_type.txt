@@ -1,0 +1,1 @@
+ParseError: method 'render' has no return type. Declare it explicitly — use '(void)' if it returns nothing (e.g. '- (void) render'), or name the type it returns. @ L2:5 [MINUS '-']

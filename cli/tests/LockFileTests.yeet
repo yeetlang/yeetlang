@@ -1,0 +1,81 @@
+// Tests for LockFile — the requiredBy bookkeeping that drives recursive
+// resolution and orphan collection. Pure in-memory; no git, no disk fetch.
+import Yeet.CLI: LockFile, Package;
+import Yeet.Foundation.OS: File;
+
+class LockFileTests : YeetTest {
+
+    // A guaranteed-empty lockfile at a fixed temp path (loadOrCreate would
+    // otherwise read a stale file from a prior run).
+    - (LockFile) _fresh {
+        String p = "/tmp/yeet_lftest.lock";
+        if ([File exists:p]) { [File delete:p]; }
+        return [LockFile loadOrCreate:p];
+    }
+
+    - (Package) _pkg:(String)ns source:(String)src {
+        Package p = [Package initWithNs:ns source:src ref:""];
+        p.version = "1.0.0";
+        p.commit  = "deadbeef";
+        p.sha256  = "abc123";
+        return p;
+    }
+
+    - (void) testRootRequirerIsDotless {
+        // The sentinel must never collide with a (always-dotted) wad namespace.
+        String r = [LockFile rootRequirer];
+        [self assert:(![r contains:"."]) message:"rootRequirer has no dot"];
+    }
+
+    - (void) testAddPackageCreatesEntry {
+        LockFile lf = [self _fresh];
+        [lf addPackage:[self _pkg:"Acme.Rest" source:"git+x"] path:"vendor/remote/Acme.Rest"];
+        [self assert:[lf hasNamespace:"Acme.Rest"] message:"entry exists after addPackage"];
+        [self assert:([lf sourceFor:"Acme.Rest"] == "git+x") message:"source recorded"];
+    }
+
+    - (void) testRequirerCountLifecycle {
+        LockFile lf = [self _fresh];
+        [lf addPackage:[self _pkg:"Acme.Rest" source:"git+x"] path:"p"];
+        [self assert:([lf requirerCount:"Acme.Rest"] == 0) message:"new entry has 0 requirers"];
+        [lf addRequirer:"Acme.Rest" by:[LockFile rootRequirer]];
+        [self assert:([lf requirerCount:"Acme.Rest"] == 1) message:"one requirer after add"];
+        [lf addRequirer:"Acme.Rest" by:[LockFile rootRequirer]];
+        [self assert:([lf requirerCount:"Acme.Rest"] == 1) message:"requirer add is idempotent"];
+        [lf addRequirer:"Acme.Rest" by:"Other.Wad"];
+        [self assert:([lf requirerCount:"Acme.Rest"] == 2) message:"two distinct requirers"];
+        [lf removeRequirer:"Acme.Rest" by:"Other.Wad"];
+        [self assert:([lf requirerCount:"Acme.Rest"] == 1) message:"back to one after remove"];
+        [lf removeRequirer:"Acme.Rest" by:[LockFile rootRequirer]];
+        [self assert:([lf requirerCount:"Acme.Rest"] == 0) message:"empty set => orphan (0)"];
+    }
+
+    - (void) testMissingEntryReportsNegative {
+        LockFile lf = [self _fresh];
+        [self assert:([lf requirerCount:"No.Such"] == -1) message:"absent entry => -1"];
+    }
+
+    - (void) testAddPackagePreservesRequiredBy {
+        // Re-materialising a wad must NOT wipe its requirer edges.
+        LockFile lf = [self _fresh];
+        [lf addPackage:[self _pkg:"Acme.Rest" source:"git+x"] path:"p"];
+        [lf addRequirer:"Acme.Rest" by:"Other.Wad"];
+        [lf addPackage:[self _pkg:"Acme.Rest" source:"git+x"] path:"p"];
+        [self assert:([lf requirerCount:"Acme.Rest"] == 1) message:"requiredBy survives re-add"];
+    }
+
+    - (void) testSaveLoadRoundTrip {
+        String p = "/tmp/yeet_lfrt.lock";
+        if ([File exists:p]) { [File delete:p]; }
+        LockFile a = [LockFile loadOrCreate:p];
+        [a addPackage:[self _pkg:"Acme.Rest" source:"git+x"] path:"vendor/remote/Acme.Rest"];
+        [a addRequirer:"Acme.Rest" by:[LockFile rootRequirer]];
+        [a addRequirer:"Acme.Rest" by:"Dep.Two"];
+        [a save];
+        LockFile b = [LockFile loadOrCreate:p];
+        [self assert:[b hasNamespace:"Acme.Rest"] message:"entry persists"];
+        [self assert:([b requirerCount:"Acme.Rest"] == 2) message:"requiredBy persists (2)"];
+        [self assert:([b sha256For:"Acme.Rest"] == "abc123") message:"sha256 persists"];
+        [File delete:p];
+    }
+}

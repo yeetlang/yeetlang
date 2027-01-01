@@ -1,0 +1,110 @@
+import Yeet.Foundation.OS: File, OS;
+
+
+// ── FileTest ──────────────────────────────────────────────────────────────────
+// Uses a temp directory under /tmp — cleans up after itself.
+
+class FileTests : YeetTest {
+
+    - (void) testFile {
+        const tmpDir  = "/tmp/yeet_file_test";
+        const tmpFile = tmpDir ++ "/hello.txt";
+        [OS mkdir:tmpDir];
+
+        // ── File.exists ──
+        [self assert:(([File exists:tmpFile]) == false) message:"exists — before write"];
+
+        // ── write / readAll ──
+        const f = [File openForWriting:tmpFile];
+        [f write:"hello world"];
+        [f close];
+        [self assert:([File exists:tmpFile]) message:"exists — after write"];
+        const contents = [File readAll:tmpFile];
+        [self assert:((contents) == ("hello world")) message:"readAll"];
+
+        // ── openForAppending ──
+        const fa = [File openForAppending:tmpFile];
+        [fa write:"!\n"];
+        [fa close];
+        const appended = [File readAll:tmpFile];
+        [self assert:((appended) == ("hello world!\n")) message:"append"];
+
+        // ── path utilities ──
+        [self assert:(([File dirname:tmpFile]) == (tmpDir)) message:"dirname"];
+        [self assert:(([File basename:tmpFile]) == ("hello.txt")) message:"basename"];
+        [self assert:(([File extension:tmpFile]) == (".txt")) message:"extension"];
+        [self assert:(([File stem:tmpFile]) == ("hello")) message:"stem"];
+
+        // ── list directory ──
+        const f2 = [File openForWriting:tmpDir ++ "/second.txt"];
+        [f2 write:"x"];
+        [f2 close];
+        const listing = [File list:tmpDir];
+        [self assert:([listing count] >= 2) message:"list count >= 2"];
+
+        // ── File.write:toFile: ──
+        const direct = tmpDir ++ "/direct.txt";
+        [File write:"direct write" toFile:direct];
+        [self assert:(([File readAll:direct]) == ("direct write")) message:"write:toFile:"];
+
+        // ── File.delete ──
+        [File delete:direct];
+        [self assert:(([File exists:direct]) == false) message:"deleted"];
+
+        // cleanup
+        [File delete:tmpFile];
+        [File delete:tmpDir ++ "/second.txt"];
+
+        // ── createDirectory ──
+        const subdir = tmpDir ++ "/subdir";
+        [File createDirectory:subdir];
+        [self assert:([File exists:subdir]) message:"createDirectory"];
+        [File delete:subdir];
+
+        // ── writeLine / readLine / readLines ──
+        const lineFile = tmpDir ++ "/lines.txt";
+        const lfw = [File openForWriting:lineFile];
+        [lfw writeLine:"alpha"];
+        [lfw writeLine:"beta"];
+        [lfw writeLine:"gamma"];
+        [lfw close];
+        [self assert:([File exists:lineFile]) message:"writeLine file exists"];
+
+        // readLines — all lines as array from a handle
+        const lfr = [File open:lineFile];
+        const allLines = [lfr readLines];
+        [lfr close];
+        [self assert:(([allLines count]) == (3)) message:"readLines count"];
+        [self assert:(([allLines at:0]) == ("alpha")) message:"readLines first"];
+        [self assert:(([allLines at:1]) == ("beta")) message:"readLines second"];
+        [self assert:(([allLines at:2]) == ("gamma")) message:"readLines last"];
+
+        // readLine — sequential line-by-line reading
+        const lfr2 = [File open:lineFile];
+        const line1 = [lfr2 readLine] ?? "";
+        const line2 = [lfr2 readLine] ?? "";
+        const line3 = [lfr2 readLine] ?? "";
+        // Past EOF — ?? fallback fires because readLine returns null at EOF
+        const line4 = [lfr2 readLine] ?? "EOF";
+        [lfr2 close];
+        [self assert:((line1) == ("alpha")) message:"readLine first"];
+        [self assert:((line2) == ("beta")) message:"readLine second"];
+        [self assert:((line3) == ("gamma")) message:"readLine third"];
+        [self assert:((line4) == ("EOF")) message:"readLine EOF → null"];
+
+        // cleanup
+        [File delete:lineFile];
+
+        // ── isOpen ──
+        const iof = [File openForWriting:tmpDir ++ "/open_check.txt"];
+        [self assert:([iof isOpen]) message:"isOpen — open"];
+        [iof close];
+        [self assert:(([iof isOpen]) == false) message:"isOpen — closed"];
+        [File delete:tmpDir ++ "/open_check.txt"];
+
+        // NOTE: [handle readAll] (instance method, no path argument) is in the spec
+        // but only the class method File.readAll:path is implemented in C++.
+        // See COVERAGE_GAPS.md.
+    }
+}
+

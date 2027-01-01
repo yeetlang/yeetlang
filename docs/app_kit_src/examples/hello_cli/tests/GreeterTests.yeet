@@ -1,0 +1,18 @@
+// Run with `yeet test` from the project directory.
+import Hello: Greeter;
+
+class GreeterTests : YeetTest {
+
+    - (void) testGreet {
+        String r = [Greeter greet:"World"];
+        [self assert:(r == "Hello, World!")];
+    }
+
+    - (void) testCount {
+        Greeter g = [Greeter init];
+        [g bump];
+        [g bump];
+        [self assert:([g count] == 2)];
+    }
+
+}

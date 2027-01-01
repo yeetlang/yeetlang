@@ -1,0 +1,24 @@
+# Scorecard fixture — python.scaling_threads. The Python twin of concurrency.scaling_p8: eight
+# independent CPU-bound units, one thread each. On a standard CPython build only one thread
+# runs Python code at a time; on a free-threaded build they run together. @N@ is substituted.
+import threading
+
+
+def spin(n, out, k):
+    total = 0
+    for i in range(n):
+        total = (total + i * 7) % 1000003
+    out[k] = total
+
+
+def main():
+    out = [0] * 8
+    threads = [threading.Thread(target=spin, args=(@N@, out, k)) for k in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    print(f"loop {sum(out)}")
+
+
+main()

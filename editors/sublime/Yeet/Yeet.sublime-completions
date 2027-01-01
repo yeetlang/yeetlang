@@ -1,0 +1,153 @@
+{
+    "scope": "source.yeet",
+    "completions": [
+        {
+            "trigger": "Array\tYeet type",
+            "contents": "[Array initWithType:${1:String}]"
+        },
+        {
+            "trigger": "BackgroundTimer\tYeet type",
+            "contents": "[BackgroundTimer initWithInterval:${1:1000} handler:${2:handler}]"
+        },
+        {
+            "trigger": "Button\tYeet type",
+            "contents": "[Button initWithLabel:\"${1:Click Me}\"]"
+        },
+        {
+            "trigger": "Checkbox\tYeet type",
+            "contents": "[Checkbox initWithLabel:\"${1:Label}\"]"
+        },
+        {
+            "trigger": "ContextMenu\tYeet type",
+            "contents": "[ContextMenu init]"
+        },
+        {
+            "trigger": "DB\tYeet type",
+            "contents": "[DB open:\"${1:database.db}\"]"
+        },
+        {
+            "trigger": "DataTree\tYeet type",
+            "contents": "[DataTree init]"
+        },
+        {
+            "trigger": "Divider\tYeet type",
+            "contents": "[Divider init]"
+        },
+        {
+            "trigger": "Dropdown\tYeet type",
+            "contents": "[Dropdown init]"
+        },
+        {
+            "trigger": "HorizontalList\tYeet type",
+            "contents": "[HorizontalList init]"
+        },
+        {
+            "trigger": "Image\tYeet type",
+            "contents": "[Image initWithFile:${1:imgPath}]"
+        },
+        {
+            "trigger": "Label\tYeet type",
+            "contents": "[Label initWithText:\"${1:Label}\"]"
+        },
+        {
+            "trigger": "Map\tYeet type",
+            "contents": "[Map init]"
+        },
+        {
+            "trigger": "Menu\tYeet type",
+            "contents": "[Menu initWithTitle:\"${1:File}\"]"
+        },
+        {
+            "trigger": "MenuBar\tYeet type",
+            "contents": "[MenuBar init]"
+        },
+        {
+            "trigger": "MultiLineTextInput\tYeet type",
+            "contents": "[MultiLineTextInput init]"
+        },
+        {
+            "trigger": "MySQLDB\tYeet type",
+            "contents": "[MySQLDB connectFromConfig:${1:config}]"
+        },
+        {
+            "trigger": "ProgressBar\tYeet type",
+            "contents": "[ProgressBar init]"
+        },
+        {
+            "trigger": "ScrollView\tYeet type",
+            "contents": "[ScrollView init]"
+        },
+        {
+            "trigger": "Socket\tYeet type",
+            "contents": "[Socket listenOnPort:${1:8080}]"
+        },
+        {
+            "trigger": "Spacer\tYeet type",
+            "contents": "[Spacer init]"
+        },
+        {
+            "trigger": "StatusBar\tYeet type",
+            "contents": "[StatusBar init]"
+        },
+        {
+            "trigger": "StringBuilder\tYeet type",
+            "contents": "[StringBuilder init]"
+        },
+        {
+            "trigger": "TabView\tYeet type",
+            "contents": "[TabView init]"
+        },
+        {
+            "trigger": "TextInput\tYeet type",
+            "contents": "[TextInput init]"
+        },
+        {
+            "trigger": "ThemeRegistry\tYeet type",
+            "contents": "[ThemeRegistry loadFromFile:\"themes/${1:dark_theme.json}\"]"
+        },
+        {
+            "trigger": "VerticalList\tYeet type",
+            "contents": "[VerticalList init]"
+        },
+        {
+            "trigger": "Window\tYeet type",
+            "contents": "[Window initWithTitle:\"${1:Title}\" width:${2:800} height:${3:600}]"
+        },
+        {
+            "trigger": "writeLine:\tYeet",
+            "contents": "[[Console stdout] writeLine:${1:message}]"
+        },
+        {
+            "trigger": "HTTP get:\tYeet",
+            "contents": "[HTTP get:\"${1:url}\"]"
+        },
+        {
+            "trigger": "HTTP post:\tYeet",
+            "contents": "[HTTP post:\"${1:url}\" body:${2:body}]"
+        },
+        {
+            "trigger": "ControlBus publish:\tYeet",
+            "contents": "[ControlBus publish:\"${1:topic}\" message:\"${2:payload}\"]"
+        },
+        {
+            "trigger": "File read:\tYeet",
+            "contents": "[File read:\"${1:path}\"]"
+        },
+        {
+            "trigger": "File write:\tYeet",
+            "contents": "[File write:\"${1:path}\" content:${2:text}]"
+        },
+        {
+            "trigger": "File exists:\tYeet",
+            "contents": "[File exists:\"${1:path}\"]"
+        },
+        {
+            "trigger": "OS args\tYeet",
+            "contents": "[OS args]"
+        },
+        {
+            "trigger": "OS currentDirectory\tYeet",
+            "contents": "[OS currentDirectory]"
+        }
+    ]
+}

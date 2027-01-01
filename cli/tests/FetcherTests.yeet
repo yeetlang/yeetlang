@@ -1,0 +1,45 @@
+// Tests for Fetcher's content hash, the integrity guard yeet.lock records and
+// WadGuard checks: it covers a wad's src/ and extern/ (imports step 3-12b), so
+// a fetched wad's native code is checked too, and a wad without extern/ keeps
+// the hash it had.
+import Yeet.CLI: Fetcher;
+import Yeet.Foundation.Crypto: Hash;
+import Yeet.Foundation.OS: File, OS, Process;
+
+class FetcherTests : YeetTest {
+
+    - (String) _dir:(String)name {
+        String dir = ("/tmp/yeet_fetchtest/" ++ name);
+        [Process run:@["rm", "-rf", dir]];
+        [OS mkdir:dir];
+        return dir;
+    }
+
+    - (void) testHashOfSourcesOnlyIsUnchanged {
+        String dir = [self _dir:"sources"];
+        [OS mkdir:(dir ++ "/src")];
+        [File write:"class A {}\n" toFile:(dir ++ "/src/a.yeet")];
+        String want = [Hash sha256:("src/a.yeet:" ++ ([Hash sha256:"class A {}\n"] ++ "\n"))];
+        [self assert:([Fetcher contentHash:dir] == want) message:"a wad without extern/ hashes as before: src/ only"];
+    }
+
+    - (void) testHashCoversNativeModules {
+        String dir = [self _dir:"native"];
+        [OS mkdir:(dir ++ "/src")];
+        [OS mkdir:(dir ++ "/extern")];
+        [File write:"class A {}\n" toFile:(dir ++ "/src/a.yeet")];
+        [File write:"int64_t f(void) { return 1; }\n" toFile:(dir ++ "/extern/bob_gizmo.cpp")];
+        String before = [Fetcher contentHash:dir];
+        [File write:"int64_t f(void) { return 2; }\n" toFile:(dir ++ "/extern/bob_gizmo.cpp")];
+        [self assert:([Fetcher contentHash:dir] != before) message:"a change to the native code changes the hash"];
+    }
+
+    - (void) testHashOfNativeOnlyWadCoversItsExtern {
+        String dir = [self _dir:"native_only"];
+        [OS mkdir:(dir ++ "/extern/manifests")];
+        [File write:"{}\n" toFile:(dir ++ "/extern/manifests/m.manifest.json")];
+        String want = [Hash sha256:("extern/manifests/m.manifest.json:" ++ ([Hash sha256:"{}\n"] ++ "\n"))];
+        [self assert:([Fetcher contentHash:dir] == want) message:"a wad of native modules only hashes its extern/"];
+        [self assert:([Fetcher contentHash:dir] != [Hash sha256:""]) message:"... not the hash of nothing"];
+    }
+}

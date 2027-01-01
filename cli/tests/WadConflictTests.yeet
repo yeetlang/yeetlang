@@ -1,0 +1,58 @@
+// Unit tests for WadConflict (C01.1): structured conflict -> machine JSON + the
+// exact human prose the resolver always printed. No network / no git repos —
+// these pin the type's shape and rendering. Resolver-integration (an unsatisfiable
+// resolve actually sets st.conflict) is covered in WadRangeTests.
+
+import Yeet.CLI: WadConflict;
+import Yeet.Foundation.Data: DataTree, JSON;
+
+class WadConflictTests : YeetTest {
+
+    - (WadConflict) _sample {
+        WadConflict c = [WadConflict kind:"Unsatisfiable" namespace:"Alice.Charts"];
+        [c addRequirer:"<root>" constraint:"^1.0" source:""];
+        [c addRequirer:"Bob.App" constraint:"~2.0" source:""];
+        [c setDetail:"fetch_error" to:"no tag satisfies ^1.0, ~2.0"];
+        c.remedy = "loosen a constraint, or publish the incompatible major under its own namespace (M12)";
+        return c;
+    }
+
+    // toJSON carries kind, namespace, and every requirer with its ask.
+    - (void) testJSONShape {
+        String j = [[self _sample] json];
+        DataTree t = [JSON parse:j];
+        [self assert:(([?[t at:"kind"] stringValue] ?? "") == "Unsatisfiable") message:"kind"];
+        [self assert:(([?[t at:"namespace"] stringValue] ?? "") == "Alice.Charts") message:"namespace"];
+        [self assert:([j contains:"\"name\":\"<root>\""]) message:"requirer <root> present"];
+        [self assert:([j contains:"\"name\":\"Bob.App\""]) message:"requirer Bob.App present"];
+        [self assert:([j contains:"\"constraint\":\"^1.0\""]) message:"constraint ^1.0 present"];
+        [self assert:([j contains:"\"fetch_error\":\"no tag satisfies ^1.0, ~2.0\""]) message:"detail fetch_error present"];
+    }
+
+    // Round-trip: the JSON parses back with the same scalar fields.
+    - (void) testJSONRoundTrips {
+        String s1 = [[self _sample] json];
+        String s2 = [JSON stringify:[JSON parse:s1]];
+        [self assert:(s1 == s2) message:"json round-trips through parse+stringify"];
+    }
+
+    // humanLines reproduces the exact prose the resolver printed before the refactor.
+    - (void) testHumanLinesVerbatim {
+        Array L = [[self _sample] humanLines];
+        [self assert:([L count] == 6) message:"six lines (header + 2 requirers + error + 2 remedy)"];
+        [self assert:([L at:0] == "  ✗ Alice.Charts: no published version satisfies every requirer —") message:"header line"];
+        [self assert:([L at:1] == "       <root> wants ^1.0") message:"requirer line 1"];
+        [self assert:([L at:2] == "       Bob.App wants ~2.0") message:"requirer line 2"];
+        [self assert:([L at:3] == "       (no tag satisfies ^1.0, ~2.0)") message:"fetch-error line"];
+        [self assert:([L at:4] == "     one version per namespace per project (M10): loosen a constraint, or publish the wad's") message:"remedy line 1"];
+        [self assert:([L at:5] == "     incompatible major under its own namespace (Alice.Charts.V2; M12)") message:"remedy line 2"];
+    }
+
+    // An empty constraint renders as "(any version)" (matches describeRequirersOf).
+    - (void) testEmptyConstraintReadsAnyVersion {
+        WadConflict c = [WadConflict kind:"Unsatisfiable" namespace:"X.Y"];
+        [c addRequirer:"<root>" constraint:"" source:""];
+        Array L = [c humanLines];
+        [self assert:([L at:1] == "       <root> wants (any version)") message:"empty constraint -> (any version)"];
+    }
+}

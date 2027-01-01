@@ -1,0 +1,246 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Divider, HorizontalList, Label, MultiLineTextInput, NumberInput, ProgressBar, Spacer,
+    TextInput, UIEvent, VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// stress_input.yeet — Text & Number Input Stress Test
+//
+// Covers:
+//   · TextInput: placeholder, focus, submit (Return), empty submit
+//   · TextInput: very long text entry
+//   · MultiLineTextInput: newlines, arrow navigation, placeholder
+//   · NumberInput: integer vs float, min/max clamping, step sizes
+//   · NumberInput: scroll-wheel change, arrow key change
+//   · Three NumberInputs wired to a combined ProgressBar output
+//   · Focus switching between all inputs via Tab (if supported)
+//
+// NOTE: onChange now fires LIVE on every edit (type, delete, backspace, paste,
+//       undo/redo) — HTML `input`-event parity. Watch the status line, the
+//       live mirror, and the combined progress bar update on every keystroke.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// A handler that runs later holds a read-only copy of an Array it captures, so state a
+// handler changes lives in a small object instead (objects are shared, not copied).
+class FloatCell {
+    Float v = 0.0;
+}
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Input Stress Test — Yeet" width:760 height:700];
+        [win setMinSize:600 height:540];
+        [ThemeRegistry loadFromFile:"stress_theme.json"];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:22];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Input Stress Test"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+        [root addChild:[Spacer fixed:4]];
+        Label sub = [Label initWithText:"onChange fires live on every edit — type, delete, and paste all update instantly."];
+        [sub applyRole:"label"];
+        [root addChild:sub];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        Label status = [Label initWithText:"Ready — focus an input; onChange fires on every keystroke and deletion"];
+        [status applyRole:"label"];
+
+        // ── TextInput section ─────────────────────────────────────────────
+        Label tiHead = [Label initWithText:"TextInput"];
+        [tiHead applyRole:"heading"];
+        [root addChild:tiHead];
+
+        [root addChild:[Spacer fixed:10]];
+
+        Label ti1lbl = [Label initWithText:"Live (onChange fires on every edit — type, then delete, watch the length):"];
+        [ti1lbl applyRole:"label"];
+        [root addChild:ti1lbl];
+        [root addChild:[Spacer fixed:4]];
+        TextInput ti1 = [TextInput initWithPlaceholder:"Type something and press Return..."];
+        [ti1 onChange:@(UIEvent)ev with:<status> do:{
+            String s = ev.stringValue;
+            Int len = [s length];
+            [status setText:("ti1 (live): \"" ++ s ++ "\"  [" ++ [len toString] ++ " chars]")];
+        }];
+        [root addChild:ti1];
+
+        [root addChild:[Spacer fixed:10]];
+
+        Label ti2lbl = [Label initWithText:"Pre-filled value (edit or clear):"];
+        [ti2lbl applyRole:"label"];
+        [root addChild:ti2lbl];
+        [root addChild:[Spacer fixed:4]];
+        TextInput ti2 = [TextInput initWithPlaceholder:"Pre-filled..."];
+        [ti2 setText:"Hello, Yeet!"];
+        Label ti2mirror = [Label initWithText:"live mirror → Hello, Yeet!"];
+        [ti2mirror applyRole:"label"];
+        [ti2 onChange:@(UIEvent)ev with:<status, ti2mirror> do:{
+            [status setText:("ti2: \"" ++ ev.stringValue ++ "\"")];
+            [ti2mirror setText:("live mirror → " ++ ev.stringValue)];
+        }];
+        [root addChild:ti2];
+        [root addChild:[Spacer fixed:4]];
+        [root addChild:ti2mirror];
+
+        [root addChild:[Spacer fixed:10]];
+
+        Label ti3lbl = [Label initWithText:"Long text stress (type many characters, check clipping & scroll):"];
+        [ti3lbl applyRole:"label"];
+        [root addChild:ti3lbl];
+        [root addChild:[Spacer fixed:4]];
+        TextInput ti3 = [TextInput initWithPlaceholder:"Type a very long line here..."];
+        [ti3 onChange:@(UIEvent)ev with:<status> do:{
+            Int len = [ev.stringValue length];
+            [status setText:("ti3: " ++ [len toString] ++ " chars (live, updates as you type/delete)")];
+        }];
+        [root addChild:ti3];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // ── MultiLineTextInput section ────────────────────────────────────
+        Label mlHead = [Label initWithText:"MultiLineTextInput"];
+        [mlHead applyRole:"heading"];
+        [root addChild:mlHead];
+
+        [root addChild:[Spacer fixed:10]];
+
+        Label mllbl = [Label initWithText:"Live char count — fires on typing, Enter (newline), Backspace, and Delete:"];
+        [mllbl applyRole:"label"];
+        [root addChild:mllbl];
+        [root addChild:[Spacer fixed:4]];
+
+        MultiLineTextInput editor = [MultiLineTextInput initWithRole:"multiLineTextInput"];
+        [editor setPlaceholder:"Type multiple lines...\nPress Enter for a new line.\nArrow keys to navigate.\nTest a very long line: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"];
+        [editor onChange:@(UIEvent)ev with:<status> do:{
+            Int len = [ev.stringValue length];
+            [status setText:("editor: " ++ [len toString] ++ " chars (live — fires on newline, delete, paste)")];
+        }];
+        [root addChild:editor];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // ── NumberInput section ───────────────────────────────────────────
+        Label niHead = [Label initWithText:"NumberInput"];
+        [niHead applyRole:"heading"];
+        [root addChild:niHead];
+
+        [root addChild:[Spacer fixed:10]];
+
+        // Shared state for combined progress bar
+        FloatCell v1 = [FloatCell init];
+        v1.v = 50.0;
+        FloatCell v2 = [FloatCell init];
+        FloatCell v3 = [FloatCell init];
+        v3.v = 8080.0;
+
+        ProgressBar comboPb = [ProgressBar init];
+        [comboPb applyRole:"progressBar"];
+        [comboPb setValue:0.5];
+        [comboPb setShowLabel:true];
+
+        HorizontalList niRow = [HorizontalList init];
+        [niRow setGap:20];
+
+        // Integer 0–100, step 1
+        VerticalList niCol1 = [VerticalList init];
+        [niCol1 setGap:4];
+        Label ni1lbl = [Label initWithText:"Int 0–100 (type a value — bar moves live):"];
+        [ni1lbl applyRole:"label"];
+        [niCol1 addChild:ni1lbl];
+        NumberInput ni1 = [NumberInput initWithRole:"numberInput"];
+        [ni1 setMin:0.0 max:100.0];
+        [ni1 setValue:50.0];
+        [ni1 setStep:1.0];
+        [ni1 setTooltip:"Integer 0–100, scroll or arrow keys"];
+        [ni1 onChange:@(UIEvent)ev with:<status, comboPb, v1, v2, v3> do:{
+            Float fv = ev.floatValue;
+            v1.v = fv;
+            Float a = v1.v; Float b = v2.v; Float c = v3.v;
+            Float combined = (a / 100.0 + (b + 10.0) / 20.0 + c / 65535.0) / 3.0;
+            [comboPb setValue:combined];
+            [status setText:("ni1: " ++ [[fv toInt] toString])];
+        }];
+        [niCol1 addChild:ni1];
+        [niRow addChild:niCol1];
+
+        // Float -10 to 10, step 0.1, 2 decimals
+        VerticalList niCol2 = [VerticalList init];
+        [niCol2 setGap:4];
+        Label ni2lbl = [Label initWithText:"Float -10 to 10, step 0.1:"];
+        [ni2lbl applyRole:"label"];
+        [niCol2 addChild:ni2lbl];
+        NumberInput ni2 = [NumberInput initWithRole:"numberInput"];
+        [ni2 setMin:-10.0 max:10.0];
+        [ni2 setValue:0.0];
+        [ni2 setStep:0.1];
+        [ni2 setDecimals:2];
+        [ni2 setTooltip:"Float -10 to 10, 2 decimal places"];
+        [ni2 onChange:@(UIEvent)ev with:<status, comboPb, v1, v2, v3> do:{
+            Float fv = ev.floatValue;
+            v2.v = fv;
+            Float a = v1.v; Float b = v2.v; Float c = v3.v;
+            Float combined = (a / 100.0 + (b + 10.0) / 20.0 + c / 65535.0) / 3.0;
+            [comboPb setValue:combined];
+            [status setText:("ni2: " ++ [[fv toInt] toString])];
+        }];
+        [niCol2 addChild:ni2];
+        [niRow addChild:niCol2];
+
+        // Large range: port 1–65535, step 1
+        VerticalList niCol3 = [VerticalList init];
+        [niCol3 setGap:4];
+        Label ni3lbl = [Label initWithText:"Port 1–65535, step 1:"];
+        [ni3lbl applyRole:"label"];
+        [niCol3 addChild:ni3lbl];
+        NumberInput ni3 = [NumberInput initWithRole:"numberInput"];
+        [ni3 setMin:1.0 max:65535.0];
+        [ni3 setValue:8080.0];
+        [ni3 setStep:1.0];
+        [ni3 setTooltip:"Port number 1–65535"];
+        [ni3 onChange:@(UIEvent)ev with:<status, comboPb, v1, v2, v3> do:{
+            Float fv = ev.floatValue;
+            v3.v = fv;
+            Float a = v1.v; Float b = v2.v; Float c = v3.v;
+            Float combined = (a / 100.0 + (b + 10.0) / 20.0 + c / 65535.0) / 3.0;
+            [comboPb setValue:combined];
+            [status setText:("ni3 port: " ++ [[fv toInt] toString])];
+        }];
+        [niCol3 addChild:ni3];
+        [niRow addChild:niCol3];
+
+        [root addChild:niRow];
+
+        [root addChild:[Spacer fixed:10]];
+
+        Label pbLbl = [Label initWithText:"Combined output — (int/100 + (float+10)/20 + port/65535) ÷ 3:"];
+        [pbLbl applyRole:"label"];
+        [root addChild:pbLbl];
+        [root addChild:[Spacer fixed:4]];
+        [root addChild:comboPb];
+
+        [root addChild:[Spacer init]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:8]];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        [win onKey:@(String)key with:<win> do:{
+            if (key == "Escape" || key == "Ctrl+Q" || key == "Ctrl+q") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

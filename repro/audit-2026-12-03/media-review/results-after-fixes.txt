@@ -1,0 +1,32 @@
+##### au1
+== WAV decode: float samples outside -1..1
+   float 0.5, 2.0, -2.0, 1e30, -1e30                    -> 8000 Hz, 1 ch, 5 frames: 16384 32767 -32768 32767 -32768
+   float NaN, +inf, -inf                                -> 8000 Hz, 1 ch, 3 frames: 0 32767 -32768
+== WAV decode: sample sizes the decoder has no rule for
+   12-bit integer PCM (bits = 12)                       -> raises: Audio.fromWavFile: unsupported bit depth (12-bit integer samples)
+   40-bit integer PCM (bits = 40)                       -> raises: Audio.fromWavFile: unsupported bit depth (40-bit integer samples)
+   16-bit FLOAT (format 3, bits = 16)                   -> raises: Audio.fromWavFile: unsupported bit depth (16-bit float samples)
+== WAV decode: header values
+   sample rate 4,000,000,000                            -> raises: Audio.fromWavFile: invalid format (sample rate 4000000000)
+   65,535 channels                                      -> 8000 Hz, 65535 ch, 1 frames: 0 0 0 0 0 0  play=false
+== paths
+   fromWavFile:"/dev/zero"                              -> raises: Audio.fromWavFile: '/dev/zero' is not a regular file
+   fromFile:"/dev/zero"                                 -> raises: Audio.fromFile: '/dev/zero' is not a regular file
+   fromWavFile: a directory                             -> raises: Audio.fromWavFile: '/tmp' is not a regular file
+   fromWavFile: "<good file>\0.mp3"                     -> raises: Audio.fromWavFile: the path has a NUL byte in it
+== playback (to ALSA's file device)
+   play 4 frames of 16-bit stereo                       -> play=true, device received 16 bytes, identical to the samples
+   play an empty clip                                   -> play=false
+== MIDI encoders (bytes in hex)
+   noteOn:60 velocity:100 channel:0                     -> 90 3C 64 
+   noteOn:200 velocity:300 channel:16                   -> raises: Midi noteOn:velocity:channel: velocity 300 is outside 0..127
+   noteOn:60 velocity:128 channel:0                     -> raises: Midi noteOn:velocity:channel: velocity 128 is outside 0..127
+   controlChange:7 value:-1 channel:0                   -> raises: Midi controlChange:value:channel: value -1 is outside 0..127
+   pitchBend:999999 channel:0                           -> raises: Midi pitchBend:channel: value 999999 is outside 0..16383
+== MIDI send
+   send: when the port takes 2 bytes of a 3-byte message -> send=true, port received: 90 3C 64 
+   send: bytes 0x00 0xFF 0x80 pass through unchanged    -> F0 00 FF 80 F7 
+   open:"hw:99,99,99"                                   -> raises: MIDI.open: cannot open port 'hw:99,99,99' (No such file or directory)
+##### wavfuzz
+   200000 files: 9228 decoded, 190772 refused; no crash, no sanitizer report
+   exit status 0

@@ -1,0 +1,7 @@
+// `??` chains, right-associative — a ?? b ?? c is a ?? (b ?? c).
+class Chain {
+    - (Int) f:(Int?)a b:(Int?)b {
+        Int x = a ?? b ?? 3;
+        return x;
+    }
+}

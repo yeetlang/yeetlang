@@ -1,0 +1,160 @@
+class CcPalette {
+    const Int COUNT = 3;
+    - (Int) count { return CcPalette.COUNT; }
+}
+
+class CcDog {
+    const String SPECIES = "Dog";
+    String name;
+    Int age;
+    - initWithName:(String)name age:(Int)age { self.name = name; self.age = age; }
+    - (String) describe { return $"{self.name} is a {CcDog.SPECIES} aged {self.age}"; }
+}
+
+class CcManager {
+    String name;
+    - initWithName:(String)name { self.name = name; }
+}
+
+class CcDepartment {
+    const String ORG = "Acme";
+    String title;
+    CcManager lead;
+    - initWithTitle:(String)title lead:(CcManager)lead { self.title = title; self.lead = lead; }
+    - (String) banner { return $"{CcDepartment.ORG} / {self.title}"; }
+}
+
+// the read forms, visibility blocks and collection constants.
+class CcShape {
+    const Int SIDES = 4;
+    const Int DOUBLE = CcShape.SIDES * 2;
+    const Float SCALE = 1.5;
+    const Array NAMES = @["a", "b"];
+    const Array#Int SIZES = @[1, 2, 3];
+    const Set TAGS = [Set initWithArray:@["x", "y"]];
+    const Set#String KINDS = [Set initWithArray:@["k"]];
+    private {
+        const Int SECRET = 7;
+    }
+    protected {
+        const Int INNER = 3;
+    }
+    - (Int) viaSelf { return self.SIDES; }
+    - (Int) secret { return CcShape.SECRET; }
+    + (Int) viaClassMethod { return CcShape.SIDES * 2; }
+    + (Int) shadowed { Int sides = 2; return sides + CcShape.SIDES; }
+}
+
+class CcSquare : CcShape {
+    - (Int) inherited { return CcSquare.SIDES; }
+    - (Int) inner { return CcSquare.INNER + CcShape.INNER; }
+}
+
+// a const of an IMMUTABLE class (every property readonly) is a class
+// constant too — one shared object. A const of any other class stays per-instance.
+class CcRGB {
+    readonly Int r;
+    readonly Int g;
+    readonly Int b;
+    - initWithR:(Int)r g:(Int)g b:(Int)b { self.r = r; self.g = g; self.b = b; }
+    - (Int) sum { return self.r + self.g + self.b; }
+}
+
+class CcSwatch {
+    readonly CcRGB color;
+    readonly String name;
+    - initWithName:(String)name color:(CcRGB)color { self.name = name; self.color = color; }
+}
+
+class CcInk {
+    Int level = 3;
+}
+
+class CcPaints {
+    const CcRGB RED = [CcRGB initWithR:255 g:0 b:0];
+    const CcRGB DARK = [CcRGB initWithR:(CcPaints.RED.r / 5) g:0 b:0];
+    const CcSwatch SIGNAL = [CcSwatch initWithName:"signal" color:CcPaints.RED];
+    const CcInk ink = [CcInk init];
+    private {
+        const CcRGB HIDDEN = [CcRGB initWithR:9 g:9 b:9];
+    }
+    - (Int) viaSelf { return self.RED.r + CcPaints.HIDDEN.r; }
+    + (CcRGB) pick { return CcPaints.DARK; }
+}
+
+class CcHolder {
+    CcRGB color;
+    - init { self.color = CcPaints.RED; }
+}
+
+class ClassConstTests : YeetTest {
+    - (void) testObjectConstOfImmutableClassIsShared {
+        [self assert:(CcPaints.RED.r == 255) message:"ClassName.NAME.field on a shared object"];
+        [self assert:([CcPaints.RED sum] == 255) message:"a method sent to a shared object"];
+        const p = [CcPaints init];
+        [self assert:([p viaSelf] == 264) message:"self.NAME and a private shared object, inside the class"];
+        [self assert:(p.RED.g == 0) message:"instance.NAME reaches the shared object"];
+        [self assert:([CcPaints pick].r == 51) message:"a shared object built from another, returned by a class method"];
+        [self assert:(CcPaints.SIGNAL.color.r == 255) message:"an immutable class holding an immutable class"];
+        [self assert:(CcPaints.SIGNAL.name == "signal") message:"String field of a shared object"];
+    }
+    - (void) testSharedObjectOutlivesItsUsers {
+        Int total = 0;
+        repeat 50 as i {
+            const h = [CcHolder init];          // each holds, then drops, the shared object
+            total = total + h.color.r;
+        }
+        [self assert:(total == 12750) message:"fifty holders each read the shared object"];
+        [self assert:(CcPaints.RED.r == 255) message:"the shared object survives its holders being released"];
+        Array#CcRGB xs = [Array initWithType:CcRGB];
+        [xs append:CcPaints.RED];
+        [xs append:CcPaints.DARK];
+        [self assert:([xs count] == 2) message:"shared objects stored in a typed Array"];
+    }
+    - (void) testConstOfMutableClassStaysPerInstance {
+        const a = [CcPaints init];
+        const b = [CcPaints init];
+        a.ink.level = 9;
+        [self assert:(a.ink.level == 9) message:"a const of a mutable class is the instance's own object"];
+        [self assert:(b.ink.level == 3) message:"and another instance's is untouched"];
+    }
+    - (void) testReadForms {
+        const s = [CcShape init];
+        [self assert:(CcShape.SIDES == 4) message:"ClassName.NAME from another class"];
+        [self assert:([s viaSelf] == 4) message:"self.NAME"];
+        [self assert:(s.SIDES == 4) message:"instance.NAME"];
+        [self assert:([CcShape viaClassMethod] == 8) message:"read from a class method"];
+        [self assert:([CcShape shadowed] == 6) message:"a local may shadow the constant's name"];
+        [self assert:(CcShape.DOUBLE == 8) message:"a constant defined from another constant"];
+        [self assert:(CcShape.SCALE == 1.5) message:"Float class constant"];
+    }
+    - (void) testInheritedAndVisibility {
+        const q = [CcSquare init];
+        [self assert:([q inherited] == 4) message:"Subclass.NAME reaches the parent's constant"];
+        [self assert:(CcSquare.SIDES == 4) message:"Subclass.NAME from outside"];
+        [self assert:([q secret] == 7) message:"a private constant is readable inside its class"];
+        [self assert:([q inner] == 6) message:"a protected constant is readable in a subclass"];
+    }
+    - (void) testCollectionConstants {
+        [self assert:([CcShape.NAMES at:1] == "b") message:"untyped Array constant, element type from the literal"];
+        [self assert:([CcShape.SIZES count] == 3) message:"typed Array constant"];
+        [self assert:[CcShape.TAGS contains:"x"] message:"untyped Set constant"];
+        [self assert:([CcShape.KINDS count] == 1) message:"typed Set constant"];
+        Array mine = CcShape.NAMES;
+        [mine append:"c"];
+        [self assert:([mine count] == 3) message:"a copy of a constant Array is the caller's to change"];
+        [self assert:([CcShape.NAMES count] == 2) message:"the constant itself is unchanged"];
+    }
+    - (void) testConstIntViaClassName {
+        const p = [CcPalette init];
+        [self assert:([p count] == 3) message:"const Int read via ClassName.NAME"];
+    }
+    - (void) testSharedSpeciesConstant {
+        const dog = [CcDog initWithName:"Rex" age:3];
+        [self assert:([[dog describe] contains:"Dog"]) message:"shared SPECIES class constant"];
+    }
+    - (void) testObjectConstStaysInstanceProperty {
+        const dept = [CcDepartment initWithTitle:"R&D" lead:[CcManager initWithName:"Ada"]];
+        [self assert:([dept banner] == "Acme / R&D") message:"primitive class const alongside instance reference"];
+    }
+}

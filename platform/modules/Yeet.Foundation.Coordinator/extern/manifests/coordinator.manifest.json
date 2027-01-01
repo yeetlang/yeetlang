@@ -1,0 +1,371 @@
+{
+  "module": "Yeet.Foundation.Coordinator",
+  "path": "Yeet.Foundation.Coordinator",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "Coordinator"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_coordinator.h",
+    "sources": [
+      "yeet_foundation_coordinator.cpp"
+    ],
+    "lib": "yeet_foundation_coordinator"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_controlbus",
+      "yeet_foundation_eventloop"
+    ],
+    "system_libraries": [
+      "pthread"
+    ],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "Coordinator": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Coordinator::Coordinator>",
+      "form": "ptr",
+      "lane_kind": "service"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "Coordinator",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "on:",
+          "call": "::Yeet::Foundation::Coordinator::Coordinator::on({0}).shared()",
+          "returns": "Coordinator",
+          "description": "A new Coordinator vended by this Broker: the group's continuation is delivered on the Broker's lane and a unit's exception is routed to the Broker's fault handler.",
+          "param_types": [
+            "Broker"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Coordinator",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "register:",
+          "call": "{recv}->registerUnit({0})",
+          "returns": "void",
+          "description": "Register an Invocation (a subclass overriding run) as one unit of this group. Its label names it in the result set (empty: its index). Throws after execute, for a duplicate label, or for a unit another group still holds.",
+          "param_types": [
+            "Invocation"
+          ]
+        },
+        {
+          "selector": "register:named:",
+          "call": "{recv}->registerNamed({0}, {1})",
+          "returns": "void",
+          "description": "Register an Invocation under this label (sets the unit's label first). Same rules as register:.",
+          "param_types": [
+            "Invocation",
+            "String"
+          ]
+        },
+        {
+          "selector": "execute",
+          "call": "{recv}->execute()",
+          "returns": "void",
+          "description": "Launch every registered unit on the worker pool now. Observe the join with isDone and resultSet. Throws when called twice."
+        },
+        {
+          "selector": "executeWithTimeout:",
+          "call": "{recv}->executeWithTimeout({0})",
+          "returns": "void",
+          "description": "Execute, and cancel the group if its join has not been reached after this many milliseconds: queued units are dropped, running ones finish and keep their outcome, and the result set reads timedOut. 0 means no timeout.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "cancel",
+          "call": "{recv}->cancel()",
+          "returns": "void",
+          "description": "Cancel the group: units that have not started are dropped, every unit's isCancelled reads true, running units finish and keep their outcome; the join still happens exactly once."
+        },
+        {
+          "selector": "setFailFast:",
+          "call": "{recv}->setFailFast({0})",
+          "returns": "void",
+          "description": "Fail fast: when true, the first unit that throws cancels the rest (queued units dropped, running ones finish). Default false: every unit runs and is reported. Throws after execute.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "failFast",
+          "call": "{recv}->failFast()",
+          "returns": "Bool",
+          "description": "Whether the first failure cancels the group."
+        },
+        {
+          "selector": "setMaxParallel:",
+          "call": "{recv}->setMaxParallel({0})",
+          "returns": "void",
+          "description": "Cap how many of this group's units run at once (0, the default: no cap \u2014 the pool's width is the limit). Units wait in registration order. Throws after execute or for a negative cap.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "maxParallel",
+          "call": "{recv}->maxParallel()",
+          "returns": "Int",
+          "description": "The group's concurrency cap (0: none)."
+        },
+        {
+          "selector": "isDone",
+          "call": "{recv}->isDone()",
+          "returns": "Bool",
+          "description": "True once the join is reached: every unit is accounted for and resultSet is complete. Never waits on the continuation."
+        },
+        {
+          "selector": "isCancelled",
+          "call": "{recv}->isCancelled()",
+          "returns": "Bool",
+          "description": "True once cancel was called on this group."
+        },
+        {
+          "selector": "count",
+          "call": "{recv}->count()",
+          "returns": "Int",
+          "description": "How many units are registered."
+        },
+        {
+          "selector": "resultSet",
+          "call": "{recv}->resultSet()",
+          "returns": "InvocationResultSet",
+          "description": "The group's InvocationResultSet: complete once isDone, a snapshot before (its complete flag says which)."
+        }
+      ]
+    },
+    {
+      "//": "Coordinator closure slots (instance-form: {recv} is the shared_ptr<Coordinator>).",
+      "receiver_type": "Coordinator",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "//": "An Invocation written inline. The closure is spelled `@with:<captures> do:{ return <String>; }` \u2014",
+          "//2": "no bound parameter (there is nothing for the Coordinator to bind that `self` is not already; the",
+          "//3": "owner-confirmed legitimate use of the type-less form). Codegen (callback_class, extended for a",
+          "//4": "no-parameter, returning method) lowers the body to `::std::string run() override` on a local",
+          "//5": "Invocation subclass and hands the OBJECT to registerInline, which labels and claims it. The slot",
+          "//6": "is lane: background (the body runs on a worker-pool thread) and async (deferred: captures copied),",
+          "//7": "so the cross-lane capture rule applies \u2014 captures must be values or serialized objects.",
+          "selector": "register:usingInvocation:",
+          "description": "Register an Invocation written inline: the string is its label; the body runs on a worker-pool thread when the group executes and returns the unit's String value; `self` inside the body is the Invocation (its label, its isCancelled). Same rules as register:.",
+          "call": "{recv}->registerInline({0}, {1})",
+          "as_string": [
+            0
+          ],
+          "closure_args": {
+            "1": {
+              "lane": "background",
+              "async": true,
+              "unbound": true,
+              "callback_class": {
+                "base": "::Yeet::Core::Invocation",
+                "method": "run",
+                "returns": "String",
+                "self_type": "Invocation",
+                "self_expr": "::std::static_pointer_cast<::Yeet::Core::Invocation>(this->shared_from_this())"
+              }
+            }
+          }
+        },
+        {
+          "//": "The continuation: `[c executeThen:@(InvocationResultSet)results with:<self as me> do:{\u2026}]`. Runs",
+          "//2": "exactly once after the join, on the owning Broker's lane, with the COMPLETE set by value. `self`",
+          "//3": "is the Coordinator \u2014 the continuation object's coordinator(), a handle over the strongly-held",
+          "//4": "group state (a weak one would lock null for a fire-and-forget group whose handle was dropped).",
+          "//5": "Deferred (captures copied); the body runs on the Broker's lane \u2014 the main lane at the dark",
+          "//6": "default, a worker lane under YEET_LANES \u2014 hence lane: background for the capture rule.",
+          "selector": "executeThen:",
+          "description": "Launch every registered unit now and run this body exactly once after the join, on the owning Broker's lane, with the complete InvocationResultSet. `self` inside the body is the Coordinator. Throws when the group was already executed.",
+          "call": "{recv}->executeThen({0})",
+          "closure_args": {
+            "0": {
+              "param_type": "InvocationResultSet",
+              "lane": "background",
+              "async": true,
+              "callback_class": {
+                "base": "::Yeet::Foundation::Coordinator::CoordinatorContinuation",
+                "method": "run",
+                "self_type": "Coordinator",
+                "self_expr": "this->coordinator()"
+              }
+            }
+          }
+        },
+        {
+          "//": " (design \u00a77.8): the continuation form with a deadline. `[c executeWithTimeout:200",
+          "//2": "then:@(InvocationResultSet)results with:<\u2026> do:{\u2026}]` \u2014 the same continuation, and the group is",
+          "//3": "cancelled (drop-only + token) if its join is not reached in `ms`; `results.timedOut` then reads true.",
+          "selector": "executeWithTimeout:then:",
+          "description": "Launch now with a deadline in milliseconds and run this body exactly once after the join, with the complete InvocationResultSet; if the join is not reached in time the group is cancelled (queued units dropped, running ones finish and keep their outcome) and results.timedOut reads true. `self` inside the body is the Coordinator.",
+          "call": "{recv}->executeWithTimeoutThen({0}, {1})",
+          "param_types": [
+            "Int"
+          ],
+          "closure_args": {
+            "1": {
+              "param_type": "InvocationResultSet",
+              "lane": "background",
+              "async": true,
+              "callback_class": {
+                "base": "::Yeet::Foundation::Coordinator::CoordinatorContinuation",
+                "method": "run",
+                "self_type": "Coordinator",
+                "self_expr": "this->coordinator()"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "members": {
+    "Coordinator": {
+      "methods": {
+        "_group": [
+          [
+            0,
+            0
+          ]
+        ],
+        "cancel": [
+          [
+            0,
+            0
+          ]
+        ],
+        "count": [
+          [
+            0,
+            0
+          ]
+        ],
+        "execute": [
+          [
+            0,
+            0
+          ]
+        ],
+        "executeThen": [
+          [
+            1,
+            1
+          ]
+        ],
+        "executeWithTimeout": [
+          [
+            1,
+            1
+          ]
+        ],
+        "executeWithTimeoutThen": [
+          [
+            2,
+            2
+          ]
+        ],
+        "failFast": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isCancelled": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isDone": [
+          [
+            0,
+            0
+          ]
+        ],
+        "maxParallel": [
+          [
+            0,
+            0
+          ]
+        ],
+        "on": [
+          [
+            1,
+            1
+          ]
+        ],
+        "registerInline": [
+          [
+            2,
+            2
+          ]
+        ],
+        "registerNamed": [
+          [
+            2,
+            2
+          ]
+        ],
+        "registerUnit": [
+          [
+            1,
+            1
+          ]
+        ],
+        "resultSet": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setFailFast": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMaxParallel": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "enable_shared_from_this"
+      ]
+    },
+    "CoordinatorContinuation": {
+      "methods": {
+        "coordinator": [
+          [
+            0,
+            0
+          ]
+        ],
+        "run": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

@@ -1,0 +1,58 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Divider, Label, SelectList, Spacer, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"SelectList Demo — Yeet v0.44" width:520 height:500];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:24];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Choose a language"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        [root addChild:[Spacer fixed:16]];
+
+        SelectList list = [SelectList initWithRole:"selectList"];
+        [list addItem:"C"];
+        [list addItem:"C++"];
+        [list addItem:"Rust"];
+        [list addItem:"Go"];
+        [list addItem:"Zig"];
+        [list addItem:"Odin"];
+        [list addItem:"Swift"];
+        [list addItem:"Kotlin"];
+        [list addItem:"Python"];
+        [list addItem:"JavaScript"];
+        [list addItem:"TypeScript"];
+        [list addItem:"Haskell"];
+        [list addItem:"Yeet"];
+        [list onSelect:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"lang.selected" payload:ev.stringValue];
+        }];
+        [root addChild:list];
+
+        [root addChild:[Spacer fixed:16]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:12]];
+
+        Label status = [Label initWithText:"No selection"];
+        [status applyRole:"label"];
+        [root addChild:status];
+
+        [root addChild:[Spacer init]];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<status> do:{
+            if (msg.key == "lang.selected") {
+                [status setText:("Selected: " ++ msg.payload)];
+            }
+        }];
+
+        [win run];
+    }
+}

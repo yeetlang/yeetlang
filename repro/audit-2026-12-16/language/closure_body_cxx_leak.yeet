@@ -1,0 +1,9 @@
+class Main {
+    + (Int) boom { [[Console stdout] writeLine:"side effect"]; return 1; }
+    + (void) main {
+        Array#Int xs = @[1, 2];
+        [xs forEach:@(Int)x do:[Main boom]];
+        Array#Int ys = [xs map:@(Int)x do:x * 2];
+        [[Console stdout] writeLine:$"{ys.count}"];
+    }
+}

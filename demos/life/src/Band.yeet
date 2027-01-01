@@ -1,0 +1,24 @@
+import Life: Rules;
+
+// Band — one Coordinator unit per horizontal band of the grid: it holds its slice (its rows plus the
+// two wrapped halo rows, an `Array#Int` VALUE copied in at registration) and returns the next
+// generation of its rows encoded as text. Pure compute on a pool thread; nothing shared.
+class Band : Invocation {
+    Array#Int slice;
+    Int width = 0;
+    Int r0 = 0;
+    Int r1 = 0;
+
+    - initWithSlice:(Array#Int)s width:(Int)w from:(Int)a to:(Int)b {
+        self.slice = s;
+        self.width = w;
+        self.r0 = a;
+        self.r1 = b;
+        [self setLabel:$"rows {a}-{b}"];
+    }
+
+    - (String) run {
+        Array#Int rows = [Rules stepBand:self.slice width:self.width from:self.r0 to:self.r1];
+        return [Rules encode:rows width:self.width];
+    }
+}

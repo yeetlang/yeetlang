@@ -1,0 +1,129 @@
+// yeet:allow-multiclass
+// Front-end language behaviour under test. Each of
+// these either failed to compile (in `yeet check` or, worse, only in g++) or crashed
+// before its fix; here they compile, run and give the right answer.
+
+class HLReader { Int n = 0; }
+
+class HLHolder {
+    HLReader? reader;
+    String? label;
+
+    - (void) take:(HLReader?)r { self.reader = r; }
+
+    // In a method returning a nullable VALUE type, every `null` was spelled
+    // as an empty optional — also the ones compared with or assigned to an object.
+    - (Int?) viaInt:(Bool)c {
+        HLReader? r = self.reader;
+        if (r != null) { self.reader = null; }
+        if (null == r) { [self take:null]; }
+        HLReader? q = c ? null : r;
+        Int? k = c ? null : 5;
+        self.label = null;
+        if (k == null) { return null; }
+        return c ? null : 7;
+    }
+    - (String?) viaString:(Bool)c {
+        HLReader? r = self.reader;
+        if (r == null) { self.reader = [HLReader init]; }
+        if (c) { return null; }
+        return "s";
+    }
+    - (Bytes?) viaBytes {
+        HLReader? r = self.reader;
+        if (r != null) { self.reader = null; }
+        return null;
+    }
+    - (String?) pick:(Int)n { return n > 1 ? null : (n > 0 ? "one" : null); }
+    - (Float?) half:(Bool)c { Float? f = c ? 0.5 : null; return f; }
+}
+
+// The dot form of a no-argument method of a user class.
+class HLBag {
+    Int size = 2;
+    - (Int) count { return 3; }
+    - (String) name { return "bag"; }
+    - (String?) maybe { return null; }
+    - (HLBag) me { return self; }
+    - (Int) twice { return [self count] * 2; }
+}
+class HLBigBag : HLBag {
+    - (Int) count { return 30; }
+}
+
+class HandoffLanguageTests : YeetTest {
+
+    - (void) testNullInANullableValueMethod {
+        HLHolder h = [HLHolder init];
+        [self assert:([h viaInt:true] == null) message:"Int? method: return null"];
+        [self assert:(([h viaInt:false] ?? -1) == 7) message:"Int? method: a ternary with a null arm"];
+        [self assert:(([h viaString:false] ?? "-") == "s") message:"String? method: a value"];
+        [self assert:([h viaString:true] == null) message:"String? method: null"];
+        [self assert:(h.reader != null) message:"an object assigned inside a String? method"];
+        [self assert:([h viaBytes] == null) message:"Bytes? method: null"];
+        [self assert:(h.reader == null) message:"`self.reader = null` inside a Bytes? method cleared the object"];
+        [self assert:([h pick:2] == null) message:"nested ternary, outer null"];
+        [self assert:(([h pick:1] ?? "-") == "one") message:"nested ternary, value"];
+        [self assert:([h pick:0] == null) message:"nested ternary, inner null"];
+        [self assert:(([h half:true] ?? 9.0) == 0.5) message:"Float? local from a ternary, value"];
+        [self assert:([h half:false] == null) message:"Float? local from a ternary, null"];
+    }
+
+    - (void) testDotFormOfAUserMethod {
+        HLBag b = [HLBag init];
+        Int n = [b count];
+        [self assert:(n == 3) message:"b.count calls the method"];
+        [self assert:([b name] == "bag") message:"a String method"];
+        [self assert:([[b name] length] == 3) message:"chained onto a property of the result"];
+        [self assert:([[b me] count] == 3) message:"chained through an object result"];
+        [self assert:([b twice] == 6) message:"self.count inside the class"];
+        [self assert:(b.size == 2) message:"a property is still a property"];
+        [self assert:([b maybe] == null) message:"an optional result stays optional"];
+        [self assert:([[b name] uppercased] == "BAG") message:"as the receiver of a send"];
+        [self assert:([b count] + 1 == 4) message:"in arithmetic"];
+        HLBag big = [HLBigBag init];
+        [self assert:([big count] == 30) message:"dispatches to the override"];
+        [self assert:([big twice] == 60) message:"…also from the base class's own method"];
+    }
+
+    // `continue` and `break` leave the block as `return` does.
+    - (void) testNarrowingAfterContinueAndBreak {
+        Map#String m = [Map initWithKeys:String withValues:String];
+        [m set:"a" to:"1"];
+        [m set:"c" to:"3"];
+        Array#String keys = @["a", "b", "c"];
+        StringBuilder seen = [StringBuilder init];
+        Int i = 0;
+        until (i >= [keys count]) {
+            String k = [keys at:i];
+            i = i + 1;
+            String? v = [m get:k];
+            if (v == null) { continue; }
+            String s = v;                        // was: "'s' is not optional …"
+            [seen append:s];
+        }
+        [self assert:([seen toString] == "13") message:"continue skipped the missing key"];
+
+        StringBuilder upTo = [StringBuilder init];
+        Int j = 0;
+        until (j >= [keys count]) {
+            String? v = [m get:[keys at:j]];
+            j = j + 1;
+            if (v == null) { break; }
+            String s = v;
+            [upTo append:s];
+        }
+        [self assert:([upTo toString] == "1") message:"break stopped at the missing key"];
+
+        StringBuilder viaElse = [StringBuilder init];
+        Int n = 0;
+        until (n >= [keys count]) {
+            String? v = [m get:[keys at:n]];
+            n = n + 1;
+            if (v != null) { [viaElse append:"+"]; } else { continue; }
+            String s = v;
+            [viaElse append:s];
+        }
+        [self assert:([viaElse toString] == "+1+3") message:"the else arm leaves, so the value is non-null after the if"];
+    }
+}

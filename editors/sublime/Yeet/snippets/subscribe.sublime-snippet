@@ -1,0 +1,8 @@
+<snippet>
+  <content><![CDATA[[ControlBus subscribe:"${1:topic}" closureHandler:@(ControlBusPacket)${2:msg} with:<${3:self}> do:{
+    ${0}
+}];]]></content>
+  <tabTrigger>subscribe</tabTrigger>
+  <scope>source.yeet</scope>
+  <description>Yeet ControlBus subscribe</description>
+</snippet>

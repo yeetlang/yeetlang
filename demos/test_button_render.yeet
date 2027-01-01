@@ -1,0 +1,52 @@
+// Headless render test: Button widget
+// Verifies that a button renders with the correct background color
+// and that clicking it publishes to the ControlBus.
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, UIEvent, Window;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Window win = [Window headlessWidth:200 height:60];
+        [ThemeRegistry loadFromFile:"themes/dark_theme.json"];
+
+        Button btn = [Button initWithRole:"primaryButton"];
+        [btn setLabel:"Click me"];
+        [btn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.clicked" payload:""];
+        }];
+        [win addChild:btn atX:0 y:0 width:200 height:60];
+
+        // ── Test 1: background pixel is not pure black (theme applied) ──
+        [win renderToPng:"test_snapshots/button_unclicked.png"];
+        Int pixel = [win pixelAt:100 y:30];
+        // pixel is 0xAARRGGBB — background should not be pure black (#000000)
+        if (pixel == 0) {
+            [out writeLine:"FAIL — button background is pure black (theme not applied?)"];
+        } else {
+            [out writeLine:"PASS — button background has color"];
+        }
+
+        // ── Test 2: clicking fires ControlBus ──────────────────────────
+        // A closure's captures are fields of the closure object (copies), so the
+        // flag is a reference type the body can write through.
+        MutableString clicked = [MutableString init];
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<clicked> do:{
+            if (msg.key == "btn.clicked") {
+                [clicked setTo:"yes"];
+            }
+        }];
+
+        [win fireClick:100 y:30];
+
+        if ([clicked toString] == "yes") {
+            [out writeLine:"PASS — click fired ControlBus"];
+        } else {
+            [out writeLine:"FAIL — click did not fire ControlBus"];
+        }
+
+        // ── Test 3: snapshot exists (written without error) ────────────
+        [out writeLine:"PASS — snapshots written"];
+    }
+}

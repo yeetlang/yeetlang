@@ -1,0 +1,33 @@
+// yeet:allow-multiclass
+// Scorecard fixture — concurrency.mutablestring_worker. One iteration is one append to a MutableString that a
+// worker unit created and is the only user of; the unit then reads the text back. A MutableString
+// created on a pool thread is unhomed, so these appends must run in place. Before the runtime fix
+// of 2026-12-09 it was homed on the main lane and each append was a waited cross-lane call — the
+// shape that made a fractal demo run at half its frame rate. This workload guards against that.
+// Checksum: "loop <N>", the length of the text. @N@ is substituted.
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.OS: OS;
+class Writer : Invocation {
+    Int n = 0;
+    - initWith:(Int)n { [self setLabel:"writer"]; self.n = n; }
+    - (String) run {
+        MutableString text = [MutableString init];
+        Int i = 0;
+        until (i >= self.n) { [text append:"x"]; i = i + 1; }
+        String built = [text toString];
+        return [[built length] toString];
+    }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Coordinator c = [Coordinator on:[Broker init]];
+        [c register:[Writer initWith:@N@]];
+        [c execute];
+        until ([c isDone]) { [ControlBus drainMainLane]; [OS sleepMs:1]; }
+        InvocationResultSet r = [c resultSet];
+        [out writeLine:$"loop {[r valueNamed:"writer"]}"];
+        [ControlBus shutdown];
+    }
+}

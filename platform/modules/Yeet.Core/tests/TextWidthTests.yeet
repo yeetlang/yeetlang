@@ -1,0 +1,27 @@
+// TERM-3: terminal display width and grapheme segmentation on String, reached from Yeet.
+// length is a BYTE count; displayWidth is terminal columns (wide glyphs count 2). The
+// decode policy itself is pinned against the reference in tests/cpp/test_term3_width.cpp.
+
+class TextWidthTests : YeetTest {
+
+    - (void) testAsciiWidthMatchesLength {
+        String s = "hello";
+        [self assert:(([s displayWidth]) == 5) message:"ASCII display width is the character count"];
+    }
+
+    - (void) testWideCjkCountsTwoColumnsEach {
+        String s = "報告書";                       // three East-Asian wide characters
+        [self assert:(([s length]) == 9) message:"length is the UTF-8 byte count (3 bytes each)"];
+        [self assert:(([s displayWidth]) == 6) message:"display width is 2 columns per wide char"];
+        Array clusters = [s graphemes];
+        [self assert:(([clusters count]) == 3) message:"three grapheme clusters"];
+    }
+
+    - (void) testTruncateNeverSplitsAWideCluster {
+        String s = "報告書";                       // widths 2 + 2 + 2
+        [self assert:(([s truncatedToWidth:6]) == "報告書") message:"the whole string fits in 6 columns"];
+        [self assert:(([s truncatedToWidth:5]) == "報告")   message:"5 columns cannot take the third wide cluster"];
+        [self assert:(([s truncatedToWidth:4]) == "報告")   message:"4 columns is exactly two wide clusters"];
+        [self assert:(([s truncatedToWidth:1]) == "")       message:"1 column cannot hold a width-2 cluster"];
+    }
+}

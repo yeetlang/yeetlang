@@ -1,0 +1,244 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.ControlBus. exports/types/routing are generated from",
+  "//2": "the marked header. ControlBus is a static facade; Subscription is a copied value with",
+  "//3": "deactivate/active. ControlBusPacket (a value carried into handler closures) and PacketHandler",
+  "//4": "(the handler protocol Yeet implements) are bare_exports — no selector surface of their own;",
+  "//5": "ControlBusPacket's value types entry is materialized from the closure param_type that names it.",
+  "//6": "sugar: the three closure-taking subscribes are bespoke — closures as objects (Phase 1): each closure",
+  "//7": "slot declares its callback_class, so codegen lowers the closure to a local ClosurePacketHandler",
+  "//8": "subclass (captures = fields, body = handlePacket, `self` = the Subscription via subscription())",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": {
+    "header": "yeet_foundation_controlbus.h",
+    "sources": [
+      "yeet_foundation_controlbus.cpp"
+    ],
+    "lib": "yeet_foundation_controlbus"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "forms": {
+    "ControlBusPacket": "value",
+    "Subscription": "value",
+    "Broker": "ptr",
+    "BrokerFault": "value",
+    "BrokerCounter": "value",
+    "BrokerFlag": "value",
+    "BrokerStatus": "value"
+  },
+  "bare_exports": [
+    "PacketHandler"
+  ],
+  "sugar": [
+    {
+      "receiver_type": "ControlBus",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "subscribe:closureHandler:",
+          "param_types": [
+            "String",
+            null
+          ],
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::subscribeMain({0}, {1})",
+          "closure_args": {
+            "1": {
+              "param_type": "ControlBusPacket",
+              "lane": "main",
+              "async": false,
+              "callback_class": {
+                "base": "::Yeet::Foundation::ControlBus::ClosurePacketHandler",
+                "method": "handlePacket",
+                "self_type": "Subscription",
+                "self_expr": "this->subscription()"
+              }
+            }
+          },
+          "returns": "Subscription"
+        },
+        {
+          "selector": "subscribe:",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::subscribeMain(\"*\", {0})",
+          "closure_args": {
+            "0": {
+              "param_type": "ControlBusPacket",
+              "lane": "main",
+              "async": false,
+              "callback_class": {
+                "base": "::Yeet::Foundation::ControlBus::ClosurePacketHandler",
+                "method": "handlePacket",
+                "self_type": "Subscription",
+                "self_expr": "this->subscription()"
+              }
+            }
+          },
+          "returns": "Subscription"
+        },
+        {
+          "selector": "subscribeAsync:",
+          "call": "::Yeet::Foundation::ControlBus::ControlBus::subscribeBackground(\"*\", {0})",
+          "closure_args": {
+            "0": {
+              "param_type": "ControlBusPacket",
+              "lane": "background",
+              "async": true,
+              "callback_class": {
+                "base": "::Yeet::Foundation::ControlBus::ClosurePacketHandler",
+                "method": "handlePacket",
+                "self_type": "Subscription",
+                "self_expr": "this->subscription()"
+              }
+            }
+          },
+          "returns": "Subscription"
+        }
+      ]
+    },
+    {
+      "//": "Broker constructors. static-form: the receiver is the Broker type.",
+      "//2": "init = default (log-and-continue) fault policy; initWithErrorHandler: supplies the",
+      "//3": "construction-time fault handler as a std::function closure (no callback_class), like",
+      "//4": "EventHandler's initWithClosure:do:. Both lower to make_shared<Broker>(...).",
+      "receiver_type": "Broker",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "description": "A Broker with the default fault policy: a throwing handler is log-and-continue, like the raw bus. Its subscriptions get bounded mailboxes (default 2048, drop-newest).",
+          "call": "::std::make_shared<::Yeet::Foundation::ControlBus::Broker>()",
+          "returns": "Broker"
+        },
+        {
+          "selector": "initWithErrorHandler:",
+          "description": "A Broker whose subordinate dispatch routes a throwing handler — and mailbox disconnects — to this fault handler instead of the global log-and-continue. Supplied once at construction.",
+          "call": "::std::make_shared<::Yeet::Foundation::ControlBus::Broker>({0})",
+          "closure_args": {
+            "0": {
+              "param_type": "BrokerFault",
+              "lane": "background",
+              "async": true,
+              "owner": "Invocation"
+            }
+          },
+          "returns": "Broker"
+        }
+      ]
+    },
+    {
+      "//": "Broker subscribe. instance-form: {recv} is the Broker value. Mirrors the",
+      "//2": "ControlBus subscribe:closureHandler: callback_class pattern (closure -> a local",
+      "//3": "ClosurePacketHandler subclass, self = the Subscription) but routes into the Broker's",
+      "//4": "OWN registry via {recv}->subscribe (§9.9 encapsulation). publish:payload: is generated",
+      "//5": "from the header YEET_API mark (ptr {recv}->publish). receiver_form 'ptr' = a shared_ptr instance method (recv->call); the schema has no 'instance'.",
+      "receiver_type": "Broker",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "subscribe:closureHandler:",
+          "param_types": [
+            "String",
+            null
+          ],
+          "call": "{recv}->subscribe({0}, {1})",
+          "closure_args": {
+            "1": {
+              "param_type": "ControlBusPacket",
+              "lane": "background",
+              "async": true,
+              "callback_class": {
+                "base": "::Yeet::Foundation::ControlBus::ClosurePacketHandler",
+                "method": "handlePacket",
+                "self_type": "Subscription",
+                "self_expr": "this->subscription()"
+              }
+            }
+          },
+          "returns": "Subscription"
+        },
+        {
+          "//": "The per-subscription fault override as a BROKER verb.",
+          "//2": "Its own statement, so one-closure-per-statement holds. The closure is",
+          "//3": "closures as objects: the closure is an object (a ClosureFaultHandler subclass) whose",
+          "//4": "`self` is the Subscription being overridden — reached through a weak back-reference the Broker",
+          "//5": "sets when it installs the override (strong would be the cycle state -> override -> handler -> state).",
+          "//6": "Throws a Yeet Exception when `s` is not this Broker's subscription (raw bus / another Broker).",
+          "selector": "onError:handler:",
+          "param_types": [
+            "Subscription",
+            null
+          ],
+          "description": "Route the faults of ONE of this Broker's subscriptions — a throwing handler, a mailbox Disconnect, Block's same-lane drop — to this handler instead of the Broker's fault handler. Replaces an earlier override for that subscription. Throws if the subscription is not this Broker's: fault routing is a Broker feature, and the raw bus stays bare.",
+          "call": "{recv}->onErrorHandler({0}, {1})",
+          "closure_args": {
+            "1": {
+              "param_type": "BrokerFault",
+              "lane": "background",
+              "async": true,
+              "callback_class": {
+                "base": "::Yeet::Foundation::ControlBus::ClosureFaultHandler",
+                "method": "handleFault",
+                "self_type": "Subscription",
+                "self_expr": "this->subscription()"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "//": "Broker cells: the atomic read-modify-write. The closure is",
+      "//2": "SYNCHRONOUS — it runs under the cell's lock on the caller's thread and returns the new value",
+      "//3": "(the Array map: shape: a std::function arg, no lane/async, no callback_class). The typed",
+      "//4": "verbs (get/set:/add:/tryTake:/compareAndSet:to:/toggle) come from the header's YEET_API_AS marks.",
+      "receiver_type": "BrokerCounter",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "update:",
+          "description": "Atomic read-modify-write: the body receives the current value and returns the new one, under the cell's lock on the caller's thread; returns the new value. The body may touch only values — a send or another cell operation inside it throws (§9.4).",
+          "call": "{recv}.update({0})",
+          "closure_args": {
+            "0": {
+              "param_type": "Int",
+              "owner": "BrokerCounter"
+            }
+          },
+          "returns": "Int"
+        }
+      ]
+    },
+    {
+      "receiver_type": "BrokerStatus",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "update:",
+          "description": "Atomic read-modify-write: the body receives the current value and returns the new one, under the cell's lock on the caller's thread; returns the new value. The body may touch only values — a send or another cell operation inside it throws (§9.4).",
+          "call": "{recv}.update({0})",
+          "closure_args": {
+            "0": {
+              "param_type": "String",
+              "owner": "BrokerStatus"
+            }
+          },
+          "returns": "String"
+        }
+      ]
+    }
+  ],
+  "//nullsafety": "derive_ptr_nullability (null-safety A): this module has no pointer-returning selector or property, so nothing here is nullable or wrapped; the flag records that its surface is derived, like every other module.",
+  "//enums": "BrokerOverflow is a Yeet ENUM: written `BrokerOverflow.DropOldest`, lowered by codegen from manifest.enums; its cases and their /// docs come from the header.",
+  "enums": [
+    "BrokerOverflow"
+  ],
+  "generated": true,
+  "derive_ptr_nullability": true,
+  "//9": "and hands subscribeMain/subscribeBackground the handler object; the \"*\" topic is hardcoded."
+}

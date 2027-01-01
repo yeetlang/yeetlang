@@ -1,0 +1,70 @@
+import Yeet.Foundation.Data: JSON;
+
+
+// ── BoolTest ──────────────────────────────────────────────────────────────────
+
+class BoolTests : YeetTest {
+
+    - (void) testLiteralsToString {
+        [self assert:(([true toString]) == ("true")) message:"true toString"];
+        [self assert:(([false toString]) == ("false")) message:"false toString"];
+    }
+
+    - (void) testLogicalOperators {
+        [self assert:(true && true) message:"&& both true"];
+        [self assert:((true && false) == false) message:"&& one false"];
+        [self assert:((false && false) == false) message:"&& both false"];
+        [self assert:(true || false) message:"|| one true"];
+        [self assert:(true || true) message:"|| both true"];
+        [self assert:((false || false) == false) message:"|| both false"];
+        [self assert:(!false) message:"! false"];
+        [self assert:((!true) == false) message:"! true"];
+    }
+
+    - (void) testComparison {
+        [self assert:(true == true) message:"== true true"];
+        [self assert:(false == false) message:"== false false"];
+        [self assert:((true == false) == false) message:"== true false"];
+        [self assert:(true != false) message:"!= true false"];
+        [self assert:((true != true) == false) message:"!= true true"];
+    }
+
+    - (void) testNilCoalescing {
+        // Test ?? via DataTree lookup — at: returns nullable DataTree
+        const tree = [JSON parse:"{\"flag\":true}"];
+        const found   = [?[tree at:"flag"]   boolValue] ?? false;
+        [self assert:(found) message:"?? found boolValue"];
+        // Missing key → null node. Under loud-fail a boolValue sent to it would trap, so
+        // check the node first; the default stands when it is null.
+        const nopeNode = [tree at:"nope"];
+        Bool missing = true;
+        if (nopeNode != null) { missing = [nopeNode boolValue] ?? true; }
+        [self assert:(missing) message:"?? missing → true"];
+    }
+
+    - (void) testIfConditional {
+        Int x = 0;
+        if (true) {
+            x = 1;
+        }
+        [self assert:((x) == (1)) message:"if true branch"];
+        Int y = 0;
+        if (false) {
+            y = 1;
+        }
+        [self assert:((y) == (0)) message:"if false — skipped"];
+    }
+
+    - (void) testToggledProperty {
+        [self assert:(([true toggled]) == false) message:"true.toggled"];
+        [self assert:([false toggled]) message:"false.toggled"];
+        // toggled is non-mutating — original value unchanged
+        Bool orig = true;
+        const flipped = [orig toggled];
+        [self assert:((flipped) == false) message:"toggled result"];
+        [self assert:(orig) message:"original unchanged"];
+        // NOTE: chaining .toggled.toggled doesn't work — the codegen emits the
+        // first .toggled as a C++ bool primitive which has no .toggled member.
+    }
+}
+

@@ -1,0 +1,339 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Foundation.Timer: WindowTimerHandler;
+import Yeet.Graphics.UI: HorizontalList, RenderContext, UIClickable, UIControl, UIEvent, UIEventType, Window;
+
+// ── A tile that draws a shape icon ───────────────────────────────────────────
+// Each subclass overrides render to draw something different.
+
+class ShapeTile : UIControl <UIClickable> {
+    String bg;
+    String fg;
+    Bool hovered;
+    String label;
+
+    - initWithBg:(String)bg fg:(String)fg label:(String)label {
+        self.bg      = bg;
+        self.fg      = fg;
+        self.hovered = false;
+        self.label   = label;
+    }
+
+    - (Int) minWidth  {
+        return 120;
+    }
+    - (Int) minHeight {
+        return 120;
+    }
+
+    - (void) onClick:(UIEvent)event {
+        [ControlBus publish:"shape.clicked" payload:self.label];
+    }
+
+    - (void) onHover:(UIEvent)event {
+        if (event.type == UIEventType.HoverStart) {
+            self.hovered = true;
+            [self markDirty];
+        }
+        if (event.type == UIEventType.HoverEnd) {
+            self.hovered = false;
+            [self markDirty];
+        }
+    }
+
+    - (void) render:(RenderContext)ctx {
+        String fill = self.bg;
+        if (self.hovered) {
+            fill = "#2a2a4a";
+        }
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:fill];
+    }
+}
+
+// ── Circle tile ───────────────────────────────────────────────────────────────
+class CircleTile : ShapeTile {
+    - initWithBg:(String)bg fg:(String)fg {
+        self.bg      = bg;
+        self.fg      = fg;
+        self.hovered = false;
+        self.label   = "circle";
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.bg];
+        Int pad = 20;
+        Int diam = self.frameWidth - (pad * 2);
+        [ctx fillArc:pad y:pad width:diam height:diam color:self.fg];
+        if (self.hovered) {
+            [ctx drawRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#ffffff"];
+        }
+    }
+}
+
+// ── Donut tile — filled circle with a hole ────────────────────────────────────
+class DonutTile : ShapeTile {
+    - initWithBg:(String)bg fg:(String)fg {
+        self.bg      = bg;
+        self.fg      = fg;
+        self.hovered = false;
+        self.label   = "donut";
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.bg];
+        Int pad = 16;
+        Int diam = self.frameWidth - (pad * 2);
+        [ctx fillArc:pad y:pad width:diam height:diam color:self.fg];
+        // Punch hole with bg color
+        Int hole = diam / 3;
+        Int hx = pad + ((diam - hole) / 2);
+        Int hy = pad + ((diam - hole) / 2);
+        [ctx fillArc:hx y:hy width:hole height:hole color:self.bg];
+        if (self.hovered) {
+            [ctx drawRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#ffffff"];
+        }
+    }
+}
+
+// ── Triangle tile ─────────────────────────────────────────────────────────────
+class TriangleTile : ShapeTile {
+    - initWithBg:(String)bg fg:(String)fg {
+        self.bg      = bg;
+        self.fg      = fg;
+        self.hovered = false;
+        self.label   = "triangle";
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.bg];
+        Int pad = 18;
+        Int w = self.frameWidth - (pad * 2);
+        Int h = self.frameHeight - (pad * 2);
+        Int cx = pad + (w / 2);
+        Int top = pad;
+        Int bot = pad + h;
+        Int left = pad;
+        Int right = pad + w;
+        [ctx fillPoly:@[cx, top, right, bot, left, bot] color:self.fg];
+        if (self.hovered) {
+            [ctx drawPoly:@[cx, top, right, bot, left, bot] color:"#ffffff"];
+        }
+    }
+}
+
+// ── Diamond tile ──────────────────────────────────────────────────────────────
+class DiamondTile : ShapeTile {
+    - initWithBg:(String)bg fg:(String)fg {
+        self.bg      = bg;
+        self.fg      = fg;
+        self.hovered = false;
+        self.label   = "diamond";
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.bg];
+        Int cx = self.frameWidth / 2;
+        Int cy = self.frameHeight / 2;
+        Int pad = 16;
+        Int top = pad;
+        Int bot = self.frameHeight - pad;
+        Int left = pad;
+        Int right = self.frameWidth - pad;
+        [ctx fillPoly:@[cx, top, right, cy, cx, bot, left, cy] color:self.fg];
+        if (self.hovered) {
+            [ctx drawPoly:@[cx, top, right, cy, cx, bot, left, cy] color:"#ffffff"];
+        }
+    }
+}
+
+// ── Cross/plus tile ───────────────────────────────────────────────────────────
+class CrossTile : ShapeTile {
+    - initWithBg:(String)bg fg:(String)fg {
+        self.bg      = bg;
+        self.fg      = fg;
+        self.hovered = false;
+        self.label   = "cross";
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.bg];
+        Int t = 12;   // thickness
+        Int cx = self.frameWidth / 2;
+        Int cy = self.frameHeight / 2;
+        Int pad = 16;
+        // Horizontal bar
+        [ctx fillRect:pad y:(cy - (t/2)) width:(self.frameWidth - (pad*2)) height:t color:self.fg];
+        // Vertical bar
+        [ctx fillRect:(cx - (t/2)) y:pad width:t height:(self.frameHeight - (pad*2)) color:self.fg];
+        if (self.hovered) {
+            [ctx drawRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#ffffff"];
+        }
+    }
+}
+
+// ── Arc / pie wedge tile ──────────────────────────────────────────────────────
+class PieTile : ShapeTile {
+    Int startAngle;
+    Int sweep;
+
+    - initWithBg:(String)bg fg:(String)fg start:(Int)start sweep:(Int)sweep {
+        self.bg         = bg;
+        self.fg         = fg;
+        self.hovered    = false;
+        self.label      = "pie";
+        self.startAngle = start;
+        self.sweep      = sweep;
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.bg];
+        Int pad = 16;
+        Int diam = self.frameWidth - (pad * 2);
+        // Background full circle (dimmer)
+        [ctx fillArc:pad y:pad width:diam height:diam color:"#1a1a3e"];
+        // Pie slice
+        [ctx fillArc:pad y:pad width:diam height:diam startAngle:self.startAngle sweep:self.sweep color:self.fg];
+        // Outline
+        [ctx drawArc:pad y:pad width:diam height:diam color:"#ffffff"];
+        if (self.hovered) {
+            [ctx drawRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#ffffff"];
+        }
+    }
+}
+
+// ── Star tile — drawn with drawLine ──────────────────────────────────────────
+class StarTile : ShapeTile {
+    - initWithBg:(String)bg fg:(String)fg {
+        self.bg      = bg;
+        self.fg      = fg;
+        self.hovered = false;
+        self.label   = "star";
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.bg];
+        // 6-point star drawn as two triangles (overlapping filled polys)
+        Int cx = self.frameWidth / 2;
+        Int cy = self.frameHeight / 2;
+        Int r = 44;
+        Int r2 = 22;
+        // Triangle 1: pointing up
+        Int t1x1 = cx;       Int t1y1 = cy - r;
+        Int t1x2 = cx + r2;  Int t1y2 = cy + (r2 / 2);
+        Int t1x3 = cx - r2;  Int t1y3 = cy + (r2 / 2);
+        [ctx fillPoly:@[t1x1, t1y1, t1x2, t1y2, t1x3, t1y3] color:self.fg];
+        // Triangle 2: pointing down
+        Int t2x1 = cx;       Int t2y1 = cy + r;
+        Int t2x2 = cx + r2;  Int t2y2 = cy - (r2 / 2);
+        Int t2x3 = cx - r2;  Int t2y3 = cy - (r2 / 2);
+        [ctx fillPoly:@[t2x1, t2y1, t2x2, t2y2, t2x3, t2y3] color:self.fg];
+        if (self.hovered) {
+            [ctx drawRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#ffffff"];
+        }
+    }
+}
+
+// ── Crosshair tile — drawLine demo ───────────────────────────────────────────
+class CrosshairTile : ShapeTile {
+    - initWithBg:(String)bg fg:(String)fg {
+        self.bg      = bg;
+        self.fg      = fg;
+        self.hovered = false;
+        self.label   = "crosshair";
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.bg];
+        Int cx = self.frameWidth / 2;
+        Int cy = self.frameHeight / 2;
+        Int pad = 12;
+        Int r = 32;
+        // Circle
+        [ctx drawArc:(cx-r) y:(cy-r) width:(r*2) height:(r*2) color:self.fg];
+        // Crosshair lines (with gap around circle)
+        [ctx drawLine:pad y:cy toX:(cx-r-4) toY:cy color:self.fg];
+        [ctx drawLine:(cx+r+4) y:cy toX:(self.frameWidth-pad) toY:cy color:self.fg];
+        [ctx drawLine:cx y:pad toX:cx toY:(cy-r-4) color:self.fg];
+        [ctx drawLine:cx y:(cy+r+4) toX:cx toY:(self.frameHeight-pad) color:self.fg];
+        // Center dot
+        [ctx fillArc:(cx-3) y:(cy-3) width:6 height:6 color:self.fg];
+        if (self.hovered) {
+            [ctx drawRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#ffffff"];
+        }
+    }
+}
+
+// ── PieAnimHandler — advances the animated pie sweep every tick ───────────────
+class PieAnimHandler : WindowTimerHandler {
+    PieTile _pie;
+
+    - initWithPie:(PieTile)pie {
+        self._pie = pie;
+    }
+
+    - (void) onTick {
+        self._pie.sweep = self._pie.sweep + 3;
+        if (self._pie.sweep > 360) {
+            self._pie.sweep = 0;
+        }
+        [self._pie markDirty];
+    }
+
+    - (void) onWindowClose {
+        // nothing to flush
+    }
+}
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Shapes Demo — Yeet v0.74" width:640 height:400];
+        [win setBackground:"#0d0d1a"];
+
+        // ── Row 1: circle, donut, triangle, diamond ─────────────────────────
+        HorizontalList row1 = [HorizontalList init];
+        [row1 setGap:8];
+
+        CircleTile ct = [CircleTile   initWithBg:"#16213e" fg:"#e94560"];
+        DonutTile dt = [DonutTile    initWithBg:"#16213e" fg:"#00bcd4"];
+        TriangleTile tt = [TriangleTile initWithBg:"#16213e" fg:"#4caf50"];
+        DiamondTile dm = [DiamondTile  initWithBg:"#16213e" fg:"#ff9800"];
+
+        [row1 addChild:ct];
+        [row1 addChild:dt];
+        [row1 addChild:tt];
+        [row1 addChild:dm];
+        [win addChild:row1 atX:40 y:20 width:560 height:120];
+
+        // ── Row 2: cross, pie wedge, star, crosshair ─────────────────────────
+        HorizontalList row2 = [HorizontalList init];
+        [row2 setGap:8];
+
+        CrossTile cx = [CrossTile     initWithBg:"#16213e" fg:"#9c27b0"];
+        PieTile pt = [PieTile       initWithBg:"#16213e" fg:"#e94560" start:0 sweep:270];
+        StarTile st = [StarTile      initWithBg:"#16213e" fg:"#ff9800"];
+        CrosshairTile ch = [CrosshairTile initWithBg:"#16213e" fg:"#00bcd4"];
+
+        [row2 addChild:cx];
+        [row2 addChild:pt];
+        [row2 addChild:st];
+        [row2 addChild:ch];
+        [win addChild:row2 atX:40 y:160 width:560 height:120];
+
+        // ── Animated pie — sweep grows on a timer ────────────────────────────
+        PieTile animPie = [PieTile initWithBg:"#0d0d1a" fg:"#e94560" start:0 sweep:10];
+        [win addChild:animPie atX:250 y:300 width:120 height:80];
+        [win fillRect:40 y:148 width:560 height:2 color:"#2a2a4a"];
+
+        PieAnimHandler anim = [PieAnimHandler initWithPie:animPie];
+        [win registerTimer:anim withInterval:40];
+        [win startTimer:anim];
+
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<win> do:{
+            ConsoleStream out = [Console stdout];
+            if (msg.key == "shape.clicked") {
+                [out writeLine:("Clicked: " ++ msg.payload)];
+            }
+        }];
+
+        [win run];
+    }
+}

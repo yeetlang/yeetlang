@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 690" font-family="system-ui,Segoe UI,Roboto,sans-serif">
+<defs><marker id="astream" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#3fb950"/></marker><marker id="anet" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#2dd4bf"/></marker><marker id="athread" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#a371f7"/></marker><marker id="amysql" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#f0883e"/></marker><marker id="aui" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#f85149"/></marker><marker id="acore" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 Z" fill="#8b93a7"/></marker></defs>
+<rect width="1000" height="690" fill="#0f1117"/>
+<text x="32" y="40" font-size="22" font-weight="700" fill="#e6e8ee">Yeet stdlib — module dependency graph</text>
+<text x="32" y="64" font-size="13" fill="#8b93a7">post-rename: io→os, network→http, socket→net · arrows point from a module to what it depends on</text>
+<path d="M134.0,186 C134.0,258.0 97.0,258.0 97.0,330" fill="none" stroke="#3fb950" stroke-width="2.4" opacity="0.9" marker-end="url(#astream)"/>
+<path d="M306.0,186 C306.0,258.0 269.0,258.0 269.0,330" fill="none" stroke="#2dd4bf" stroke-width="2.4" opacity="0.9" marker-end="url(#anet)"/>
+<path d="M392.0,186 C392.0,258.0 269.0,258.0 269.0,330" fill="none" stroke="#f0883e" stroke-width="2.4" opacity="0.9" marker-end="url(#amysql)"/>
+<path d="M392.0,186 C392.0,258.0 355.0,258.0 355.0,330" fill="none" stroke="#f0883e" stroke-width="2.4" opacity="0.9" marker-end="url(#amysql)"/>
+<path d="M822.0,186 C822.0,258.0 785.0,258.0 785.0,330" fill="none" stroke="#a371f7" stroke-width="2.4" opacity="0.9" marker-end="url(#athread)"/>
+<path d="M925.0,186 C925.0,258.0 785.0,258.0 785.0,330" fill="none" stroke="#f85149" stroke-width="2.4" opacity="0.9" marker-end="url(#aui)"/>
+<path d="M925.0,186 C925.0,258.0 957.0,258.0 957.0,330" fill="none" stroke="#f85149" stroke-width="2.4" opacity="0.9" marker-end="url(#aui)"/>
+<path d="M925.0,186 C925.0,258.0 871.0,258.0 871.0,330" fill="none" stroke="#f85149" stroke-width="2.4" opacity="0.9" marker-end="url(#aui)"/>
+<rect x="60" y="470" width="880" height="44" rx="7" fill="#13233f" stroke="#1f6feb" stroke-width="1.5"/><text x="500.0" y="496.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">core  —  foundation (every module depends on it)</text>
+<path d="M97.0,366 L97.0,470" stroke="#8b93a7" stroke-width="1" opacity="0.28" marker-end="url(#acore)"/>
+<path d="M183.0,366 L183.0,470" stroke="#8b93a7" stroke-width="1" opacity="0.28" marker-end="url(#acore)"/>
+<path d="M269.0,366 L269.0,470" stroke="#8b93a7" stroke-width="1" opacity="0.28" marker-end="url(#acore)"/>
+<path d="M355.0,366 L355.0,470" stroke="#8b93a7" stroke-width="1" opacity="0.28" marker-end="url(#acore)"/>
+<path d="M441.0,366 L441.0,470" stroke="#8b93a7" stroke-width="1" opacity="0.28" marker-end="url(#acore)"/>
+<path d="M527.0,366 L527.0,470" stroke="#8b93a7" stroke-width="1" opacity="0.28" marker-end="url(#acore)"/>
+<path d="M613.0,366 L613.0,470" stroke="#8b93a7" stroke-width="1" opacity="0.28" marker-end="url(#acore)"/>
+<path d="M699.0,366 L699.0,470" stroke="#8b93a7" stroke-width="1" opacity="0.28" marker-end="url(#acore)"/>
+<path d="M785.0,366 L785.0,470" stroke="#8b93a7" stroke-width="1" opacity="0.28" marker-end="url(#acore)"/>
+<path d="M871.0,366 L871.0,470" stroke="#8b93a7" stroke-width="1" opacity="0.28" marker-end="url(#acore)"/>
+<path d="M957.0,366 L957.0,470" stroke="#8b93a7" stroke-width="1" opacity="0.28" marker-end="url(#acore)"/>
+<rect x="60" y="330" width="74" height="36" rx="7" fill="#1b2030" stroke="#8b93a7" stroke-width="1.5"/><text x="97.0" y="352.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">os</text>
+<rect x="146" y="330" width="74" height="36" rx="7" fill="#1b2030" stroke="#8b93a7" stroke-width="1.5"/><text x="183.0" y="352.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">text</text>
+<rect x="232" y="330" width="74" height="36" rx="7" fill="#1b2030" stroke="#8b93a7" stroke-width="1.5"/><text x="269.0" y="352.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">bytes</text>
+<rect x="318" y="330" width="74" height="36" rx="7" fill="#1b2030" stroke="#8b93a7" stroke-width="1.5"/><text x="355.0" y="352.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">data</text>
+<rect x="404" y="330" width="74" height="36" rx="7" fill="#1b2030" stroke="#8b93a7" stroke-width="1.5"/><text x="441.0" y="352.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">time</text>
+<rect x="490" y="330" width="74" height="36" rx="7" fill="#1b2030" stroke="#8b93a7" stroke-width="1.5"/><text x="527.0" y="352.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">crypto</text>
+<rect x="576" y="330" width="74" height="36" rx="7" fill="#1b2030" stroke="#8b93a7" stroke-width="1.5"/><text x="613.0" y="352.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">http</text>
+<rect x="662" y="330" width="74" height="36" rx="7" fill="#1b2030" stroke="#8b93a7" stroke-width="1.5"/><text x="699.0" y="352.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">sqlite</text>
+<rect x="748" y="330" width="74" height="36" rx="7" fill="#1b2030" stroke="#8b93a7" stroke-width="1.5"/><text x="785.0" y="352.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">messaging</text>
+<rect x="834" y="330" width="74" height="36" rx="7" fill="#1b2030" stroke="#8b93a7" stroke-width="1.5"/><text x="871.0" y="352.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">timer</text>
+<rect x="920" y="330" width="74" height="36" rx="7" fill="#241f33" stroke="#a371f7" stroke-width="1.5" stroke-dasharray="4 3"/><text x="957.0" y="352.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#e6e8ee">theme</text>
+<rect x="97" y="150" width="74" height="36" rx="7" fill="#161b26" stroke="#3fb950" stroke-width="1.5"/><text x="134.0" y="172.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#3fb950">stream</text>
+<rect x="269" y="150" width="74" height="36" rx="7" fill="#161b26" stroke="#2dd4bf" stroke-width="1.5"/><text x="306.0" y="172.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#2dd4bf">net</text>
+<rect x="355" y="150" width="74" height="36" rx="7" fill="#161b26" stroke="#f0883e" stroke-width="1.5"/><text x="392.0" y="172.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#f0883e">mysql</text>
+<rect x="785" y="150" width="74" height="36" rx="7" fill="#161b26" stroke="#a371f7" stroke-width="1.5"/><text x="822.0" y="172.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#a371f7">thread</text>
+<rect x="888" y="150" width="74" height="36" rx="7" fill="#161b26" stroke="#f85149" stroke-width="1.5"/><text x="925.0" y="172.0" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="13" fill="#f85149">ui</text>
+<rect x="595.0" y="372" width="36" height="18" rx="9" fill="#0b1f1a" stroke="#2dd4bf" stroke-width="1"/><text x="613.0" y="385" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#7ee7d3">curl</text>
+<rect x="670.5" y="372" width="57" height="18" rx="9" fill="#0b1f1a" stroke="#2dd4bf" stroke-width="1"/><text x="699.0" y="385" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#7ee7d3">sqlite3</text>
+<rect x="842.5" y="372" width="57" height="18" rx="9" fill="#0b1f1a" stroke="#2dd4bf" stroke-width="1"/><text x="871.0" y="385" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#7ee7d3">pthread</text>
+<rect x="793.5" y="121" width="57" height="18" rx="9" fill="#0b1f1a" stroke="#2dd4bf" stroke-width="1"/><text x="822.0" y="134" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#7ee7d3">pthread</text>
+<rect x="910.5" y="79" width="29" height="18" rx="9" fill="#0b1f1a" stroke="#2dd4bf" stroke-width="1"/><text x="925.0" y="92" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#7ee7d3">xcb</text>
+<rect x="896.5" y="100" width="57" height="18" rx="9" fill="#0b1f1a" stroke="#2dd4bf" stroke-width="1"/><text x="925.0" y="113" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#7ee7d3">blend2d</text>
+<rect x="896.5" y="121" width="57" height="18" rx="9" fill="#0b1f1a" stroke="#2dd4bf" stroke-width="1"/><text x="925.0" y="134" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#7ee7d3">pthread</text>
+<text x="60" y="560" font-size="12.5" font-weight="600" fill="#e6e8ee">Legend</text>
+<line x1="60" y1="576" x2="86" y2="576" stroke="#3fb950" stroke-width="2.4"/>
+<text x="94" y="580" font-size="12" fill="#8b93a7">inter-module dependency (color = source module)</text>
+<line x1="60" y1="598" x2="86" y2="598" stroke="#8b93a7" stroke-width="2.4"/>
+<text x="94" y="602" font-size="12" fill="#8b93a7">depends only on core (faint line to foundation)</text>
+<rect x="60" y="612" width="26" height="14" rx="4" fill="#241f33" stroke="#a371f7" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="94" y="624" font-size="12" fill="#8b93a7">intrinsic / no import needed (core, theme, build, user)</text>
+<rect x="60" y="634" width="26" height="14" rx="7" fill="#0b1f1a" stroke="#2dd4bf"/>
+<text x="94" y="646" font-size="12" fill="#8b93a7">system library (curl, sqlite3, pthread, xcb, blend2d)</text>
+</svg>

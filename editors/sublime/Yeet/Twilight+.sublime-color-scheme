@@ -1,0 +1,29 @@
+{
+    // Merges with the "Twilight+" color scheme (Twilight+.tmTheme) because it
+    // shares its name. Repaints the Yeet *reference* scopes — which must live
+    // outside `entity.name` so Sublime's indexer ignores them — back to the
+    // exact colors Twilight+ already uses for the matching definitions:
+    //
+    //   support.class.reference.yeet     -> #9B703F  (Twilight+ `entity`, e.g. class `App`)
+    //   variable.function.reference.yeet -> #AC885B bold  (Twilight+ `entity.name.function`, e.g. `main`)
+    //
+    // Without this, those references fall back to Twilight+'s `support` (#9B859D,
+    // purple) and `variable` (#7587A6, same as variables) colors.
+    //
+    // Install: drop this file in  Packages/User/  (Preferences -> Browse Packages
+    // -> User). It applies on save; no reindex needed for colors.
+    "name": "Twilight+",
+    "rules": [
+        {
+            "name": "Yeet type/class reference",
+            "scope": "support.class.reference.yeet",
+            "foreground": "#9B703F"
+        },
+        {
+            "name": "Yeet method-call selector",
+            "scope": "variable.function.reference.yeet",
+            "foreground": "#AC885B",
+            "font_style": "bold"
+        }
+    ]
+}

@@ -1,0 +1,22 @@
+class NullCoalBoolTests : YeetTest {
+    - (String?) maybe:(Bool)present {
+        if (present) { return "value"; }
+        return null;
+    }
+    - (void) testCoalesceUsesDefaultOnNil {
+        const r = [self maybe:false] ?? "fallback";
+        [self assert:(r == "fallback") message:"?? returns fallback on nil"];
+    }
+    - (void) testCoalesceKeepsPresent {
+        const r = [self maybe:true] ?? "fallback";
+        [self assert:(r == "value") message:"?? keeps present value"];
+    }
+    - (void) testNullableTruthiness {
+        Int p = 0;
+        Int a = 0;
+        if ([self maybe:true])  { p = 1; }
+        if ([self maybe:false]) { a = 1; }
+        [self assert:(p == 1) message:"present nullable is truthy"];
+        [self assert:(a == 0) message:"absent nullable is falsy"];
+    }
+}

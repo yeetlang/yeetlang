@@ -1,0 +1,9 @@
+// Before: "cannot assign 'VerticalList' to 'e', which is 'UIElement'"
+import Yeet.Graphics.UI: UIElement, VerticalList;
+class App {
+    + (void) main {
+        VerticalList v = [VerticalList init];
+        UIElement e = v;
+        [e setVisible:true];
+    }
+}

@@ -1,0 +1,82 @@
+// ── IntTest ───────────────────────────────────────────────────────────────────
+
+class IntTests : YeetTest {
+
+    - (void) testArithmetic {
+        [self assert:((3 + 4) == (7)) message:"add"];
+        [self assert:((10 - 3) == (7)) message:"subtract"];
+        [self assert:((6 * 7) == (42)) message:"multiply"];
+        [self assert:((15 / 3) == (5)) message:"divide"];
+        [self assert:((7 / 2) == (3)) message:"divide truncates"];
+        [self assert:((0 - 5) == (-5)) message:"negative"];
+    }
+
+    - (void) testComparison {
+        [self assert:(5 == 5) message:"=="];
+        [self assert:((5 == 6) == false) message:"=="];
+        [self assert:(5 != 6) message:"!="];
+        [self assert:(3 < 4) message:"<"];
+        [self assert:((4 < 3) == false) message:"<"];
+        [self assert:(4 <= 4) message:"<="];
+        [self assert:(5 > 4) message:">"];
+        [self assert:(5 >= 5) message:">="];
+    }
+
+    - (void) testToStringToFloat {
+        [self assert:(([42 toString]) == ("42")) message:"toString — positive"];
+        [self assert:(([-7 toString]) == ("-7")) message:"toString — negative"];
+        [self assert:(([0 toString]) == ("0")) message:"toString — zero"];
+        Float __ef0 = ([3 toFloat]) - (3.0);
+        [self assert:([__ef0 abs] < 0.0001) message:"toFloat"];
+    }
+
+    - (void) testToHex {
+        [self assert:(([255 toHex]) == ("ff")) message:"toHex — 255"];
+        [self assert:(([0 toHex]) == ("0")) message:"toHex — 0"];
+        [self assert:(([16 toHex]) == ("10")) message:"toHex — 16"];
+        [self assert:(([10 toHex:2]) == ("0a")) message:"toHex:2 — 10"];
+        [self assert:(([255 toHex:2]) == ("ff")) message:"toHex:2 — 255"];
+        [self assert:(([255 toHex:4]) == ("00ff")) message:"toHex:4 — 255"];
+    }
+
+    - (void) testMod {
+        [self assert:(([10 mod:3]) == (1)) message:"mod — basic"];
+        [self assert:(([9 mod:3]) == (0)) message:"mod — exact"];
+        [self assert:(([-1 mod:5]) == (4)) message:"mod — negative"];
+    }
+
+    - (void) testClampBetween {
+        [self assert:(([5 clamp:1 max:10]) == (5)) message:"clamp — in range"];
+        [self assert:(([0 clamp:1 max:10]) == (1)) message:"clamp — below min"];
+        [self assert:(([15 clamp:1 max:10]) == (10)) message:"clamp — above max"];
+        [self assert:([5 between:1 to:10]) message:"between — in"];
+        [self assert:([1 between:1 to:10]) message:"between — on edge"];
+        [self assert:(([11 between:1 to:10]) == false) message:"between — out"];
+    }
+
+    - (void) testWithToInt {
+        Int n = ["42" toInt] ?? 0;
+        [self assert:((n) == (42)) message:"?? — valid"];
+        Int m = ["xyz" toInt] ?? 99;
+        [self assert:((m) == (99)) message:"?? — invalid → the default (audit C1: toInt is an Int?)"];
+    }
+
+    - (void) testPropertiesIsZeroIsPositiveIsNegativeAbs {
+        Int pos = 7;
+        Int neg = -3;
+        Int zer = 0;
+        [self assert:([pos isPositive]) message:"isPositive"];
+        [self assert:(([neg isPositive]) == false) message:"isPositive neg"];
+        [self assert:(([zer isPositive]) == false) message:"isPositive zero"];
+        [self assert:([neg isNegative]) message:"isNegative"];
+        [self assert:(([pos isNegative]) == false) message:"isNegative pos"];
+        [self assert:(([zer isNegative]) == false) message:"isNegative zero"];
+        [self assert:([zer isZero]) message:"isZero"];
+        [self assert:(([pos isZero]) == false) message:"isZero pos"];
+        [self assert:(([neg isZero]) == false) message:"isZero neg"];
+        [self assert:(([pos abs]) == (7)) message:"abs positive"];
+        [self assert:(([neg abs]) == (3)) message:"abs negative"];
+        [self assert:(([zer abs]) == (0)) message:"abs zero"];
+    }
+}
+

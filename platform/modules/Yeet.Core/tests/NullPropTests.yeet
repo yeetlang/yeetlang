@@ -1,0 +1,88 @@
+// Yeet v0.8 Null Propagation Test
+
+class Address {
+    String city;
+    String street;
+
+    - initWithCity:(String)city street:(String)street {
+        self.city = city;
+        self.street = street;
+    }
+}
+
+class NpPerson {
+    String name;
+    Address? address;       // nil for a person with no address (the .? chains below stop here)
+
+    - initWithName:(String)name address:(Address)address {
+        self.name = name;
+        self.address = address;
+    }
+
+    - initWithName:(String)name {
+        self.name = name;
+        self.address = null;
+    }
+}
+
+class Database {
+    - init {
+    }
+
+    - (NpPerson?) findUser:(String)name {
+        if (name == "alice") {
+            const addr = [Address initWithCity:"Portland" street:"Main St"];
+            return [NpPerson initWithName:"Alice" address:addr];
+        }
+        if (name == "bob") {
+            return [NpPerson initWithName:"Bob"];
+        }
+        return null;
+    }
+}
+
+class NullPropTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        [__sb append:("=== Null Propagation Test ===\n")];
+
+        const db = [Database init];
+
+        // Test 1: full chain succeeds
+        [__sb append:("Test 1 - full chain (alice has address):\n")];
+        const aliceCity = [db findUser:"alice"].?address.?city;
+        [__sb append:($"  city: {aliceCity ?? "null"}\n")];
+
+        // Test 2: chain stops at null address
+        [__sb append:("Test 2 - null address (bob has no address):\n")];
+        const bobCity = [db findUser:"bob"].?address.?city;
+        [__sb append:($"  city: {bobCity ?? "null"}\n")];
+
+        // Test 3: chain stops at null person
+        [__sb append:("Test 3 - null person (ghost not found):\n")];
+        const ghostCity = [db findUser:"ghost"].?address.?city;
+        [__sb append:($"  city: {ghostCity ?? "null"}\n")];
+
+        // Test 4: single .? on non-null
+        [__sb append:("Test 4 - single .? on found person:\n")];
+        const aliceName = [db findUser:"alice"].?name;
+        [__sb append:($"  name: {aliceName ?? "null"}\n")];
+
+        // Test 5: single .? on null
+        [__sb append:("Test 5 - single .? on null person:\n")];
+        const ghostName = [db findUser:"ghost"].?name;
+        [__sb append:($"  name: {ghostName ?? "null"}\n")];
+
+        // Test 6: .? with || default
+        [__sb append:("Test 6 - .? with || default:\n")];
+        const city = [db findUser:"ghost"].?address.?city ?? "unknown";
+        [__sb append:($"  city: {city}\n")];
+
+        [__sb append:("=== All null propagation tests passed ===\n")];
+
+        [self assert:(([__sb toString]) == "=== Null Propagation Test ===\nTest 1 - full chain (alice has address):\n  city: Portland\nTest 2 - null address (bob has no address):\n  city: null\nTest 3 - null person (ghost not found):\n  city: null\nTest 4 - single .? on found person:\n  name: Alice\nTest 5 - single .? on null person:\n  name: null\nTest 6 - .? with || default:\n  city: unknown\n=== All null propagation tests passed ===\n") message:"output matches captured baseline"];
+    }
+}
+

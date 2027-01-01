@@ -1,0 +1,98 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='M' protocols=[] superclass=None @L1:1
+      members:
+        PropertyDecl name='Window' is_const=False is_readonly=False default_value=None is_class_const=False @L2:5
+          type_annotation: TypeAnnotation name='Window' nullable=False is_do=False element_type='' @L2:5
+        PropertyDecl name='t' is_const=False is_readonly=False default_value=None is_class_const=False @L3:5
+          type_annotation: TypeAnnotation name='thing' nullable=False is_do=False element_type='' @L3:5
+        PropertyDecl name='id' is_const=False is_readonly=False default_value=None is_class_const=False @L4:5
+          type_annotation: TypeAnnotation name='ID' nullable=True is_do=False element_type='' @L4:5
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L5:5
+          return_type: TypeAnnotation name='void' nullable=False is_do=False element_type='' @L5:8
+          body:
+            VarDecl name='window' is_const=False @L6:9
+              type_annotation: TypeAnnotation name='Window' nullable=False is_do=False element_type='' @L6:9
+              value: MessageSend optional=False @L6:25
+                receiver: NameExpr name='Window' @L6:26
+                parts:
+                  MessagePart selector='init' argument=None
+            VarDecl name='Window' is_const=False @L7:9
+              type_annotation: TypeAnnotation name='Window' nullable=False is_do=False element_type='' @L7:9
+              value: MessageSend optional=False @L7:25
+                receiver: NameExpr name='Window' @L7:26
+                parts:
+                  MessagePart selector='init' argument=None
+            VarDecl name='t' is_const=False value=None @L8:9
+              type_annotation: TypeAnnotation name='thing' nullable=False is_do=False element_type='' @L8:9
+            VarDecl name='u' is_const=False @L9:9
+              type_annotation: TypeAnnotation name='thing' nullable=True is_do=False element_type='' @L9:9
+              value: NullLiteral @L9:20
+            VarDecl name='v' is_const=False value=None @L10:9
+              type_annotation: TypeAnnotation name='thing' nullable=True is_do=False element_type='' @L10:9
+            VarDecl name='ts' is_const=False @L11:9
+              type_annotation: TypeAnnotation name='Array' nullable=False is_do=False element_type='thing' @L11:9
+              value: MessageSend optional=False @L11:26
+                receiver: NameExpr name='Array' @L11:27
+                parts:
+                  MessagePart selector='initWithType'
+                    argument: NameExpr name='thing' @L11:46
+            VarDecl name='int' is_const=False @L12:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L12:9
+              value: IntLiteral value=3 @L12:19
+            VarDecl name='x' type_annotation=None is_const=False @L13:9
+              value: NameExpr name='y' @L13:13
+            VarDecl name='X' type_annotation=None is_const=False @L14:9
+              value: NameExpr name='Y' @L14:13
+            VarDecl name='x' type_annotation=None is_const=False @L15:9
+              value: TernaryExpr @L15:13
+                condition: NameExpr name='a' @L15:13
+                true_val: NameExpr name='b' @L15:17
+                false_val: NameExpr name='c' @L15:21
+            VarDecl name='X' type_annotation=None is_const=False @L16:9
+              value: TernaryExpr @L16:13
+                condition: NameExpr name='A' @L16:13
+                true_val: NameExpr name='B' @L16:17
+                false_val: NameExpr name='C' @L16:21
+            Assignment @L17:9
+              target: DotAccess property_name='b' optional=False @L17:9
+                receiver: NameExpr name='a' @L17:9
+              value: NameExpr name='c' @L17:15
+            Assignment @L18:9
+              target: DotAccess property_name='B' optional=False @L18:9
+                receiver: NameExpr name='A' @L18:9
+              value: NameExpr name='C' @L18:15
+            ExprStatement @L19:9
+              expression: MessageSend optional=False @L19:9
+                receiver: NameExpr name='A' @L19:10
+                parts:
+                  MessagePart selector='b' argument=None
+            ExprStatement @L20:9
+              expression: MessageSend optional=False @L20:9
+                receiver: NameExpr name='a' @L20:10
+                parts:
+                  MessagePart selector='B' argument=None
+            ExprStatement @L21:9
+              expression: MessageSend optional=False @L21:9
+                receiver: NameExpr name='a' @L21:10
+                parts:
+                  MessagePart selector='b'
+                    argument: NameExpr name='C' @L21:14
+                  MessagePart selector='d'
+                    argument: NameExpr name='e' @L21:18
+            ExprStatement @L22:9
+              expression: NameExpr name='A' @L22:9
+            VarDecl name='Animal' type_annotation=None is_const=True @L23:9
+              value: MessageSend optional=False @L23:24
+                receiver: NameExpr name='Animal' @L23:25
+                parts:
+                  MessagePart selector='init' argument=None
+            VarDecl name='animal' is_const=True @L24:9
+              type_annotation: TypeAnnotation name='Animal' nullable=False is_do=False element_type='' @L24:15
+              value: MessageSend optional=False @L24:31
+                receiver: NameExpr name='Animal' @L24:32
+                parts:
+                  MessagePart selector='init' argument=None
+            VarDecl name='Maybe' is_const=True @L25:9
+              type_annotation: TypeAnnotation name='animal' nullable=True is_do=False element_type='' @L25:15
+              value: NullLiteral @L25:31

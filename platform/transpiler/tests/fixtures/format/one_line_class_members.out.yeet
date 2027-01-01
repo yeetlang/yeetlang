@@ -1,0 +1,23 @@
+// a class written on one line. Each member must start its own line,
+// not ride on the previous member's closing brace.
+class Shape {
+    Float side;
+    - init {
+        [super init];
+        self.side = 1.0;
+    }
+    - initWithSide:(Float)s {
+        [super init];
+        self.side = s;
+    }
+    - (Float) area {
+        return self.side * self.side;
+    }
+    + (Shape) unit {
+        return [Shape init];
+    }
+    - (Float) perimeter {
+        Float k = 4.0;
+        return k * self.side;
+    }
+}

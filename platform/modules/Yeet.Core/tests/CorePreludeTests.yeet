@@ -1,0 +1,36 @@
+// ── CorePreludeTests ──────────────────────────────────────────────────────────
+// Deliberately has NO imports. Everything used here is Core (the prelude):
+// String and its methods, StringBuilder, MutableString, Match / MatchResult via
+// [String matches:], all folded in from the removed Text module (imports design
+// step 2b). `import Text;` is now a no-op, so no other file's import can be
+// what makes these names resolve.
+
+class CorePreludeTests : YeetTest {
+
+    - (void) testStringBuilderWithoutImport {
+        StringBuilder sb = [StringBuilder init];
+        [sb append:"a"];
+        [sb appendLine:"b"];
+        [self assert:(([sb toString]) == ("ab\n")) message:"StringBuilder is available with no import"];
+    }
+
+    - (void) testMutableStringWithoutImport {
+        MutableString ms = [MutableString initWithString:"x"];
+        [ms append:"y"];
+        [self assert:(([ms toString]) == ("xy")) message:"MutableString is available with no import"];
+    }
+
+    - (void) testMatchesWithoutImport {
+        MatchResult r = ["a1b22" matches:"[0-9]+"];
+        [self assert:(r.isMatch) message:"matches: finds digits"];
+        [self assert:((r.count) == (2)) message:"two runs of digits"];
+        const first = [r.matches get:0];
+        [self assert:((first.value) == ("1")) message:"first match value"];
+        [self assert:((first.start) == (1)) message:"first match start"];
+    }
+
+    - (void) testMatchesCaseInsensitiveFlag {
+        MatchResult r = ["Hello HELLO" matches:"/hello/i"];
+        [self assert:((r.count) == (2)) message:"/i flag matches both cases"];
+    }
+}

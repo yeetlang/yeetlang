@@ -1,0 +1,11 @@
+// The session's checks, printed as they run.
+class Checks {
+    Int total = 0;
+    Int passed = 0;
+
+    - (void) check:(String)name ok:(Bool)ok detail:(String)detail {
+        self.total = self.total + 1;
+        if (ok) { self.passed = self.passed + 1; }
+        [[Console stdout] writeLine:$"  {ok ? "✓" : "✗"} {name}  ({detail})"];
+    }
+}

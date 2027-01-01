@@ -1,0 +1,72 @@
+// ── MathTest ──────────────────────────────────────────────────────────────────
+
+class MathTests : YeetTest {
+
+    - (void) testConstants {
+        Float __ef0 = (Math.pi) - (3.14159);
+        [self assert:([__ef0 abs] < 0.0001) message:"Math.pi"];
+        Float __ef1 = (Math.e) - (2.71828);
+        [self assert:([__ef1 abs] < 0.0001) message:"Math.e"];
+    }
+
+    - (void) testFloorCeilRound {
+        [self assert:(([Math floor:3.7]) == (3)) message:"floor 3.7"];
+        [self assert:(([Math floor:-3.2]) == (-4)) message:"floor -3.2"];
+        [self assert:(([Math ceil:3.1]) == (4)) message:"ceil 3.1"];
+        [self assert:(([Math ceil:3.0]) == (3)) message:"ceil 3.0"];
+        [self assert:(([Math round:3.5]) == (4)) message:"round 3.5"];
+        [self assert:(([Math round:3.4]) == (3)) message:"round 3.4"];
+    }
+
+    - (void) testSqrtPow {
+        Float __ef2 = ([Math sqrt:4.0]) - (2.0);
+        [self assert:([__ef2 abs] < 0.0001) message:"sqrt 4"];
+        Float __ef3 = ([Math sqrt:9.0]) - (3.0);
+        [self assert:([__ef3 abs] < 0.0001) message:"sqrt 9"];
+        Float __ef4 = ([Math pow:2.0 exp:8.0]) - (256.0);
+        [self assert:([__ef4 abs] < 0.0001) message:"pow 2^8"];
+        Float __ef5 = ([Math pow:5.0 exp:0.0]) - (1.0);
+        [self assert:([__ef5 abs] < 0.0001) message:"pow 5^0"];
+    }
+
+    - (void) testTrig {
+        Float __ef6 = ([Math sin:0.0]) - (0.0);
+        [self assert:([__ef6 abs] < 0.0001) message:"sin 0"];
+        Float __ef7 = ([Math cos:0.0]) - (1.0);
+        [self assert:([__ef7 abs] < 0.0001) message:"cos 0"];
+        Float __ef8 = ([Math sin:Math.pi / 2.0]) - (1.0);
+        [self assert:([__ef8 abs] < 0.0001) message:"sin pi/2"];
+        // atan2 — C++ method is atan2_y(y, x); selector is atan2:y:
+        Float __ef9 = ([Math atan2:1.0 y:1.0]) - (0.7854);
+        [self assert:([__ef9 abs] < 0.0001) message:"atan2 1 1"];
+    }
+
+    - (void) testMinMaxAbs {
+        [self assert:(([Math min:3 b:7]) == (3)) message:"min"];
+        [self assert:(([Math max:3 b:7]) == (7)) message:"max"];
+        Float __ef10 = ([Math abs:-5.0]) - (5.0);
+        [self assert:([__ef10 abs] < 0.0001) message:"abs neg"];
+        Float __ef11 = ([Math abs:5.0]) - (5.0);
+        [self assert:([__ef11 abs] < 0.0001) message:"abs pos"];
+    }
+
+    - (void) testRandom {
+        const ri = [Math randomIntFrom:0 to:9];
+        [self assert:(ri >= 0) message:"randomIntFrom low"];
+        [self assert:(ri <= 9) message:"randomIntFrom high"];
+        const rf = [Math randomFloat];
+        [self assert:(rf >= 0.0) message:"randomFloat >= 0"];
+        [self assert:(rf <= 1.0) message:"randomFloat <= 1"];
+    }
+
+    - (void) testRandomIntUnbounded {
+        // Smoke test: verify it runs and produces a valid Int.
+        // Value is non-deterministic — we can only assert it doesn't crash
+        // and that its string representation is non-empty.
+        const ru1 = [Math randomInt];
+        const ru2 = [Math randomInt];
+        [self assert:([[ru1 toString] length] > 0) message:"randomInt toString non-empty"];
+        [self assert:([[ru2 toString] length] > 0) message:"randomInt second call"];
+    }
+}
+

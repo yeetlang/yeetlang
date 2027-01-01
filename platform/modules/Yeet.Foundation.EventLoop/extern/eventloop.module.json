@@ -1,0 +1,13 @@
+{
+  "//": "Hand-authored stub for Yeet.Foundation.EventLoop. exports/types/routing are generated",
+  "//2": "from the marked header. EventLoop is a `ref` receiver (a reference to the module-owned loop).",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_foundation_eventloop.h", "sources": ["yeet_foundation_eventloop.cpp"], "lib": "yeet_foundation_eventloop" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "EventLoop": "ref" },
+  "//nullsafety": "derive_ptr_nullability (null-safety A): this module has no pointer-returning selector or property, so nothing here is nullable or wrapped; the flag records that its surface is derived, like every other module.",
+  "generated": true,
+  "derive_ptr_nullability": true
+}

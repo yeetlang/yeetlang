@@ -1,0 +1,14 @@
+# Scorecard fixture — python.scalar_float_loop. The Python twin of arithmetic.scalar_float_loop:
+# a float accumulated in an explicit loop. @N@ is substituted.
+# A2: batched to match the Yeet/C++ fixtures — the accumulator carries across batches of 1,000,000
+# and one batch's sum (249999750000) is subtracted after each, so it stays exact. Final acc = 0.
+def main():
+    acc = 0.0
+    for r in range(@N@ // 1000000):
+        for i in range(1000000):
+            acc = acc + i * 0.5
+        acc = acc - 249999750000.0
+    print(f"loop {acc!r}")
+
+
+main()

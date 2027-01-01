@@ -1,0 +1,59 @@
+import Yeet.Foundation.OS: File;
+import Forge: Workspace, Unit;
+
+// LexUnit — stage 1, one per source file: read the source, count its tokens, write the .tok
+// artifact (the source with comments stripped, plus a header line). Up to date when the source's
+// hash matches what the last build recorded for this key AND the artifact is still on disk — then
+// it returns the recorded value with a `cached:` prefix and touches nothing. Fields are values only
+// (§4.8): the previous build's records travel as a Map#String copied into every unit.
+class LexUnit : Unit {
+    String root = "";
+    String mod = "";
+    String file = "";
+    Map#String previous;
+
+    - initWithRoot:(String)r module:(String)m file:(String)f previous:(Map#String)prev {
+        self.root = r;
+        self.mod = m;
+        self.file = f;
+        self.previous = prev;
+        [self setLabel:$"lex {m}/{f}"];
+    }
+
+    - (String) work {
+        String src = [Workspace sourcePath:self.root module:self.mod file:self.file];
+        String out = [Workspace tokPath:self.root module:self.mod file:self.file];
+        String text = [File readAll:src];
+        String inputHash = [Workspace hashOf:text];
+        String key = $"tok:{self.mod}/{self.file}";
+        String? record = [self.previous get:key];
+        if (record != null && [File exists:out]) {
+            Array#String parts = [record split:"|"];
+            if ([parts at:0] == inputHash) {
+                return $"cached:{[parts at:1]}";
+            }
+        }
+        Int tokens = [Workspace tokenCount:text];
+        StringBuilder sb = [StringBuilder init];
+        [sb appendLine:$"# tok {self.mod}/{self.file} source={inputHash} tokens={tokens}"];
+        Array#String lines = [text lines];
+        Int i = 0;
+        until (i >= [lines count]) {
+            String code = [lines at:i];
+            Int c = [code indexOf:"//"];
+            if (c >= 0) {
+                code = [code substring:0 length:c];
+            }
+            code = [code trimmed];
+            if (![code isEmpty]) {
+                [sb appendLine:code];
+            }
+            i = i + 1;
+        }
+        // the module's lex directory is made by whichever of its units gets there first (create_directories is idempotent)
+        [File createDirectory:[File dirname:out]];
+        String artifact = [sb toString];
+        [File write:artifact toFileAtomically:out];
+        return $"tok:{self.mod}/{self.file}:{inputHash}:{tokens}";
+    }
+}

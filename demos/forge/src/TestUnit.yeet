@@ -1,0 +1,71 @@
+import Yeet.Foundation.ControlBus: BrokerCounter;
+import Yeet.Foundation.OS: File, OS;
+import Forge: Workspace, Unit;
+
+// TestUnit — stage 4, one per target: re-read the .bin, check its header against its contents
+// (every module it names is present, in order, with the hash the header claims) and its size
+// against the Link value. Tests always run (nothing is cached). `--flaky <target>` makes that
+// target's test fail on its FIRST attempt in this process — the attempt is counted on a Broker
+// counter shared by the whole run, so the retry stage's unit sees attempt 2 and passes.
+// `--hang <target>` makes that test sleep past the stage deadline: it is TIMED OUT, the others finish.
+class TestUnit : Unit {
+    String root = "";
+    String target = "";
+    String binValue = "";
+    Bool flaky = false;
+    Int hangMs = 0;
+    BrokerCounter attempts;
+
+    - initWithRoot:(String)r target:(String)t bin:(String)b flaky:(Bool)f hangMs:(Int)h attempts:(BrokerCounter)a {
+        self.root = r;
+        self.target = t;
+        self.binValue = b;
+        self.flaky = f;
+        self.hangMs = h;
+        self.attempts = a;
+        [self setLabel:$"test {t}"];
+    }
+
+    - (String) work {
+        if (self.hangMs > 0) {
+            Int slept = 0;
+            until (slept >= self.hangMs || [self isCancelled]) {
+                [OS sleepMs:20];
+                slept = slept + 20;
+            }
+            if ([self isCancelled]) {
+                throw [Exception initWithMessage:$"{self.target}: test cancelled after {slept} ms"];
+            }
+        }
+        [self.attempts add:1];
+        Int attempt = [self.attempts get];
+        String path = [Workspace binPath:self.root target:self.target];
+        String bin = [File readAll:path];
+        Int checks = 0;
+        String v = [Workspace uncached:self.binValue];
+        if ([bin length] != [Workspace intField:v at:3]) {
+            throw [Exception initWithMessage:$"{self.target}: size {[bin length]} != linked {[Workspace field:v at:3]}"];
+        }
+        checks = checks + 1;
+        Array#String lines = [bin lines];
+        Int i = 1;
+        until (i >= [lines count]) {
+            String line = [lines at:i];
+            i = i + 1;
+            if (![line startsWith:"# module "]) {
+                continue;
+            }
+            Array#String w = [line split:" "];
+            String mod = [w at:2];
+            String claimed = [w at:3];
+            if (![bin contains:$"# obj {mod} input={claimed}"]) {
+                throw [Exception initWithMessage:$"{self.target}: module {mod} is not in the binary with hash {claimed}"];
+            }
+            checks = checks + 1;
+        }
+        if (self.flaky && attempt == 1) {
+            throw [Exception initWithMessage:$"{self.target}: flaky assertion failed on attempt {attempt}"];
+        }
+        return $"pass:{self.target}:{checks}";
+    }
+}

@@ -1,0 +1,33 @@
+// Covers String.concat:, String.jsonEscaped, MutableString append/appendLine/
+// prepend/setTo, and StringBuilder append/appendLine. (Bulk of String/
+// MutableString/StringBuilder already covered in their own suites.)
+
+class StringExtraTests : YeetTest {
+
+    - (void) testConcat {
+        [self assert:((["ab" concat:"cd"]) == "abcd") message:"concat joins"];
+    }
+
+    - (void) testJsonEscaped {
+        String e = ["say \"hi\"" jsonEscaped];
+        [self assert:(([e contains:"\\\""]) == true) message:"jsonEscaped escapes quotes"];
+    }
+
+    - (void) testMutableStringOps {
+        MutableString m = [MutableString init];
+        [m append:"world"];
+        [m prepend:"hello "];
+        [self assert:(([m toString]) == "hello world") message:"append + prepend"];
+        [m setTo:"reset"];
+        [self assert:(([m toString]) == "reset") message:"setTo replaces contents"];
+        [m appendLine:"!"];
+        [self assert:(([m toString]) == "reset!\n") message:"appendLine adds newline"];
+    }
+
+    - (void) testStringBuilderOps {
+        StringBuilder sb = [StringBuilder init];
+        [sb append:"a"];
+        [sb appendLine:"b"];
+        [self assert:(([sb toString]) == "ab\n") message:"append then appendLine"];
+    }
+}

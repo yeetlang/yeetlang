@@ -1,0 +1,1 @@
+class M { + (void) main { Map m; } }

@@ -1,0 +1,39 @@
+##### yeetcal
+   #1 narrowing after continue
+      check: ✖  's' is not optional, but it is assigned a value that may be null ('v' is nullable ('String?'))
+             →  Declare 's' with a '?' type (e.g. 'T?') and guard its uses, or give it a default:  … ?? <value>
+   #1 narrowing after break
+      check: ✖  's' is not optional, but it is assigned a value that may be null ('v' is nullable ('String?'))
+             →  Declare 's' with a '?' type (e.g. 'T?') and guard its uses, or give it a default:  … ?? <value>
+   #2 a reserved word as a name
+      check: ✖  Expected SEMICOLON (got until 'until')
+             →  Did you forget a semicolon at the end of the previous statement?
+   #3 Args: --db x.db --quiet
+      check: OK
+      build: OK;  runs: count=1 first=serve has=false flag=false option=x.db hasq=true 
+   #5 SQL lint, ternary of two literals
+      check: warning: yeetcal/sql_lint_ternary_literals.yeet:7: [db query:] builds SQL from a value built at run time: any value spliced into it can change the query (SQL injection) �
+      build: OK;  runs: 1 
+##### YeetCast
+   #1 null in a Bytes? method
+      check: OK
+      build: FAILS IN C++: ✖  no match for 'operator!=' (operand types are 'Main::Reader' and 'std::nullopt_t')
+   #2 dot form of a user method
+      check: OK
+      build: FAILS IN C++: ✖  invalid use of non-static member function 'Int Main::Bag::count()'
+   #3 [ConsoleStream write:String]
+      check: OK
+      build: FAILS IN C++: ✖  cannot convert 'char [4]' to 'YeetBytes&'
+   #4 assertNot:message: (yeet test)
+      ✖  'R4::AssertNotTests' has no member named 'assertNot_message'
+##### found on the way
+   a ternary with a null arm into a non-optional
+      check: OK
+      build: OK;  runs: Unhandled exception: basic_string: construction from null is not valid yeet: crash (SIGABRT) 
+   `if (a or b)`
+      check: ✖  Expected RPAREN (got identifier 'or')
+             →  Did you forget to close a '(' parenthesis?
+   SQL and shell lints: lines warned about (12, 14, 15, 17, 18 splice a value into SQL; 20 is the shell lint, literal-only)
+      6 9 10 12 14 15 17 18 20 
+   #7 output redirected to a file, program stopped with SIGTERM after 1 s
+      the log holds 0 line(s) while running, 0 after the signal (2 were written)

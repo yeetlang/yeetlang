@@ -1,0 +1,15 @@
+class V {
+    - (Int) f {
+        const x = 5;
+        const Int limit = 10;
+        Int z = 7;
+        String s;
+        z = 8;
+        self.field = z;
+        [self go];
+        throw oops;
+        break;
+        continue;
+        return z;
+    }
+}

@@ -1,0 +1,18 @@
+// Bandolier Stage-2 — thread/timer (FINAL module): linkage + routing.
+// pthread now flows from timer.manifest.json / thread.manifest.json build.sys_libs
+// (static _MODULE_META emptied = deletion-proof). Importing Timer pulls yeet_timer
+// into the link, which needs pthread -> if this builds+links, manifest-driven
+// pthread linkage works. BackgroundTimer routing is proven by smoke + tripwires;
+// a full runtime timer test needs a TimerHandler class + tolerates async timing,
+// so it isn't a deterministic stdout verify.
+//   Linkage proof:        builds + links + prints below.
+//   Linkage neg-control:  delete "pthread" from timer.manifest.json -> link fails.
+//   Routing neg-control:  any [BackgroundTimer ...] send with routing removed -> tripwire.
+// Expected output:  timer-linked
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        [out writeLine:"timer-linked"];
+    }
+}

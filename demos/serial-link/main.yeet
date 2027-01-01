@@ -1,0 +1,193 @@
+import Yeet.Foundation.OS: Args, OS, Process;
+import Yeet.Foundation.Time: Date;
+import Yeet.Hardware.Serial: SerialPort;
+import SerialLink: Cable, Checks, Device, Link;
+
+// SERIAL-LINK — Yeet.Hardware.Serial against a real tty, with a real device on the other end.
+//
+//     yeet run                            # host mode: the whole session, then a summary
+//     yeet run -- --device /dev/ttyUSB0   # device mode: be the simulated instrument on a port
+//
+// There is no hardware here, so the cable is virtual: socat joins two pseudo-terminals (Cable).
+// Both ends are real tty devices, opened by path with [SerialPort open:baud:] as a USB adapter's
+// /dev/ttyUSB0 would be. The far end is a SEPARATE PROCESS — this same program started again in
+// device mode (Device: a line protocol like a microcontroller's) — so the two sides run at
+// once, as a computer and an instrument do, and every byte crosses the kernel's tty layer.
+//
+// What the session checks, in order:
+//   • the device answering at all (it may still be starting, so INFO is retried, as a host waits
+//     for an instrument to boot), PING round trips and their latency, UTF-8 text unchanged,
+//   • a command written in pieces with pauses (one line, several writes), fifty commands
+//     pipelined back to back with their fifty replies in order,
+//   • 4 KiB of binary down the line (every byte value, read across many partial reads) and
+//     64 KiB up it, checksummed at the far end,
+//   • an unknown command refused, QUIT ending the device process with exit code 0,
+//   • the cable pulled out from under a second device: the host's port fails (Input/output
+//     error), the device process exits with code 3,
+//   • a closed port refusing a write with HandleClosedException.
+class App {
+    + (void) main {
+        Args args = [OS args];
+        if ([args hasOption:"--device"]) {
+            [App deviceOn:[args option:"--device"] baud:[args intOption:"--baud" or:115200]];
+            return;
+        }
+        Int failed = [App host];
+        if (failed > 0) { [OS exit:1]; }
+    }
+
+    // ── device mode ────────────────────────────────────────────────────────────
+    + (void) deviceOn:(String)path baud:(Int)baud {
+        SerialPort port = [SerialPort open:path baud:baud];
+        if (!port) {
+            [[Console stderr] writeLine:$"device: cannot open {path}"];
+            [OS exit:2];
+        }
+        Device d = [Device initWithLink:[Link initWithPort:port]];
+        try {
+            [d runUntilQuit];
+        } catch:(Exception)e {
+            [[Console stderr] writeLine:$"device: the line failed: {e.message}"];
+            [OS exit:3];
+        }
+    }
+
+    + (Process) startDeviceOn:(String)path {
+        return [Process start:@[[OS executablePath], "--device", path, "--baud", "115200"]];
+    }
+
+    // ── host mode ──────────────────────────────────────────────────────────────
+    + (Int) host {
+        ConsoleStream out = [Console stdout];
+        Checks c = [Checks init];
+        Cable cable = [Cable plugInWithin:3000];
+        [out writeLine:$"virtual cable: {cable.hostPath} <-> {cable.devicePath}"];
+
+        Process device = [App startDeviceOn:cable.devicePath];
+        SerialPort port = [SerialPort open:cable.hostPath baud:115200];
+        [c check:"the host's end opens at 115200 baud" ok:[port isOpen] detail:cable.hostPath];
+        Link link = [Link initWithPort:port];
+
+        // The device may still be starting: ask again until it answers, as a host waits for an
+        // instrument to boot.
+        String? info = null;
+        Int tries = 0;
+        until (info || tries >= 20) {
+            [link send:"INFO\n"];
+            info = [link lineWithin:250];
+            tries = tries + 1;
+        }
+        [c check:"the device answers INFO" ok:(info ?? "") == "OK yeet-serial-sim/1"
+          detail:$"'{info ?? "(nothing)"}' after {tries} tr{tries == 1 ? "y" : "ies"}"];
+
+        Int t0 = [Date monotonicMicros];
+        Int pongs = 0;
+        repeat 20 as i {
+            [link send:"PING\n"];
+            if (([link lineWithin:1000] ?? "") == "PONG") { pongs = pongs + 1; }
+        }
+        Int perPing = ([Date monotonicMicros] - t0) / 20;
+        [c check:"20 PING round trips" ok:pongs == 20 detail:$"{pongs}/20 PONG, {perPing} µs each"];
+
+        String text = "héllo, wörld — 世界 ✓";
+        [link send:"ECHO " ++ text ++ "\n"];
+        [c check:"UTF-8 text comes back unchanged" ok:([link lineWithin:1000] ?? "") == text detail:text];
+
+        [link send:"SUM 40 2\n"];
+        [c check:"SUM 40 2" ok:([link lineWithin:1000] ?? "") == "42" detail:"42"];
+
+        [link send:"EC"];
+        [OS sleepMs:30];
+        [link send:"HO in thr"];
+        [OS sleepMs:30];
+        [link send:"ee pieces\n"];
+        [c check:"a line written in three pieces arrives as one"
+          ok:([link lineWithin:1000] ?? "") == "in three pieces" detail:"three writes, 30 ms apart"];
+
+        repeat 50 as i { [link send:$"SUM {i} {i}\n"]; }
+        Int inOrder = 0;
+        repeat 50 as i {
+            if (([link lineWithin:2000] ?? "") == $"{i + i}") { inOrder = inOrder + 1; }
+        }
+        [c check:"50 pipelined commands, 50 replies in order" ok:inOrder == 50 detail:$"{inOrder}/50"];
+
+        Int readsBefore = link.reads;
+        [link send:"BLOB 4096\n"];
+        Bool header = ([link lineWithin:1000] ?? "") == "BLOB 4096";
+        Bytes? blob = [link bytes:4096 within:5000];
+        Int right = 0;
+        Bytes b = blob ?? [Bytes empty];
+        repeat [b count] as i { if ([b byteAt:i] == i % 256) { right = right + 1; } }
+        [c check:"4 KiB of binary down the line, every byte value" ok:header && right == 4096
+          detail:$"{right}/4096 bytes right, in {link.reads - readsBefore} reads"];
+
+        Bytes upload = [Bytes empty];
+        Int sum = 0;
+        repeat 65536 as i {
+            Int v = (i * 7 + 3) % 256;
+            [upload appendByte:v];
+            sum = (sum + v) % 65536;
+        }
+        Int t1 = [Date monotonicMicros];
+        [link send:"UPLOAD 65536\n"];
+        [link sendBytes:upload];
+        String got = [link lineWithin:10000] ?? "(nothing)";
+        Int ms = ([Date monotonicMicros] - t1) / 1000;
+        [c check:"64 KiB up the line, checksummed by the device" ok:got == $"GOT 65536 {sum}"
+          detail:$"'{got}' in {ms} ms"];
+
+        [link send:"FROB\n"];
+        [c check:"an unknown command is refused"
+          ok:([link lineWithin:1000] ?? "") == "ERR unknown command: FROB" detail:"FROB"];
+
+        [link send:"STATS\n"];
+        String stats = [link lineWithin:1000] ?? "";
+        [c check:"the device counted every command" ok:[stats startsWith:"commands "] detail:stats];
+
+        [link send:"QUIT\n"];
+        [c check:"QUIT is answered" ok:([link lineWithin:1000] ?? "") == "BYE" detail:"BYE"];
+        Int code = [device wait];
+        [c check:"... and the device process exits cleanly" ok:code == 0 detail:$"exit code {code}"];
+
+        // A second device, then the cable pulled out from under both ends.
+        Process second = [App startDeviceOn:cable.devicePath];
+        String? again = null;
+        tries = 0;
+        until (again || tries >= 20) {
+            [link send:"PING\n"];
+            again = [link lineWithin:250];
+            tries = tries + 1;
+        }
+        [c check:"a second device answers on the same line" ok:(again ?? "") == "PONG" detail:again ?? "(nothing)"];
+        [cable unplug];
+        Bool failedLine = false;
+        String why = "";
+        tries = 0;
+        until (failedLine || tries >= 200) {
+            try {
+                [link pump];
+            } catch:(Exception)e {
+                failedLine = true;
+                why = e.message;
+            }
+            [OS sleepMs:5];
+            tries = tries + 1;
+        }
+        [c check:"with the cable pulled, the host's port fails" ok:failedLine detail:why];
+        Int code2 = [second wait];
+        [c check:"... and so does the device's: it exits with code 3" ok:code2 == 3 detail:$"exit code {code2}"];
+
+        [port close];
+        Bool refused = false;
+        try {
+            [port writeString:"x"];
+        } catch:(HandleClosedException)e {
+            refused = true;
+        }
+        [c check:"a closed port refuses a write (HandleClosedException)" ok:refused detail:"after close"];
+
+        [out writeLine:$"serial-link: {c.passed}/{c.total} checks ok  ({link.bytesOut} bytes out, {link.bytesIn} in)"];
+        return c.total - c.passed;
+    }
+}
+

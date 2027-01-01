@@ -1,0 +1,11 @@
+# Scorecard fixture — python.scalar_int_loop. The Python twin of arithmetic.scalar_int_loop:
+# the same loop, the same checksum. Written the way a Python programmer would write it (inside
+# a function, `for … in range`), not transliterated. @N@ is substituted.
+def main():
+    total = 0
+    for i in range(@N@):
+        total = (total + i * 7) % 1000003
+    print(f"loop {total}")
+
+
+main()

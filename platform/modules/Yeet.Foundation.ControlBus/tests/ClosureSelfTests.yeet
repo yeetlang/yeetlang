@@ -1,0 +1,201 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.OS: OS;
+
+// ── ClosureSelfTests ──────────────────────────────────────────────────────────
+// Closures as objects, Phase 1:
+// a ControlBus closure is an object — its captures are fields (copies), its
+// body is the callback method, and `self` inside it is the Subscription it
+// belongs to (S2): [self deactivate] ends it from inside, [self active] reads
+// it. The enclosing object is reached only under a name (S1/S3′):
+// with:<self as app>, strong, or with:<weak self as app>, a weak field the body
+// sees as nullable. The last two tests pin the ownership consequence: a strong
+// alias from a closure an object stores on itself is a cycle (§8), and the
+// weak spelling is what breaks it.
+
+// Serialized (SERIALIZED-OBJECTS-design §3.2): void `add:` queues cross-lane to its home lane,
+// `n` is read only on the home lane. Same-lane (sync) uses below run inline, unchanged.
+class Tally {
+    Int n = 0;
+    - (void) add:(Int)k { self.n = self.n + k; }
+}
+
+// An object that stores on itself a subscription whose closure captures it —
+// the §0.1 shape. Strong: a cycle. Weak: freed with its last outside reference.
+class StrongOwner {
+    Subscription sub;
+    Tally tally = [Tally init];
+    - (void) wire:(String)topic {
+        self.sub = [ControlBus subscribe:topic closureHandler:@(ControlBusPacket)m with:<self as app> do:{
+            [app.tally add:1];
+        }];
+    }
+}
+
+class WeakOwner {
+    Subscription sub;
+    Tally tally = [Tally init];
+    - (void) wire:(String)topic {
+        self.sub = [ControlBus subscribe:topic closureHandler:@(ControlBusPacket)m with:<weak self as app> do:{
+            if (app != null) { [app.tally add:1]; }
+        }];
+    }
+}
+
+// A guest whose subscription is held by someone else: the subscription outlives
+// the guest, so the body runs after the weak alias has expired.
+class WeakGuest {
+    Tally tally = [Tally init];
+    - (Subscription) listenOn:(String)topic nulls:(Tally)nulls {
+        return [ControlBus subscribe:topic closureHandler:@(ControlBusPacket)m with:<weak self as app, nulls> do:{
+            if (app != null) { [app.tally add:1]; } else { [nulls add:1]; }
+        }];
+    }
+}
+
+// The enclosing object of an extension body is its receiver.
+extend Tally+Bus {
+    - (Subscription) countOn:(String)topic {
+        return [ControlBus subscribe:topic closureHandler:@(ControlBusPacket)m with:<self as me> do:{
+            [me add:1];
+        }];
+    }
+}
+
+class ClosureSelfTests : YeetTest {
+
+    Subscription kept;
+    - (void) keep:(Subscription)s { self.kept = s; }
+
+    - (void) testWeakAliasIsNullOnceTheOwnerIsGone {
+        Tally nulls = [Tally init];
+        WeakGuest? g = [WeakGuest init];
+        Subscription s = [g listenOn:"cself.weak.gone" nulls:nulls];
+        [ControlBus publish:"cself.weak.gone" payload:""];
+        [self assert:(g.tally.n == 1) message:"delivered while the owner lives"];
+        g = null;
+        [ControlBus publish:"cself.weak.gone" payload:""];
+        [self assert:(nulls.n == 1) message:"after the owner is gone the body still runs, sees app == null, and takes the null branch (no crash)"];
+        [self assert:([s active]) message:"the subscription itself is unaffected: it is held here, not by the owner"];
+        [s deactivate];
+    }
+
+    - (void) testCallbackInAnExtensionBodyCapturesTheReceiver {
+        Tally t = [Tally init];
+        Subscription s = [t countOn:"cself.ext"];
+        [ControlBus publish:"cself.ext" payload:""];
+        [ControlBus publish:"cself.ext" payload:""];
+        [self assert:(t.n == 2) message:"`self as me` inside an extension body is the receiver object"];
+        [s deactivate];
+    }
+
+    - (void) testNestedClosuresInsideTheBody {
+        Tally sum = [Tally init];
+        Array xs = @[1, 2, 3];
+        Subscription s = [ControlBus subscribe:"cself.nested" closureHandler:@(ControlBusPacket)m with:<xs, sum> do:{
+            [xs forEach:@(Int)x with:<sum> do:{ [sum add:x]; }];
+            [xs forEach:@(Int)x with:<self as sub> do:{ if (x == 3) { [sub deactivate]; } }];
+        }];
+        [ControlBus publish:"cself.nested" payload:""];
+        [ControlBus publish:"cself.nested" payload:""];
+        [self assert:(sum.n == 6) message:"a nested forEach inside the body captures the body's fields like locals"];
+        [self assert:(![s active]) message:"a nested closure capturing `self as sub` holds the Subscription and can end it"];
+    }
+
+    - (void) testTheSendAsASubExpression {
+        Tally hits = [Tally init];
+        [self keep:[ControlBus subscribe:"cself.subexpr" closureHandler:@(ControlBusPacket)m with:<hits> do:{ [hits add:1]; }]];
+        [ControlBus publish:"cself.subexpr" payload:""];
+        [self assert:(hits.n == 1) message:"the closure object is hoisted ahead of the statement whose sub-expression makes the send"];
+        [self assert:([self.kept active]) message:"and the Subscription reached its destination"];
+        [self.kept deactivate];
+    }
+
+    - (void) testSelfDeactivateInsideTheBodyIsOneShotSync {
+        Tally hits = [Tally init];
+        Subscription once = [ControlBus subscribe:"cself.once" closureHandler:@(ControlBusPacket)m with:<hits> do:{
+            [hits add:1];
+            [self deactivate];
+        }];
+        [ControlBus publish:"cself.once" payload:"a"];
+        [ControlBus publish:"cself.once" payload:"b"];
+        [self assert:(hits.n == 1) message:"[self deactivate] inside the body ends the subscription: one delivery, not two"];
+        [self assert:(![once active]) message:"the subscriber's handle sees the deactivation (self == the Subscription)"];
+        [self assert:(([ControlBus subscriberCount:"cself.once"]) == 0) message:"the bus dropped it"];
+    }
+
+    - (void) testSelfActiveReadsTheSubscriptionState {
+        Tally seenActive = [Tally init];
+        Tally seenInactive = [Tally init];
+        Subscription s = [ControlBus subscribe:"cself.active" closureHandler:@(ControlBusPacket)m with:<seenActive, seenInactive> do:{
+            if ([self active]) { [seenActive add:1]; }
+            [self deactivate];
+            if ([self active]) { [seenActive add:1]; } else { [seenInactive add:1]; }
+        }];
+        [ControlBus publish:"cself.active" payload:"x"];
+        [self assert:(seenActive.n == 1) message:"[self active] is true while delivering"];
+        [self assert:(seenInactive.n == 1) message:"…and false right after [self deactivate] in the same delivery"];
+    }
+
+    - (void) testSelfDeactivateInsideTheBodyIsOneShotAsync {
+        Tally hits = [Tally init];
+        Subscription once = [ControlBus subscribeAsync:@(ControlBusPacket)m with:<hits> do:{
+            if (m.key == "cself.async") {
+                [hits add:1];
+                [self deactivate];
+            }
+        }];
+        [OS sleepMs:30];
+        [ControlBus publish:"cself.async" payload:"1"];
+        [ControlBus publish:"cself.async" payload:"2"];
+        [ControlBus publish:"cself.async" payload:"3"];
+        // hits is a serialized Tally: the single [hits add:1] on the pool is a call into its home
+        // (main) lane that the body waits for before it deactivates; main pumps meanwhile.
+        [ControlBus pumpMainLaneMs:300];
+        [self assert:(hits.n == 1) message:"on the background lane [self deactivate] closes the queue: later messages are dropped"];
+        [self assert:(![once active]) message:"the handle sees it"];
+    }
+
+    - (void) testEnclosingObjectUnderANameWithSelfAsTheSubscription {
+        // The design's §2.2 snippet: `app` is the enclosing object, `self` the subscription.
+        self.tallied = 0;
+        Subscription substart = [ControlBus subscribe:"cself.start" closureHandler:@(ControlBusPacket)message with:<self as app> do:{
+            [app tally:1];
+            [self deactivate];
+        }];
+        [ControlBus publish:"cself.start" payload:""];
+        [ControlBus publish:"cself.start" payload:""];
+        [self assert:(self.tallied == 1) message:"[app tally:] reached the enclosing test object, once"];
+        [self assert:(![substart active]) message:"[self deactivate] ended the subscription"];
+    }
+
+    - (void) testWeakAliasIsNullableAndDeliversWhileTheOwnerLives {
+        self.tallied = 0;
+        Subscription s = [ControlBus subscribe:"cself.weak" closureHandler:@(ControlBusPacket)message with:<weak self as app> do:{
+            if (app != null) { [app tally:2]; }
+        }];
+        [ControlBus publish:"cself.weak" payload:""];
+        [self assert:(self.tallied == 2) message:"a weak alias delivers while the enclosing object is alive"];
+        [s deactivate];
+    }
+
+    - (void) testStrongAliasFromAStoredSubscriptionIsACycle {
+        StrongOwner? o = [StrongOwner init];
+        [o wire:"cself.cycle.strong"];
+        [ControlBus publish:"cself.cycle.strong" payload:""];
+        [self assert:(([ControlBus subscriberCount:"cself.cycle.strong"]) == 1) message:"wired"];
+        o = null;
+        [self assert:(([ControlBus subscriberCount:"cself.cycle.strong"]) == 1) message:"owner -> Subscription -> closure object -> owner: the strong alias keeps the owner (and its subscription) alive after the last outside reference is gone (§8; use `weak self as app`)"];
+    }
+
+    - (void) testWeakAliasBreaksTheCycle {
+        WeakOwner? o = [WeakOwner init];
+        [o wire:"cself.cycle.weak"];
+        [ControlBus publish:"cself.cycle.weak" payload:""];
+        [self assert:(([ControlBus subscriberCount:"cself.cycle.weak"]) == 1) message:"wired and delivering"];
+        o = null;
+        [self assert:(([ControlBus subscriberCount:"cself.cycle.weak"]) == 0) message:"with `weak self as app` the last outside reference frees the owner, whose Subscription tears the subscription down"];
+    }
+
+    Int tallied = 0;
+    - (void) tally:(Int)k { self.tallied = self.tallied + k; }
+}

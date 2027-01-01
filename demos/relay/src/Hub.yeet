@@ -1,0 +1,155 @@
+import Yeet.Net.Sockets: Socket, SocketException;
+import Yeet.Foundation.ControlBus: BrokerOverflow;
+import Relay: Protocol;
+
+// Hub — the server's room, SERIALIZED and homed on main (the listener's lane): every connection's
+// handler void-sends here, so the membership and the broadcast order are one thread's. Clients are
+// keyed by their socket fd. A broadcast writes the line to EVERY member's socket — including the one
+// that stopped reading — which is where the socket layer's backpressure story is tested: what does
+// `writeString:` do when the peer's buffers are full? (The answer on 2026-10-27 is in the README.)
+// A client whose write fails is SHED: closed and removed, with a "* <name> left" to the rest.
+class Hub {
+    Map#Socket sockets;        // fd -> connection
+    Map#String names;          // fd -> name
+    Map#String partial;        // fd -> unterminated tail of the last chunk
+    Int joined = 0;
+    Int broadcasts = 0;
+    Int linesOut = 0;
+    Int bytesOut = 0;
+    Int writeFailures = 0;
+    Int shed = 0;
+    String lastFailure = "";
+    Int limit = 0;                       // per-connection outbound bound in bytes; 0 = unbounded
+    String policy = "none";              // none | drop-newest | drop-oldest | disconnect
+
+    - init {
+        self.sockets = [Map initWithKeys:String withValues:Socket];
+        self.names = [Map initWithKeys:String withValues:String];
+        self.partial = [Map initWithKeys:String withValues:String];
+    }
+
+    - (void) setLimit:(Int)bytes policy:(String)p {
+        self.limit = bytes;
+        self.policy = p;
+    }
+
+    - (void) attach:(Int)fd socket:(Socket)s {
+        [self.sockets set:[fd toString] to:s];
+        [self.partial set:[fd toString] to:""];
+        if (self.limit > 0 && self.policy != "none") {
+            if (self.policy == "drop-newest") {
+                [s setOutboundLimit:self.limit policy:BrokerOverflow.DropNewest];
+            }
+            if (self.policy == "drop-oldest") {
+                [s setOutboundLimit:self.limit policy:BrokerOverflow.DropOldest];
+            }
+            if (self.policy == "disconnect") {
+                [s setOutboundLimit:self.limit policy:BrokerOverflow.Disconnect];
+            }
+        }
+    }
+
+    // "name  pending <KB>  dropped <n>" per member, for the HUD (the server's view of each peer).
+    - (Array#String) memberLines {
+        Array#String out = @[];
+        [[self.sockets entries] forEach:@(Entry)e with:<out, self as me> do:{
+            Socket s = e.value;
+            String name = [me.names getOrDefault:e.key default:$"fd{e.key}"];
+            Int pendingKB = [s outboundPending] / 1024;
+            [out append:$"  {name}: {pendingKB} KB queued for it, {[s outboundDropped]} dropped"];
+        }];
+        return out;
+    }
+
+    // One chunk from connection `fd`: split into lines, act on each.
+    - (void) received:(Int)fd chunk:(String)chunk {
+        String key = [fd toString];
+        String buffered = [self.partial getOrDefault:key default:""];
+        Array#String parts = [Protocol linesFrom:chunk buffer:buffered];
+        [self.partial set:key to:[parts at:0]];
+        Int i = 1;
+        until (i >= [parts count]) {
+            [self handle:fd line:[parts at:i]];
+            i = i + 1;
+        }
+    }
+
+    - (void) handle:(Int)fd line:(String)line {
+        String verb = [Protocol verb:line];
+        String arg = [Protocol argument:line];
+        String key = [fd toString];
+        if (verb == "JOIN") {
+            [self.names set:key to:arg];
+            self.joined = self.joined + 1;
+            [self broadcast:[Protocol joined:arg]];
+            return;
+        }
+        if (verb == "SAY") {
+            String name = [self.names getOrDefault:key default:$"fd{fd}"];
+            [self broadcast:[Protocol broadcast:name text:arg]];
+            return;
+        }
+        // anything else is ignored (a chat server is lenient)
+    }
+
+    - (void) left:(Int)fd {
+        String key = [fd toString];
+        if (![self.sockets containsKey:key]) {
+            return;
+        }
+        String name = [self.names getOrDefault:key default:$"fd{fd}"];
+        [self.sockets remove:key];
+        [self.names remove:key];
+        [self.partial remove:key];
+        [self broadcast:[Protocol left:name]];
+    }
+
+    // Write one line to every member. A failing write sheds that member.
+    - (void) broadcast:(String)line {
+        self.broadcasts = self.broadcasts + 1;
+        Array#String dead = @[];
+        [[self.sockets entries] forEach:@(Entry)e with:<line, dead, self as me> do:{
+            Socket s = e.value;
+            try {
+                [s writeString:line];
+                me.linesOut = me.linesOut + 1;
+                me.bytesOut = me.bytesOut + [line length];
+            } catch:(SocketException)ex {
+                me.writeFailures = me.writeFailures + 1;
+                me.lastFailure = ex.message;
+                [dead append:e.key];
+            }
+        }];
+        [dead forEach:@(String)key with:<self as me> do:{
+            [me shedKey:key];
+        }];
+    }
+
+    - (void) shedKey:(String)key {
+        Socket? s = [self.sockets get:key];
+        if (s == null) {
+            return;
+        }
+        String name = [self.names getOrDefault:key default:$"fd{key}"];
+        self.shed = self.shed + 1;
+        [s close];
+        [self.sockets remove:key];
+        [self.names remove:key];
+        [self.partial remove:key];
+        [self broadcast:[Protocol left:name]];
+    }
+
+    - (void) closeAll {
+        [[self.sockets entries] forEach:@(Entry)e do:{
+            Socket s = e.value;
+            [s close];
+        }];
+        [self.sockets removeAll];
+        [self.names removeAll];
+        [self.partial removeAll];
+    }
+
+    - (Int) members {
+        return [self.sockets count];
+    }
+}

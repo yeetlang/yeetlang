@@ -1,0 +1,65 @@
+##### rt2
+MsgPack  -0                                 -> 0
+CBOR     -0                                 -> 0
+MsgPack  1e3                                -> 1000.0
+CBOR     1e3                                -> 1000.0
+MsgPack  1E-7                               -> 1e-07
+CBOR     1E-7                               -> 1e-07
+MsgPack  5e-324                             -> "5e-324"
+CBOR     5e-324                             -> "5e-324"
+MsgPack  1e308                              -> 1e+308
+CBOR     1e308                              -> 1e+308
+MsgPack  1e999                              -> "1e999"
+CBOR     1e999                              -> "1e999"
+MsgPack  -0.0                               -> 0.0
+CBOR     -0.0                               -> 0.0
+MsgPack  0e0                                -> 0.0
+CBOR     0e0                                -> 0.0
+MsgPack  18446744073709551615               -> 18446744073709551616
+CBOR     18446744073709551615               -> 18446744073709551616
+MsgPack  123456789012345678901234567890     -> 1.2345678901234568e+29
+CBOR     123456789012345678901234567890     -> 1.2345678901234568e+29
+MsgPack  []                                 -> {}
+CBOR     []                                 -> {}
+MsgPack  [[]]                               -> [{}]
+CBOR     [[]]                               -> [{}]
+MsgPack  {"a":[]}                           -> {"a":{}}
+CBOR     {"a":[]}                           -> {"a":{}}
+TOML     {"a":[]}                           -> {"a":{}}
+TOML     {"a":null}                         -> {"a":""}
+TOML     {"a":[[{}]]}                       -> {"a":[[""]]}
+TOML     {"a":[{},1]}                       -> {"a":{"1":1,"0":{}}}
+TOML     {"\r\n":1}                         -> THROWS TOML: a line break inside a single-line string (use """ for multi-line)
+MsgPack  {"0":1}                            -> [1]
+CBOR     {"0":1}                            -> [1]
+MsgPack  {"0":1,"1":2}                      -> [1,2]
+CBOR     {"0":1,"1":2}                      -> [1,2]
+MsgPack  {"a":{"0":"x"}}                    -> {"a":["x"]}
+CBOR     {"a":{"0":"x"}}                    -> {"a":["x"]}
+TOML     {"a":{"0":"x"}}                    -> {"a":["x"]}
+TOML text of {"a":null}               : a = ""|
+TOML text of {"a":[1,[2,3]]}          : a = [1, [2, 3]]|
+TOML text of {"a":[{},1]}             : [a]|1 = 1||[a.0]|
+TOML text of {"a.b":1,"":2}           : "a.b" = 1|"" = 2|
+TOML text of {"k":"line\nbreak"}      : k = "line\nbreak"|
+TOML text of {"a":[[{}]]}             : a = [[""]]|
+TOML text of {"a":{}}                 : [a]|
+##### rt
+== JSON         same 5000, differs 0, threw 0
+== MessagePack  same 4775, differs 225, threw 0
+      225  DIFFERS                                        e.g. #inf   ->   s:1e999
+== CBOR         same 4777, differs 223, threw 0
+      223  DIFFERS                                        e.g. #inf   ->   s:1e999
+== TOML         same 2133, differs 2147, threw 720
+     2147  DIFFERS                                        e.g. {+1?=null,}   ->   {+1?=s:,}
+        1  TOML: '2' is already a value; it cannot also b e.g. {-?=[s:a,[b:false,null,#42,],{_???=[null,b:true,#-9223372036854775808,],},],}
+      719  TOML: a line break inside a single-line string e.g. {???=#0,}
+##### myfuzz
+   handshake-native          25644 inputs,    2875 completed without an exception
+      NON-YEET EXCEPTION: cannot create std::vector larger than max_size()
+      input: 4a 00 00 00 0a 38 2e 30 2e 33 36 00 01 00 00 00 61 62 63 64 65 66 67 68 00 ff f7 2d 02 00 ff 81 15 00 00 00 00 00 00 00 00 00 00 69 6a 6b 6c 6d 6e 6f 70 71 72 73 74 00 63 61 63 68 69 6e 67 5f 73 68 61 32 5f 70 61 73 73 77 6f 72 64 00 02 00 00 02 fe 03 07 00 00 03 00 00
+   handshake-sha2-fast       24468 inputs,    2628 completed without an exception
+   handshake-switch          20663 inputs,    1898 completed without an exception
+   handshake-sha2-full       11635 inputs,       0 completed without an exception
+   text-result               14200 inputs,    1668 completed without an exception
+   binary-result             14655 inputs,    1935 completed without an exception

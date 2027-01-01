@@ -1,0 +1,20 @@
+// Bandolier Stage-2 — Socket module migrated (static ctors + ptr instance).
+// No sys-lib (POSIX). [Socket connect:port:] routes to Socket::connect(...).
+// Port 1 refuses fast -> connect THROWS SocketException (null-safety follow-up 5:
+// a failed connect is an error with a reason, never a nil) -> catch branch.
+// Deterministic; proves routing + build/link without needing a live peer.
+// Expected output:  socket-ok-no-conn
+import Yeet.Net.Sockets: Socket;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        try {
+            Socket s = [Socket connect:"127.0.0.1" port:1];   // routed static ctor (throws on refusal)
+            [out writeLine:"connected"];
+            [s close];
+        } catch:(Exception)e {
+            [out writeLine:"socket-ok-no-conn"];
+        }
+    }
+}

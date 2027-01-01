@@ -1,0 +1,12 @@
+<snippet>
+  <content><![CDATA[
+extend ${1:String}+${2:Truncation} {
+    - (${3:String}) ${4:shortened} {
+        ${0:return self;}
+    }
+}
+]]></content>
+  <tabTrigger>extend</tabTrigger>
+  <scope>source.yeet</scope>
+  <description>Yeet extension (every block names a category; imported with Type+Category)</description>
+</snippet>

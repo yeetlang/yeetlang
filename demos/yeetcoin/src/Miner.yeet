@@ -1,0 +1,68 @@
+import Yeet.Foundation.ControlBus: BrokerCounter, BrokerFlag;
+import YeetCoin: Difficulty;
+
+// Miner — one worker's search for the block's nonce, as a Coordinator unit. The round's miners
+// PARTITION the nonce space (nonce = id + k * miners) so they never try the same header twice.
+// The inner loop stops on one of three things, in this order of cheapness:
+//   • its own hash meets the difficulty: it claims the round with compareAndSet: on the shared
+//     `found` flag — the ONE claimant returns "block:<nonce>:<hash>:<hashes>", a loser of that
+//     race (two miners meeting in the same instant) returns "late:<nonce>"
+//   • a sibling has claimed it (the flag reads true, checked every 256 hashes): "lost:<hashes>"
+//   • the round's deadline cancelled the group: `[self isCancelled]` reads true — the advisory
+//     token, polled in a hot loop, which is exactly what it is for: "cancelled:<hashes>"
+// Hashes tried are added to the shared counter in batches (one atomic add per 256 hashes).
+class Miner : Invocation {
+    Int id = 0;
+    Int miners = 1;
+    Int index = 0;
+    String prev = "";
+    String payload = "";
+    Int zeros = 1;
+    Int nibble = 16;
+    BrokerFlag found;
+    BrokerCounter hashes;
+
+    - initWithId:(Int)i of:(Int)n index:(Int)idx prev:(String)p payload:(String)pl zeros:(Int)z nibble:(Int)nb found:(BrokerFlag)f hashes:(BrokerCounter)h {
+        self.id = i;
+        self.miners = n;
+        self.index = idx;
+        self.prev = p;
+        self.payload = pl;
+        self.zeros = z;
+        self.nibble = nb;
+        self.found = f;
+        self.hashes = h;
+        [self setLabel:$"miner-{i}"];
+    }
+
+    - (String) run {
+        Int nonce = self.id;
+        Int tried = 0;
+        Int sinceCheck = 0;
+        Bool done = false;
+        until (done) {
+            String h = [Difficulty hashOf:[Difficulty header:self.index prev:self.prev payload:self.payload nonce:nonce]];
+            tried = tried + 1;
+            sinceCheck = sinceCheck + 1;
+            if ([Difficulty hash:h meetsZeros:self.zeros nibble:self.nibble]) {
+                [self.hashes add:sinceCheck];
+                if ([self.found compareAndSet:false to:true]) {
+                    return $"block:{nonce}:{h}:{tried}";
+                }
+                return $"late:{nonce}";
+            }
+            if (sinceCheck >= 256) {
+                [self.hashes add:sinceCheck];
+                sinceCheck = 0;
+                if ([self.found get]) {
+                    return $"lost:{tried}";
+                }
+                if ([self isCancelled]) {
+                    return $"cancelled:{tried}";
+                }
+            }
+            nonce = nonce + self.miners;
+        }
+        return "unreachable";   // the loop only exits through a return
+    }
+}

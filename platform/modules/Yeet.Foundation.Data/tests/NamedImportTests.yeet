@@ -1,0 +1,31 @@
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File, Path;
+import Yeet.Foundation.Stream: BufferStream;
+
+// ── NamedImportTests ──────────────────────────────────────────────────────────
+// Uses only the named import form (imports design D4, step 1b-1). It compiles
+// together with the rest of the suite, which still uses `import OS;` etc., so
+// both forms must resolve to the same modules.
+
+class NamedImportTests : YeetTest {
+
+    - (void) testOSNamesResolve {
+        String p = [Path join:"a" with:"b.txt"];
+        [self assert:(([Path basename:p]) == ("b.txt")) message:"Path from a named import"];
+        const tmp = [File makeTemp];
+        [File write:"named" toFile:tmp];
+        [self assert:(([File readAll:tmp]) == ("named")) message:"File from a named import"];
+        [File delete:tmp];
+    }
+
+    - (void) testStreamNameResolves {
+        BufferStream buf = [BufferStream init];
+        [buf writeText:"ok"];
+        [self assert:(([buf contentsAsText]) == ("ok")) message:"BufferStream from a named import"];
+    }
+
+    - (void) testDataNamesResolve {
+        DataTree t = [JSON parse:"{\"k\":\"v\"}"];
+        [self assert:(([?[t at:"k"] stringValue] ?? "") == ("v")) message:"JSON/DataTree from a named import"];
+    }
+}

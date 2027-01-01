@@ -1,0 +1,265 @@
+{
+  "module": "Yeet.Foundation.Logging",
+  "path": "Yeet.Foundation.Logging",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "LogLevel",
+    "Logger"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_logging.h",
+    "sources": [
+      "yeet_foundation_logging.cpp"
+    ],
+    "lib": "yeet_foundation_logging"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_observe"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "Logger": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Logging::Logger>",
+      "form": "ptr",
+      "lane_kind": "service"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "Logger",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithName:outputStream:",
+          "call": "::Yeet::Foundation::Logging::Logger::initWithName({0}, {1}).shared()",
+          "returns": "Logger",
+          "description": "Create a logger writing to the given stream; level starts at info. A log call never raises: if the stream fails to write, the failure is reported once on stderr and the line is lost.",
+          "param_types": [
+            "String",
+            "Stream"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Logger",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "name",
+          "call": "{recv}->get_name()",
+          "returns": "String",
+          "query": true,
+          "description": "The logger's name."
+        },
+        {
+          "selector": "level",
+          "call": "{recv}->get_level()",
+          "returns": "LogLevel",
+          "query": true,
+          "description": "The current threshold level."
+        },
+        {
+          "selector": "setLevel:",
+          "call": "{recv}->setLevel({0})",
+          "returns": "void",
+          "description": "Set the threshold; messages below it are dropped.",
+          "param_types": [
+            "LogLevel"
+          ]
+        },
+        {
+          "selector": "setShowPid:",
+          "call": "{recv}->setShowPid({0})",
+          "returns": "void",
+          "description": "Include the process id in each line.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setShowThreadId:",
+          "call": "{recv}->setShowThreadId({0})",
+          "returns": "void",
+          "description": "Include the thread id in each line.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "debug:",
+          "call": "{recv}->debug({0})",
+          "returns": "void",
+          "description": "Log at debug level.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "info:",
+          "call": "{recv}->info({0})",
+          "returns": "void",
+          "description": "Log at info level.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "warn:",
+          "call": "{recv}->warn({0})",
+          "returns": "void",
+          "description": "Log at warn level.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "error:",
+          "call": "{recv}->error({0})",
+          "returns": "void",
+          "description": "Log at error level.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "fatal:",
+          "call": "{recv}->fatal({0})",
+          "returns": "void",
+          "description": "Log at fatal level.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "emit:level:",
+          "call": "{recv}->emit({0}, {1})",
+          "returns": "void",
+          "description": "Write a structured event at the given level, as one JSON object on one line: `ts` (UTC, to the nanosecond), `time_unix_nano`, `level`, `logger`, `event` (the event's name), `pid` / `tid` when those are switched on, then the event's fields in the order they were set. The threshold applies as it does to text, and like every log call it never raises. A field named like one of the logger's own keys is written as `field.<name>`.",
+          "param_types": [
+            "LogEvent",
+            "LogLevel"
+          ]
+        }
+      ]
+    }
+  ],
+  "members": {
+    "Logger": {
+      "methods": {
+        "debug": [
+          [
+            1,
+            1
+          ]
+        ],
+        "emit": [
+          [
+            2,
+            2
+          ]
+        ],
+        "error": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fatal": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_level": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_name": [
+          [
+            0,
+            0
+          ]
+        ],
+        "info": [
+          [
+            1,
+            1
+          ]
+        ],
+        "initWithName": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setLevel": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setShowPid": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setShowThreadId": [
+          [
+            1,
+            1
+          ]
+        ],
+        "warn": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    }
+  },
+  "enums": {
+    "LogLevel": {
+      "cpp": "::Yeet::Foundation::Logging::LogLevel",
+      "cases": [
+        {
+          "name": "Debug",
+          "value": 0,
+          "description": "The most detailed level, for tracing execution step by step."
+        },
+        {
+          "name": "Info",
+          "value": 1,
+          "description": "Routine informational messages about normal operation."
+        },
+        {
+          "name": "Warn",
+          "value": 2,
+          "description": "Something unexpected that is not yet a failure."
+        },
+        {
+          "name": "Error",
+          "value": 3,
+          "description": "A failure in the current operation."
+        },
+        {
+          "name": "Fatal",
+          "value": 4,
+          "description": "A fatal condition from which the program cannot continue."
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,26 @@
+class Animal : LivingThing <Printable, Serializable> {
+    Int _age;
+    const Int MAX_AGE = 120;
+    String? nickname;
+
+    - initWithAge:(Int)age {
+        [super init];
+        _age = age;
+    }
+
+    - (Int) age {
+        return _age;
+    }
+
+    - (String) describe:(String)prefix {
+        return prefix;
+    }
+
+    + (Animal) makeDefault {
+        return [Animal initWithAge:0];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx draw:self];
+    }
+}

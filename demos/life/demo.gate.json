@@ -1,0 +1,6 @@
+{
+  "runs": [ { "args": ["--quiet", "--gens", "50", "--pattern", "random", "--seed", "7", "--width", "64", "--height", "64", "--bands", "4", "--verify"], "lanes": [1, 2], "timeout": 120, "expect": "LIFE OK   gen 50   alive 495   checksum 1339087298" },
+            { "args": ["--quiet", "--gens", "100", "--pattern", "glider", "--width", "32", "--height", "32", "--bands", "4"], "lanes": [1], "timeout": 60, "expect": "LIFE OK   gen 100   alive 5   checksum 1324589119" },
+            { "args": ["--quiet", "--gens", "3", "--pattern", "random", "--width", "512", "--height", "512", "--bands", "8"], "lanes": [2], "timeout": 120, "expect": "LIFE OK   gen 3" } ],
+  "tsan": { "lanes": [1, 2], "timeout": 600 }
+}

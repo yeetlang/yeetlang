@@ -1,0 +1,17 @@
+##### th1
+== the editing registry and the live one
+   load a live theme, then loadEditingFromFile: (as its route does) -> the LIVE registry has LOST its button role
+== values of the wrong kind
+   "fontSize": "big"                                              -> fontSize=0 (marked as set)
+   "padding": true                                                -> paddingTop=0 (marked as set)
+== size
+   a chain of 200,000 roles, each extending the one before        -> HANGS (stopped by the probe)
+   a chain of 3,000 roles                                         -> loaded in 906 ms; last role fontSize=9
+   60,000 unrelated roles                                         -> loaded in 2960 ms
+== broken text
+   a theme cut off inside a string: {"a": {"font": "x             -> returned
+   a theme ending in a backslash inside a string                  -> NATIVE C++ exception, not a Yeet one: basic_string::substr: __pos (which is 10) > this->size() (which is 9)
+== loadFromFile
+   loadFromFile:"/tmp" (a directory)                              -> NATIVE C++ exception, not a Yeet one: basic_filebuf::underflow error reading the file: Is a directory
+   loadFromFile:"/dev/zero"                                       -> OUT OF MEMORY (native std::bad_alloc under a 4 GiB limit)
+   loadFromFile:"<good>.json\0.txt"                               -> loaded the file named before the NUL

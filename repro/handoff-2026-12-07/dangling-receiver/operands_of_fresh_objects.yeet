@@ -1,0 +1,24 @@
+// yeet:allow-multiclass
+class Worker {
+    String prefix;
+    Worker? child;
+    - init { self.prefix = "hello, "; }
+    - (String) greet:(String)name { return self.prefix ++ name; }
+    - (Int) weigh:(Int)n { return [self.prefix length] + n; }
+}
+class Repro {
+    Int calls = 0;
+    - (Worker) worker { return [Worker init]; }
+    - (Worker) nested { Worker w = [Worker init]; w.child = [Worker init]; return w; }
+    - (String) name { self.calls = self.calls + 1; return "world"; }
+    - (Int) three { return 3; }
+    + (void) main { Repro r = [Repro init]; [r run]; }
+    - (void) run {
+        ConsoleStream out = [Console stdout];
+        [out writeLine:[[self worker] greet:[self name]]];                       // the handoff's shape
+        [out writeLine:$"{[[self worker] weigh:[self three]]}"];                 // a field read in the method
+        [out writeLine:$"{[[self worker].prefix length] + [self three]}"];         // binary operator, both sides sends
+        [out writeLine:([self worker].prefix ++ [self name])];                   // ++ with a member of a fresh object
+        [out writeLine:[[self worker] greet:[self worker].prefix]];              // an argument that is a member of a fresh object
+    }
+}

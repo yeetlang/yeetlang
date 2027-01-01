@@ -1,0 +1,11 @@
+// yeet:allow-multiclass
+class Worker { Array#Int items; - init { self.items = @[1, 2, 3]; } }
+class App {
+    - (Worker) worker { return [Worker init]; }
+    - (void) run {
+        Int total = 0;
+        [[self worker].items forEach:@(Int)x with:<total> do:{ total = total + x + [self count]; }];
+        [[Console stdout] writeLine:$"total={total}"];
+    }
+    + (void) main { App a = [App init]; [a run]; }
+}

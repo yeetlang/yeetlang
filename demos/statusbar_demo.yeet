@@ -1,0 +1,52 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Button, Label, StatusBar, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"StatusBar Demo — Yeet" width:600 height:400];
+
+        // ── Content area ─────────────────────────────────────────────
+        VerticalList content = [VerticalList init];
+        [content applyRole:"panel"];
+        [content setPadding:20];
+        [content setGap:12];
+
+        Label title = [Label initWithText:"StatusBar Demo" align:1];
+        [title applyRole:"heading"];
+        [content addChild:title];
+
+        Button btn = [Button initWithLabel:"Update Status"];
+        [btn onClick:@(UIEvent)ev do:{
+            [ControlBus publish:"status.update" payload:"Update Status"];
+        }];
+        [content addChild:btn];
+
+        Button btn2 = [Button initWithLabel:"Update Section"];
+        [btn2 onClick:@(UIEvent)ev do:{
+            [ControlBus publish:"section.update" payload:"Update Section"];
+        }];
+        [content addChild:btn2];
+
+        // ── Status bar ───────────────────────────────────────────────
+        StatusBar sb = [StatusBar init];
+        [sb applyRole:"statusBar"];
+        [sb setText:"Ready"];
+        [sb addSection:"Ln 1, Col 1"];
+        [sb addSection:"UTF-8"];
+
+        // Wire buttons to status bar via ControlBus
+        [sb setMsgKey:"status.update"];
+        [sb setSectionAt:0 msgKey:"section.update"];
+
+        // ── Layout ───────────────────────────────────────────────────
+        [win addChild:content flexX:0.0 flexY:0.0 flexW:1.0 flexH:0.94];
+        [win addChild:sb flexX:0.0 flexY:0.94 flexW:1.0 flexH:0.06];
+
+        // Simulate button payloads updating status
+        Subscription sub = [ControlBus subscribe:"status.update" closureHandler:@(ControlBusPacket)msg with:<sb> do:{
+            [sb setText:("Status: " ++ msg.payload)];
+        }];
+
+        [win run];
+    }
+}

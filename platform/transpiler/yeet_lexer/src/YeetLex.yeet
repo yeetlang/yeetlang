@@ -1,0 +1,712 @@
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Lexer: Cursor, String+Classify, String+Radix;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// YeetLex — the scanner.
+//
+// Owns the token tables (loaded from lexer_tokens.json), the output buffer, and
+// the scan logic. It reads and advances through a Cursor and never tracks
+// position itself. It does NOT format final error messages — it emits a neutral,
+// tab-delimited protocol that lexer.py reconstructs into Token / LexerError, so
+// the golden output stays byte-for-byte identical.
+//
+// Protocol (one record per line, value/payload escaped):
+//   T<TAB>TYPE<TAB>line<TAB>col<TAB>escapedValue
+//   E<TAB>CODE<TAB>line<TAB>col<TAB>escapedPayload
+// Escaping (reversible): \  -> \\,  newline -> \n,  CR -> \r,  TAB -> \t
+//
+// Pure character/string helpers live in the String extensions StringClassify and
+// StringRadix. Only isWhitespace (which reads the config-loaded whitespace set)
+// remains here because it depends on lexer state.
+// ─────────────────────────────────────────────────────────────────────────────
+
+class YeetLex {
+    Cursor cur;
+    StringBuilder out;
+    Bool errored;
+    String lastTok;         // type of the last emitted token ("" at start)
+    String prevTok;         // and the one before it — unary-minus detection (#12)
+
+    // Token tables, loaded from lexer_tokens.json.
+    DataTree kwNode;        // keywords      word -> TYPE name
+    DataTree scNode;        // single_char   char -> TYPE name
+    DataTree mcNode;        // multi_char    pair -> TYPE name
+    DataTree escNode;       // escapes       escChar -> replacement
+    String wsChars;         // whitespace, flattened into one string
+    String commentLine;     // line comment marker
+    String blockOpen;       // block comment open marker
+    String blockClose;      // block comment close marker
+    String cfgText;         // the raw config, kept so slots can be sub-lexed
+
+    - initWithSource:(String)s config:(String)cfgText {
+        self.cur = [Cursor initWithSource:s];
+        self.out = [StringBuilder init];
+        self.errored = false;
+        self.lastTok = "";
+        self.prevTok = "";
+        self.cfgText = cfgText;
+
+        const cfg = [JSON parse:cfgText];
+        // The four tables are required: a config without one is a broken
+        // lexer_tokens.json, so fail loudly here rather than nil-trap on first use.
+        self.kwNode = [self requireTable:cfg key:"keywords"];
+        self.scNode = [self requireTable:cfg key:"single_char"];
+        self.mcNode = [self requireTable:cfg key:"multi_char"];
+        self.escNode = [self requireTable:cfg key:"escapes"];
+
+        // Flatten the whitespace array into one string for fast membership tests.
+        const wsItems = [?[cfg at:"whitespace"] children] ?? @[];
+        StringBuilder wsb = [StringBuilder init];
+        repeat [wsItems count] as i {
+            [wsb append:([?[wsItems at:i] stringValue] ?? "")];
+        }
+        self.wsChars = [wsb toString];
+
+        const comments = [cfg at:"comments"];
+        self.commentLine = [?[?comments childKey:"line"] stringValue] ?? "//";
+        const blkItems = [?[?comments childKey:"block"] children] ?? @[];
+        self.blockOpen = [?[blkItems at:0] stringValue] ?? "/*";
+        self.blockClose = [?[blkItems at:1] stringValue] ?? "*/";
+    }
+
+
+    // A required top-level table of the lexer config; throws when it is missing.
+    - (DataTree) requireTable:(DataTree)cfg key:(String)key {
+        DataTree? node = [cfg at:key];
+        guard (node != null) else {
+            throw [Exception initWithMessage:("lexer config: missing required table '" ++ key ++ "'")];
+        }
+        return node;
+    }
+    - (String) outText {
+        return [self.out toString];
+    }
+
+    // ── classification helper that depends on lexer state ─────────────────────
+
+    - (Bool) isWhitespace:(String)c {
+        if ([c length] == 0) {
+            return false;
+        }
+        return ([self.wsChars indexOf:c] >= 0);
+    }
+
+    // ── token-table lookups (config-driven; "" means "no match") ──────────────
+
+    // childKey: returns nullptr for a missing key (DataTree::_get_child), and
+    // sending stringValue to it dereferences null — so each lookup must guard
+    // with hasKey: first, exactly as readOneEscape already does for escNode. The
+    // ?? "" only covers a present key whose value is not a leaf string.
+    - (String) keywordType:(String)v {
+        if ([self.kwNode hasKey:v]) {
+            return ([?[self.kwNode childKey:v] stringValue] ?? "");
+        }
+        return "";
+    }
+
+    - (String) singleCharType:(String)c {
+        if ([self.scNode hasKey:c]) {
+            return ([?[self.scNode childKey:c] stringValue] ?? "");
+        }
+        return "";
+    }
+
+    - (String) twoTypeA:(String)a b:(String)b {
+        const pair = a ++ b;
+        if ([self.mcNode hasKey:pair]) {
+            return ([?[self.mcNode childKey:pair] stringValue] ?? "");
+        }
+        return "";
+    }
+
+    // ── emit ──────────────────────────────────────────────────────────────────
+
+    - (String) escape:(String)v {
+        StringBuilder r = [StringBuilder init];
+        Int i = 0;
+        const n = [v length];
+        until (i >= n) {
+            const c = [v charAt:i];
+            if (c == "\\") {
+                [r append:"\\\\"];
+            } else if (c == "\n") {
+                [r append:"\\n"];
+            } else if (c == "\r") {
+                [r append:"\\r"];
+            } else if (c == "\t") {
+                [r append:"\\t"];
+            } else {
+                [r append:c];
+            }
+            i = i + 1;
+        }
+        return [r toString];
+    }
+
+    - (void) emitToken:(String)type value:(String)val line:(Int)ln col:(Int)cl {
+        [self.out appendAll:@["T\t", type, "\t", [ln toString], "\t", [cl toString], "\t", [self escape:val], "\n"]];
+        self.prevTok = self.lastTok;
+        self.lastTok = type;
+    }
+
+    // ── integer-literal range helpers ────────────────
+    // A just-emitted MINUS that is unary (begins the input or follows a non-value
+    // token), so a following 2^63 denotes INT64_MIN rather than overflowing.
+    - (Bool) prevIsUnaryMinus {
+        if (self.lastTok != "MINUS") { return false; }
+        if (self.prevTok == "") { return true; }
+        return ![YeetLex isValueEnd:self.prevTok];
+    }
+
+    // Token types a '-' is subtraction (binary) after — mirrors lexer.py.
+    + (Bool) isValueEnd:(String)t {
+        return (t == "INTEGER") || (t == "FLOAT") || (t == "STRING") || (t == "FSTRING")
+            || (t == "IDENTIFIER") || (t == "SELF") || (t == "SUPER")
+            || (t == "TRUE") || (t == "FALSE") || (t == "NULL")
+            || (t == "RPAREN") || (t == "RBRACKET") || (t == "RBRACE");
+    }
+
+    // Decimal comparison without Int conversion (the conversion is the overflow
+    // bug itself). Strips leading zeros to a canonical form ("0" stays "0").
+    + (String) stripZeros:(String)s {
+        Int i = 0;
+        until (i >= [s length]) {
+            if ([s charAt:i] != "0") { break; }
+            i = i + 1;
+        }
+        if (i >= [s length]) { return "0"; }
+        return [s substringFrom:i to:[s length]];
+    }
+
+    // -1 / 0 / 1 for normalized decimal strings a vs b (no sign, no leading zero).
+    + (Int) cmpDec:(String)a to:(String)b {
+        if ([a length] != [b length]) { return [a length] < [b length] ? -1 : 1; }
+        Int i = 0;
+        until (i >= [a length]) {
+            Int av = [[a charAt:i] asciiValue];
+            Int bv = [[b charAt:i] asciiValue];
+            if (av != bv) { return av < bv ? -1 : 1; }
+            i = i + 1;
+        }
+        return 0;
+    }
+
+    - (void) emitError:(String)code line:(Int)ln col:(Int)cl payload:(String)p {
+        [self.out appendAll:@["E\t", code, "\t", [ln toString], "\t", [cl toString], "\t", [self escape:p], "\n"]];
+        self.errored = true;
+    }
+
+    // ── scanners ──────────────────────────────────────────────────────────────
+
+    - (void) skipWhitespace {
+        until ([self.cur atEnd]) {
+            const c = [self.cur peek];
+            if ([self isWhitespace:c]) {
+                [self.cur advance];
+            } else {
+                break;
+            }
+        }
+    }
+
+    - (void) skipLineComment {
+        until (([self.cur atEnd]) || ([self.cur peek] == "\n")) {
+            [self.cur advance];
+        }
+    }
+
+    - (void) skipBlockComment {
+        Int depth = 1;
+        until (([self.cur atEnd]) || (depth == 0)) {
+            if ([self.cur matchesAt:self.blockOpen]) {
+                depth = depth + 1;
+                [self.cur advanceN:[self.blockOpen length]];
+            } else if ([self.cur matchesAt:self.blockClose]) {
+                depth = depth - 1;
+                [self.cur advanceN:[self.blockClose length]];
+            } else {
+                [self.cur advance];
+            }
+        }
+        if (depth != 0) {
+            [self emitError:"BLOCK_COMMENT" line:self.cur.line col:self.cur.col payload:""];
+        }
+    }
+
+    - (String) readString {
+        const startLine = self.cur.line;
+        const startCol = self.cur.col;
+        StringBuilder r = [StringBuilder init];
+        until ([self.cur atEnd]) {
+            const ch = [self.cur advance];
+            if (ch == "\"") {
+                return [r toString];
+            } else if (ch == "\\") {
+                if ([self.cur atEnd]) {
+                    [self emitError:"STRING_ESCAPE_EOF" line:self.cur.line col:self.cur.col payload:""];
+                    return [r toString];
+                }
+                [r append:[self readOneEscape]];
+                if (self.errored) { return [r toString]; }   // the escape was invalid
+            } else {
+                [r append:ch];
+            }
+        }
+        [self emitError:"STRING_UNTERMINATED" line:startLine col:startCol payload:""];
+        return [r toString];
+    }
+
+    // Decode one escape sequence and return its replacement text: the backslash
+    // is already consumed and the cursor is NOT at end. Shared by plain strings
+    // and interpolated-string literals so both decode \n \t \" \\ \xHH \NNN
+    // identically, an unknown escape staying "\\" + char (matches lexer.py
+    // _process_escape). Returns a String (a StringBuilder parameter would be
+    // copied by value, so the caller appends the result to its own buffer).
+    - (String) readOneEscape {
+        const esc = [self.cur advance];
+        if ([self.escNode hasKey:esc]) {
+            return ([?[self.escNode childKey:esc] stringValue] ?? "");
+        } else if (esc == "x") {
+            StringBuilder hx = [StringBuilder init];
+            repeat 2 {
+                if ([self.cur atEnd]) {
+                    break;
+                }
+                const hc = [self.cur peek];
+                if ([hc isHexDigit]) {
+                    [hx append:[self.cur advance]];
+                } else {
+                    break;
+                }
+            }
+            const hxs = [hx toString];
+            if ([hxs length] > 0) {
+                return [String fromAscii:[hxs hexToInt]];
+            }
+            [self emitError:"STRING_HEX_NO_DIGITS" line:self.cur.line col:self.cur.col payload:""];
+            return "";
+        } else if ([esc isOctalDigit]) {
+            StringBuilder oc = [StringBuilder init];
+            [oc append:esc];
+            repeat 2 {
+                if ([self.cur atEnd]) {
+                    break;
+                }
+                const od = [self.cur peek];
+                if ([od isOctalDigit]) {
+                    [oc append:[self.cur advance]];
+                } else {
+                    break;
+                }
+            }
+            // an escape names a BYTE; \777 (511) is not one. Mirror the
+            // Python lexer's error (fromAscii: would silently mask it to 0xFF).
+            const ov = [[oc toString] octalToInt];
+            if (ov > 255) {
+                [self emitError:"STRING_ESCAPE_RANGE" line:self.cur.line col:self.cur.col payload:[oc toString]];
+                return "";
+            }
+            return [String fromAscii:ov];
+        }
+        // an undefined escape was kept literally ("\\" + char);
+        // the escape set is closed, so it is an error.
+        [self emitError:"STRING_UNKNOWN_ESCAPE" line:self.cur.line col:self.cur.col payload:esc];
+        return "";
+    }
+
+    // ── interpolated strings: $"...{expr}..." (imports design §0.5) ─────────────
+    // Mirrors lexer.py read_interpolated_string / _read_interp_slot. Emits an
+    // FSTRING token record followed by one P record per part — ('lit', text) and
+    // ('expr', source, line, col) — which lexer.py reassembles into the token's
+    // value list. The opening `$"` is already consumed; (startLine, startCol) is
+    // the `$`. On an error nothing is emitted for this token but the E record.
+    - (void) readInterpStringAtLine:(Int)startLine col:(Int)startCol {
+        StringBuilder parts = [StringBuilder init];   // accumulated P\t… records, in order
+        StringBuilder lit = [StringBuilder init];     // the current literal chunk
+        until ([self.cur atEnd]) {
+            const ch = [self.cur peek];
+            if (ch == "\"") {
+                [self.cur advance];
+                const litS = [lit toString];
+                if ([litS length] > 0) {
+                    [parts appendAll:@["P\tlit\t0\t0\t", [self escape:litS], "\n"]];
+                }
+                [self.out appendAll:@["T\tFSTRING\t", [startLine toString], "\t", [startCol toString], "\t\n"]];
+                [self.out append:[parts toString]];
+                return;
+            }
+            if (ch == "\\") {
+                [self.cur advance];
+                if ([self.cur atEnd]) {
+                    [self emitError:"STRING_ESCAPE_EOF" line:self.cur.line col:self.cur.col payload:""];
+                    return;
+                }
+                [lit append:[self readOneEscape]];
+                if (self.errored) { return; }                // the escape was invalid
+            } else if (ch == "{") {
+                if ([self.cur peekAt:1] == "{") {
+                    [self.cur advance];
+                    [self.cur advance];
+                    [lit append:"{"];
+                } else {
+                    [self.cur advance];
+                    const litS = [lit toString];
+                    if ([litS length] > 0) {
+                        [parts appendAll:@["P\tlit\t0\t0\t", [self escape:litS], "\n"]];
+                        lit = [StringBuilder init];
+                    }
+                    const slotLine = self.cur.line;
+                    const slotCol = self.cur.col;
+                    const slot = [self readInterpSlotAtLine:slotLine col:slotCol];
+                    if (self.errored) {
+                        return;
+                    }
+                    [parts appendAll:@["P\texpr\t", [slotLine toString], "\t", [slotCol toString], "\t", [self escape:slot], "\n"]];
+                    [parts append:[self slotTokenRecords:slot]];
+                }
+            } else if (ch == "}") {
+                if ([self.cur peekAt:1] == "}") {
+                    [self.cur advance];
+                    [self.cur advance];
+                    [lit append:"}"];
+                } else {
+                    [self emitError:"FSTRING_STRAY_CLOSE" line:self.cur.line col:self.cur.col payload:""];
+                    return;
+                }
+            } else {
+                [lit append:[self.cur advance]];
+            }
+        }
+        [self emitError:"FSTRING_UNTERMINATED" line:startLine col:startCol payload:""];
+    }
+
+    // Read one {slot} expression's raw source up to its matching '}' (the opening
+    // '{' already consumed), tracking brace depth; the source is trimmed. Rejects
+    // a nested string literal (v1) and an empty or unterminated slot — each an
+    // E record at the right position. Returns "" after emitting an error.
+    - (String) readInterpSlotAtLine:(Int)startLine col:(Int)startCol {
+        Int depth = 1;
+        StringBuilder src = [StringBuilder init];
+        until ([self.cur atEnd]) {
+            const ch = [self.cur peek];
+            if (ch == "\"") {
+                // ADV-§2 Low: consume a nested string literal whole, honoring
+                // escapes, so a quote (and any brace inside the string) neither
+                // closes the slot nor skews the brace depth. Mirrors lexer.py
+                // _read_interp_slot. An unterminated nested string is an error.
+                [src append:[self.cur advance]];          // opening quote
+                Bool closed = false;
+                until ([self.cur atEnd]) {
+                    const c = [self.cur peek];
+                    if (c == "\n") {
+                        break;                            // strings don't span lines
+                    } else if (c == "\\") {
+                        [src append:[self.cur advance]];  // backslash
+                        if (![self.cur atEnd]) {
+                            [src append:[self.cur advance]];  // the escaped char
+                        }
+                    } else {
+                        [src append:[self.cur advance]];
+                        if (c == "\"") {
+                            closed = true;
+                            break;
+                        }
+                    }
+                }
+                if (!closed) {
+                    [self emitError:"FSTRING_SLOT_UNTERMINATED" line:startLine col:startCol payload:""];
+                    return "";
+                }
+            } else if (ch == "{") {
+                depth = depth + 1;
+                [src append:[self.cur advance]];
+            } else if (ch == "}") {
+                depth = depth - 1;
+                if (depth == 0) {
+                    [self.cur advance];
+                    const s = [[src toString] trimmed];
+                    if ([s length] == 0) {
+                        [self emitError:"FSTRING_SLOT_EMPTY" line:startLine col:startCol payload:""];
+                        return "";
+                    }
+                    return s;
+                }
+                [src append:[self.cur advance]];
+            } else {
+                [src append:[self.cur advance]];
+            }
+        }
+        [self emitError:"FSTRING_SLOT_UNTERMINATED" line:startLine col:startCol payload:""];
+        return "";
+    }
+
+    // Sub-lex one {slot}'s source into its own tokens and return them as records
+    // the Python decoder attaches to the FSTRING's 'expr' part: one `Q` record per
+    // token (the T-record of a throwaway sub-lexer, re-tagged), including the
+    // trailing EOF, closed by an `X`. The slot is lexed standalone, so its tokens
+    // carry slot-relative positions (line 1) — matching lexer.py. Handing the
+    // parser these tokens is what lets interpolation stay fully native: the parser
+    // never needs a lexer. A slot that fails to lex emits nothing; the parser
+    // re-lexes it and reports the error, exactly as before.
+    - (String) slotTokenRecords:(String)slot {
+        YeetLex sub = [YeetLex initWithSource:slot config:self.cfgText];
+        [sub tokenize];
+        if (sub.errored) {
+            return "";
+        }
+        StringBuilder b = [StringBuilder init];
+        Array lines = [[sub outText] split:"\n"];
+        repeat [lines count] as i {
+            const ln = [lines at:i];
+            if ([ln length] > 0) {
+                // Every line is a `T` token record; re-tag its leading T as Q.
+                [b append:"Q"];
+                [b append:[ln substringFrom:1 to:[ln length]]];
+                [b append:"\n"];
+            }
+        }
+        [b append:"X\n"];
+        return [b toString];
+    }
+
+    // Read a run of base-`base` digits (16/8/2) for a 0x/0o/0b literal, allowing a
+    // single '_' between digits. Emits DIGIT_SEP on a misplaced '_' (and sets
+    // self.errored); returns the '_'-free digit string ("" on error or no digits).
+    - (String) radixRun:(Int)base {
+        StringBuilder run = [StringBuilder init];
+        until ([self.cur atEnd]) {
+            const c = [self.cur peek];
+            Bool isDig = (base == 16) ? [c isHexDigit]
+                       : ((base == 8) ? [c isOctalDigit] : ((c == "0") || (c == "1")));
+            if (isDig) {
+                [run append:[self.cur advance]];
+            } else if (c == "_") {
+                const nx = [self.cur peekAt:1];
+                Bool nxDig = (base == 16) ? [nx isHexDigit]
+                           : ((base == 8) ? [nx isOctalDigit] : ((nx == "0") || (nx == "1")));
+                if (([run length] > 0) && nxDig) {
+                    [self.cur advance];                 // consume '_', drop it
+                } else {
+                    [self emitError:"DIGIT_SEP" line:self.cur.line col:self.cur.col payload:""];
+                    return "";
+                }
+            } else {
+                break;
+            }
+        }
+        return [run toString];
+    }
+
+    - (void) readNumberFirst:(String)first col:(Int)startCol {
+        const pk = [self.cur peek];
+        // Hex / octal / binary literal: 0x.. 0o.. 0b.. (: octal
+        // and binary are new; '_' separators are allowed in all three). Hex is a 64-bit
+        // bit pattern; octal and binary are numbers in [0, 2^63-1] (use 0x for the high
+        // bit).
+        if ((first == "0") && ((pk == "x") || (pk == "X") || (pk == "o") || (pk == "O") || (pk == "b") || (pk == "B"))) {
+            const kc = [self.cur advance];              // x / o / b (either case)
+            Int base = ((kc == "x") || (kc == "X")) ? 16 : (((kc == "o") || (kc == "O")) ? 8 : 2);
+            const run = [self radixRun:base];
+            if (self.errored) { return; }
+            if ([run length] == 0) {
+                const code = (base == 16) ? "HEX_NO_DIGITS" : ((base == 8) ? "OCT_NO_DIGITS" : "BIN_NO_DIGITS");
+                [self emitError:code line:self.cur.line col:startCol payload:""];
+                return;
+            }
+            if (base == 16) {
+                // A hex literal is a full 64-bit bit pattern; > 16 significant digits is
+                // past 64 bits. hexToInt wraps, giving the
+                // signed two's-complement value (0xFFFFFFFFFFFFFFFF -> -1).
+                const hsig = [YeetLex stripZeros:run];
+                if ([hsig length] > 16) {
+                    [self emitError:"HEX_RANGE" line:self.cur.line col:startCol payload:""];
+                    return;
+                }
+                [self emitToken:"INTEGER" value:[[run hexToInt] toString] line:self.cur.line col:startCol];
+            } else if (base == 8) {
+                const sig = [YeetLex stripZeros:run];
+                if ([sig length] > 21) {
+                    [self emitError:"OCT_RANGE" line:self.cur.line col:startCol payload:""];
+                    return;
+                }
+                [self emitToken:"INTEGER" value:[[run octalToInt] toString] line:self.cur.line col:startCol];
+            } else {
+                const sig = [YeetLex stripZeros:run];
+                if ([sig length] > 63) {
+                    [self emitError:"BIN_RANGE" line:self.cur.line col:startCol payload:""];
+                    return;
+                }
+                [self emitToken:"INTEGER" value:[[run binToInt] toString] line:self.cur.line col:startCol];
+            }
+            return;
+        }
+
+        StringBuilder res = [StringBuilder init];
+        [res append:first];
+        Bool isFloat = false;
+        Bool lastWasDigit = true;              // `first` is a digit
+        until ([self.cur atEnd]) {
+            const c = [self.cur peek];
+            if ([c isDigitSafe]) {
+                [res append:[self.cur advance]];
+                lastWasDigit = true;
+            } else if (c == "_") {
+                // A digit separator, only between two decimal digits (1_000).
+                const nx = [self.cur peekAt:1];
+                if (lastWasDigit && [nx isDigitSafe]) {
+                    [self.cur advance];        // consume '_', drop it
+                } else {
+                    [self emitError:"DIGIT_SEP" line:self.cur.line col:self.cur.col payload:""];
+                    return;
+                }
+            } else if ((c == ".") && (isFloat == false)) {
+                const nx = [self.cur peekAt:1];
+                if ([nx isDigitSafe]) {
+                    isFloat = true;
+                    [res append:[self.cur advance]];
+                    lastWasDigit = false;
+                } else {
+                    break;
+                }
+            } else {
+                break;
+            }
+        }
+
+        // ADV-§2 Low: scientific-notation exponent (1e9, 1.5e-3, 2E+10). Mirrors
+        // lexer.py. Only consumed when well-formed: e/E, an optional sign, then at
+        // least one digit — so a method call like `1.toString` is left alone.
+        const ec = [self.cur peek];
+        if ((ec == "e") || (ec == "E")) {
+            const s1 = [self.cur peekAt:1];
+            Bool hasSign = ((s1 == "+") || (s1 == "-"));
+            const dprobe = hasSign ? [self.cur peekAt:2] : s1;
+            if ([dprobe isDigitSafe]) {
+                isFloat = true;
+                [res append:[self.cur advance]];       // e / E
+                if (hasSign) {
+                    [res append:[self.cur advance]];   // + / -
+                }
+                until ([self.cur atEnd]) {
+                    const d = [self.cur peek];
+                    if ([d isDigitSafe]) {
+                        [res append:[self.cur advance]];
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (isFloat) {
+            [self emitToken:"FLOAT" value:[res toString] line:self.cur.line col:startCol];
+        } else {
+            // reject a decimal literal that overflows int64
+            // rather than wrapping. > 2^63 is always out of range; == 2^63 is
+            // INT64_MIN, legal only as the operand of a unary minus. (Hex is
+            // handled above and may still use the full 64-bit pattern.)
+            String digits = [YeetLex stripZeros:[res toString]];
+            Int c = [YeetLex cmpDec:digits to:"9223372036854775808"];
+            if ((c > 0) || ((c == 0) && ![self prevIsUnaryMinus])) {
+                [self emitError:"INT_RANGE" line:self.cur.line col:startCol payload:""];
+                return;
+            }
+            [self emitToken:"INTEGER" value:[res toString] line:self.cur.line col:startCol];
+        }
+    }
+
+    - (void) readIdentifierFirst:(String)first col:(Int)startCol {
+        StringBuilder res = [StringBuilder init];
+        [res append:first];
+        until ([self.cur atEnd]) {
+            const c = [self.cur peek];
+            if ([c isIdentChar]) {
+                [res append:[self.cur advance]];
+            } else {
+                break;
+            }
+        }
+        const val = [res toString];
+
+        // ADV-§2 Low (reverted): a blanket `_yeet` reservation breaks the many
+        // legitimate `_yeet_*` identifiers this codebase uses; not applied. See
+        // lexer.py for the full rationale.
+
+        const kwt = [self keywordType:val];
+        if (kwt != "") {
+            [self emitToken:kwt value:val line:self.cur.line col:startCol];
+            return;
+        }
+        // One kind of name. Whether it is a type or a value is decided by looking
+        // it up after parsing (transpiler/resolve_names.py), never by its first
+        // letter: `Window`, `window`, `ID` and `int` are all an IDENTIFIER.
+        if (val == "_") {
+            [self emitToken:"UNDERSCORE" value:val line:self.cur.line col:startCol];
+            return;
+        }
+        [self emitToken:"IDENTIFIER" value:val line:self.cur.line col:startCol];
+    }
+
+    - (void) tokenize {
+        until (self.errored) {
+            [self skipWhitespace];
+            if (self.errored) {
+                break;
+            }
+            if ([self.cur atEnd]) {
+                break;
+            }
+
+            const ch = [self.cur peek];
+            const ln = self.cur.line;
+            const cl = self.cur.col;
+
+            if (ch == "\n") {
+                [self.cur advance];
+                [self emitToken:"NEWLINE" value:"\\n" line:ln col:cl];
+            } else if ([self.cur matchesAt:self.commentLine]) {
+                [self.cur advanceN:[self.commentLine length]];
+                [self skipLineComment];
+            } else if ([self.cur matchesAt:self.blockOpen]) {
+                [self.cur advanceN:[self.blockOpen length]];
+                [self skipBlockComment];
+            } else if ((ch == "$") && ([self.cur peekAt:1] == "\"")) {
+                [self.cur advance];
+                [self.cur advance];
+                [self readInterpStringAtLine:ln col:cl];
+            } else if (ch == "\"") {
+                [self.cur advance];
+                const sv = [self readString];
+                if (self.errored == false) {
+                    [self emitToken:"STRING" value:sv line:ln col:cl];
+                }
+            } else if ([ch isDigitSafe]) {
+                [self.cur advance];
+                [self readNumberFirst:ch col:cl];
+            } else if ([ch isIdentStart]) {
+                [self.cur advance];
+                [self readIdentifierFirst:ch col:cl];
+            } else {
+                const a = ch;
+                const b = [self.cur peekAt:1];
+                const two = [self twoTypeA:a b:b];
+                if (two != "") {
+                    [self.cur advanceN:2];
+                    [self emitToken:two value:(a ++ b) line:ln col:cl];
+                } else {
+                    [self.cur advance];
+                    const sct = [self singleCharType:a];
+                    if (sct != "") {
+                        [self emitToken:sct value:a line:ln col:cl];
+                    } else {
+                        [self emitError:"UNEXPECTED_CHAR" line:ln col:cl payload:a];
+                    }
+                }
+            }
+        }
+
+        if (self.errored == false) {
+            [self emitToken:"EOF" value:"" line:self.cur.line col:self.cur.col];
+        }
+    }
+}

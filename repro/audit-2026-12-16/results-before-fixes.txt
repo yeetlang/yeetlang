@@ -1,0 +1,91 @@
+== language/closure_body_cxx_leak.yeet
+   check:   ✓ closure_body_cxx_leak.yeet — OK (1 declaration)
+   build:   ✖  forming reference to void  (in the runtime: alloc_traits.h:59)
+== language/closure_body_ice.yeet
+   check: Traceback (most recent call last):
+== language/closure_body_silent_noop.yeet
+   check:   ✓ closure_body_silent_noop.yeet — OK (1 declaration)
+== language/coalesce_chain.yeet
+   check:   ✖  Expected SEMICOLON (got question question '??')
+== language/copied_capture_mutation.yeet
+   check:   ✓ copied_capture_mutation.yeet — OK (1 declaration)
+   | after the handler ran: xs.count=0 seen.size=0
+== language/eval_order_ok.yeet
+   check:   ✓ eval_order_ok.yeet — OK (3 declarations)
+   | args      123  (want 123)
+   | minus     -1  (want -1)
+   | concat    123  (want 123)
+   | array     123  (want 123)
+   | interp    123  (want 123)
+   | compare   true  (want true)
+   | enumlit   r=1 l=2  (source order: r=1 l=2)
+   | nested    12345  (want 12345)
+   | arith     12  (want 12)
+   | shift     4  (want 4)
+   | bitor     18  (want 18)
+   | ternary   2  (want 2)
+== language/name_shadowing_ok.yeet
+   check:   ✓ name_shadowing_ok.yeet — OK (4 declarations)
+   | lower-case class: 7 1
+   | green
+   | static before shadow: 0
+   | instance after shadow: 1
+   | param shadow: 42
+   | inner shadow 5
+   | 7
+   | 4
+   | sS
+== language/nonoptional_property_null.yeet
+   check:   ✓ nonoptional_property_null.yeet — OK (3 declarations)
+   | caught: Message sent to null: [Node v]
+   | caught: Message sent to null: [Node get]
+   | survived
+== language/nul_path_ok.yeet
+   check:   ✓ nul_path_ok.yeet — OK (1 declaration)
+   | length=18 endsWith .png=true
+   | exists=false
+   | readAll: readAll: the path contains a NUL character: /etc/hostname\0.png
+   | env=/root
+== language/recursion_ok.yeet
+   check:   ✓ recursion_ok.yeet — OK (1 declaration)
+   | caught: recursion too deep (50618 frames) — the call stack is nearly exhausted. This is usually unbounded recursion; restructure it iteratively if the depth is intended.
+   | survived
+== observe/metrics_exposition.yeet
+   check:   ✓ metrics_exposition.yeet — OK (1 declaration)
+   | # HELP c help# TYPE evil counter
+   | # TYPE c counter
+   | c{k="ab��"} 1
+   | # TYPE g gauge
+   | g{a_b="x",a_b="y"} 1
+   | # TYPE hh histogram
+   | hh_bucket{le="5"} 1
+   | hh_bucket{le="10"} 1
+   | hh_bucket{le="25"} 1
+   | hh_bucket{le="50"} 1
+   | hh_bucket{le="100"} 1
+   | hh_bucket{le="250"} 1
+== observe/trace_parenting.yeet
+   check:   ✓ trace_parenting.yeet — OK (1 declaration)
+   | A trace=e018c2dd92698a7112521875de3f1c8f span=6a673397937c7e96
+   | B trace=e018c2dd92698a7112521875de3f1c8f parent=6a673397937c7e96
+   | dbA trace=e018c2dd92698a7112521875de3f1c8f parent=904d727a2fad9510 (B is 904d727a2fad9510)
+   | inbound flags 00 -> outbound 00-0af7651916cd43dd8448eb211c80319c-f68c3c64e89d2269-01
+   | finished=4096 dropped=5908
+== language/type_as_value.sh
+   [o writeLine:String];                        ACCEPTED by check, C++ LEAK:   ✖  'String' was not declared in this scope
+   [o writeLine:$"{[Main take:Int]}"];          ACCEPTED by check, C++ LEAK:   ✖  'Int' was not declared in this scope; did you mean 'int'?
+   Int a = [xs get:Int];                        ACCEPTED by check, C++ LEAK:   ✖  'Int' was not declared in this scope; did you mean 'int'?
+   [xs append:Int];                             ACCEPTED by check, C++ LEAK:   ✖  'Int' was not declared in this scope; did you mean 'int'?
+   [m set:"k" to:Main];                         ACCEPTED by check, C++ LEAK:   ✖  expected primary-expression before ')' token
+   Array#Int ys = @[Int, Main];                 ACCEPTED by check, C++ LEAK:   ✖  'Int' was not declared in this scope; did you mean 'int'?
+   [o writeLine:$"{String}"];                   ACCEPTED by check, C++ LEAK:   ✖  'String' was not declared in this scope
+   String s = [Main name] ++ String;              ✖  'String' is a type, not a value: '++' needs a value on each side.
+   Bool b = (xs == Array);                        ✖  'Array' is a type, not a value: '==' needs a value on each side.
+   Int c = xs.count + Int;                        ✖  'Int' is a type, not a value: '+' needs a value on each side.
+   [o writeLine:[String uppercased]];           ACCEPTED by check, C++ LEAK:   ✖  'String' was not declared in this scope
+   Int d = Main ?? 3;                           ACCEPTED by check, C++ LEAK:   ✖  expected primary-expression before ',' token
+== testing/RunnerTests.yeet  (seeds 1 and 2: the order the tests RUN in, and what a failure says)
+   seed 1|   ✓ Compiled test suite (1 tests + 1 src)  12.7s
+   seed 1|   at yeet-platform/TestMain.generated:9
+   seed 2|   ✓ Compiled test suite (1 tests + 1 src)  13.5s
+   seed 2|   at yeet-platform/TestMain.generated:9

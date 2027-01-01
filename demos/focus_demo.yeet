@@ -1,0 +1,142 @@
+import Yeet.Graphics.UI: Button, Divider, Label, NumberInput, Spacer, TextInput, UIEvent, VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// focus_demo.yeet — Focus / Blur event demo (Gap 2)
+//
+// Demonstrates:
+//   · onFocus fires when a field gains focus (click, Tab, programmatic)
+//   · onBlur  fires when a field loses focus (Tab away, click away, Escape,
+//             Return-commit) — and ALWAYS before the next field's onFocus
+//   · The blur event payload carries the field's value (ev.stringValue /
+//     ev.floatValue), so validate-on-blur needs no separate read
+//   · onChange still fires live and INDEPENDENTLY of focus events
+//
+// The "Event sequence" line records every focus/blur in firing order. Tab from
+// Name → Email and you will see  blur:Name  immediately before  focus:Email.
+// Click empty space and the focused field blurs. Press Escape to blur.
+// ─────────────────────────────────────────────────────────────────────────────
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Focus / Blur Events — Yeet" width:720 height:640];
+        [win setMinSize:560 height:520];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:22];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Focus / Blur Events"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+        [root addChild:[Spacer fixed:4]];
+        Label sub = [Label initWithText:"onBlur validates each field; onFocus clears its message. Tab, click away, or press Escape."];
+        [sub applyRole:"label"];
+        [root addChild:sub];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // ── Event-sequence log (proves ordering: blur before next focus) ──
+        Label seqLbl = [Label initWithText:"Event sequence (chronological):"];
+        [seqLbl applyRole:"label"];
+        [root addChild:seqLbl];
+        [root addChild:[Spacer fixed:4]];
+        Label seqLog = [Label initWithText:"(focus a field to begin)"];
+        [seqLog applyRole:"heading"];
+        [root addChild:seqLog];
+
+        [root addChild:[Spacer fixed:18]];
+
+        // ── Name field (required) ─────────────────────────────────────────
+        Label nameLbl = [Label initWithText:"Name (required):"];
+        [nameLbl applyRole:"label"];
+        [root addChild:nameLbl];
+        [root addChild:[Spacer fixed:4]];
+        TextInput nameIn = [TextInput initWithPlaceholder:"Type your name, then Tab away..."];
+        [root addChild:nameIn];
+        [root addChild:[Spacer fixed:4]];
+        Label nameMsg = [Label initWithText:"—"];
+        [nameMsg applyRole:"label"];
+        [root addChild:nameMsg];
+
+        [nameIn onFocus:@(UIEvent)ev with:<nameMsg, seqLog> do:{
+            [nameMsg setText:"editing…"];
+            [seqLog setText:([seqLog getText] ++ "  →  focus:Name")];
+        }];
+        [nameIn onBlur:@(UIEvent)ev with:<nameMsg, seqLog> do:{
+            String v = ev.stringValue;
+            [nameMsg setText:([v isEmpty] ? "✗ Name is required" : ("✓ ok — \"" ++ v ++ "\""))];
+            [seqLog setText:([seqLog getText] ++ "  →  blur:Name")];
+        }];
+        // onChange fires live and independently of focus/blur
+        [nameIn onChange:@(UIEvent)ev with:<nameMsg> do:{
+            String v = ev.stringValue;
+            Int len = [v length];
+            [nameMsg setText:("editing… (" ++ [len toString] ++ " chars)")];
+        }];
+
+        [root addChild:[Spacer fixed:16]];
+
+        // ── Email field (required) ────────────────────────────────────────
+        Label mailLbl = [Label initWithText:"Email (required):"];
+        [mailLbl applyRole:"label"];
+        [root addChild:mailLbl];
+        [root addChild:[Spacer fixed:4]];
+        TextInput mailIn = [TextInput initWithPlaceholder:"you@example.com"];
+        [root addChild:mailIn];
+        [root addChild:[Spacer fixed:4]];
+        Label mailMsg = [Label initWithText:"—"];
+        [mailMsg applyRole:"label"];
+        [root addChild:mailMsg];
+
+        [mailIn onFocus:@(UIEvent)ev with:<mailMsg, seqLog> do:{
+            [mailMsg setText:"editing…"];
+            [seqLog setText:([seqLog getText] ++ "  →  focus:Email")];
+        }];
+        [mailIn onBlur:@(UIEvent)ev with:<mailMsg, seqLog> do:{
+            String v = ev.stringValue;
+            [mailMsg setText:([v isEmpty] ? "✗ Email is required" : ("✓ ok — \"" ++ v ++ "\""))];
+            [seqLog setText:([seqLog getText] ++ "  →  blur:Email")];
+        }];
+
+        [root addChild:[Spacer fixed:16]];
+
+        // ── NumberInput (focus/blur fire here too; payload is floatValue) ──
+        Label ageLbl = [Label initWithText:"Age (focus/blur on a NumberInput):"];
+        [ageLbl applyRole:"label"];
+        [root addChild:ageLbl];
+        [root addChild:[Spacer fixed:4]];
+        NumberInput ageIn = [NumberInput initWithValue:30.0];
+        [ageIn setMin:0.0 max:120.0];
+        [ageIn setStep:1.0];
+        [root addChild:ageIn];
+        [root addChild:[Spacer fixed:4]];
+        Label ageMsg = [Label initWithText:"—"];
+        [ageMsg applyRole:"label"];
+        [root addChild:ageMsg];
+
+        [ageIn onFocus:@(UIEvent)ev with:<ageMsg, seqLog> do:{
+            [ageMsg setText:"editing…"];
+            [seqLog setText:([seqLog getText] ++ "  →  focus:Age")];
+        }];
+        [ageIn onBlur:@(UIEvent)ev with:<ageMsg, seqLog> do:{
+            Float f = ev.floatValue;
+            [ageMsg setText:("committed: " ++ [f toString])];
+            [seqLog setText:([seqLog getText] ++ "  →  blur:Age")];
+        }];
+
+        [root addChild:[Spacer fixed:18]];
+
+        // ── Clear log button ──────────────────────────────────────────────
+        Button clearBtn = [Button initWithLabel:"Clear event log"];
+        [clearBtn onClick:@(UIEvent)ev with:<seqLog> do:{
+            [seqLog setText:"(cleared)"];
+        }];
+        [root addChild:clearBtn];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+        [win run];
+    }
+}

@@ -1,0 +1,16 @@
+Program imports=[] @L0:0
+  declarations:
+    ExtendDecl target='String' category='Extras' protocols=[] @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['a'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          body:
+            ReturnStatement @L3:9
+              value: IntLiteral value=1 @L3:16
+    ExtendDecl target='String' category='Extras' protocols=[] @L7:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['b'] params=[] visibility='public' @L8:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L8:8
+          body:
+            ReturnStatement @L9:9
+              value: IntLiteral value=2 @L9:16

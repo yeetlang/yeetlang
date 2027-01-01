@@ -1,0 +1,34 @@
+// yeet CLI — CmdRemove
+import Yeet.CLI: Project, ProjectFile;
+import Yeet.Foundation.OS: Args;
+
+class CmdRemove {
+    + (Int) run:(Args)args {
+        ConsoleStream out = [Console stdout];
+
+        if ([args count] < 1) {
+            [out writeLine:"  Usage: yeet remove <namespace>"];
+            return 1;
+        }
+
+        String pkgName = [args at:1];
+        String projFile = [Project findFile];
+        if ([projFile length] == 0) {
+            [out writeLine:"  Error: no yeet.json found."];
+            return 1;
+        }
+
+        ProjectFile pf = [ProjectFile load:projFile];
+        if ((![pf hasDep:pkgName])) {
+            [out writeAll:@["  Error: '", pkgName, "' not in wad.dependencies.", "\n"]];
+            return 1;
+        }
+        [pf removeDep:pkgName];
+        [pf save];
+
+        [out writeAll:@["  ✓ Removed ", pkgName, "\n"]];
+        return 0;
+    }
+}
+
+// ── Native: install ───────────────────────────────────────────────────────────

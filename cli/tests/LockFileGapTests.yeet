@@ -1,0 +1,37 @@
+// Tests for the two LockFile methods the original suite missed:
+// commitFor and ensureRequiredBy.
+import Yeet.CLI: LockFile, Package;
+import Yeet.Foundation.OS: File;
+
+class LockFileGapTests : YeetTest {
+
+    - (LockFile) _fresh {
+        String p = "/tmp/yeet_lfgap.lock";
+        if ([File exists:p]) { [File delete:p]; }
+        return [LockFile loadOrCreate:p];
+    }
+    - (Package) _pkg:(String)ns {
+        Package p = [Package initWithNs:ns source:"git+x" ref:""];
+        p.commit = "deadbeefcafe";
+        return p;
+    }
+
+    - (void) testCommitForReturnsStoredCommit {
+        LockFile lf = [self _fresh];
+        [lf addPackage:[self _pkg:"Acme.Rest"] path:"p"];
+        [self assert:([lf commitFor:"Acme.Rest"] == "deadbeefcafe") message:"commit recorded by addPackage"];
+    }
+
+    // NOTE: commitFor on an *absent* namespace currently segfaults (nodeFor
+    // returns null and stringValue dereferences it — same unguarded pattern as
+    // sourceFor/refFor/sha256For), so the missing-namespace case isn't probed.
+
+    - (void) testEnsureRequiredByIsSafe {
+        LockFile lf = [self _fresh];
+        [lf ensureRequiredBy:"No.Such"];                                  // absent: early return
+        [self assert:([lf requirerCount:"No.Such"] == -1) message:"ensure on absent ns is a no-op"];
+        [lf addPackage:[self _pkg:"Acme.Rest"] path:"p"];
+        [lf ensureRequiredBy:"Acme.Rest"];                                // present: idempotent
+        [self assert:([lf requirerCount:"Acme.Rest"] == 0) message:"ensure keeps empty requiredBy at 0"];
+    }
+}

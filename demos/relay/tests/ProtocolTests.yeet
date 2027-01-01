@@ -1,0 +1,38 @@
+import Relay: Protocol;
+
+// The wire format is pure, so every expectation is exact.
+class ProtocolTests : YeetTest {
+    - (void) testRequestsAndVerbs {
+        [self assert:([Protocol join:"ann"] == "JOIN ann\n") message:"JOIN line"];
+        [self assert:([Protocol say:"hi there"] == "SAY hi there\n") message:"SAY line"];
+        [self assert:([Protocol verb:"SAY hi there"] == "SAY") message:"verb"];
+        [self assert:([Protocol argument:"SAY hi there"] == "hi there") message:"argument"];
+        [self assert:([Protocol verb:"PING"] == "PING") message:"a bare verb"];
+        [self assert:([Protocol argument:"PING"] == "") message:"...has no argument"];
+    }
+
+    - (void) testBroadcastLines {
+        [self assert:([Protocol broadcast:"ann" text:"hi"] == "ann: hi\n") message:"chat line"];
+        [self assert:([Protocol joined:"ann"] == "* ann joined\n") message:"joined"];
+        [self assert:([Protocol left:"ann"] == "* ann left\n") message:"left"];
+    }
+
+    - (void) testLinesFromSplitsCompleteLinesAndKeepsTheRemainder {
+        Array#String parts = [Protocol linesFrom:"JOIN a\nSAY b\nSAY c" buffer:""];
+        [self assert:([parts count] == 3) message:"remainder + 2 lines"];
+        [self assert:([parts at:0] == "SAY c") message:"the partial line is the remainder"];
+        [self assert:([parts at:1] == "JOIN a") message:"first line"];
+        [self assert:([parts at:2] == "SAY b") message:"second line"];
+        Array#String more = [Protocol linesFrom:"\n" buffer:[parts at:0]];
+        [self assert:([more count] == 2 && [more at:0] == "" && [more at:1] == "SAY c") message:"the remainder completes on the next chunk"];
+        Array#String none = [Protocol linesFrom:"abc" buffer:""];
+        [self assert:([none count] == 1 && [none at:0] == "abc") message:"no terminator: only a remainder"];
+    }
+
+    - (void) testPadded {
+        String p = [Protocol padded:"hi" to:10];
+        [self assert:([p length] == 10) message:"padded to size"];
+        [self assert:([p startsWith:"hi"]) message:"text first"];
+        [self assert:([Protocol padded:"a long line" to:4] == "a long line") message:"never truncated"];
+    }
+}

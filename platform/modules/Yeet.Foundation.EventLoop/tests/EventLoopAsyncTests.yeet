@@ -1,0 +1,73 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.EventLoop: EventLoop;
+import Yeet.Foundation.OS: OS;
+
+
+// ── EventLoopAsyncTests ───────────────────────────────────────────────────────
+// Covers async selectors not exercised elsewhere:
+//   • OS after:do:               — one-shot event-loop callback (fires on the loop
+//                                  thread when the loop is driven)
+//   • ControlBus subscribeAsync: — wildcard background subscribe (shared worker pool)
+//
+// after:do: is now a one-shot timerfd on the shared EventLoop (A.4), so its callback
+// fires when the loop is DRIVEN, not merely while the main thread sleeps — the test
+// drives it with runOnce:, exactly as TimerTests does for BackgroundTimer. The
+// background-lane subscribeAsync: still settles with [OS sleepMs:] (it runs on the
+// worker pool, independent of the loop).
+
+class EventLoopAsyncTests : YeetTest {
+
+    // Drive the shared loop for about `ms` milliseconds (runOnce: is one wait+dispatch
+    // pass; several make a bounded wait). Mirrors TimerTests' pump:ms:.
+    - (void) pump:(EventLoop)loop ms:(Int)ms {
+        Int passes = ms / 10;
+        repeat passes {
+            [loop runOnce:10];
+        }
+    }
+
+    - (void) testAfterDoFires {
+        MutableString flag = [MutableString init];
+        EventLoop loop = [EventLoop shared];
+        [OS after:1 do:@with:<flag> do:{
+            [flag setTo:"fired"];
+        }];
+        [self pump:loop ms:100];
+        [self assert:(([flag toString]) == "fired") message:"after:do: callback ran once the loop was driven"];
+    }
+
+    // B.1 (lane split): after:do: is lane 'main' — a DEFERRED handler, so it must COPY
+    // its captures. `armAfterInto:` registers the handler capturing a LOCAL (`tag`) and
+    // returns, so `tag`'s frame is gone before the loop later fires the handler. A
+    // by-value capture writes "copied"; a by-reference capture (the dangling bug a wrong
+    // lane split would reintroduce) reads a destroyed frame. This is the runtime
+    // counterpart to test_codegen's by-value `[tag]` (not `[&tag]`) assertion.
+    - (void) armAfterInto:(MutableString)holder {
+        String tag = "copied";
+        [OS after:1 do:@with:<holder, tag> do:{
+            [holder setTo:tag];
+        }];
+    }
+
+    - (void) testAfterDoCopiesCapturedLocal {
+        MutableString holder = [MutableString init];
+        EventLoop loop = [EventLoop shared];
+        [self armAfterInto:holder];       // tag's frame is gone after this returns
+        [self pump:loop ms:100];          // the one-shot now fires on the loop
+        [self assert:(([holder toString]) == "copied") message:"after:do: copied its captured local (no dangling)"];
+    }
+
+    - (void) testSubscribeAsyncReceives {
+        MutableString got = [MutableString init];
+        Subscription rGot = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<got> do:{
+            if (msg.key == "async.extra") {
+                [got setTo:msg.payload];
+            }
+        }];
+        [OS sleepMs:10];
+        [ControlBus publish:"async.extra" payload:"delivered"];
+        [OS sleepMs:50];
+        [ControlBus drainMainLane];   // got is a serialized MutableString (C.6): apply the queued setTo on the main lane
+        [self assert:(([got toString]) == "delivered") message:"subscribeAsync: delivered the payload"];
+    }
+}

@@ -1,0 +1,203 @@
+{
+  "module": "Yeet.Foundation.Stream",
+  "path": "Yeet.Foundation.Stream",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "FileStream",
+    "BufferStream",
+    "NetworkStream",
+    "NullStream"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_stream.h",
+    "sources": [
+      "yeet_foundation_stream.cpp"
+    ],
+    "lib": "yeet_foundation_stream"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_os"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "routing": [
+    {
+      "receiver_type": "FileStream",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "openForWriting:",
+          "call": "::Yeet::Foundation::Stream::FileStream::openForWriting({0}).shared()",
+          "returns": "FileStream",
+          "description": "A file stream that writes from the start, truncating any existing file. Writing raises a FilesystemException if the data cannot be written (a full disk, an I/O error) and a HandleClosedException after close.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "openForAppending:",
+          "call": "::Yeet::Foundation::Stream::FileStream::openForAppending({0}).shared()",
+          "returns": "FileStream",
+          "description": "A file stream that appends to the end of an existing file. Writing raises a FilesystemException if the data cannot be written (a full disk, an I/O error) and a HandleClosedException after close.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "BufferStream",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "contentsAsText",
+          "call": "{recv}->get_contentsAsText()",
+          "returns": "String",
+          "query": true,
+          "description": "Everything written to the buffer so far, decoded as text."
+        }
+      ]
+    },
+    {
+      "receiver_type": "NetworkStream",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "fromFd:",
+          "call": "::Yeet::Foundation::Stream::NetworkStream::fromFd({0}).shared()",
+          "returns": "NetworkStream",
+          "description": "A stream over an already-open file descriptor, such as a socket. Raises if the descriptor is negative. Writing raises if the bytes cannot all be sent (the peer has gone, the connection failed) and a HandleClosedException after close.",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    }
+  ],
+  "members": {
+    "BufferStream": {
+      "methods": {
+        "clear": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_contents": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_contentsAsText": [
+          [
+            0,
+            0
+          ]
+        ],
+        "init": [
+          [
+            0,
+            0
+          ]
+        ],
+        "write": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Stream"
+      ]
+    },
+    "FileStream": {
+      "methods": {
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "flush": [
+          [
+            0,
+            0
+          ]
+        ],
+        "openForAppending": [
+          [
+            1,
+            1
+          ]
+        ],
+        "openForWriting": [
+          [
+            1,
+            1
+          ]
+        ],
+        "write": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Stream"
+      ]
+    },
+    "NetworkStream": {
+      "methods": {
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "fromFd": [
+          [
+            1,
+            1
+          ]
+        ],
+        "write": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Stream"
+      ]
+    },
+    "NullStream": {
+      "methods": {
+        "init": [
+          [
+            0,
+            0
+          ]
+        ],
+        "write": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "Stream"
+      ]
+    }
+  }
+}

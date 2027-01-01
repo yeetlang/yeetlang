@@ -1,0 +1,11 @@
+// Scorecard fixture — strings.base64. One iteration base64-encodes a 48-byte String and reads
+// the length of the result (64). Checksum: "loop <64 * N>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        String text = ["0123456789ab" repeat:4];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { String e = [[Bytes fromString:text] base64]; total = total + [e length]; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

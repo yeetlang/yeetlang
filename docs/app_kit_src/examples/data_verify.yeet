@@ -1,0 +1,15 @@
+// Bandolier Stage-2 — Data module migrated (JSON/XML/DataTree static + instance).
+// JSON::parse (static) feeds a DataTree; [t count] is a routed null-safe instance
+// method: (t ? t->count() : static_cast<int64_t>(0)). traverse: stays hardcoded
+// (closure with dynamic param injection — principled exception).
+// Expected output:  count=2
+import Yeet.Foundation.Data: DataTree, JSON;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        DataTree t = [JSON parse:"{\"a\":1,\"b\":2}"];   // routed static
+        Int c = [t count];                                // routed instance (null-safe)
+        [out writeLine:"count=" ++ [c toString]];
+    }
+}

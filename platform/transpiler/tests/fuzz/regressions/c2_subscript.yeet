@@ -1,0 +1,6 @@
+class App {
+    + (void) main {
+        Map counts = [Map init];
+        counts[w] = 1;
+    }
+}

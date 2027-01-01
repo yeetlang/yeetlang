@@ -1,0 +1,26 @@
+##### 1. native subtype refused by the assignability check
+   n1 return a VerticalList as UIElement
+      check: ✖  cannot return 'VerticalList' from a method that returns 'UIElement'
+   n2 assign a VerticalList to UIElement
+      check: ✖  cannot assign 'VerticalList' to 'e', which is 'UIElement'
+   n3 return a Button as UIControl
+      check: ✖  cannot return 'Button' from a method that returns 'UIControl'
+   n4 param / property / inline (control)
+      check: OK
+      c++:   C++ OK
+   n5 Label as Button (must stay refused)
+      check: ✖  cannot return 'Label' from a method that returns 'Button'
+##### 2. drawText family leaks a C++ error for a String Value
+   d1 String property into drawText & co.
+      check: OK
+      c++:   FAILS IN C++: error: cannot convert 'Yeet::Core::Value' to 'const std::string&' {aka 'const std::__cxx11::basic_string<char>&'}
+   d2 String parameter into drawText
+      check: OK
+      c++:   FAILS IN C++: error: cannot convert 'Yeet::Core::Value' to 'const std::string&' {aka 'const std::__cxx11::basic_string<char>&'}
+##### 3. other C++ leaks found by the same sweep (not fixed)
+   s1 Array mutated in a UI handler
+      check: OK
+      c++:   FAILS IN C++: error: no matching function for call to 'yeet_array_set_at(const std::vector<long int>&, int64_t, Yeet::Core::Value)'
+   s2 const local used in a with:<> closure
+      check: OK
+      c++:   FAILS IN C++: error: use of local variable with automatic storage from containing function

@@ -1,0 +1,120 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Button, Label, RenderContext, Spacer, UIElement, UIEvent, VerticalList, Window, ZStack;
+
+// Colourful background so transparency is obvious
+class ContentPanel <UIElement> {
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        [ctx fillRect:0 y:0   width:w height:h  color:"#0d0a14"];
+        [ctx fillRect:0 y:0   width:w height:40  color:"#8b2252"];
+        [ctx fillRect:0 y:80  width:w height:40  color:"#225288"];
+        [ctx fillRect:0 y:160 width:w height:40  color:"#228b44"];
+        [ctx fillRect:0 y:240 width:w height:40  color:"#8b7e22"];
+        [ctx fillRect:0 y:320 width:w height:40  color:"#7b3a8b"];
+        [ctx fillRect:0 y:400 width:w height:40  color:"#8b4422"];
+        [ctx drawText:"Background content — visible through the alpha overlay" x:20 y:h/2 size:14 color:"#ffffff"];
+    }
+}
+
+// Semi-transparent dimmer — just fills its frame with an alpha colour
+class Dimmer <UIElement> {
+    - (void) render:(RenderContext)ctx {
+        // #000000aa = black at ~67% opacity
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#000000aa"];
+    }
+}
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Alpha Demo — Yeet v0.44" width:620 height:480];
+        [win setMinSize:500 height:380];
+
+        ZStack root = [ZStack init];
+
+        // ── Layer 0: colourful background ─────────────────────────────────
+        ContentPanel bg = [ContentPanel init];
+        [root addChild:bg flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        // ── Layer 1: bottom control bar ───────────────────────────────────
+        VerticalList bar = [VerticalList init];
+        [bar applyRole:"panel"];
+        [bar setPadding:16];
+        [bar setGap:0];
+
+        Label barTitle = [Label initWithText:"Alpha Color Demo"];
+        [barTitle applyRole:"heading"];
+        [bar addChild:barTitle];
+
+        [bar addChild:[Spacer fixed:8]];
+
+        Label barSub = [Label initWithText:"Overlay uses #000000AA (67% black) — stripes show through."];
+        [barSub applyRole:"label"];
+        [bar addChild:barSub];
+
+        [bar addChild:[Spacer fixed:12]];
+
+        Button showBtn = [Button initWithRole:"primaryButton"];
+        [showBtn setLabel:"Show Overlay"];
+        [showBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"overlay.show" payload:""];
+        }];
+        [bar addChild:showBtn];
+
+        [root addChild:bar flexX:0.0 flexY:0.72 flexW:1.0 flexH:0.28];
+
+        // ── Layer 2: dimmer (hidden until modal shown) ────────────────────
+        Dimmer dimmer = [Dimmer init];
+        [dimmer setVisible:false];
+        [root addChild:dimmer flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        // ── Layer 3: modal panel ──────────────────────────────────────────
+        VerticalList modal = [VerticalList init];
+        [modal applyRole:"panel"];
+        [modal setPadding:28];
+        [modal setGap:0];
+        [modal setVisible:false];
+
+        Label mTitle = [Label initWithText:"Modal Overlay"];
+        [mTitle applyRole:"heading"];
+        [modal addChild:mTitle];
+
+        [modal addChild:[Spacer fixed:12]];
+
+        Label mMsg = [Label initWithText:"The dimmer uses #000000AA — 67% opaque black."];
+        [mMsg applyRole:"label"];
+        [modal addChild:mMsg];
+
+        [modal addChild:[Spacer fixed:6]];
+
+        Label mMsg2 = [Label initWithText:"The coloured stripes are still faintly visible behind it."];
+        [mMsg2 applyRole:"label"];
+        [modal addChild:mMsg2];
+
+        [modal addChild:[Spacer init]];
+
+        Button closeBtn = [Button initWithRole:"primaryButton"];
+        [closeBtn setLabel:"Close"];
+        [closeBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"overlay.hide" payload:""];
+        }];
+        [modal addChild:closeBtn];
+
+        [root addChild:modal flexX:0.15 flexY:0.08 flexW:0.7 flexH:0.55];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<dimmer, modal> do:{
+            if (msg.key == "overlay.show") {
+                [dimmer setVisible:true];
+                [modal  setVisible:true];
+            }
+            if (msg.key == "overlay.hide") {
+                [dimmer setVisible:false];
+                [modal  setVisible:false];
+            }
+        }];
+
+        [win run];
+    }
+}

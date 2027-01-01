@@ -1,0 +1,25 @@
+// {{name}} — command-line tool
+import Yeet.Foundation.OS: Args, OS;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Args args = [OS args];
+        String cmd = [args first];
+        if (cmd == "help") {
+            [self printUsage];
+        } else if (cmd == "version") {
+            [out writeLine:"{{name}} v0.1.0"];
+        } else if ([cmd length] == 0) {
+            [self printUsage];
+        } else {
+            [out writeLine:("Unknown: " ++ cmd)];
+            [self printUsage];
+        }
+    }
+
+    + (void) printUsage {
+        ConsoleStream out = [Console stdout];
+        [out writeLine:"Usage: {{name}} <command>"];
+    }
+}

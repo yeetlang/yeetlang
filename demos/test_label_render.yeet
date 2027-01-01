@@ -1,0 +1,34 @@
+// Headless render test: Label widget
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Label, Window;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Window win = [Window headlessWidth:300 height:40];
+        [ThemeRegistry loadFromFile:"themes/dark_theme.json"];
+
+        Label lbl = [Label initWithText:"Hello, Yeet!" align:1];
+        [lbl applyRole:"heading"];
+        [win addChild:lbl atX:0 y:0 width:300 height:40];
+
+        [win renderToPng:"test_snapshots/label_heading.png"];
+
+        // Background should not be pure black
+        Int pixel = [win pixelAt:150 y:20];
+        if (pixel == 0) {
+            [out writeLine:"FAIL — label background is pure black"];
+        } else {
+            [out writeLine:"PASS — label renders with color"];
+        }
+
+        // Pixel in top-left corner (background) should differ from center
+        // (they could match if background is uniform, but at least one should be non-zero)
+        Int corner = [win pixelAt:2 y:2];
+        if (corner != 0 || pixel != 0) {
+            [out writeLine:"PASS — label area has non-black pixels"];
+        } else {
+            [out writeLine:"FAIL — label area is entirely black"];
+        }
+    }
+}

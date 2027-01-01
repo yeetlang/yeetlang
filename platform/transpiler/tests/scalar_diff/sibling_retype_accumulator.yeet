@@ -1,0 +1,16 @@
+// an Int accumulator declared after a sibling `Float total`
+// sums in floating point (36028797018963968.0 instead of 36028797018963972) and can no
+// longer overflow-check.
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Bool t = true;
+        if (t) { Float i = 2.5; [o writeLine:$"{i}"]; }
+        Array#Int xs = @[10, 20, 30];
+        Int s = 0;
+        repeat 3 as i { s = s + [xs at:i] * i; }
+        [o writeLine:$"repeat index after a Float i: s={s} (expected 80)"];
+        if (t) { Float total = 0.5; [o writeLine:$"{total}"]; }
+        if (t) { Int total = 0; repeat 4 as k { total = total + 9007199254740993; } [o writeLine:$"Int total after Float total: {total} (expected 36028797018963972)"]; }
+    }
+}

@@ -1,0 +1,118 @@
+Program @L0:0
+  imports:
+    ImportDecl module='Alice.Shapes' path='Alice.Shapes' @L1:1
+      names:
+        ImportName name='thing' alias='item' extensions=False category=None @L1:22
+        ImportName name='shade' alias=None extensions=False category=None @L1:37
+        ImportName name='Label' alias='tag' extensions=False category=None @L1:44
+        ImportName name='String' alias=None extensions=True category='trimming' @L1:58
+  declarations:
+    ProtocolDecl name='labelled' @L3:1
+      methods:
+        MethodDecl is_class_method=False selector_parts=['label'] params=[] body=[] visibility='public' @L4:5
+          return_type: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L4:8
+    ClassDecl name='thing' protocols=['labelled', 'other'] superclass='base' @L7:1
+      members:
+        PropertyDecl name='next' is_const=False is_readonly=False default_value=None is_class_const=False @L8:5
+          type_annotation: TypeAnnotation name='thing' nullable=True is_do=False element_type='' @L8:5
+        PropertyDecl name='parts' is_const=False is_readonly=False default_value=None is_class_const=False @L9:5
+          type_annotation: TypeAnnotation name='Array' nullable=False is_do=False element_type='thing' @L9:5
+        PropertyDecl name='TINT' is_const=True is_readonly=False is_class_const=False @L10:11
+          type_annotation: TypeAnnotation name='shade' nullable=False is_do=False element_type='' @L10:11
+          default_value: DotAccess property_name='dark' optional=False @L10:24
+            receiver: NameExpr name='shade' @L10:24
+        InitDecl selector_parts=['initWithNext'] visibility='public' @L12:5
+          params:
+            MethodParam keyword='initWithNext' name='n'
+              type_annotation: TypeAnnotation name='thing' nullable=False is_do=False element_type='' @L12:21
+          body:
+            Assignment @L12:31
+              target: DotAccess property_name='next' optional=False @L12:31
+                receiver: SelfExpr @L12:31
+              value: NameExpr name='n' @L12:43
+        MethodDecl is_class_method=False selector_parts=['make', 'from'] visibility='public' @L13:5
+          return_type: TypeAnnotation name='thing' nullable=False is_do=False element_type='' @L13:8
+          params:
+            MethodParam keyword='make' name='s'
+              type_annotation: TypeAnnotation name='shade' nullable=False is_do=False element_type='' @L13:21
+            MethodParam keyword='from' name='xs'
+              type_annotation: TypeAnnotation name='Array' nullable=False is_do=False element_type='thing' @L13:35
+          body:
+            VarDecl name='t' is_const=False @L14:9
+              type_annotation: TypeAnnotation name='thing' nullable=False is_do=False element_type='' @L14:9
+              value: MessageSend optional=False @L14:19
+                receiver: NameExpr name='thing' @L14:20
+                parts:
+                  MessagePart selector='init' argument=None
+            VarDecl name='maybe' is_const=False @L15:9
+              type_annotation: TypeAnnotation name='thing' nullable=True is_do=False element_type='' @L15:9
+              value: NullLiteral @L15:24
+            VarDecl name='more' is_const=False @L16:9
+              type_annotation: TypeAnnotation name='Array' nullable=False is_do=False element_type='thing' @L16:9
+              value: MessageSend optional=False @L16:28
+                receiver: NameExpr name='Array' @L16:29
+                parts:
+                  MessagePart selector='initWithType'
+                    argument: NameExpr name='thing' @L16:48
+            VarDecl name='k' type_annotation=None is_const=True @L17:9
+              value: DotAccess property_name='light' optional=False @L17:19
+                receiver: NameExpr name='shade' @L17:19
+            VarDecl name='lit' type_annotation=None is_const=True @L18:9
+              value: EnumLiteral type_name='shade' case_name='mixed' @L18:21
+                fields:
+                  EnumLiteralField name='percent'
+                    value: IntLiteral value=40 @L18:47
+            TryCatchStatement @L19:9
+              try_body:
+                ExprStatement @L19:15
+                  expression: MessageSend optional=False @L19:15
+                    receiver: NameExpr name='t' @L19:16
+                    parts:
+                      MessagePart selector='check' argument=None
+              catches:
+                CatchClause exception_type='oops' binding='e' @L19:28
+                  body:
+                    ReturnStatement @L19:44
+                      value: NameExpr name='t' @L19:51
+            MatchStatement @L20:9
+              subject: NameExpr name='s' @L20:15
+              arms:
+                MatchArm @L21:13
+                  patterns:
+                    EnumPattern type_name='shade' case_name='dark' binding='d' @L21:13
+                  body:
+                    ReturnStatement @L21:29
+                      value: NameExpr name='t' @L21:36
+                MatchArm @L22:13
+                  patterns:
+                    EnumPattern type_name=None case_name='light' binding=None @L22:13
+                  body:
+                    ReturnStatement @L22:23
+                      value: NameExpr name='t' @L22:30
+                MatchArm @L23:13
+                  patterns:
+                    WildcardPattern @L23:13
+                  body:
+                    ReturnStatement @L23:18
+                      value: NameExpr name='t' @L23:25
+            ReturnStatement @L25:9
+              value: MessageSend optional=False @L25:16
+                receiver: NameExpr name='item' @L25:17
+                parts:
+                  MessagePart selector='initWithNext'
+                    argument: NameExpr name='t' @L25:35
+    EnumDecl name='shade' methods=[] @L29:1
+      cases:
+        EnumCase name='dark' associated_values=[] @L0:0
+        EnumCase name='light' associated_values=[] @L0:0
+        EnumCase name='mixed' @L0:0
+          associated_values:
+            EnumAssocValue name='p'
+              type_annotation: TypeAnnotation name='percent' nullable=False is_do=False element_type='' @L32:14
+    ExtendDecl target='thing' category='extras' protocols=['labelled'] @L35:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['label'] params=[] visibility='public' @L36:5
+          return_type: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L36:8
+          body:
+            ReturnStatement @L36:24
+              value: StringLiteral value='thing' @L36:31

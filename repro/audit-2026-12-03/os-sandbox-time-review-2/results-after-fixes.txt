@@ -1,0 +1,40 @@
+##### os4
+== move and copy
+   ok        moveFile: to another filesystem (/dev/shm)               (moved: payload)
+   ok        copyFile: a file onto itself                             (file now: "payload")
+   raises    copyFile: a directory                                    : Cannot copy file: is a directory (copyFile:to: copies one file): /tmp/yeet_XXXXXX
+== arguments
+   ok        --count 5                                                option="5" flag=no positionals=0
+   ok        --count -5        (a negative number)                    option="-5" flag=no positionals=0
+   ok        --count=5         (the = form)                           option="5" flag=no positionals=0
+   ok        intOption:"--count" or:10 given --count -5               -5
+   ok        intOption:"--count" or:10 given --count=5                5
+== unix sockets
+   raises    listenOnPath: a path where a regular file is             : UnixSocket.listenOnPath: /tmp/yeet_XXXXXX/important.txt exists and is not a sock
+   raises    readBytes: 16 GiB when the peer sent 3 bytes and closed  : UnixSocket: connection closed during read
+   raises    readLine: 4 MiB with no newline, then close              : UnixSocket.readLine: line longer than 1048576 bytes
+##### tm2
+== formatting
+   year 5, format yyyy-MM-dd                              -> 0005-03-09
+   year 5, toString                                       -> 0005-03-09T00:00:00
+   format "dd 'Add' mm" (letters inside words)            -> A09re06: 09, Su05ary: 05
+   format with a bare % at the end                        -> "100%"
+   formatSpec "%"                                         -> "%"
+   format ""                                              -> ""
+== parsing
+   parse "2024-3-9" as yyyy-MM-dd                         -> 2024-03-09 00:00:00
+   parse " 2024-03-09"                                    -> 2024-03-09 00:00:00
+   parse "2024-03-09" as HH:mm (wrong pattern)            -> nil
+   parse "12:30" as HH:mm (no date in the pattern)        -> 1900-01-01 12:30:00
+   parse "24:00:00" time                                  -> nil
+   parse "0000-01-01"                                     -> nil
+   parse "99999-01-01"                                    -> nil
+== daylight saving (New York: clocks forward 2024-03-10 02:00, back 2024-11-03 02:00)
+   2024-03-09 12:00 addDays:1                             -> 2024-03-10 12:00
+   2024-03-10 02:30 (does not exist)                      -> 2024-03-10 03:30
+   2024-01-31 12:00 addMonths:1                           -> 2024-02-29 12:00
+   2024-02-10 02:30 addMonths:1 (lands in the gap)        -> 2024-03-10 03:30
+   dayOfWeek of 2024-03-10 (a Sunday → 7)               -> 7
+== durations
+   Duration seconds:-90 toString                          -> -0h 1m 30s
+   Duration seconds:-90  minutes / totalMinutes           -> 1 / -1

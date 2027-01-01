@@ -1,0 +1,15 @@
+# Scorecard fixture — python.regex_scan_miss. The Python twin of strings.regex_scan_miss: a
+# 220 KB subject searched for a pattern that is not there. @N@ is substituted.
+import re
+
+
+def main():
+    subject = "0123456789 " * 20000
+    pattern = re.compile(r"x")
+    total = 0
+    for _ in range(@N@):
+        total += len(pattern.findall(subject)) + 1
+    print(f"loop {total}")
+
+
+main()

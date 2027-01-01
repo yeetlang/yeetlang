@@ -1,0 +1,20 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='EnumLit' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Shape' nullable=False is_do=False element_type='' @L2:8
+          body:
+            VarDecl name='a' is_const=False @L3:9
+              type_annotation: TypeAnnotation name='Shape' nullable=False is_do=False element_type='' @L3:9
+              value: EnumLiteral type_name='Shape' case_name='point' fields=[] @L3:19
+            VarDecl name='b' is_const=False @L4:9
+              type_annotation: TypeAnnotation name='Shape' nullable=False is_do=False element_type='' @L4:9
+              value: EnumLiteral type_name='Shape' case_name='rectangle' @L4:19
+                fields:
+                  EnumLiteralField name='width'
+                    value: FloatLiteral value=4.0 @L4:47
+                  EnumLiteralField name='height'
+                    value: FloatLiteral value=3.0 @L4:60
+            ReturnStatement @L5:9
+              value: NameExpr name='a' @L5:16

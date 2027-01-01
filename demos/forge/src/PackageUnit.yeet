@@ -1,0 +1,54 @@
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File;
+import Forge: Workspace, Unit;
+
+// PackageUnit — stage 5, one unit: write build-manifest.json — every artifact's key, its input hash
+// and its full wire value (the records the next build's units read to decide what is up to date),
+// plus the test results and the stage timings. Written atomically: a build that dies mid-way leaves
+// the previous manifest intact.
+class PackageUnit : Unit {
+    String root = "";
+    Array#String artifacts;      // tok:/obj:/bin: values of this build (cached ones included)
+    Array#String tests;          // pass:<target>:<checks>
+    Array#String timings;        // "<stage>=<ms>"
+
+    - initWithRoot:(String)r artifacts:(Array#String)a tests:(Array#String)t timings:(Array#String)ms {
+        self.root = r;
+        self.artifacts = a;
+        self.tests = t;
+        self.timings = ms;
+        [self setLabel:"package"];
+    }
+
+    - (String) work {
+        DataTree m = [DataTree init];
+        DataTree arts = [DataTree init];
+        Int i = 0;
+        until (i >= [self.artifacts count]) {
+            String v = [Workspace uncached:[self.artifacts at:i]];
+            [arts setString:[Workspace keyOf:v] to:$"{[Workspace hashIn:v]}|{v}"];
+            i = i + 1;
+        }
+        [m setChild:"artifacts" to:arts];
+        DataTree tests = [DataTree init];
+        i = 0;
+        until (i >= [self.tests count]) {
+            String t = [self.tests at:i];
+            [tests setInt:[Workspace field:t at:1] to:[Workspace intField:t at:2]];
+            i = i + 1;
+        }
+        [m setChild:"tests" to:tests];
+        DataTree timings = [DataTree init];
+        i = 0;
+        until (i >= [self.timings count]) {
+            Array#String kv = [[self.timings at:i] split:"="];
+            [timings setInt:[kv at:0] to:([[kv at:1] toInt] ?? 0)];   // "name=ms", written by this program
+            i = i + 1;
+        }
+        [m setChild:"timings" to:timings];
+        [m setInt:"artifactCount" to:[self.artifacts count]];
+        String path = [Workspace manifestPath:self.root];
+        [File write:[JSON stringify:m indent:2] toFileAtomically:path];
+        return $"manifest:{path}:{[self.artifacts count]}";
+    }
+}

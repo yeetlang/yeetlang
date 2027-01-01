@@ -1,0 +1,11 @@
+{
+  "name": "parser_app",
+  "namespace": "Yeet.Parser",
+  "version": "0.1.0",
+  "targets": {
+    "_": {
+      "input": "parser_app.yeet",
+      "output": "parser_app"
+    }
+  }
+}

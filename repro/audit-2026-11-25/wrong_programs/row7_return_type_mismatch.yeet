@@ -1,0 +1,1 @@
+class M { + (String) greet { Int n = 5; return n; } + (void) main { [[Console stdout] writeLine:[M greet]]; } }

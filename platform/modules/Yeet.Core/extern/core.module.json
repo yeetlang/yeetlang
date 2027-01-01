@@ -1,0 +1,2093 @@
+{
+  "//": "Hand-authored stub for Yeet.Core. The real console classes, primitives and value-type METHODS are all sugar (verbatim — primitives are std types / free functions, no class to mark); the 5 value types' PROPERTIES are marked in the header (YEET_PROP), which is what yields their types entries. always_linked and the exception/marker/Math bare_exports are author-owned. Loud-fail already applied (the 13 console guards were stripped earlier).",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "always_linked": true,
+  "//nullsafety": "derive_ptr_nullability (null-safety A): Core's only pointer returns are MutableString's two factories (init/initWithString), both sugar and ::Yeet::Core::NonNull<MutableString> in C++, so their sugar calls decay with .shared(). The mutators are now VOID (Step C.6: MutableString is serialized; they marshal and return nothing), so they neither return a pointer nor use .shared(). No nullable pointer return in Core.",
+  "cpp": {
+    "header": "yeet_core.h",
+    "headers": [
+      "yeet_core_regex.h",
+      "yeet_core_value.h",
+      "yeet_core_fd.h",
+      "yeet_core_unicode_tables.h",
+      "yeet_core_unicode_width.h"
+    ],
+    "sources": [
+      "yeet_core.cpp"
+    ],
+    "lib": "yeet_core"
+  },
+  "build": {
+    "dependencies": [],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "forms": {
+    "Bytes": "value",
+    "MutableString": "ptr",
+    "Invocation": "ptr",
+    "InvocationResult": "value",
+    "InvocationResultSet": "value",
+    "MatchResult": "value",
+    "Match": "value",
+    "MouseEvent": "value",
+    "StringBuilder": "value",
+    "Exception": "value",
+    "GuardException": "value",
+    "IndexOutOfBoundsException": "value",
+    "NullReferenceException": "value",
+    "FileNotFoundException": "value",
+    "ParseException": "value",
+    "FilesystemException": "value",
+    "HandleClosedException": "value"
+  },
+  "//serialized": "MutableString left the `serialized` list. It is a `data` native (`/// @lane data` on the class) and inherits rt::Homed like DataTree: homed on the lane that creates it, UNHOMED when created on the worker pool, adopted by the lane it is handed to. On the serialized list it inherited rt::Serialized, whose home falls back to the main lane on a pool thread, so every append from a worker was a waited round trip to main. Core now lists no serialized type; the UI widgets (ui.module.json) still do.",
+  "bare_exports": [
+    "Entry",
+    "Equatable",
+    "Stream",
+    "TypeRef",
+    "YTObject"
+  ],
+  "sugar": [
+    {
+      "receiver_type": "Float",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "sqrt",
+          "call": "::Yeet::Core::yeet_float_sqrt({recv})",
+          "returns": "Float"
+        },
+        {
+          "selector": "sin",
+          "call": "::Yeet::Core::yeet_float_sin({recv})",
+          "returns": "Float"
+        },
+        {
+          "selector": "cos",
+          "call": "::Yeet::Core::yeet_float_cos({recv})",
+          "returns": "Float"
+        },
+        {
+          "selector": "tan",
+          "call": "::Yeet::Core::yeet_float_tan({recv})",
+          "returns": "Float"
+        },
+        {
+          "selector": "asin",
+          "call": "::Yeet::Core::yeet_float_asin({recv})",
+          "returns": "Float"
+        },
+        {
+          "selector": "acos",
+          "call": "::Yeet::Core::yeet_float_acos({recv})",
+          "returns": "Float"
+        },
+        {
+          "selector": "atan",
+          "call": "::Yeet::Core::yeet_float_atan({recv})",
+          "returns": "Float"
+        },
+        {
+          "selector": "log",
+          "call": "::Yeet::Core::yeet_float_log({recv})",
+          "returns": "Float"
+        },
+        {
+          "selector": "log10",
+          "call": "::Yeet::Core::yeet_float_log10({recv})",
+          "returns": "Float"
+        },
+        {
+          "selector": "exp",
+          "call": "::Yeet::Core::yeet_float_exp({recv})",
+          "returns": "Float"
+        },
+        {
+          "selector": "abs",
+          "call": "::Yeet::Core::yeet_float_abs({recv})",
+          "returns": "Float",
+          "query": true
+        },
+        {
+          "selector": "floor",
+          "call": "::Yeet::Core::yeet_float_floor({recv})",
+          "returns": "Int"
+        },
+        {
+          "selector": "ceiling",
+          "call": "::Yeet::Core::yeet_float_ceiling({recv})",
+          "returns": "Int"
+        },
+        {
+          "selector": "rounded",
+          "call": "::Yeet::Core::yeet_float_rounded({recv})",
+          "returns": "Int"
+        },
+        {
+          "selector": "toInt",
+          "call": "::Yeet::Core::yeet_float_toInt({recv})",
+          "returns": "Int"
+        },
+        {
+          "selector": "toString",
+          "call": "::Yeet::Core::yeet_float_toString({recv})",
+          "returns": "String"
+        },
+        {
+          "selector": "pow:",
+          "param_types": [
+            "Float"
+          ],
+          "call": "::Yeet::Core::yeet_float_pow({recv}, {0})",
+          "returns": "Float"
+        },
+        {
+          "selector": "clamp:max:",
+          "param_types": [
+            "Float",
+            "Float"
+          ],
+          "call": "::Yeet::Core::yeet_float_clamp_max({recv}, {0}, {1})",
+          "returns": "Float"
+        },
+        {
+          "selector": "between:to:",
+          "param_types": [
+            "Float",
+            "Float"
+          ],
+          "call": "::Yeet::Core::yeet_float_between_to({recv}, {0}, {1})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "isZero",
+          "call": "({recv} == 0.0)",
+          "returns": "Bool",
+          "query": true,
+          "description": "true when the value is 0"
+        },
+        {
+          "selector": "isPositive",
+          "call": "({recv} > 0.0)",
+          "returns": "Bool",
+          "query": true,
+          "description": "true when the value is greater than 0"
+        },
+        {
+          "selector": "isNegative",
+          "call": "({recv} < 0.0)",
+          "returns": "Bool",
+          "query": true,
+          "description": "true when the value is less than 0"
+        },
+        {
+          "selector": "isNaN",
+          "call": "::Yeet::Core::yeet_float_isnan({recv})",
+          "returns": "Bool",
+          "query": true,
+          "description": "true when the value is not a number"
+        },
+        {
+          "selector": "isInfinite",
+          "call": "::Yeet::Core::yeet_float_isinf({recv})",
+          "returns": "Bool",
+          "query": true,
+          "description": "true when the value is positive or negative infinity"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Int",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "toString",
+          "call": "::Yeet::Core::yeet_int_toString({recv})",
+          "returns": "String"
+        },
+        {
+          "selector": "toFloat",
+          "call": "::Yeet::Core::yeet_int_toFloat({recv})",
+          "returns": "Float"
+        },
+        {
+          "selector": "mod:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_int_mod({recv}, {0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "clamp:max:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_int_clamp_max({recv}, {0}, {1})",
+          "returns": "Int"
+        },
+        {
+          "selector": "between:to:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_int_between_to({recv}, {0}, {1})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "toHex",
+          "call": "::Yeet::Core::yeet_int_toHex({recv}{args})",
+          "returns": "String"
+        },
+        {
+          "selector": "isZero",
+          "call": "({recv} == 0)",
+          "returns": "Bool",
+          "query": true,
+          "description": "true when the value is 0"
+        },
+        {
+          "selector": "isPositive",
+          "call": "({recv} > 0)",
+          "returns": "Bool",
+          "query": true,
+          "description": "true when the value is greater than 0"
+        },
+        {
+          "selector": "isNegative",
+          "call": "({recv} < 0)",
+          "returns": "Bool",
+          "query": true,
+          "description": "true when the value is less than 0"
+        },
+        {
+          "selector": "abs",
+          "call": "::Yeet::Core::yeet_num_abs({recv})",
+          "returns": "Int",
+          "query": true,
+          "description": "the absolute value"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Bool",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "toString",
+          "description": "\"true\" when true, \"false\" when false.",
+          "call": "(({recv}) ? ::std::string(\"true\") : ::std::string(\"false\"))",
+          "returns": "String"
+        },
+        {
+          "selector": "toggled",
+          "call": "(!{recv})",
+          "returns": "Bool",
+          "query": true,
+          "description": "the opposite value"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Array",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "count",
+          "description": "The number of elements in the array.",
+          "call": "static_cast<int64_t>({recv}.size())",
+          "returns": "Int",
+          "query": true
+        },
+        {
+          "selector": "isEmpty",
+          "description": "True when the array has no elements.",
+          "call": "{recv}.empty()",
+          "returns": "Bool",
+          "query": true
+        },
+        {
+          "selector": "append:",
+          "as_string": [
+            0
+          ],
+          "description": "Adds an element to the end of the array.",
+          "call": "::Yeet::Core::yeet_array_append({recv}, {0})",
+          "returns": "void"
+        },
+        {
+          "selector": "prepend:",
+          "as_string": [
+            0
+          ],
+          "call": "::Yeet::Core::yeet_array_prepend({recv}, {0})",
+          "returns": "void"
+        },
+        {
+          "selector": "insert:at:",
+          "param_types": [
+            null,
+            "Int"
+          ],
+          "as_string": [
+            0
+          ],
+          "call": "::Yeet::Core::yeet_array_insert_at({recv}, {0}, {1})",
+          "returns": "void"
+        },
+        {
+          "selector": "removeAll",
+          "description": "Removes every element, leaving the array empty.",
+          "call": "{recv}.clear()",
+          "returns": "void"
+        },
+        {
+          "selector": "contains:",
+          "as_string": [
+            0
+          ],
+          "call": "::Yeet::Core::yeet_array_contains({recv}, {0})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "indexOf:",
+          "as_string": [
+            0
+          ],
+          "call": "::Yeet::Core::yeet_array_indexOf({recv}, {0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "sorted",
+          "call": "::Yeet::Core::yeet_array_sorted({recv})",
+          "returns": "Array"
+        },
+        {
+          "selector": "reversed",
+          "call": "::Yeet::Core::yeet_array_reversed({recv})",
+          "returns": "Array"
+        },
+        {
+          "selector": "slice:length:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_array_slice_length({recv}, {0}, {1})",
+          "returns": "Array"
+        },
+        {
+          "selector": "sliceFrom:to:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_array_sliceFrom_to({recv}, {0}, {1})",
+          "returns": "Array"
+        },
+        {
+          "selector": "join:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_array_join({recv}, {0})",
+          "returns": "String"
+        },
+        {
+          "selector": "equals:",
+          "param_types": [
+            "Array"
+          ],
+          "call": "::Yeet::Core::yeet_array_equals({recv}, {0})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "removeLast",
+          "call": "::Yeet::Core::yeet_array_removeLast({recv})"
+        },
+        {
+          "selector": "removeAt:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_array_removeAt({recv}, {0})"
+        },
+        {
+          "selector": "appendAll:",
+          "param_types": [
+            "Array"
+          ],
+          "call": "::Yeet::Core::yeet_array_appendAll({recv}, {0})",
+          "returns": "void"
+        },
+        {
+          "selector": "first",
+          "description": "The first element; raises if the array is empty.",
+          "call": "({recv}.empty() ? throw ::Yeet::Core::Exception(\"Array.first: empty\") : {recv}.front())"
+        },
+        {
+          "selector": "last",
+          "description": "The last element; raises if the array is empty.",
+          "call": "({recv}.empty() ? throw ::Yeet::Core::Exception(\"Array.last: empty\") : {recv}.back())"
+        },
+        {
+          "selector": "set:to:",
+          "param_types": [
+            "Int",
+            null
+          ],
+          "as_string": [
+            1
+          ],
+          "description": "Replaces the element at the given index with a new value.",
+          "call": "::Yeet::Core::yeet_array_set_at({recv}, {0}, {1})"
+        },
+        {
+          "selector": "set:at:",
+          "param_types": [
+            null,
+            "Int"
+          ],
+          "as_string": [
+            0
+          ],
+          "description": "Replaces the element at the given index with a new value.",
+          "call": "::Yeet::Core::yeet_array_set_at({recv}, {1}, {0})"
+        },
+        {
+          "selector": "map:",
+          "call": "::Yeet::Core::yeet_array_map{elem_targ}({recv}, {0})",
+          "closure_args": {
+            "0": {
+              "owner": "Array"
+            }
+          },
+          "returns": "Array"
+        },
+        {
+          "selector": "filter:",
+          "call": "::Yeet::Core::yeet_array_filter{elem_targ}({recv}, {0})",
+          "closure_args": {
+            "0": {
+              "owner": "Array"
+            }
+          },
+          "returns": "Array"
+        },
+        {
+          "selector": "find:",
+          "call": "::Yeet::Core::yeet_array_find{elem_targ}({recv}, {0})",
+          "closure_args": {
+            "0": {
+              "owner": "Array"
+            }
+          }
+        },
+        {
+          "selector": "forEach:",
+          "call": "::Yeet::Core::yeet_array_forEach{elem_targ}({recv}, {0})",
+          "closure_args": {
+            "0": {
+              "owner": "Array"
+            }
+          }
+        },
+        {
+          "selector": "any:",
+          "call": "::Yeet::Core::yeet_array_any{elem_targ}({recv}, {0})",
+          "closure_args": {
+            "0": {
+              "owner": "Array"
+            }
+          },
+          "returns": "Bool"
+        },
+        {
+          "selector": "all:",
+          "call": "::Yeet::Core::yeet_array_all{elem_targ}({recv}, {0})",
+          "closure_args": {
+            "0": {
+              "owner": "Array"
+            }
+          },
+          "returns": "Bool"
+        },
+        {
+          "selector": "sortedBy:",
+          "call": "::Yeet::Core::yeet_array_sortedBy{elem_targ}({recv}, {0})",
+          "closure_args": {
+            "0": {
+              "owner": "Array"
+            }
+          },
+          "returns": "Array"
+        },
+        {
+          "selector": "at:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_array_at{elem_targ}({recv}, {0}, {loc})"
+        },
+        {
+          "selector": "get:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_array_at{elem_targ}({recv}, {0}, {loc})"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Set",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "add:",
+          "as_string": [
+            0
+          ],
+          "call": "{recv}.add({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "remove:",
+          "as_string": [
+            0
+          ],
+          "call": "{recv}.remove({0})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "contains:",
+          "as_string": [
+            0
+          ],
+          "call": "{recv}.contains({0})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "union:",
+          "param_types": [
+            "Set"
+          ],
+          "call": "{recv}.union_op({0})",
+          "returns": "Set"
+        },
+        {
+          "selector": "intersection:",
+          "param_types": [
+            "Set"
+          ],
+          "call": "{recv}.intersection({0})",
+          "returns": "Set"
+        },
+        {
+          "selector": "difference:",
+          "param_types": [
+            "Set"
+          ],
+          "call": "{recv}.difference({0})",
+          "returns": "Set"
+        },
+        {
+          "selector": "isSubset:",
+          "param_types": [
+            "Set"
+          ],
+          "call": "{recv}.isSubset({0})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "isSuperset:",
+          "param_types": [
+            "Set"
+          ],
+          "call": "{recv}.isSuperset({0})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "toArray",
+          "call": "{recv}.toArray()",
+          "returns": "Array"
+        },
+        {
+          "selector": "removeAll",
+          "call": "{recv}.removeAll()",
+          "returns": "void"
+        },
+        {
+          "selector": "count",
+          "call": "{recv}.get_count()",
+          "returns": "Int",
+          "query": true,
+          "description": "the number of elements"
+        },
+        {
+          "selector": "isEmpty",
+          "call": "{recv}.get_isEmpty()",
+          "returns": "Bool",
+          "query": true,
+          "description": "true when the set has no elements"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Set",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithType:",
+          "call": "::Yeet::Core::YeetSet<{0}>()",
+          "type_args": [
+            0
+          ],
+          "returns": "Set"
+        },
+        {
+          "selector": "initWithArray:",
+          "param_types": [
+            "Array"
+          ],
+          "description": "A set containing the distinct elements of the given array.",
+          "call": "::Yeet::Core::YeetSet<typename ::std::decay_t<decltype({0})>::value_type>::initWithArray({0})",
+          "returns": "Set"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Array",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithType:",
+          "description": "A new empty array with the given element type.",
+          "call": "::std::vector<{0}>()",
+          "type_args": [
+            0
+          ],
+          "returns": "Array"
+        },
+        {
+          "selector": "initWithType:count:value:",
+          "param_types": [
+            null,
+            "Int",
+            null
+          ],
+          "description": "A new array of the given element type, pre-filled with the value repeated the given number of times.",
+          "call": "::std::vector<{0}>({1}, {2})",
+          "type_args": [
+            0
+          ],
+          "returns": "Array"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Map",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "initWithKeys:withValues:",
+          "call": "::Yeet::Core::YeetMap<{0}, {1}>()",
+          "type_args": [
+            0,
+            1
+          ],
+          "returns": "Map"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Map",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "containsKey:",
+          "as_string": [
+            0
+          ],
+          "call": "containsKey({0})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "count",
+          "call": "{recv}.get_count()",
+          "returns": "Int",
+          "query": true,
+          "description": "the number of entries"
+        },
+        {
+          "selector": "isEmpty",
+          "call": "{recv}.get_isEmpty()",
+          "returns": "Bool",
+          "query": true,
+          "description": "true when the map has no entries"
+        },
+        {
+          "selector": "keys",
+          "call": "{recv}.get_keys()",
+          "returns": "Array",
+          "query": true,
+          "description": "the keys, in insertion order (a snapshot)"
+        },
+        {
+          "selector": "values",
+          "call": "{recv}.get_values()",
+          "returns": "Array",
+          "query": true,
+          "description": "the values, in insertion order (a snapshot)"
+        },
+        {
+          "selector": "entries",
+          "call": "{recv}.get_entries()",
+          "returns": "Array",
+          "query": true,
+          "description": "the key/value pairs, in insertion order (a snapshot)"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Console",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "stdout",
+          "call": "::Yeet::Core::ConsoleStream::stdout_stream()",
+          "returns": "ConsoleStream"
+        },
+        {
+          "selector": "stderr",
+          "call": "::Yeet::Core::ConsoleStream::stderr_stream()",
+          "returns": "ConsoleStream"
+        },
+        {
+          "selector": "stdin",
+          "call": "::Yeet::Core::ConsoleInputStream::stdin_stream()",
+          "returns": "ConsoleInputStream"
+        },
+        {
+          "selector": "terminalInput",
+          "description": "The interactive input stream routed to the controlling terminal (/dev/tty), so a program whose stdin is a pipe can still read keys. Throws HandleClosedException when there is no controlling terminal.",
+          "call": "::Yeet::Core::ConsoleInputStream::terminal_input_stream()",
+          "returns": "ConsoleInputStream"
+        },
+        {
+          "selector": "terminalOutput",
+          "description": "A stream writing to the controlling terminal (/dev/tty), even when stdout is redirected. Throws HandleClosedException when there is no controlling terminal.",
+          "call": "::Yeet::Core::ConsoleStream::terminal_output_stream()",
+          "returns": "ConsoleStream"
+        }
+      ]
+    },
+    {
+      "comment": "ConsoleStream factory methods (yeet_core.h). stdout/stderr remap to stdout_stream()/stderr_stream().",
+      "receiver_type": "ConsoleStream",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "stdout",
+          "call": "::Yeet::Core::ConsoleStream::stdout_stream()",
+          "returns": "ConsoleStream"
+        },
+        {
+          "selector": "stderr",
+          "call": "::Yeet::Core::ConsoleStream::stderr_stream()",
+          "returns": "ConsoleStream"
+        }
+      ]
+    },
+    {
+      "comment": "ConsoleStream instance writers (yeet_core.h). Handle from [Console stdout]/[Console stderr]. writeText:/writeLine: are per-line lock-atomic; writeLines:/writeAll: take the lock ONCE for the whole array (contiguous batch) — the per-stream analogue of Console printLines:/printAll:. Plain sends: loud-fail on a nil handle (O-NULLGUARD; ?./?? are the opt-in). writeBytes: writes a Bytes' raw bytes through write(YeetBytes) (Bytes is Core's since imports step 3-8a).",
+      "receiver_type": "ConsoleStream",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "writeText:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->writeText({0})"
+        },
+        {
+          "selector": "writeLine:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->writeLine({0})"
+        },
+        {
+          "selector": "writeLines:",
+          "param_types": [
+            "Array"
+          ],
+          "call": "{recv}->writeLines({0})"
+        },
+        {
+          "selector": "writeAll:",
+          "param_types": [
+            "Array"
+          ],
+          "call": "{recv}->writeAll({0})"
+        },
+        {
+          "selector": "flush",
+          "call": "{recv}->flush()"
+        },
+        {
+          "selector": "writeBytes:",
+          "param_types": [
+            "Bytes"
+          ],
+          "call": "::Yeet::Core::Bytes::writeToStream({recv}, {0})"
+        },
+        {
+          "selector": "enterAlternateScreen",
+          "call": "{recv}->enterAlternateScreen()",
+          "returns": "Bool"
+        },
+        {
+          "selector": "leaveAlternateScreen",
+          "call": "{recv}->leaveAlternateScreen()"
+        },
+        {
+          "selector": "drawFrame:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->drawFrame({0})"
+        }
+      ]
+    },
+    {
+      "comment": "ConsoleInputStream factory (yeet_core.h). stdin remaps to stdin_stream(); parallel to [ConsoleStream stdout].",
+      "receiver_type": "ConsoleInputStream",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "stdin",
+          "call": "::Yeet::Core::ConsoleInputStream::stdin_stream()",
+          "returns": "ConsoleInputStream"
+        },
+        {
+          "selector": "decodeKeys:",
+          "description": "Decodes a buffer of terminal input bytes into key tokens, by the same rule readKey uses — for tests and for replaying recorded input. Does no I/O.",
+          "param_types": [
+            "Bytes"
+          ],
+          "call": "::Yeet::Core::ConsoleInputStream::decodeKeys({0})",
+          "returns": "Array"
+        }
+      ]
+    },
+    {
+      "comment": "ConsoleInputStream instance readers (yeet_core.h). Handle from [Console stdin]. Line readers (readLine/readLines) and interactive readers (prompt:/readPassword:/readKey) delegate to Console (stdout flushed before blocking so prompts show); byte readers (readAllBytes/readBytes:) read std::cin directly and are wrapped in Bytes at the call site. Plain sends: loud-fail on a nil handle (O-NULLGUARD; ?./?? are the opt-in). These byte + interactive readers replace the former static [Console readAllBytes]/[Console prompt:] etc.",
+      "receiver_type": "ConsoleInputStream",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "readLine",
+          "call": "{recv}->readLine()",
+          "returns": "String"
+        },
+        {
+          "selector": "readLines",
+          "call": "{recv}->readLines()",
+          "returns": "Array"
+        },
+        {
+          "selector": "isEOF",
+          "call": "{recv}->isEOF()",
+          "returns": "Bool"
+        },
+        {
+          "selector": "readAllBytes",
+          "call": "::Yeet::Core::Bytes({recv}->readAllBytesRaw())",
+          "blocking": true,
+          "returns": "Bytes"
+        },
+        {
+          "selector": "readBytes:",
+          "blocking": true,
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::Bytes({recv}->readBytesRaw({0}))",
+          "returns": "Bytes"
+        },
+        {
+          "selector": "readByteTimeout:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "{recv}->readByteTimeout({0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "prompt:",
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->prompt({0})",
+          "returns": "String"
+        },
+        {
+          "selector": "readPassword:",
+          "blocking": true,
+          "param_types": [
+            "String"
+          ],
+          "call": "{recv}->readPassword({0})",
+          "returns": "String"
+        },
+        {
+          "selector": "enableRawMode",
+          "call": "{recv}->enableRawMode()",
+          "returns": "Bool"
+        },
+        {
+          "selector": "disableRawMode",
+          "call": "{recv}->disableRawMode()"
+        },
+        {
+          "selector": "readKey",
+          "call": "{recv}->readKey()",
+          "returns": "String"
+        },
+        {
+          "selector": "readKeyTimeout:",
+          "description": "Reads one keypress with a timeout; returns a key token, or \"NONE\" if nothing arrives within the given milliseconds (a negative value waits indefinitely, like readKey). Serves the lane while waiting.",
+          "param_types": [
+            "Int"
+          ],
+          "call": "{recv}->readKeyTimeout({0})",
+          "returns": "String"
+        },
+        {
+          "selector": "setEscapeDelay:",
+          "description": "Sets the escape delay in milliseconds — how long readKey/readKeyTimeout: wait for more bytes before treating a lone Esc as the Esc key rather than the start of an escape sequence. Default 50; a negative value is clamped to 0.",
+          "param_types": [
+            "Int"
+          ],
+          "call": "{recv}->setEscapeDelay({0})"
+        },
+        {
+          "selector": "suspend",
+          "description": "Suspends the program like a shell's Ctrl-Z: restores the terminal, stops the process (SIGTSTP), and on resume re-applies raw mode and the alternate screen. Returns false (a no-op) when standard input is not a terminal; afterwards the next readKey/readKeyTimeout: yields one RESIZE token so the caller repaints.",
+          "call": "{recv}->suspend()",
+          "returns": "Bool"
+        },
+        {
+          "selector": "enableBracketedPaste",
+          "description": "Turns on bracketed-paste mode (?2004): a paste arrives as one PASTE token (text via pastedText) instead of its characters running as keys. Disabled automatically when the terminal is restored.",
+          "call": "{recv}->enableBracketedPaste()"
+        },
+        {
+          "selector": "disableBracketedPaste",
+          "description": "Turns off bracketed-paste mode.",
+          "call": "{recv}->disableBracketedPaste()"
+        },
+        {
+          "selector": "enableMouse",
+          "description": "Turns on mouse reporting (?1000 + ?1002 + ?1006): press, release, drag and wheel arrive as MOUSE tokens, the detail via lastMouse. Disabled automatically when the terminal is restored.",
+          "call": "{recv}->enableMouse()"
+        },
+        {
+          "selector": "disableMouse",
+          "description": "Turns off mouse reporting.",
+          "call": "{recv}->disableMouse()"
+        },
+        {
+          "selector": "enableFocusEvents",
+          "description": "Turns on focus reporting (?1004): FOCUS_IN and FOCUS_OUT tokens when the window gains or loses focus. Disabled automatically when the terminal is restored.",
+          "call": "{recv}->enableFocusEvents()"
+        },
+        {
+          "selector": "disableFocusEvents",
+          "description": "Turns off focus reporting.",
+          "call": "{recv}->disableFocusEvents()"
+        },
+        {
+          "selector": "pastedText",
+          "description": "The text of the most recent PASTE token (empty before any paste).",
+          "call": "{recv}->pastedText()",
+          "returns": "String"
+        },
+        {
+          "selector": "lastMouse",
+          "description": "The most recent MOUSE event (a default MouseEvent before any mouse input).",
+          "call": "{recv}->lastMouse()",
+          "returns": "MouseEvent"
+        }
+      ]
+    },
+    {
+      "//": "Invocation: the owner of a closure that has no",
+      "//2": "other owner — a bare Do value, [OS after:do:], [ControlBus offload:do:], a Broker's fault handler.",
+      "//3": "`self` inside such a body IS this object (codegen lowers the body to a local Invocation subclass",
+      "//4": "when it names self). Surface kept light on purpose: label, setLabel:, isCancelled — and `run`, the",
+      "//5": "Coordinator unit hook. InvocationResult / InvocationResultSet (value forms above) are harvested from the header.",
+      "receiver_type": "Invocation",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "label",
+          "description": "The label of this invocation: a name for the closure's work, for logs and faults. Defaults to the enclosing method's name plus \" closure\".",
+          "call": "label()",
+          "returns": "String"
+        },
+        {
+          "selector": "setLabel:",
+          "description": "Name this invocation's work.",
+          "param_types": [
+            "String"
+          ],
+          "call": "setLabel({0})",
+          "as_string": [
+            0
+          ]
+        },
+        {
+          "selector": "isCancelled",
+          "description": "True once an owner has cancelled this invocation (advisory: a cooperative body checks it at its own checkpoints and returns early).",
+          "//lane": "Homelane §6.1/§6.3: `_cancelled` is atomic, so a cooperative body reads it from the pool while the Coordinator cancels from its lane — a `service` member of a `handle` type (the class-level `/// @lane handle` is on the header; sugar entries carry their override here).",
+          "lane_kind": "service",
+          "call": "isCancelled()",
+          "returns": "Bool"
+        },
+        {
+          "//": "the unit hook a subclass overrides. The base",
+          "//2": "returns the empty string. Routed so the .yeeti / app kit show what a `class X : Invocation` overrides.",
+          "selector": "run",
+          "description": "The unit of work a subclass performs; its String result is the unit's value in a Coordinator's result set. The base returns the empty string.",
+          "call": "run()",
+          "returns": "String"
+        }
+      ]
+    },
+    {
+      "receiver_type": "MutableString",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::Yeet::Core::MutableString::init().shared()",
+          "returns": "MutableString"
+        },
+        {
+          "selector": "initWithString:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Core::MutableString::initWithString({0}).shared()",
+          "returns": "MutableString"
+        }
+      ]
+    },
+    {
+      "receiver_type": "MutableString",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "append:",
+          "param_types": [
+            "String"
+          ],
+          "call": "append({0})",
+          "as_string": [
+            0
+          ]
+        },
+        {
+          "selector": "appendLine:",
+          "param_types": [
+            "String"
+          ],
+          "call": "appendLine({0})",
+          "as_string": [
+            0
+          ]
+        },
+        {
+          "selector": "appendAll:",
+          "param_types": [
+            "Array"
+          ],
+          "call": "appendAll({0})"
+        },
+        {
+          "selector": "appendLines:",
+          "param_types": [
+            "Array"
+          ],
+          "call": "appendLines({0})"
+        },
+        {
+          "selector": "prepend:",
+          "param_types": [
+            "String"
+          ],
+          "call": "prepend({0})",
+          "as_string": [
+            0
+          ]
+        },
+        {
+          "selector": "setTo:",
+          "param_types": [
+            "String"
+          ],
+          "call": "setTo({0})",
+          "as_string": [
+            0
+          ]
+        },
+        {
+          "selector": "insert:at:",
+          "param_types": [
+            "String",
+            "Int"
+          ],
+          "call": "insert({0}, {1})"
+        },
+        {
+          "selector": "deleteFrom:length:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "deleteFrom({0}, {1})"
+        },
+        {
+          "selector": "clear",
+          "call": "clear()"
+        },
+        {
+          "selector": "toString",
+          "call": "toString()",
+          "returns": "String"
+        }
+      ]
+    },
+    {
+      "receiver_type": "String",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "matches:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_matches({recv}, {0})",
+          "returns": "MatchResult"
+        },
+        {
+          "selector": "cat:",
+          "param_types": [
+            "String"
+          ],
+          "description": "This string followed by another.",
+          "call": "({recv} + {0})",
+          "returns": "String"
+        },
+        {
+          "selector": "concat:",
+          "param_types": [
+            "String"
+          ],
+          "description": "This string followed by another.",
+          "call": "({recv} + {0})",
+          "returns": "String"
+        },
+        {
+          "selector": "contains:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_contains({recv}, {0})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "startsWith:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_startsWith({recv}, {0})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "endsWith:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_endsWith({recv}, {0})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "indexOf:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_indexOf({recv}, {0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "lastIndexOf:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_lastIndexOf({recv}, {0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "charAt:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_string_charAt({recv}, {0})",
+          "returns": "String"
+        },
+        {
+          "selector": "byteAt:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_string_byteAt({recv}, {0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "displayWidth",
+          "description": "The number of terminal columns the string occupies: grapheme-aware, counting East-Asian wide and emoji clusters as 2 and combining marks as 0. Use this, not length (which is bytes), to align or wrap terminal output.",
+          "call": "::Yeet::Core::yeet_string_display_width({recv})",
+          "returns": "Int"
+        },
+        {
+          "selector": "graphemes",
+          "description": "The string split into grapheme clusters (user-perceived characters, e.g. a base letter plus its combining marks, or an emoji ZWJ sequence), each as a String.",
+          "call": "::Yeet::Core::yeet_string_graphemes({recv})",
+          "returns": "Array"
+        },
+        {
+          "selector": "truncatedToWidth:",
+          "description": "The longest prefix of the string whose display width is at most the given number of terminal columns, never splitting a grapheme cluster.",
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_string_truncated_to_width({recv}, {0})",
+          "returns": "String"
+        },
+        {
+          "selector": "isLetter",
+          "call": "::Yeet::Core::yeet_string_isLetter({recv})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "isDigit",
+          "call": "::Yeet::Core::yeet_string_isDigit({recv})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "isAlphanumeric",
+          "call": "::Yeet::Core::yeet_string_isAlphanumeric({recv})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "isUppercase",
+          "call": "::Yeet::Core::yeet_string_isUppercase({recv})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "isLowercase",
+          "call": "::Yeet::Core::yeet_string_isLowercase({recv})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "isWhitespace",
+          "call": "::Yeet::Core::yeet_string_isWhitespace({recv})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "isPunctuation",
+          "call": "::Yeet::Core::yeet_string_isPunctuation({recv})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "asciiValue",
+          "call": "::Yeet::Core::yeet_string_asciiValue({recv})",
+          "returns": "Int"
+        },
+        {
+          "selector": "isBlank",
+          "call": "::Yeet::Core::yeet_string_isBlank({recv})",
+          "returns": "Bool"
+        },
+        {
+          "selector": "isEmpty",
+          "description": "True when the string has no characters.",
+          "call": "static_cast<bool>({recv}.empty())",
+          "returns": "Bool",
+          "query": true
+        },
+        {
+          "selector": "repeat:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_string_repeat({recv}, {0})",
+          "returns": "String"
+        },
+        {
+          "selector": "split:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_split({recv}, {0})",
+          "returns": "Array"
+        },
+        {
+          "selector": "lines",
+          "call": "::Yeet::Core::yeet_string_lines({recv})",
+          "returns": "Array",
+          "query": true
+        },
+        {
+          "selector": "words",
+          "call": "::Yeet::Core::yeet_string_words({recv})",
+          "returns": "Array",
+          "query": true
+        },
+        {
+          "selector": "toString",
+          "description": "The string itself.",
+          "call": "{recv}",
+          "returns": "String"
+        },
+        {
+          "selector": "toInt",
+          "call": "::Yeet::Core::yeet_string_toInt({recv})",
+          "returns": "Int?"
+        },
+        {
+          "selector": "hexValue",
+          "call": "::Yeet::Core::yeet_string_hexValue({recv})",
+          "returns": "Int?"
+        },
+        {
+          "selector": "toIntWithRadix:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_string_toIntWithRadix({recv}, {0})",
+          "returns": "Int?"
+        },
+        {
+          "selector": "toFloat",
+          "call": "::Yeet::Core::yeet_string_toFloat({recv})",
+          "returns": "Float?"
+        },
+        {
+          "selector": "uppercased",
+          "call": "::Yeet::Core::yeet_string_uppercased({recv})",
+          "returns": "String",
+          "query": true
+        },
+        {
+          "selector": "lowercased",
+          "call": "::Yeet::Core::yeet_string_lowercased({recv})",
+          "returns": "String",
+          "query": true
+        },
+        {
+          "selector": "trimmed",
+          "call": "::Yeet::Core::yeet_string_trimmed({recv})",
+          "returns": "String",
+          "query": true
+        },
+        {
+          "selector": "reversed",
+          "call": "::Yeet::Core::yeet_string_reversed({recv})",
+          "returns": "String",
+          "query": true
+        },
+        {
+          "selector": "urlEncoded",
+          "call": "::Yeet::Core::yeet_string_urlEncoded({recv})",
+          "returns": "String",
+          "query": true
+        },
+        {
+          "selector": "urlDecoded",
+          "call": "::Yeet::Core::yeet_string_urlDecoded({recv})",
+          "returns": "String",
+          "query": true
+        },
+        {
+          "selector": "jsonEscaped",
+          "call": "::Yeet::Core::yeet_string_jsonEscaped({recv})",
+          "returns": "String",
+          "query": true
+        },
+        {
+          "selector": "substring:length:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_string_substring_length({recv}, {0}, {1})",
+          "returns": "String"
+        },
+        {
+          "selector": "substringFrom:length:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_string_substring_length({recv}, {0}, {1})",
+          "returns": "String"
+        },
+        {
+          "selector": "substringFrom:to:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_string_substringFrom_to({recv}, {0}, {1})",
+          "returns": "String"
+        },
+        {
+          "selector": "replace:with:",
+          "param_types": [
+            "String",
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_replace_with({recv}, {0}, {1})",
+          "returns": "String"
+        },
+        {
+          "selector": "replaceAll:with:",
+          "param_types": [
+            "String",
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_replaceAll_with({recv}, {0}, {1})",
+          "returns": "String"
+        },
+        {
+          "selector": "padLeft:with:",
+          "param_types": [
+            "Int",
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_padLeft_with({recv}, {0}, {1})",
+          "returns": "String"
+        },
+        {
+          "selector": "padRight:with:",
+          "param_types": [
+            "Int",
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_padRight_with({recv}, {0}, {1})",
+          "returns": "String"
+        },
+        {
+          "selector": "join:",
+          "param_types": [
+            "Array"
+          ],
+          "description": "This string followed by the given array's elements concatenated together.",
+          "call": "({recv} + ::Yeet::Core::yeet_string_join({0}, ::std::string(\"\")))",
+          "returns": "String"
+        },
+        {
+          "selector": "length",
+          "call": "static_cast<int64_t>({recv}.size())",
+          "returns": "Int",
+          "query": true,
+          "description": "the length in UTF-8 bytes"
+        },
+        {
+          "selector": "codepoints",
+          "call": "::Yeet::Core::yeet_string_codepoints({recv})",
+          "returns": "Array",
+          "query": true,
+          "description": "the Unicode code points"
+        },
+        {
+          "selector": "first",
+          "call": "::Yeet::Core::yeet_string_first({recv})",
+          "returns": "String",
+          "query": true,
+          "description": "the first character, or an empty String when empty"
+        },
+        {
+          "selector": "last",
+          "call": "::Yeet::Core::yeet_string_last({recv})",
+          "returns": "String",
+          "query": true,
+          "description": "the last character, or an empty String when empty"
+        }
+      ]
+    },
+    {
+      "receiver_type": "String",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "join:separator:",
+          "param_types": [
+            "Array",
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_string_join({0}, {1})",
+          "returns": "String"
+        },
+        {
+          "selector": "fromAscii:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_string_fromAscii({0})",
+          "returns": "String"
+        }
+      ]
+    },
+    {
+      "receiver_type": "StringBuilder",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::Yeet::Core::StringBuilder()",
+          "returns": "StringBuilder"
+        }
+      ]
+    },
+    {
+      "receiver_type": "StringBuilder",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "append:",
+          "param_types": [
+            "String"
+          ],
+          "call": "append({0})",
+          "as_string": [
+            0
+          ],
+          "returns": "void"
+        },
+        {
+          "selector": "appendLine:",
+          "param_types": [
+            "String"
+          ],
+          "call": "appendLine({0})",
+          "as_string": [
+            0
+          ],
+          "returns": "void"
+        },
+        {
+          "selector": "appendAll:",
+          "param_types": [
+            "Array"
+          ],
+          "call": "appendAll({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "appendLines:",
+          "param_types": [
+            "Array"
+          ],
+          "call": "appendLines({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "clear",
+          "call": "clear()",
+          "returns": "void"
+        },
+        {
+          "selector": "toString",
+          "call": "toString()",
+          "returns": "String"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Bytes",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "xorWith:",
+          "param_types": [
+            "Bytes"
+          ],
+          "call": "xorWith({0})",
+          "returns": "Bytes"
+        },
+        {
+          "selector": "byteAt:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "byteAt({0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "slice:length:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "slice({0}, {1})",
+          "returns": "Bytes"
+        },
+        {
+          "selector": "count",
+          "call": "count()",
+          "returns": "Int"
+        },
+        {
+          "selector": "isEmpty",
+          "call": "isEmpty()",
+          "returns": "Bool"
+        },
+        {
+          "selector": "toString",
+          "description": "The raw bytes decoded as a string.",
+          "call": "{recv}.toString()",
+          "returns": "String"
+        },
+        {
+          "selector": "base64",
+          "description": "Base64 (RFC 4648, standard alphabet, padded) of these bytes.",
+          "call": "{recv}.base64()",
+          "returns": "String"
+        },
+        {
+          "selector": "base32",
+          "description": "Base32 (RFC 4648, standard alphabet, uppercase, padded) of these bytes.",
+          "call": "{recv}.base32()",
+          "returns": "String"
+        },
+        {
+          "selector": "hex",
+          "description": "Lowercase hexadecimal of these bytes (two chars per byte).",
+          "call": "{recv}.hex()",
+          "returns": "String"
+        },
+        {
+          "selector": "int16At:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "int16At({0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "sInt16At:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "sInt16At({0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "int24At:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "int24At({0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "int32At:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "int32At({0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "int64At:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "int64At({0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "cStringAt:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "cStringAt({0})",
+          "returns": "String"
+        },
+        {
+          "selector": "setByte:at:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "setByte({0}, {1})",
+          "returns": "void"
+        },
+        {
+          "selector": "setInt16:at:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "setInt16({0}, {1})",
+          "returns": "void"
+        },
+        {
+          "selector": "setInt24:at:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "setInt24({0}, {1})",
+          "returns": "void"
+        },
+        {
+          "selector": "setInt32:at:",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "call": "setInt32({0}, {1})",
+          "returns": "void"
+        },
+        {
+          "selector": "appendByte:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "appendByte({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "appendBytes:",
+          "param_types": [
+            "Bytes"
+          ],
+          "call": "appendBytes({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "appendInt8:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "appendByte({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "appendInt16:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "appendInt16({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "appendSInt16:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "appendSInt16({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "appendInt24:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "appendInt24({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "appendInt32:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "appendInt32({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "appendLenenc:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "appendLenenc({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "appendString:",
+          "param_types": [
+            "String"
+          ],
+          "call": "appendString({0})",
+          "returns": "void"
+        },
+        {
+          "selector": "appendCString:",
+          "param_types": [
+            "String"
+          ],
+          "call": "appendCString({0})",
+          "returns": "void"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Bytes",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "withLength:",
+          "param_types": [
+            "Int"
+          ],
+          "call": "::Yeet::Core::yeet_bytes_withLength({0})",
+          "returns": "Bytes"
+        },
+        {
+          "selector": "empty",
+          "call": "::Yeet::Core::Bytes()",
+          "returns": "Bytes",
+          "description": "A byte sequence with no bytes in it, to append to (appendByte:, appendBytes:)."
+        },
+        {
+          "selector": "fromString:",
+          "param_types": [
+            "String"
+          ],
+          "call": "::Yeet::Core::yeet_bytes_fromString({0})",
+          "returns": "Bytes"
+        },
+        {
+          "selector": "fromBase64:",
+          "description": "Bytes decoded from a Base64 (RFC 4648) string; throws on invalid input.",
+          "call": "::Yeet::Core::Bytes::fromBase64({0})",
+          "param_types": [
+            "String"
+          ],
+          "returns": "Bytes"
+        },
+        {
+          "selector": "fromBase32:",
+          "description": "Bytes decoded from a Base32 (RFC 4648) string; throws on invalid input.",
+          "call": "::Yeet::Core::Bytes::fromBase32({0})",
+          "param_types": [
+            "String"
+          ],
+          "returns": "Bytes"
+        },
+        {
+          "selector": "fromHex:",
+          "description": "Bytes decoded from a hexadecimal string; throws on odd length or a non-hex digit.",
+          "call": "::Yeet::Core::Bytes::fromHex({0})",
+          "param_types": [
+            "String"
+          ],
+          "returns": "Bytes"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Payload",
+      "receiver_form": "static",
+      "doc_only": true,
+      "selectors": [
+        {
+          "selector": "get:",
+          "call": "::Yeet::Core::Payload::get({0})",
+          "param_types": [
+            "String"
+          ],
+          "returns": "String"
+        },
+        {
+          "selector": "has:",
+          "call": "::Yeet::Core::Payload::has({0})",
+          "param_types": [
+            "String"
+          ],
+          "returns": "Bool"
+        },
+        {
+          "selector": "file:",
+          "call": "::Yeet::Core::Payload::file({0})",
+          "param_types": [
+            "String"
+          ],
+          "returns": "String"
+        },
+        {
+          "selector": "hasFile:",
+          "call": "::Yeet::Core::Payload::hasFile({0})",
+          "param_types": [
+            "String"
+          ],
+          "returns": "Bool"
+        }
+      ]
+    },
+    {
+      "receiver_type": "Math",
+      "receiver_form": "static",
+      "doc_only": true,
+      "selectors": [
+        {
+          "selector": "pi",
+          "call": "::Yeet::Core::Math::pi",
+          "returns": "Float"
+        },
+        {
+          "selector": "e",
+          "call": "::Yeet::Core::Math::e",
+          "returns": "Float"
+        },
+        {
+          "selector": "abs:",
+          "call": "::Yeet::Core::Math::abs({0})",
+          "returns": "Int"
+        },
+        {
+          "selector": "min:b:",
+          "call": "::Yeet::Core::Math::min_b({0}, {1})",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "returns": "Int"
+        },
+        {
+          "selector": "max:b:",
+          "call": "::Yeet::Core::Math::max_b({0}, {1})",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "returns": "Int"
+        },
+        {
+          "selector": "floor:",
+          "call": "::Yeet::Core::Math::floor({0})",
+          "param_types": [
+            "Float"
+          ],
+          "returns": "Int"
+        },
+        {
+          "selector": "ceil:",
+          "call": "::Yeet::Core::Math::ceil({0})",
+          "param_types": [
+            "Float"
+          ],
+          "returns": "Int"
+        },
+        {
+          "selector": "round:",
+          "call": "::Yeet::Core::Math::round({0})",
+          "param_types": [
+            "Float"
+          ],
+          "returns": "Int"
+        },
+        {
+          "selector": "sqrt:",
+          "call": "::Yeet::Core::Math::sqrt({0})",
+          "param_types": [
+            "Float"
+          ],
+          "returns": "Float"
+        },
+        {
+          "selector": "pow:exp:",
+          "call": "::Yeet::Core::Math::pow_exp({0}, {1})",
+          "param_types": [
+            "Float",
+            "Float"
+          ],
+          "returns": "Float"
+        },
+        {
+          "selector": "sin:",
+          "call": "::Yeet::Core::Math::sin({0})",
+          "param_types": [
+            "Float"
+          ],
+          "returns": "Float"
+        },
+        {
+          "selector": "cos:",
+          "call": "::Yeet::Core::Math::cos({0})",
+          "param_types": [
+            "Float"
+          ],
+          "returns": "Float"
+        },
+        {
+          "selector": "atan2:y:",
+          "call": "::Yeet::Core::Math::atan2_y({0}, {1})",
+          "param_types": [
+            "Float",
+            "Float"
+          ],
+          "returns": "Float"
+        },
+        {
+          "selector": "randomInt",
+          "call": "::Yeet::Core::Math::randomInt()",
+          "returns": "Int"
+        },
+        {
+          "selector": "randomIntFrom:to:",
+          "call": "::Yeet::Core::Math::randomIntFrom_to({0}, {1})",
+          "param_types": [
+            "Int",
+            "Int"
+          ],
+          "returns": "Int"
+        },
+        {
+          "selector": "randomFloat",
+          "call": "::Yeet::Core::Math::randomFloat()",
+          "returns": "Float"
+        }
+      ]
+    }
+  ],
+  "//doc_selectors": "documentation-ONLY entries for the interface (.yeeti). These Map selectors/properties are reached through codegen's generic send fallback, not manifest routing, so they are not in the manifest; gen_manifest ignores this field. Keep in step with YeetMap in yeet_core.h by hand.",
+  "doc_selectors": [
+    {
+      "receiver_type": "Map",
+      "receiver_form": "value",
+      "selectors": [
+        { "selector": "get:", "description": "the value stored for a key, or null when the key is absent" },
+        { "selector": "set:to:", "returns": "void", "description": "insert the key with the value, or replace its existing value" },
+        { "selector": "remove:", "description": "remove a key; returns the value it held, or null when it was absent" },
+        { "selector": "getOrDefault:default:", "description": "the value stored for a key, or the given default when the key is absent" },
+        { "selector": "merge:", "returns": "void", "param_types": ["Map"], "description": "copy every entry of another map in, replacing on key collisions" },
+        { "selector": "removeAll", "returns": "void", "description": "remove every entry" }
+      ]
+    }
+  ],
+  "generated": true,
+  "derive_ptr_nullability": true
+}

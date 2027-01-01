@@ -1,0 +1,6 @@
+class Bad {
+    - (Int) f {
+        Int x = [a + b];
+        return x;
+    }
+}

@@ -1,0 +1,212 @@
+// Rules — Conway's Life on a torus, pure, over TYPED collections at volume (backlog §3a): a grid is
+// a flat `Array#Int` of 0/1 (row-major, width*height), a band of rows is a slice of it, and a
+// band's result crosses the Coordinator as a String of '.'/'#' (one row per line).
+class Rules {
+    + (Int) indexOf:(Int)x y:(Int)y width:(Int)w {
+        return y * w + x;
+    }
+
+    + (Array#Int) emptyGrid:(Int)w height:(Int)h {
+        return [Array initWithType:Int count:(w * h) value:0];
+    }
+
+    // The live neighbours of (x, y) in `grid`, wrapping at the edges.
+    + (Int) neighbours:(Array#Int)grid x:(Int)x y:(Int)y width:(Int)w height:(Int)h {
+        Int n = 0;
+        Int dy = -1;
+        until (dy > 1) {
+            Int yy = (y + dy + h) % h;
+            Int dx = -1;
+            until (dx > 1) {
+                if (dx != 0 || dy != 0) {
+                    Int xx = (x + dx + w) % w;
+                    n = n + [grid at:(yy * w + xx)];
+                }
+                dx = dx + 1;
+            }
+            dy = dy + 1;
+        }
+        return n;
+    }
+
+    // B3/S23.
+    + (Int) next:(Int)alive neighbours:(Int)n {
+        if (alive == 1) {
+            return (n == 2 || n == 3) ? 1 : 0;
+        }
+        return (n == 3) ? 1 : 0;
+    }
+
+    // One whole generation, serially — the reference the banded step is checked against.
+    + (Array#Int) step:(Array#Int)grid width:(Int)w height:(Int)h {
+        Array#Int next = [Rules emptyGrid:w height:h];
+        Int y = 0;
+        until (y >= h) {
+            Int x = 0;
+            until (x >= w) {
+                Int i = y * w + x;
+                [next set:i to:[Rules next:[grid at:i] neighbours:[Rules neighbours:grid x:x y:y width:w height:h]]];
+                x = x + 1;
+            }
+            y = y + 1;
+        }
+        return next;
+    }
+
+    // The rows [r0, r1) of the next generation, computed from `band`: the rows r0-1 .. r1 (inclusive,
+    // wrapped) of the current grid as one slice — the band's own rows plus a halo row above and below.
+    // Row k of the band slice is grid row (r0 - 1 + k); the slice has (r1 - r0 + 2) rows.
+    + (Array#Int) stepBand:(Array#Int)band width:(Int)w from:(Int)r0 to:(Int)r1 {
+        Int rows = r1 - r0;
+        Int bandH = rows + 2;
+        Array#Int out = [Array initWithType:Int count:(w * rows) value:0];
+        Int r = 0;
+        until (r >= rows) {
+            Int by = r + 1;                       // this row's index inside the band slice
+            Int x = 0;
+            until (x >= w) {
+                // no vertical wrap inside the slice (the halo rows are already the wrapped ones)
+                Int n = 0;
+                Int dy = -1;
+                until (dy > 1) {
+                    Int yy = by + dy;
+                    Int dx = -1;
+                    until (dx > 1) {
+                        if (dx != 0 || dy != 0) {
+                            Int xx = (x + dx + w) % w;
+                            n = n + [band at:(yy * w + xx)];
+                        }
+                        dx = dx + 1;
+                    }
+                    dy = dy + 1;
+                }
+                [out set:(r * w + x) to:[Rules next:[band at:(by * w + x)] neighbours:n]];
+                x = x + 1;
+            }
+            r = r + 1;
+        }
+        return out;
+    }
+
+    // The slice a band unit works from: rows r0-1 .. r1 of `grid`, wrapped.
+    + (Array#Int) sliceOf:(Array#Int)grid width:(Int)w height:(Int)h from:(Int)r0 to:(Int)r1 {
+        Array#Int out = [Array initWithType:Int];
+        Int r = r0 - 1;
+        until (r > r1) {
+            Int rr = (r + h) % h;
+            [out appendAll:[grid slice:(rr * w) length:w]];
+            r = r + 1;
+        }
+        return out;
+    }
+
+    // ── the wire form ──
+    + (String) encode:(Array#Int)cells width:(Int)w {
+        StringBuilder sb = [StringBuilder init];
+        Int i = 0;
+        until (i >= [cells count]) {
+            [sb append:(([cells at:i] == 1) ? "#" : ".")];
+            i = i + 1;
+            if (i % w == 0) {
+                [sb append:"\n"];
+            }
+        }
+        return [sb toString];
+    }
+
+    // Decoded through Bytes: `[text charAt:i]` makes a one-character String per cell (a heap
+    // allocation each, ~95 ns a cell at volume); `byteAt:` is an Int read. '#' is 35, '.' is 46.
+    + (Array#Int) decode:(String)text {
+        Bytes b = [Bytes fromString:text];
+        Int n = [b count];
+        Array#Int out = [Array initWithType:Int];
+        Int i = 0;
+        until (i >= n) {
+            Int c = [b byteAt:i];
+            if (c == 35) {
+                [out append:1];
+            }
+            if (c == 46) {
+                [out append:0];
+            }
+            i = i + 1;
+        }
+        return out;
+    }
+
+    + (Int) population:(Array#Int)grid {
+        Int n = 0;
+        Int i = 0;
+        until (i >= [grid count]) {
+            n = n + [grid at:i];
+            i = i + 1;
+        }
+        return n;
+    }
+
+    // A cheap order-sensitive checksum (FNV-1a-shaped over the cells, kept below 2^31 so the multiply
+    // never overflows an Int).
+    + (Int) checksum:(Array#Int)grid {
+        Int h = 2166136261 % 2147483647;
+        Int i = 0;
+        until (i >= [grid count]) {
+            h = ((h ^ ([grid at:i] + 1)) * 16777619) % 2147483647;
+            i = i + 1;
+        }
+        return h;
+    }
+
+    // ── patterns ──
+    // `grid` is a value-typed parameter (a read-only const-ref view), so the cells are
+    // plotted onto a local copy and the updated grid is returned — the caller rebinds it.
+    + (Array#Int) plot:(Array#Int)grid width:(Int)w height:(Int)h x:(Int)x y:(Int)y rows:(Array#String)rows {
+        Array#Int out = grid;
+        Int r = 0;
+        until (r >= [rows count]) {
+            String row = [rows at:r];
+            Int c = 0;
+            until (c >= [row length]) {
+                if ([row charAt:c] == "#") {
+                    [out set:((((y + r) % h) * w) + ((x + c) % w)) to:1];
+                }
+                c = c + 1;
+            }
+            r = r + 1;
+        }
+        return out;
+    }
+
+    + (Array#Int) seed:(String)pattern width:(Int)w height:(Int)h seed:(Int)seed {
+        Array#Int g = [Rules emptyGrid:w height:h];
+        // every pattern is seeded at the grid's centre (the HUD's viewport is centred there)
+        if (pattern == "glider") {
+            g = [Rules plot:g width:w height:h x:(w / 2 - 1) y:(h / 2 - 1) rows:@[".#.", "..#", "###"]];
+        }
+        if (pattern == "blinker") {
+            g = [Rules plot:g width:w height:h x:(w / 2 - 1) y:(h / 2) rows:@["###"]];
+        }
+        if (pattern == "rpentomino") {
+            g = [Rules plot:g width:w height:h x:(w / 2) y:(h / 2) rows:@[".##", "##.", ".#."]];
+        }
+        if (pattern == "gun") {
+            g = [Rules plot:g
+                      width:w
+                     height:h
+                          x:((w - 36) / 2)
+                          y:((h - 9) / 2)
+                       rows:@["........................#...........", "......................#.#...........", "............##......##............##", "...........#...#....##............##", "##........#.....#...##..............", "##........#...#.##....#.#...........", "..........#.....#.......#...........", "...........#...#....................", "............##......................"]];
+        }
+        if (pattern == "random") {
+            Int s = seed;
+            Int i = 0;
+            until (i >= [g count]) {
+                s = (s * 1103515245 + 12345) % 2147483648;
+                if (((s / 65536) % 100) < 35) {
+                    [g set:i to:1];
+                }
+                i = i + 1;
+            }
+        }
+        return g;
+    }
+}

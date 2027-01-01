@@ -1,0 +1,1 @@
+ParseError: a capture is a local's name, `name as alias`, or `self as alias`, optionally led by `weak` or `copy` @ L4:38 [INTEGER '3']

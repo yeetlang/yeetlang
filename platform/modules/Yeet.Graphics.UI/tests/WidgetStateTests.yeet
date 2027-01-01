@@ -1,0 +1,157 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, Label, ScrollView, Slider, Splitter, UIEvent, Window;
+
+
+// ── WidgetStateTests ──────────────────────────────────────────────────────────
+// Deterministic state round-trips on widgets that expose getters. Mutations are
+// queued, so [win drainQueue] runs before reading state back.
+//   Label      setText:/getText/setAlign:
+//   Button     setActive:/isActive
+//   Slider     setMin:/setMax:/setValue: (clamped)/getValue/setOrientation:
+//   Splitter   initHorizontal/setSplitRatio:/getSplitRatio
+//   ScrollView initWithContentHeight:/setContentHeight:/scrollY
+// Requires the UI module (Blend2D).
+
+// A 1-field holder for reading a value a stored (deferred) onScroll handler produces:
+// the handler sets `seen.n` (a field write, not a rebind of the captured name), so the
+// capture is by value (a shared_ptr) and lifetime-safe past the wiring frame — the
+// §1f-correct shape. (Reassigning a captured local in a stored handler is a hard error.)
+class ScrollSeen { Int n = -1; }
+
+class WidgetStateTests : YeetTest {
+
+    - (Window) win {
+        Window w = [Window headlessWidth:300 height:300];
+        [ThemeRegistry loadFromString:"{\"slider\":{\"backgroundColor\":\"#556677\"},\"primaryButton\":{\"backgroundColor\":\"#3060c0\"}}"];
+        return w;
+    }
+
+    - (void) testLabelText {
+        Window win = [self win];
+        Label lbl = [Label initWithText:"initial" align:1];
+        [win addChild:lbl atX:0 y:0 width:120 height:20];
+        [lbl setText:"updated"];
+        [lbl setAlign:2];
+        [win drainQueue];
+        [self assert:([lbl getText] == "updated") message:"setText: round-trips through getText"];
+    }
+
+    - (void) testButtonActive {
+        Window win = [self win];
+        Button btn = [Button initWithRole:"primaryButton"];
+        [win addChild:btn atX:0 y:30 width:100 height:30];
+        [btn setActive:true];
+        [win drainQueue];
+        [self assert:([btn isActive] == true) message:"setActive:true reflects in isActive"];
+        [btn setActive:false];
+        [win drainQueue];
+        [self assert:([btn isActive] == false) message:"setActive:false reflects in isActive"];
+    }
+
+    - (void) testSliderRangeAndClamp {
+        Window win = [self win];
+        Slider sl = [Slider initWithRole:"slider"];
+        [win addChild:sl atX:0 y:70 width:200 height:30];
+        [sl setMin:10];
+        [sl setMax:50];
+        [sl setValue:999];
+        [win drainQueue];
+        [self assert:([sl getValue] == 50) message:"setValue: above max clamps to setMax:"];
+        [sl setValue:0];
+        [win drainQueue];
+        [self assert:([sl getValue] == 10) message:"setValue: below min clamps to setMin:"];
+    }
+
+    - (void) testSliderOrientation {
+        Window win = [self win];
+        Slider sl = [Slider initWithRole:"slider"];
+        [sl setOrientation:"vertical"];
+        [win addChild:sl atX:0 y:120 width:30 height:120];
+        [sl setMin:0];
+        [sl setMax:100];
+        [sl setValue:25];
+        [win drainQueue];
+        [self assert:([sl getValue] == 25) message:"vertical slider still round-trips its value"];
+    }
+
+    - (void) testSplitterRatio {
+        Window win = [self win];
+        Splitter sp = [Splitter initHorizontal];
+        [win addChild:sp atX:0 y:0 width:200 height:100];
+        [sp setSplitRatio:0.3];
+        [win drainQueue];
+        Float r = [sp getSplitRatio];
+        [self assert:([r between:0.29 to:0.31]) message:"setSplitRatio: round-trips through getSplitRatio"];
+    }
+
+    - (void) testScrollViewContentHeight {
+        Window win = [self win];
+        ScrollView sv = [ScrollView initWithContentHeight:600];
+        [win addChild:sv atX:0 y:0 width:300 height:120];
+        [sv setContentHeight:800];
+        [win drainQueue];
+        [self assert:([sv scrollY] == 0) message:"a freshly populated ScrollView starts at scrollY 0"];
+    }
+
+    - (void) testScrollViewOnScroll {
+        // Scroll now delivers via a direct onScroll handler (not the ControlBus),
+        // carrying the resulting offset in ev.intValue. scrollTo fires it
+        // synchronously, so the captured value is set by the time we assert.
+        Window win = [self win];
+        ScrollView sv = [ScrollView initWithContentHeight:600];
+        [win addChild:sv atX:0 y:0 width:300 height:120];
+        ScrollSeen seen = [ScrollSeen init];
+        [sv onScroll:@(UIEvent)ev with:<seen> do:{ seen.n = ev.intValue; }];
+        [sv scrollTo:150];
+        [win drainQueue];
+        [self assert:(seen.n == [sv scrollY]) message:"onScroll delivers the resulting offset in intValue"];
+        [self assert:(seen.n == 150) message:"onScroll reports the offset scrolled to"];
+    }
+
+    - (void) testScrollViewMomentum {
+        // The real wheel/trackpad path: kickBy adds velocity, then the momentum
+        // tick() advances the offset over frames. A passthrough consumer (like
+        // hexed's HexView) follows onScroll, so the LAST event must reach the
+        // settled offset — not just the pre-scroll value. Regression guard for
+        // "hexed doesn't respond to scroll".
+        Window win = [self win];
+        ScrollView sv = [ScrollView initWithContentHeight:2000];
+        [win addChild:sv atX:0 y:0 width:300 height:120];
+        ScrollSeen seen = [ScrollSeen init];
+        [sv onScroll:@(UIEvent)ev with:<seen> do:{ seen.n = ev.intValue; }];
+        [sv kickBy:60];
+        repeat 200 { [sv tick]; }
+        [win drainQueue];
+        [self assert:([sv scrollY] > 0) message:"momentum advanced the scroll offset past 0"];
+        [self assert:(seen.n == [sv scrollY]) message:"onScroll followed momentum to the settled offset"];
+    }
+
+    // B.2 (unified capture table): a stored widget handler fires long after the
+    // method that wired it has returned, so a READ-ONLY captured local must be
+    // COPIED (by value), not held by reference — otherwise it reads a destroyed
+    // frame. `armScroll:sink:` wires an onScroll that reads a local (`tag`) and
+    // returns, so `tag`'s frame is gone before `scrollTo:` later fires the handler.
+    // A by-value capture writes "copied"; a dangling by-reference capture (the bug
+    // a wrong lifetime rule would reintroduce) reads freed memory. This is the
+    // runtime counterpart to test_codegen's by-value `[label]` (not `[&label]`)
+    // assertion. (The onScroll tests above set a field on a captured holder object — a
+    // field write, not a rebind — so their capture copies too; reassigning a captured
+    // local in a stored handler is now a hard error, §1f / A11.)
+    - (void) armScroll:(ScrollView)sv sink:(MutableString)sink {
+        String tag = "copied";
+        [sv onScroll:@(UIEvent)ev with:<sink, tag> do:{
+            [sink setTo:tag];
+        }];
+    }
+
+    - (void) testStoredHandlerCopiesCapturedLocal {
+        Window win = [self win];
+        ScrollView sv = [ScrollView initWithContentHeight:600];
+        [win addChild:sv atX:0 y:0 width:300 height:120];
+        MutableString sink = [MutableString init];
+        [self armScroll:sv sink:sink];    // tag's frame is gone after this returns
+        [sv scrollTo:150];                // fires the stored onScroll handler
+        [win drainQueue];
+        [self assert:(([sink toString]) == "copied") message:"stored handler copied its captured local (no dangling)"];
+    }
+}

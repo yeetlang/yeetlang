@@ -1,0 +1,11 @@
+Program imports=[] @L0:0
+  declarations:
+    ProtocolDecl name='Range' @L1:1
+      methods:
+        MethodDecl is_class_method=False selector_parts=['find', 'in'] body=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L2:8
+          params:
+            MethodParam keyword='find' name='x'
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:20
+            MethodParam keyword='in' name='s'
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:30

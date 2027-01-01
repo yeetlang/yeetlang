@@ -1,0 +1,21 @@
+class Ops {
+    - (Int) f {
+        Int a = 1 + 2 - 3;
+        Int b = 4 * 5 / 6 % 7;
+        Int c = 8 << 2 >> 1;
+        Int d = 9 & 10 | 11 ^ 12;
+        Bool e = 1 == 2;
+        Bool f2 = 1 != 2;
+        Bool g = 1 < 2;
+        Bool h = 1 > 2;
+        Bool i = 1 <= 2;
+        Bool j = 1 >= 2;
+        Bool k = true && false;
+        Bool l = true || false;
+        String m = "x" ++ "y";
+        Bool n = !true;
+        Int o = ~5;
+        Int p = -7;
+        return a;
+    }
+}

@@ -1,0 +1,74 @@
+// Tests for Cursor (input + position) and the two String extensions the scanner
+// classifies characters with. Run with `yeet test` in this folder; the platform
+// build runs them in its `tools` phase.
+import Yeet.Lexer: Cursor, String+Classify, String+Radix;
+
+class CursorTests : YeetTest {
+
+    - (void) testStartsAtLineOneColumnOne {
+        Cursor c = [Cursor initWithSource:"ab"];
+        [self assert:(c.pos == 0 && c.line == 1 && c.col == 1) message:"position starts at 0, 1:1"];
+        [self assert:(c.len == 2 && ![c atEnd])               message:"length is the source's, not at end"];
+        [self assert:([c peek] == "a")                        message:"peek reads without moving"];
+        [self assert:(c.pos == 0)                             message:"… and did not move"];
+    }
+
+    - (void) testAdvanceTracksColumnsAndLines {
+        Cursor c = [Cursor initWithSource:"a\nbc"];
+        [self assert:([c advance] == "a" && c.line == 1 && c.col == 2) message:"a character moves one column"];
+        [self assert:([c advance] == "\n" && c.line == 2 && c.col == 1) message:"a newline starts the next line at column 1"];
+        [c advanceN:2];
+        [self assert:(c.line == 2 && c.col == 3 && [c atEnd]) message:"advanceN: moves n characters"];
+    }
+
+    - (void) testPeekPastTheEndIsEmpty {
+        Cursor c = [Cursor initWithSource:"x"];
+        [self assert:([c peekAt:0] == "x") message:"peekAt:0 is the current character"];
+        [self assert:([c peekAt:1] == "")  message:"peekAt: past the end is the empty string"];
+        [c advance];
+        [self assert:([c peek] == "" && [c atEnd]) message:"peek at the end is the empty string"];
+        Cursor e = [Cursor initWithSource:""];
+        [self assert:([e atEnd] && [e peek] == "") message:"an empty source is at its end"];
+    }
+
+    - (void) testMatchesAt {
+        Cursor c = [Cursor initWithSource:"/* x"];
+        [self assert:[c matchesAt:"/*"]           message:"matches a marker at the cursor"];
+        [self assert:([c matchesAt:"*/"] == false) message:"does not match a different marker"];
+        [self assert:([c matchesAt:"/* x and more"] == false) message:"a marker longer than the rest does not match"];
+        [c advanceN:3];
+        [self assert:[c matchesAt:"x"]            message:"matches from the moved position"];
+    }
+
+    - (void) testIdentifierPredicates {
+        [self assert:(["a" isIdentStart] && ["_" isIdentStart] && ["Z" isIdentStart]) message:"letters and _ start an identifier"];
+        [self assert:(["1" isIdentStart] == false && ["" isIdentStart] == false)      message:"a digit and the empty string do not"];
+        [self assert:(["1" isIdentChar] && ["_" isIdentChar] && ["q" isIdentChar])    message:"letters, digits and _ continue one"];
+        [self assert:(["-" isIdentChar] == false && ["" isIdentChar] == false)        message:"- and the empty string do not"];
+    }
+
+    - (void) testDigitPredicates {
+        [self assert:(["7" isDigitSafe] && ["" isDigitSafe] == false && ["a" isDigitSafe] == false) message:"isDigitSafe"];
+        [self assert:(["f" isHexDigit] && ["F" isHexDigit] && ["9" isHexDigit])  message:"hex digits, either case"];
+        [self assert:(["g" isHexDigit] == false && ["" isHexDigit] == false)     message:"g and the empty string are not hex digits"];
+        [self assert:(["0" isOctalDigit] && ["7" isOctalDigit])                  message:"octal digits"];
+        [self assert:(["8" isOctalDigit] == false && ["" isOctalDigit] == false) message:"8 and the empty string are not octal digits"];
+    }
+
+    - (void) testAsciiSpace {
+        [self assert:([" " isAsciiSpace] && ["\t" isAsciiSpace] && ["\n" isAsciiSpace] && ["\r" isAsciiSpace]) message:"space, tab, newline, CR"];
+        [self assert:(["x" isAsciiSpace] == false && ["" isAsciiSpace] == false) message:"a letter and the empty string are not space"];
+        [self assert:(["  a b \t\n" strippedAsciiSpace] == "a b") message:"strippedAsciiSpace trims both ends only"];
+        [self assert:(["   " strippedAsciiSpace] == "")           message:"all-space strips to empty"];
+        [self assert:(["" strippedAsciiSpace] == "")              message:"empty stays empty"];
+    }
+
+    - (void) testRadix {
+        [self assert:(["0" hexVal] == 0 && ["9" hexVal] == 9 && ["a" hexVal] == 10 && ["F" hexVal] == 15) message:"hexVal of one digit"];
+        [self assert:(["1F" hexToInt] == 31 && ["ff" hexToInt] == 255 && ["0" hexToInt] == 0) message:"hexToInt"];
+        [self assert:(["7FFFFFFFFFFFFFFF" hexToInt] == 9223372036854775807) message:"hexToInt reaches Int's maximum"];
+        [self assert:(["17" octalToInt] == 15 && ["0" octalToInt] == 0 && ["777" octalToInt] == 511) message:"octalToInt"];
+        [self assert:(["1010" binToInt] == 10 && ["0" binToInt] == 0 && ["11111111" binToInt] == 255) message:"binToInt"];
+        [self assert:(["111111111111111111111111111111111111111111111111111111111111111" binToInt] == 9223372036854775807) message:"binToInt reaches Int's maximum (63 ones)"];
+    }
+}

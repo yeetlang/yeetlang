@@ -1,0 +1,1 @@
+ParseError: readonly is for instance properties (readonly Type name; in a class body, set once in init). An immutable local is a const: const name = expr; @ L3:9 [READONLY 'readonly']

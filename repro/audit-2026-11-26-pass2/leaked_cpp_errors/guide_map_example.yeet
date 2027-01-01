@@ -1,0 +1,7 @@
+// Verbatim from app_kit/guide.md:155 — does not compile.
+class Main {
+    + (void) main {
+        Map scores = [Map initWithKeys:@["a", "b"] withValues:@[1, 2]];
+        [[Console stdout] writeLine:$"{scores.count}"];
+    }
+}

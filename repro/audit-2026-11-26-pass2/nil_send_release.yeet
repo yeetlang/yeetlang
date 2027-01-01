@@ -1,0 +1,14 @@
+// yeet:allow-multiclass
+class B { Int x; - (Int) seven { return 7; } - (Int) get { return self.x; } }
+class A { B b; - (void) setup { self.b = [B init]; } }
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        A a = [A init];
+        [o writeLine:$"method on nil that never touches self: {[a.b seven]}"];
+        B? nb = a.b;
+        [o writeLine:$"is null: {nb == null}"];
+        [o writeLine:$"reads field through nil: {[a.b get]}"];
+        [o writeLine:"done"];
+    }
+}

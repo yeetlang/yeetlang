@@ -1,0 +1,17 @@
+class DemoTests : YeetTest {
+    Int shared = 0;
+    - (void) setup { if (self.shared == 99) { throw [Exception initWithMessage:"never"]; } }
+    - (void) testA { self.shared = self.shared + 1; [self assert:(self.shared == 1) message:"A saw a fresh suite"]; }
+    - (void) testB { self.shared = self.shared + 1; [self assertNot:(self.shared != 1)]; }
+    - (void) testThrows { throw [Exception initWithMessage:"boom"]; }
+}
+class SetupFails : YeetTest {
+    - (void) setup { throw [Exception initWithMessage:"no database"]; }
+    - (void) teardown { [[Console stdout] writeLine:"teardown still ran"]; }
+    - (void) testNeverRuns { [[Console stdout] writeLine:"SHOULD NOT PRINT"]; }
+}
+class TeardownFails : YeetTest {
+    - (void) teardown { throw [Exception initWithMessage:"could not delete temp dir"]; }
+    - (void) testPassesButTeardownThrows { [self assert:true]; }
+    - (void) testLater { [self assert:(1 == 2) message:"own failure wins over teardown's"]; }
+}

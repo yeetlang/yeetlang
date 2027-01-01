@@ -1,0 +1,110 @@
+class BytesCoreTests : YeetTest {
+
+    - (void) testMain {
+        ConsoleStream consoleOut = [Console stdout];
+        // Construction
+        Bytes b = [Bytes withLength:8];
+
+        Bytes empty = [Bytes empty];
+
+        Bytes fromStr = [Bytes fromString:"hello"];
+
+        // Write at offset
+        [b setByte:0xAB at:0];
+
+        [b setByte:0xCD at:1];
+
+        [b setInt16:0x1234 at:2];
+
+        [b setInt24:0x567890 at:4];
+
+        // Read back
+        const byte0 = [b byteAt:0];
+
+        const byte1 = [b byteAt:1];
+
+        const word  = [b int16At:2];
+        // 171
+        [consoleOut writeLine:[byte1 toString]];
+        // 205
+        [consoleOut writeLine:[word  toString]];
+        // 4660 (0x1234)
+
+        // length property
+        [consoleOut writeLine:[[b count] toString]];
+        // 8
+        [consoleOut writeLine:[[fromStr count] toString]];
+        // 5
+
+        // toString round-trip
+        const s = [fromStr toString];
+        // hello
+
+        // slice
+        Bytes sl = [fromStr slice:1 length:3];
+        // 3
+
+        // Appends
+        Bytes out = [Bytes empty];
+
+        [out appendByte:0xFF];
+
+        [out appendInt16:0x0102];
+
+        [out appendInt24:0x030405];
+
+        [out appendInt32:0x06070809];
+
+        [out appendString:"hi"];
+
+        [out appendCString:"bye"];
+        // 1+2+3+4+2+4 = 16
+
+        // appendLenenc
+        Bytes lenc = [Bytes empty];
+
+        [lenc appendLenenc:42];
+
+        [lenc appendLenenc:300];
+        // 1 + 3 = 4
+
+        // XOR (auth pattern)
+        Bytes h1 = [Bytes fromString:"ABCD"];
+
+        Bytes h2 = [Bytes fromString:"1234"];
+
+        Bytes xored = [h1 xorWith:h2];
+        // 4
+
+        // cStringAt
+        Bytes cs = [Bytes empty];
+
+        [cs appendCString:"world"];
+
+        const str = [cs cStringAt:0];
+        // world
+
+        // appendBytes:(array of values) — append multiple bytes in one call
+        Bytes arr = [Bytes empty];
+
+        [arr appendBytes:@[72, 105, 10]];
+        [self assert:([arr count] == 3) message:"appendBytes:array length"];
+        [self assert:([arr byteAt:0] == 72) message:"appendBytes:array elem0"];
+        [self assert:([arr byteAt:2] == 10) message:"appendBytes:array elem2"];
+
+        // values are truncated to a single byte (256 -> 0)
+        Bytes tr = [Bytes empty];
+
+        [tr appendBytes:@[256]];
+        [self assert:([tr byteAt:0] == 0) message:"appendBytes:array truncation"];
+
+        // appendBytes:(Bytes) overload must still concatenate buffers
+        Bytes ca = [Bytes fromString:"foo"];
+
+        Bytes cb = [Bytes fromString:"bar"];
+
+        [ca appendBytes:cb];
+        [self assert:([ca count] == 6) message:"appendBytes:Bytes concat"];
+    }
+}
+

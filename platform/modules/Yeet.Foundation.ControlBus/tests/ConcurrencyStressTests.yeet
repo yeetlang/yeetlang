@@ -1,0 +1,115 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.OS: OS;
+
+
+// ── ConcurrencyStressTests ────────────────────────────────────────────────────
+// Pushes the ControlBus past the single happy-path delivery the other suites use:
+//   • VOLUME : one async subscriber, 500 messages published as fast as possible,
+//              all 500 must arrive (no drops under load).
+//   • FAN-OUT: three async subscribers, 100 messages, each must receive all 100.
+//   • ORDER  : one async subscriber, distinct payloads, must arrive in publish
+//              order (the per-subscription serial queue is FIFO).
+//   • DEACTIVATE: deactivate() closes the serial queue — delivery stops, and a
+//              second deactivate() is a harmless no-op.
+//
+// Delivery for a given subscriber is serialised on its own serial queue on the shared
+// worker pool. The VOLUME case counts through a SERIALIZED helper class (StressCounter)
+// whose void `bump` the subscribeAsync closure calls — a cross-lane send that QUEUES to
+// StressCounter's home (main) lane; the test drains the main lane before reading `count`
+// (a non-void read, legal only on the home lane — SERIALIZED-OBJECTS-design §3.2/§3.3).
+// This keeps the B2 regression pin — a helper class's method reached from the async body,
+// whose methods must not get "dropped in the full-suite build" — now in its strict-lanes-
+// correct serialized form (Step D). The other cases count with a MutableString (also
+// serialized, C.6; its length is the delivered count, read after the pump). Neither uses an
+// Array: an Array captured in a closure is a copy, so appends inside it are invisible
+// outside (docs/BEHAVIORAL_NOTES.md).
+
+// Serialized helper class called (void `bump`) from a subscribeAsync: closure body — the B2
+// regression pin, now cross-lane-safe: bumps queue to its home lane, count is read after the pump.
+class StressCounter {
+    Int n = 0;
+    - (void) bump { self.n = self.n + 1; }
+    - (Int) count { return self.n; }
+}
+
+class ConcurrencyStressTests : YeetTest {
+
+
+    - (void) testHighVolumeDelivery {
+        StressCounter tally = [StressCounter init];
+        Subscription rTally = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<tally> do:{
+            if (msg.key == "stress.vol") { [tally bump]; }
+        }];
+        [OS sleepMs:30];
+        repeat 500 as i {
+            [ControlBus publish:"stress.vol" payload:"x"];
+        }
+        // tally is a serialized StressCounter: each [tally bump] on the pool is a call into tally's
+        // home (main) lane that the body waits for — main pumps while the 500 arrive.
+        [ControlBus pumpMainLaneMs:600];
+        Int delivered = [tally count];
+        [self assert:(delivered == 500) message:"all 500 rapidly-published messages were delivered"];
+    }
+
+    - (void) testFanOutToManySubscribers {
+        MutableString a = [MutableString init];
+        MutableString b = [MutableString init];
+        MutableString d = [MutableString init];
+        Subscription rA = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<a> do:{ if (msg.key == "stress.fan") { [a append:"x"]; } }];
+        Subscription rB = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<b> do:{ if (msg.key == "stress.fan") { [b append:"x"]; } }];
+        Subscription rD = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<d> do:{ if (msg.key == "stress.fan") { [d append:"x"]; } }];
+        [OS sleepMs:30];
+        repeat 100 as i {
+            [ControlBus publish:"stress.fan" payload:"y"];
+        }
+        // a/b/d are serialized MutableStrings (C.6): each background append is a call into the
+        // main lane, waited for — main pumps while the 3 × 100 arrive, then reads on its own lane.
+        [ControlBus pumpMainLaneMs:600];
+        [self assert:([[a toString] length] == 100) message:"subscriber A received every message"];
+        [self assert:([[b toString] length] == 100) message:"subscriber B received every message"];
+        [self assert:([[d toString] length] == 100) message:"subscriber C received every message"];
+    }
+
+    // A single subscription's serial queue drains strictly in publish order, even
+    // though it runs on the shared pool. Distinct payloads concatenated in arrival
+    // order must spell the publish order back out.
+    - (void) testOrderingPreserved {
+        MutableString seq = [MutableString init];
+        Subscription rSeq = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<seq> do:{
+            if (msg.key == "stress.order") { [seq append:msg.payload]; }
+        }];
+        [OS sleepMs:30];
+        [ControlBus publish:"stress.order" payload:"a"];
+        [ControlBus publish:"stress.order" payload:"b"];
+        [ControlBus publish:"stress.order" payload:"c"];
+        [ControlBus publish:"stress.order" payload:"d"];
+        [ControlBus publish:"stress.order" payload:"e"];
+        [ControlBus pumpMainLaneMs:400];            // main pumps: each cross-lane append is waited for by the body (D18)
+        [self assert:(([seq toString]) == "abcde") message:"serial queue delivers in FIFO publish order"];
+    }
+
+    // deactivate() closes the subscription's serial queue and drops it from the bus.
+    // Delivery stops; a second deactivate() is a harmless no-op. (subscriberCount
+    // reflects only the synchronous registry, so background liveness is observed
+    // through delivery, not the count.)
+    - (void) testDeactivateStopsBackgroundDelivery {
+        MutableString got = [MutableString init];
+        Subscription rGot = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<got> do:{
+            if (msg.key == "stress.deact") { [got append:"x"]; }
+        }];
+        [OS sleepMs:30];
+        [ControlBus publish:"stress.deact" payload:"x"];
+        [OS sleepMs:250];
+        [ControlBus drainMainLane];   // apply the queued append on the main lane (C.6)
+        Int afterFirst = [[got toString] length];
+        [self assert:(afterFirst == 1) message:"background subscriber received the first publish"];
+        [rGot deactivate];
+        [ControlBus publish:"stress.deact" payload:"x"];
+        [ControlBus publish:"stress.deact" payload:"x"];
+        [OS sleepMs:250];
+        [ControlBus drainMainLane];   // nothing new should have been delivered after deactivate
+        [self assert:(([[got toString] length]) == 1) message:"no delivery after deactivate closes the serial queue"];
+        [rGot deactivate];
+        [self assert:(([[got toString] length]) == 1) message:"second deactivate is a harmless no-op"];
+    }
+}

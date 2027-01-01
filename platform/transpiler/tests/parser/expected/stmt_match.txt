@@ -1,0 +1,41 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='M' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          body:
+            MatchStatement @L3:9
+              subject: NameExpr name='shape' @L3:15
+              arms:
+                MatchArm @L4:13
+                  patterns:
+                    EnumPattern type_name=None case_name='circle' binding='r' @L4:13
+                  body:
+                    ReturnStatement @L4:26
+                      value: IntLiteral value=1 @L4:33
+                MatchArm @L5:13
+                  patterns:
+                    EnumPattern type_name='Shape' case_name='rectangle' binding='box' @L5:13
+                  body:
+                    ReturnStatement @L5:36
+                      value: IntLiteral value=2 @L5:43
+                MatchArm @L6:13
+                  patterns:
+                    LiteralPattern @L6:13
+                      value: IntLiteral value=0 @L6:13
+                    LiteralPattern @L6:13
+                      value: IntLiteral value=1 @L6:17
+                    LiteralPattern @L6:13
+                      value: IntLiteral value=2 @L6:21
+                  body:
+                    ReturnStatement @L6:26
+                      value: IntLiteral value=3 @L6:33
+                MatchArm @L7:13
+                  patterns:
+                    WildcardPattern @L7:13
+                  body:
+                    ReturnStatement @L7:18
+                      value: IntLiteral value=4 @L7:25
+            ReturnStatement @L9:9
+              value: IntLiteral value=0 @L9:16

@@ -1,0 +1,162 @@
+// yeet CLI — Fetcher
+//
+// Materialises a managed (git) wad into a directory and computes its identity.
+// Managed deps are git-only by design; local wads are hand-placed by the
+// developer under vendor/local and never pass through here.
+//
+// SECURITY (ADV-#1 / §6 Critical): every external command is run through the
+// argv form of `Process` — never a shell string — so a dependency's `source`
+// or `ref` (read verbatim from a transitive wad's yeet.json) can never inject
+// shell. git itself is additionally run with `protocol.allow=never` plus an
+// explicit https/ssh/file allow-list, and every clone/fetch URL is screened by
+// `safeGitUrl:` first (blocks git helper transports — anything with `::`, e.g.
+// `ext::sh -c …` — `-`-prefixed option URLs, and any scheme other than
+// https/ssh/file; plain local paths are allowed for local-repo deps). The `--`
+// separator stops a crafted URL or ref from being read as a git option.
+//
+// The content hash is computed in-stdlib (Hash::sha256) over a sorted listing
+// of src/ and extern/ so it is deterministic; the listing comes from `find`
+// run with argv, and is sorted in-process (byte-wise, == `LC_ALL=C sort`).
+import Yeet.Foundation.Crypto: Hash;
+import Yeet.Foundation.OS: File, Process, ProcessResult;
+
+class Fetcher {
+    // Accept the transports a dependency legitimately uses: https://, ssh (ssh://
+    // or the scp-like `user@host:path`), file:// and plain local filesystem paths
+    // (a local repo clone — used for local-repo deps and the test fixtures).
+    // Refused: an option-looking `-…` URL, a git helper transport (anything with
+    // `::`, e.g. `ext::sh -c …` / `fd::`, which can run a command), and any other
+    // explicit scheme (git://, http://). git's own protocol.allow config (below)
+    // is the second line of defence — only the transports we name are enabled.
+    + (Bool) safeGitUrl:(String)url {
+        if ([url length] == 0) { return false; }
+        if ([url startsWith:"-"]) { return false; }          // no option injection
+        if ([url contains:"::"]) { return false; }           // no helper transport (ext::, fd::)
+        if ([url startsWith:"https://"]) { return true; }
+        if ([url startsWith:"ssh://"]) { return true; }
+        if ([url startsWith:"file://"]) { return true; }     // local repo over the file transport
+        if ([url contains:"://"]) { return false; }          // any other explicit scheme (git://, http://)
+        // Local filesystem paths — local-repo deps and the test fixtures clone these.
+        if ([url startsWith:"/"]) { return true; }           // absolute path
+        if ([url startsWith:"./"]) { return true; }          // relative path
+        if ([url startsWith:"../"]) { return true; }
+        // scp-like  user@host:path  — the segment before the first ':' has no '/'
+        if ([url contains:":"]) {
+            Int colon = [url indexOf:":"];
+            String head = [url substringFrom:0 to:colon];
+            if (![head contains:"/"]) { return true; }
+        }
+        return false;
+    }
+
+    // git with transport locked down: no protocol is allowed except the ones we
+    // name (https, ssh, file). Returns the argv prefix; append the subcommand and
+    // its arguments.
+    + (Array) gitArgv {
+        return @["git",
+                 "-c", "protocol.allow=never",
+                 "-c", "protocol.https.allow=always",
+                 "-c", "protocol.ssh.allow=always",
+                 "-c", "protocol.file.allow=always"];
+    }
+
+    // git clone <url> <dir>, then optionally checkout <ref>. 0 = success.
+    + (Int) clone:(String)url ref:(String)ref into:(String)dir {
+        if (![Fetcher safeGitUrl:url]) {
+            [[Console stderr] writeLine:("  Error: refusing unsafe dependency URL: " ++ url)];
+            return 1;
+        }
+        Array argv = [Fetcher gitArgv];
+        [argv appendAll:@["clone", "--quiet", "--", url, dir]];
+        ProcessResult r = [Process run:argv];
+        if ([r exitCode] != 0) { return [r exitCode]; }
+        if ([ref length] > 0) {
+            return [Fetcher checkout:dir ref:ref];
+        }
+        return 0;
+    }
+
+    // Check out a ref in an already-cloned repository. 0 = success.
+    + (Int) checkout:(String)dir ref:(String)ref {
+        if ([ref startsWith:"-"]) {
+            [[Console stderr] writeLine:("  Error: refusing unsafe git ref: " ++ ref)];
+            return 1;
+        }
+        // `<ref> --`: force ref to be read as a commit-ish with an empty pathspec.
+        ProcessResult r = [Process run:@["git", "-C", dir, "checkout", "--quiet", ref, "--"]];
+        return [r exitCode];
+    }
+
+    // The repository's tags, one per line (its published versions are the ones
+    // shaped vX.Y.Z; Version versionsOfTags: picks them out). "" on failure.
+    + (String) tags:(String)dir {
+        ProcessResult r = [Process run:@["git", "-C", dir, "tag", "--list"]];
+        if ([r exitCode] != 0) { return ""; }
+        return [r stdoutText];
+    }
+
+    // Resolved 40-char commit SHA at HEAD, or "" on failure.
+    + (String) resolveCommit:(String)dir {
+        ProcessResult r = [Process run:@["git", "-C", dir, "rev-parse", "HEAD"]];
+        if ([r exitCode] != 0) { return ""; }
+        String out = [r stdoutText];
+        return [out trimmed];
+    }
+
+    // Deterministic content hash of the wad's src/ and extern/ trees — its Yeet
+    // sources and its native modules — AND its yeet.json. Audit C14: the manifest
+    // was outside the hash, so a tampered yeet.json (a transitive dependency added
+    // to wad.dependencies, a changed namespace or build fact) passed the lock's
+    // integrity check untouched. Each file's path, relative to the wad, and sha256.
+    // NOTE: adding yeet.json changes every wad's hash; a yeet.lock written before
+    // this change reports a mismatch on its first `yeet install` and needs one
+    // `yeet update`/re-lock (there is no silent upgrade of an integrity value).
+    + (String) contentHash:(String)wadDir {
+        return [Fetcher hashTree:wadDir dirs:"src extern yeet.json"];
+    }
+
+    // The platform-module content hash: its native code (extern/) and its tests
+    // (tests/), the directories that define a module's identity in the platform
+    // (a platform module has no src/; platform modules design v0.1 §3.5). Same
+    // deterministic scheme as contentHash — a sorted path:sha256 listing, hashed.
+    + (String) contentHashPlatform:(String)modDir {
+        return [Fetcher hashTree:modDir dirs:"extern tests"];
+    }
+
+    // Deterministic content hash of the named top-level entries of `dir`.
+    // `dirs` is a space-separated list of top-level names ("src extern yeet.json");
+    // an entry may be a directory (walked) or a single file (find lists it as
+    // itself); one that doesn't exist contributes nothing (find skips it, writing
+    // to its own captured stderr). Each file contributes its wad-relative path
+    // and the sha256 of its bytes, in sorted order. Sorting is done in-process
+    // over the raw `find` output, which is byte-wise lexicographic — identical
+    // to the previous `LC_ALL=C sort`, so hashes are unchanged.
+    + (String) hashTree:(String)dir dirs:(String)dirs {
+        Array argv = @["find"];
+        [argv appendAll:[dirs split:" "]];
+        [argv appendAll:@["-type", "f"]];
+        ProcessResult r = [Process run:argv directory:dir];
+        String out = [r stdoutText];
+        Array raw = [out split:"\n"];
+        Array sorted = [raw sorted];
+        String acc = "";
+        [sorted forEach:@(String)rel with:<dir, acc> do:{
+            String r2 = [rel trimmed];
+            if ([r2 length] > 0) {
+                String full = (dir ++ ("/" ++ r2));
+                String fh = [Hash sha256:[File readAll:full]];
+                acc = (acc ++ (r2 ++ (":" ++ (fh ++ "\n"))));
+            }
+        }];
+        return [Hash sha256:acc];
+    }
+
+    // ── Filesystem helpers (argv Process; no shell, no recursive remove in stdlib) ──
+    + (void) mkdirParents:(String)dir { [Process run:@["mkdir", "-p", "--", dir]]; }
+    + (void) removeTree:(String)dir   { [Process run:@["rm", "-rf", "--", dir]]; }
+    + (void) stripGit:(String)dir     { [Process run:@["rm", "-rf", "--", (dir ++ "/.git")]]; }
+    + (Int)  move:(String)src to:(String)dst {
+        ProcessResult r = [Process run:@["mv", "--", src, dst]];
+        return [r exitCode];
+    }
+}

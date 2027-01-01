@@ -1,0 +1,620 @@
+%YAML 1.2
+---
+# Yeet Language Syntax Definition
+# Compatible with Sublime Text 3.x and 4.x
+# Language version: 0.100.4
+name: Yeet
+file_extensions:
+  - yeet
+  - yeeti
+scope: source.yeet
+version: 2
+
+variables:
+  identifier: '[A-Za-z_][A-Za-z0-9_]*'
+  type_name: '[A-Z][A-Za-z0-9_]*'
+  keyword_message_selector: '[a-z][A-Za-z0-9_]*:'
+
+contexts:
+  main:
+    - include: comments
+    - include: import-statement
+    - include: class-definition
+    - include: protocol-definition
+    - include: enum-definition
+    - include: keywords
+    - include: control-flow
+    - include: method-definition
+    - include: message-send
+    - include: literals
+    - include: operators
+    - include: punctuation
+    - include: types
+    - include: identifiers
+
+  # ── Comments ─────────────────────────────────────────────
+
+  comments:
+    - match: //
+      scope: punctuation.definition.comment.yeet
+      push: line-comment
+    - match: /\*
+      scope: punctuation.definition.comment.begin.yeet
+      push: block-comment
+
+  line-comment:
+    - meta_scope: comment.line.double-slash.yeet
+    - match: $
+      pop: true
+
+  block-comment:
+    - meta_scope: comment.block.yeet
+    - match: \*/
+      scope: punctuation.definition.comment.end.yeet
+      pop: true
+    - match: /\*
+      push: block-comment   # nested block comments
+
+  # ── Import ────────────────────────────────────────────────
+  # `import Yeet.Graphics.UI: Window, Button as B;` — dotted namespace, `:`, names
+  #   (a long list may wrap onto following lines; the statement ends at `;`)
+  # `import Alice.Strings: String+Truncation;` — a category of that namespace's
+  #   extensions on the type
+  # (`include` left the language in imports v0.14)
+
+  import-statement:
+    - match: \bimport\b
+      scope: keyword.control.import.yeet
+      push:
+        - match: '[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*'
+          scope: entity.name.namespace.yeet
+          set:
+            - match: ':'
+              scope: punctuation.separator.yeet
+              set:
+                - match: \bas\b
+                  scope: keyword.operator.yeet
+                - match: '{{type_name}}'
+                  scope: support.class.yeet
+                - match: '\+'
+                  scope: keyword.operator.extension.yeet
+                - match: ','
+                  scope: punctuation.separator.yeet
+                - match: ;
+                  scope: punctuation.terminator.yeet
+                  pop: true
+            - match: ;
+              scope: punctuation.terminator.yeet
+              pop: true
+            - match: $
+              pop: true
+        - match: ;
+          scope: punctuation.terminator.yeet
+          pop: true
+        - match: $
+          pop: true
+
+  # ── Class / Protocol / Enum Definitions ──────────────────
+
+  class-definition:
+    - match: \bclass\b
+      scope: storage.type.class.yeet
+      push: class-head
+
+  class-head:
+    - match: '({{type_name}})'
+      captures:
+        1: entity.name.class.yeet
+      set: class-inheritance
+    - match: (?=\S)
+      pop: true
+
+  class-inheritance:
+    # : ParentClass
+    - match: ':'
+      scope: punctuation.separator.inheritance.yeet
+      push:
+        - match: '({{type_name}})'
+          captures:
+            1: entity.other.inherited-class.yeet
+          pop: true
+    # <Protocol, Protocol>
+    - match: '<'
+      scope: punctuation.definition.generic.begin.yeet
+      push: protocol-conformance-list
+    # opening brace
+    - match: '{'
+      scope: punctuation.section.block.begin.yeet
+      set: class-body
+    - match: (?=\S)
+      pop: true
+
+  protocol-conformance-list:
+    - match: '({{type_name}})'
+      scope: entity.other.protocol-conformance.yeet
+    - match: ','
+      scope: punctuation.separator.yeet
+    - match: '>'
+      scope: punctuation.definition.generic.end.yeet
+      pop: true
+
+  class-body:
+    - meta_scope: meta.class.body.yeet
+    - match: '}'
+      scope: punctuation.section.block.end.yeet
+      pop: true
+    - include: comments
+    - include: visibility-block
+    - include: ownership-block
+    - include: computed-property
+    - include: property-declaration
+    - include: method-definition
+    - include: class-method-definition
+    - include: main
+
+  protocol-definition:
+    - match: \bprotocol\b
+      scope: storage.type.protocol.yeet
+      push:
+        - match: '({{type_name}})'
+          captures:
+            1: entity.name.protocol.yeet
+        - match: '{'
+          scope: punctuation.section.block.begin.yeet
+          set: protocol-body
+        - match: (?=\S)
+          pop: true
+
+  protocol-body:
+    - meta_scope: meta.protocol.body.yeet
+    - match: '}'
+      scope: punctuation.section.block.end.yeet
+      pop: true
+    - include: comments
+    - include: method-signature-stub
+
+  method-signature-stub:
+    # protocol method signatures (no body)
+    - match: '[-+]'
+      scope: storage.modifier.method-prefix.yeet
+      push:
+        - include: return-type-annotation
+        - include: method-selector-parts
+        - match: $
+          pop: true
+
+  enum-definition:
+    - match: \benum\b
+      scope: storage.type.enum.yeet
+      push:
+        - match: '({{type_name}})'
+          captures:
+            1: entity.name.enum.yeet
+        - match: '{'
+          scope: punctuation.section.block.begin.yeet
+          set: enum-body
+        - match: (?=\S)
+          pop: true
+
+  enum-body:
+    - meta_scope: meta.enum.body.yeet
+    - match: '}'
+      scope: punctuation.section.block.end.yeet
+      pop: true
+    - include: comments
+    - include: method-definition
+    - include: class-method-definition
+    # enum case with associated values
+    - match: '([a-z][A-Za-z0-9_]*)(\s*)(:)'
+      captures:
+        1: variable.other.enummember.yeet
+        3: punctuation.separator.yeet
+      push: enum-associated-values
+    # simple enum case
+    - match: '([a-z][A-Za-z0-9_]*)'
+      scope: variable.other.enummember.yeet
+
+  enum-associated-values:
+    - match: '{'
+      scope: punctuation.section.block.begin.yeet
+      set: enum-assoc-block
+    - match: (?=\S)
+      pop: true
+
+  enum-assoc-block:
+    - match: '}'
+      scope: punctuation.section.block.end.yeet
+      pop: true
+    - include: property-declaration
+    - include: comments
+
+  # ── Visibility / Ownership blocks ────────────────────────
+
+  visibility-block:
+    - match: \b(private|protected)\b
+      scope: storage.modifier.yeet
+      push:
+        - match: '{'
+          scope: punctuation.section.block.begin.yeet
+          set: visibility-block-body
+        - match: (?=\S)
+          pop: true
+
+  visibility-block-body:
+    - match: '}'
+      scope: punctuation.section.block.end.yeet
+      pop: true
+    - include: comments
+    - include: property-declaration
+    - include: method-definition
+    - include: class-method-definition
+    - include: main
+
+  ownership-block:
+    - match: \b(weak|strong)\b
+      scope: storage.modifier.ownership.yeet
+      push:
+        - match: '{'
+          scope: punctuation.section.block.begin.yeet
+          set: ownership-block-body
+        - match: (?=\S)
+          pop: true
+
+  ownership-block-body:
+    - match: '}'
+      scope: punctuation.section.block.end.yeet
+      pop: true
+    - include: comments
+    - include: property-declaration
+    - include: main
+
+  # ── Property Declarations ─────────────────────────────────
+
+  property-declaration:
+    - match: \b(?:const|readonly)\b
+      scope: storage.modifier.const.yeet
+      push: typed-declaration
+    - match: '({{type_name}})(\?)?\s+({{identifier}})\s*;'
+      captures:
+        1: storage.type.yeet
+        2: keyword.operator.nullable.yeet
+        3: variable.other.property.yeet
+        4: punctuation.terminator.yeet
+
+  typed-declaration:
+    - match: '({{type_name}})(\?)?\s+({{identifier}})'
+      captures:
+        1: storage.type.yeet
+        2: keyword.operator.nullable.yeet
+        3: variable.other.property.yeet
+      pop: true
+    - match: (?=;|\{|=)
+      pop: true
+
+  computed-property:
+    - match: \bcomputed\b
+      scope: storage.modifier.yeet
+      push:
+        - match: '({{type_name}})\s+({{identifier}})'
+          captures:
+            1: storage.type.yeet
+            2: entity.name.property.yeet
+        - match: '{'
+          scope: punctuation.section.block.begin.yeet
+          set: computed-body
+        - match: (?=\S)
+          pop: true
+
+  computed-body:
+    - match: '}'
+      scope: punctuation.section.block.end.yeet
+      pop: true
+    - match: \b(get|set)\b
+      scope: keyword.other.yeet
+    - include: main
+
+  # ── Method Definitions ────────────────────────────────────
+
+  method-definition:
+    - match: '^\s*(-)\s*'
+      captures:
+        1: storage.modifier.method-prefix.yeet
+      push: method-head
+
+  class-method-definition:
+    - match: '^\s*(\+)\s*'
+      captures:
+        1: storage.modifier.method-prefix.yeet
+      push: method-head
+
+  method-head:
+    - include: return-type-annotation
+    - include: method-selector-parts
+    - match: '{'
+      scope: punctuation.section.block.begin.yeet
+      set: method-body
+    - match: $
+      pop: true
+
+  return-type-annotation:
+    - match: '\(({{type_name}})(\?)?\)'
+      captures:
+        1: storage.type.return-type.yeet
+        2: keyword.operator.nullable.yeet
+
+  method-selector-parts:
+    # selector keyword with typed param:  selectorWord:(Type)paramName
+    - match: '({{identifier}})(:)\s*\(({{type_name}})(\?)?\)\s*({{identifier}})'
+      captures:
+        1: entity.name.function.selector.yeet
+        2: punctuation.separator.yeet
+        3: storage.type.yeet
+        4: keyword.operator.nullable.yeet
+        5: variable.parameter.yeet
+    # bodiless stub selector (colon, no typed param):  - setText:  or  - set:to:
+    - match: '({{identifier}})(:)'
+      captures:
+        1: entity.name.function.selector.yeet
+        2: punctuation.separator.yeet
+    # bare selector (no-param method name): - init  or  - doSomething
+    # also matches bodiless .yeeti stub decls ending in ';'  (- flush;)
+    - match: '({{identifier}})(?!\s*:)(?=\s*[{;]|$)'
+      captures:
+        1: entity.name.function.yeet
+
+  method-body:
+    - meta_scope: meta.function.body.yeet
+    - match: '}'
+      scope: punctuation.section.block.end.yeet
+      pop: true
+    - include: main
+
+  # ── Keywords ─────────────────────────────────────────────
+
+  keywords:
+    - match: \b(return|self|super|null|true|false)\b
+      scope: keyword.other.yeet
+    - match: \b(const|readonly)\b
+      scope: storage.modifier.yeet
+    - match: \b(class|protocol|enum|extend|import)\b
+      scope: storage.type.yeet
+    - match: \b(private|protected|computed|weak|strong)\b
+      scope: storage.modifier.yeet
+
+  control-flow:
+    - match: \b(if|else)\b
+      scope: keyword.control.conditional.yeet
+    - match: \b(match)\b
+      scope: keyword.control.match.yeet
+    - match: \b(guard)\b
+      scope: keyword.control.guard.yeet
+    - match: \b(try|catch|finally|throw)\b
+      scope: keyword.control.exception.yeet
+    - match: \b(repeat|until|break|continue)\b
+      scope: keyword.control.loop.yeet
+    - match: \b(as)\b
+      scope: keyword.control.as.yeet
+    - match: \b(max|exhausted)\b
+      scope: keyword.control.yeet
+    - match: \b(and|or)\b
+      scope: keyword.operator.logical.yeet
+    - match: \b(return)\b
+      scope: keyword.control.return.yeet
+
+  # ── Message Sends  [ ... ] ───────────────────────────────
+
+  message-send:
+    - match: '\['
+      scope: punctuation.section.brackets.begin.yeet
+      push: message-send-body
+
+  message-send-body:
+    - match: '\]'
+      scope: punctuation.section.brackets.end.yeet
+      pop: true
+    # Closure body brace — must be tracked so its matching } doesn't
+    # accidentally pop the enclosing message-send-body via punctuation
+    - match: '{'
+      scope: punctuation.section.block.begin.yeet
+      push: closure-block
+    - include: comments
+    - include: message-send          # nested
+    - include: closure-element-binding
+    # Capture list: only match `with:<` as a unit so bare `<` comparison
+    # operators inside closure bodies never trigger the capture-list context.
+    - match: '(with)(:)(<)'
+      captures:
+        1: variable.function.reference.yeet
+        2: punctuation.separator.yeet
+        3: punctuation.definition.capture-list.begin.yeet
+      push: capture-list-body
+    # class message: [ClassName selector...]  first token is a type
+    - match: '(?<=\[)({{type_name}})'
+      scope: support.class.reference.yeet
+    # keyword selector parts inside a message send
+    - match: '({{keyword_message_selector}})'
+      scope: variable.function.reference.yeet
+    # unary selector (no colon) — must directly follow the receiver, not sit
+    # after a `keyword:` (a space-separated argument is NOT a selector).
+    - match: '(?<=[^:]\s)({{identifier}})(?=\])'
+      scope: variable.function.reference.yeet
+    - include: literals
+    - include: operators
+    - include: types
+    - include: identifiers
+    - include: punctuation
+
+  # Closure body pushed from inside a message send — re-enters main
+  # so that nested message sends, control flow, etc. all work normally.
+  closure-block:
+    - meta_scope: meta.closure.body.yeet
+    - match: '}'
+      scope: punctuation.section.block.end.yeet
+      pop: true
+    - include: main
+
+  # ── Closure element binding  @(Type)name ─────────────────
+
+  closure-element-binding:
+    - match: '@'
+      scope: keyword.operator.closure-binding.yeet
+      push:
+        - match: '\(({{type_name}})(\?)?\)'
+          captures:
+            1: storage.type.yeet
+            2: keyword.operator.nullable.yeet
+        - match: '({{identifier}})'
+          scope: variable.parameter.yeet
+          pop: true
+        - match: (?=\S)
+          pop: true
+
+  # ── Capture list body  var, var> ────────────────────────
+  # Entered only via the `with:<` pattern in message-send-body.
+
+  capture-list-body:
+    - match: '>'
+      scope: punctuation.definition.capture-list.end.yeet
+      pop: true
+    - match: '({{identifier}})'
+      scope: variable.other.captured.yeet
+    - match: ','
+      scope: punctuation.separator.yeet
+
+  # ── Literals ─────────────────────────────────────────────
+
+  literals:
+    - include: string-literal
+    - include: number-literal
+    - match: \b(true|false)\b
+      scope: constant.language.boolean.yeet
+    - match: \bnull\b
+      scope: constant.language.null.yeet
+
+  string-literal:
+    - match: '"'
+      scope: punctuation.definition.string.begin.yeet
+      push: string-body
+
+  string-body:
+    - meta_scope: string.quoted.double.yeet
+    - match: '"'
+      scope: punctuation.definition.string.end.yeet
+      pop: true
+    - match: '%%'
+      scope: constant.character.escape.percent.yeet
+    - match: '%'
+      scope: constant.other.placeholder.yeet
+    - match: '\\(?:["\\/bfnrt]|u[0-9A-Fa-f]{4})'
+      scope: constant.character.escape.yeet
+    - match: '\\.'
+      scope: invalid.illegal.escape.yeet
+
+  number-literal:
+    - match: '\b\d+\.\d+\b'
+      scope: constant.numeric.float.yeet
+    - match: '\b\d+\b'
+      scope: constant.numeric.integer.yeet
+
+  # ── Operators ────────────────────────────────────────────
+
+  operators:
+    - match: '\?\?'
+      scope: keyword.operator.null-coalescing.yeet
+    - match: '\?\.'
+      scope: keyword.operator.null-propagation.yeet
+    - match: '!='
+      scope: keyword.operator.comparison.yeet
+    - match: '>='
+      scope: keyword.operator.comparison.yeet
+    - match: '<='
+      scope: keyword.operator.comparison.yeet
+    - match: '=='
+      scope: keyword.operator.comparison.yeet
+    - match: '[><]'
+      scope: keyword.operator.comparison.yeet
+    - match: '->'
+      scope: keyword.operator.arrow.yeet
+    - match: '\+\+'
+      scope: keyword.operator.concatenation.yeet
+    - match: '='
+      scope: keyword.operator.assignment.yeet
+    - match: '[+\-*/]'
+      scope: keyword.operator.arithmetic.yeet
+    - match: '\?'
+      scope: keyword.operator.nullable.yeet
+
+  # ── Built-in and Stdlib Types ────────────────────────────
+
+  types:
+    # Core built-in types: the prelude, the 30 names Yeet.Core exports (no import)
+    - match: '\b(Int|Float|String|Bool|Array|Map|Set|Entry|Bytes|Math|Console|ConsoleStream|ConsoleInputStream|Stream|MutableString|StringBuilder|Match|MatchResult|Payload|TypeRef|Equatable|YTObject|Exception|FileNotFoundException|FilesystemException|GuardException|HandleClosedException|IndexOutOfBoundsException|NullReferenceException|ParseException)\b'
+      scope: support.class.builtin.yeet
+    # IO
+    - match: '\b(File|OS|Path|Args)\b'
+      scope: support.class.stdlib.yeet
+    # Stream
+    - match: '\b(FileStream|BufferStream|NullStream)\b'
+      scope: support.class.stdlib.yeet
+    # Data
+    - match: '\b(DataTree|JSON|XML)\b'
+      scope: support.class.stdlib.yeet
+    # Time / Crypto
+    - match: '\b(Date|Duration|Hash|Base64)\b'
+      scope: support.class.stdlib.yeet
+    # Network / Socket
+    - match: '\b(HTTP|HTTPResponse|StreamHandler|NetworkException|Socket)\b'
+      scope: support.class.stdlib.yeet
+    # Concurrency
+    - match: '\b(ControlBus|PacketHandler|BackgroundTimer|TimerHandler)\b'
+      scope: support.class.stdlib.yeet
+    # Database
+    - match: '\b(DB|DBRow|MySQLDB|MySQLRow)\b'
+      scope: support.class.stdlib.yeet
+    # UI — window / chrome
+    - match: '\b(Window|MenuBar|StatusBar)\b'
+      scope: support.class.stdlib.yeet
+    # UI — widgets
+    - match: '\b(Label|Button|TextInput|Checkbox|Toggle|Slider|Dropdown|SelectList|NumberInput|Image)\b'
+      scope: support.class.stdlib.yeet
+    # UI — containers
+    - match: '\b(VerticalList|HorizontalList|Splitter|ScrollView|TabView|ZStack)\b'
+      scope: support.class.stdlib.yeet
+    # UI — base / theme
+    - match: '\b(UIElement|UIControl|UIContainerBase|ThemeRegistry|ComponentStyle)\b'
+      scope: support.class.stdlib.yeet
+    # User-defined PascalCase types
+    - match: '\b{{type_name}}\b'
+      scope: support.class.reference.yeet
+
+  # ── Punctuation ──────────────────────────────────────────
+
+  punctuation:
+    - match: ';'
+      scope: punctuation.terminator.yeet
+    - match: ','
+      scope: punctuation.separator.yeet
+    - match: '\.'
+      scope: punctuation.accessor.yeet
+    - match: ':'
+      scope: punctuation.separator.yeet
+    - match: '{'
+      scope: punctuation.section.block.begin.yeet
+    - match: '}'
+      scope: punctuation.section.block.end.yeet
+    - match: '\('
+      scope: punctuation.section.parens.begin.yeet
+    - match: '\)'
+      scope: punctuation.section.parens.end.yeet
+
+  # ── Identifiers ──────────────────────────────────────────
+
+  identifiers:
+    - match: '\bself\b'
+      scope: variable.language.self.yeet
+    - match: '\bsuper\b'
+      scope: variable.language.super.yeet
+    - match: '\b(forEach|map|filter|find|any|all|sortedBy|reduce|do|with|append|appendAll|remove|removeAll|contains|includes|first|last|keys|values|entries|count)\b'
+      scope: support.function.collection.yeet
+    - match: '\b{{identifier}}\b'
+      scope: variable.other.yeet

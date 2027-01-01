@@ -1,0 +1,18 @@
+// yeet:allow-multiclass
+// Scorecard fixture — strings.copy_8. One iteration passes a 8-byte String by value to a
+// method that stores it: the per-copy cost of a String of this size (ONEVALUE phase 0, group c).
+// Checksum: "loop <8 * N>". @N@ is substituted.
+class Holder {
+    String held = "";
+    - (void) keep:(String)s { self.held = s; }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        String s = ["x" repeat:8];
+        Holder h = [Holder init];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { [h keep:s]; total = total + [h.held length]; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

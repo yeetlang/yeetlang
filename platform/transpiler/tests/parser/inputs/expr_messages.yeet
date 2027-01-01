@@ -1,0 +1,11 @@
+class Msg {
+    - (Int) f {
+        [Console printLine:"hi"];
+        Int a = [obj value];
+        String c = ["pattern" formatWith:items];
+        Int d = [Int: 42];
+        Int e = [[obj inner] outer];
+        Int g = [dict getKey:"k" orDefault:0];
+        return a;
+    }
+}

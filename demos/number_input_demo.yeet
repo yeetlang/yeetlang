@@ -1,0 +1,101 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Divider, Label, NumberInput, Spacer, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"NumberInput Demo — Yeet v0.46" width:500 height:460];
+        [win setMinSize:400 height:360];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:28];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"NumberInput"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        [root addChild:[Spacer fixed:8]];
+        Label sub = [Label initWithText:"Scroll wheel, arrow keys, or type to change values."];
+        [sub applyRole:"label"];
+        [root addChild:sub];
+
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        // Integer input
+        Label l1 = [Label initWithText:"Age (integer, 0–120):"];
+        [l1 applyRole:"label"];
+        [root addChild:l1];
+        [root addChild:[Spacer fixed:6]];
+
+        NumberInput age = [NumberInput initWithRole:"numberInput"];
+        [age setMin:0.0 max:120.0];
+        [age setValue:25.0];
+        [age setStep:1.0];
+        [age onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"age.changed" payload:[ev.floatValue toString]];
+        }];
+        [root addChild:age];
+
+        [root addChild:[Spacer fixed:16]];
+
+        // Float input
+        Label l2 = [Label initWithText:"Temperature (float, -50.0 to 150.0, step 0.5):"];
+        [l2 applyRole:"label"];
+        [root addChild:l2];
+        [root addChild:[Spacer fixed:6]];
+
+        NumberInput temp = [NumberInput initWithRole:"numberInput"];
+        [temp setMin:-50.0 max:150.0];
+        [temp setValue:20.5];
+        [temp setStep:0.5];
+        [temp setDecimals:1];
+        [temp onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"temp.changed" payload:[ev.floatValue toString]];
+        }];
+        [root addChild:temp];
+
+        [root addChild:[Spacer fixed:16]];
+
+        // Port number
+        Label l3 = [Label initWithText:"Port (1024–65535):"];
+        [l3 applyRole:"label"];
+        [root addChild:l3];
+        [root addChild:[Spacer fixed:6]];
+
+        NumberInput port = [NumberInput initWithRole:"numberInput"];
+        [port setMin:1024.0 max:65535.0];
+        [port setValue:8080.0];
+        [port setStep:1.0];
+        [port onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"port.changed" payload:[ev.floatValue toString]];
+        }];
+        [root addChild:port];
+
+        [root addChild:[Spacer init]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:10]];
+
+        Label status = [Label initWithText:"Age: 25  |  Temp: 20.5  |  Port: 8080"];
+        [status applyRole:"label"];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<status> do:{
+            if (msg.key == "age.changed")  {
+                [status setText:("Age: " ++ msg.payload)];
+            }
+            if (msg.key == "temp.changed") {
+                [status setText:("Temp: " ++ msg.payload)];
+            }
+            if (msg.key == "port.changed") {
+                [status setText:("Port: " ++ msg.payload)];
+            }
+        }];
+
+        [win run];
+    }
+}

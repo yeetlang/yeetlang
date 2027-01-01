@@ -1,0 +1,46 @@
+// ListenHostTests — NET-1 Socket listenOnHost:port:. A single in-process loopback
+// round-trip (bind 0.0.0.0, connect over loopback, accept, exchange a line), plus
+// binding a specific address and the failure path for an unassignable address.
+// Fixed ports keep re-runs deterministic. They are below 32768 on purpose: 32768-60999 is
+// the range the OS hands out for outgoing connections, and a fixed port inside it can be
+// taken by one at the wrong moment.
+// Migrated from platform/tests/listen_host_test.yeet (app-style -> YeetTest).
+
+import Yeet.Net.Sockets: Socket;
+
+class ListenHostTests : YeetTest {
+
+    // bind 0.0.0.0, connect over loopback, accept, and round-trip a line
+    - (void) testListenOnAllInterfacesRoundTrip {
+        Socket server = [Socket listenOnHost:"0.0.0.0" port:18472];
+
+        Socket client = [Socket connect:"127.0.0.1" port:18472];
+
+        Socket? accepted = [server acceptTimeoutMs:2000];
+        [self assert:(accepted != null) message:"server accepts the connection"];
+
+        [client writeString:"ping\n"];
+        String line = [accepted readLine];
+        [self assert:(line == "ping") message:"payload round-trips over the accepted socket"];
+
+        [client close];
+        [accepted close];
+        [server close];
+    }
+
+    // bind a specific dotted-quad (loopback)
+    - (void) testListenOnSpecificAddress {
+        Socket s2 = [Socket listenOnHost:"127.0.0.1" port:18473];
+        [s2 close];
+    }
+
+    // an address that cannot be assigned locally fails the bind -> SocketException
+    // (null-safety follow-up 5: a failed listen throws with the OS reason, never nil)
+    - (void) testUnassignableAddressThrows {
+        Bool threw = [self didThrow:@with:<> do:{
+            Socket s3 = [Socket listenOnHost:"192.0.2.1" port:18474];
+            [s3 close];
+        }];
+        [self assert:threw message:"bind to an unassignable address throws SocketException"];
+    }
+}

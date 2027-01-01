@@ -1,0 +1,138 @@
+// ── FloatTest ─────────────────────────────────────────────────────────────────
+
+class FloatTests : YeetTest {
+
+    - (void) testArithmetic {
+        Float __ef0 = (1.5 + 1.5) - (3.0);
+        [self assert:([__ef0 abs] < 0.0001) message:"add"];
+        Float __ef1 = (5.0 - 1.5) - (3.5);
+        [self assert:([__ef1 abs] < 0.0001) message:"subtract"];
+        Float __ef2 = (2.5 * 4.0) - (10.0);
+        [self assert:([__ef2 abs] < 0.0001) message:"multiply"];
+        Float __ef3 = (7.0 / 2.0) - (3.5);
+        [self assert:([__ef3 abs] < 0.0001) message:"divide"];
+    }
+
+    - (void) testToStringToInt {
+        [self assert:(([3.14 toString]) == ("3.14")) message:"toString"];
+        [self assert:(([3.9 toInt]) == (3)) message:"toInt truncate"];
+        [self assert:(([-3.9 toInt]) == (-3)) message:"toInt negative"];
+    }
+
+    - (void) testRounding {
+        [self assert:(([3.7 rounded]) == (4)) message:"rounded up"];
+        [self assert:(([3.2 rounded]) == (3)) message:"rounded down"];
+        [self assert:(([3.1 ceiling]) == (4)) message:"ceiling"];
+        [self assert:(([3.0 ceiling]) == (3)) message:"ceiling exact"];
+        [self assert:(([3.9 floor]) == (3)) message:"floor"];
+        [self assert:(([3.0 floor]) == (3)) message:"floor exact"];
+    }
+
+    - (void) testAbs {
+        Float fneg = -5.0;
+        Float fpos =  5.0;
+        Float fzero = 0.0;
+        Float __ef4 = ([fneg abs]) - (5.0);
+        [self assert:([__ef4 abs] < 0.0001) message:"abs negative"];
+        Float __ef5 = ([fpos abs]) - (5.0);
+        [self assert:([__ef5 abs] < 0.0001) message:"abs positive"];
+        Float __ef6 = ([fzero abs]) - (0.0);
+        [self assert:([__ef6 abs] < 0.0001) message:"abs zero"];
+    }
+
+    - (void) testSqrtPow {
+        Float f9  = 9.0;
+        Float f2  = 2.0;
+        Float __ef7 = ([f9 sqrt]) - (3.0);
+        [self assert:([__ef7 abs] < 0.0001) message:"sqrt 9"];
+        Float __ef8 = ([f2 sqrt]) - (1.4142);
+        [self assert:([__ef8 abs] < 0.0001) message:"sqrt 2"];
+        Float __ef9 = ([f2 pow:10.0]) - (1024.0);
+        [self assert:([__ef9 abs] < 0.0001) message:"pow 2^10"];
+        Float f3 = 3.0;
+        Float __ef10 = ([f3 pow:3.0]) - (27.0);
+        [self assert:([__ef10 abs] < 0.0001) message:"pow 3^3"];
+    }
+
+    - (void) testTrig {
+        Float f0    = 0.0;
+        Float fpi2  = 1.5708;
+        Float f1    = 1.0;
+        Float __ef11 = ([f0 sin]) - (0.0);
+        [self assert:([__ef11 abs] < 0.0001) message:"sin 0"];
+        Float __ef12 = ([f0 cos]) - (1.0);
+        [self assert:([__ef12 abs] < 0.0001) message:"cos 0"];
+        Float __ef13 = ([fpi2 sin]) - (1.0);
+        [self assert:([__ef13 abs] < 0.0001) message:"sin pi/2"];
+        Float __ef14 = ([f0 tan]) - (0.0);
+        [self assert:([__ef14 abs] < 0.0001) message:"tan 0"];
+        Float __ef15 = ([f1 asin]) - (1.5708);
+        [self assert:([__ef15 abs] < 0.0001) message:"asin 1"];
+        Float __ef16 = ([f1 acos]) - (0.0);
+        [self assert:([__ef16 abs] < 0.0001) message:"acos 1"];
+        Float __ef17 = ([f0 atan]) - (0.0);
+        [self assert:([__ef17 abs] < 0.0001) message:"atan 0"];
+    }
+
+    - (void) testLogExp {
+        Float f0    = 0.0;
+        Float f1    = 1.0;
+        Float fe    = 2.71828;
+        Float f10   = 10.0;
+        Float f100  = 100.0;
+        Float __ef18 = ([fe log]) - (1.0);
+        [self assert:([__ef18 abs] < 0.0001) message:"log e"];
+        Float __ef19 = ([f10 log10]) - (1.0);
+        [self assert:([__ef19 abs] < 0.0001) message:"log10 10"];
+        Float __ef20 = ([f100 log10]) - (2.0);
+        [self assert:([__ef20 abs] < 0.0001) message:"log10 100"];
+        Float __ef21 = ([f0 exp]) - (1.0);
+        [self assert:([__ef21 abs] < 0.0001) message:"exp 0"];
+        Float __ef22 = ([f1 exp]) - (2.71828);
+        [self assert:([__ef22 abs] < 0.0001) message:"exp 1"];
+    }
+
+    - (void) testClampBetween {
+        Float fzero = 0.0;
+        Float f5  = 5.0;
+        Float f11 = 11.0;
+        Float __ef23 = ([f5 clamp:1.0 max:10.0]) - (5.0);
+        [self assert:([__ef23 abs] < 0.0001) message:"clamp in"];
+        Float __ef24 = ([fzero clamp:1.0 max:10.0]) - (1.0);
+        [self assert:([__ef24 abs] < 0.0001) message:"clamp low"];
+        Float __ef25 = ([f11 clamp:1.0 max:10.0]) - (10.0);
+        [self assert:([__ef25 abs] < 0.0001) message:"clamp high"];
+        [self assert:([f5 between:1.0 to:10.0]) message:"between in"];
+        [self assert:(([f11 between:1.0 to:10.0]) == false) message:"between out"];
+    }
+
+    - (void) testPropertiesIsZeroIsPositiveIsNegativeAbsIsInfiniteIsNaN {
+        Float fprop = 3.14;
+        Float fnprop = -2.5;
+        Float fzprop = 0.0;
+        Float finf   = 1.0 / 0.0;
+        Float fnan   = 0.0 / 0.0;
+        [self assert:([fprop isPositive]) message:"isPositive"];
+        [self assert:(([fnprop isPositive]) == false) message:"isPositive neg"];
+        [self assert:(([fzprop isPositive]) == false) message:"isPositive zero"];
+        [self assert:([fnprop isNegative]) message:"isNegative"];
+        [self assert:(([fprop isNegative]) == false) message:"isNegative pos"];
+        [self assert:(([fzprop isNegative]) == false) message:"isNegative zero"];
+        [self assert:([fzprop isZero]) message:"isZero"];
+        [self assert:(([fprop isZero]) == false) message:"isZero pos"];
+        Float __ef26 = ([fnprop abs]) - (2.5);
+        [self assert:([__ef26 abs] < 0.0001) message:"abs negative"];
+        Float __ef27 = ([fprop abs]) - (3.14);
+        [self assert:([__ef27 abs] < 0.0001) message:"abs positive"];
+        Float __ef28 = ([fzprop abs]) - (0.0);
+        [self assert:([__ef28 abs] < 0.0001) message:"abs zero"];
+        [self assert:([finf isInfinite]) message:"isInfinite"];
+        [self assert:(([fprop isInfinite]) == false) message:"isInfinite finite"];
+        [self assert:([fnan isNaN]) message:"isNaN"];
+        [self assert:(([fprop isNaN]) == false) message:"isNaN finite"];
+        // NaN is never infinite, infinity is never NaN
+        [self assert:(([finf isNaN]) == false) message:"inf isNaN"];
+        [self assert:(([fnan isInfinite]) == false) message:"nan isInfinite"];
+    }
+}
+

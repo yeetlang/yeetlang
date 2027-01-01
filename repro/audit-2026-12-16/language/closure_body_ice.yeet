@@ -1,0 +1,7 @@
+import Yeet.Graphics.UI: Button, UIEvent;
+class Main {
+    + (void) main {
+        Button btn = [Button initWithRole:"primaryButton"];
+        [btn onClick:@(UIEvent)ev do:160];
+    }
+}

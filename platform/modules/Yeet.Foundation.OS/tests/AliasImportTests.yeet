@@ -1,0 +1,31 @@
+import Yeet.Foundation.OS: Path as FilePath;
+import Yeet.Foundation.Stream: BufferStream as Buffer;
+
+// ── AliasImportTests ──────────────────────────────────────────────────────────
+// Import aliases (imports design D4, step 1b-3b): `X as Y` makes Y the name of X
+// in this file only. The compiler rewrites Y to X before code generation, so
+// the aliased types behave exactly like the originals.
+
+class AliasImportTests : YeetTest {
+
+    - (Buffer) makeBuffer {
+        Buffer b = [Buffer init];
+        [b writeText:"alias"];
+        return b;
+    }
+
+    - (void) testAliasAsLocalTypeReceiverAndReturnType {
+        Buffer b = [self makeBuffer];
+        [self assert:(([b contentsAsText]) == ("alias")) message:"aliased BufferStream works"];
+    }
+
+    - (void) testAliasInTypedCollection {
+        Array#Buffer all = @[[self makeBuffer], [self makeBuffer]];
+        [self assert:(([all count]) == (2)) message:"Array#Alias holds the aliased type"];
+    }
+
+    - (void) testAliasForStaticReceiver {
+        String p = [FilePath join:"a" with:"b"];
+        [self assert:(([FilePath basename:p]) == ("b")) message:"aliased Path as a class receiver"];
+    }
+}

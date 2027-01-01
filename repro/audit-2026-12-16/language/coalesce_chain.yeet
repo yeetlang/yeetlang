@@ -1,0 +1,6 @@
+class Main { + (Int?) m { return null; } + (void) main {
+    Int? p = [Main m]; Int? q = [Main m];
+    Int c = p ?? q ?? 3;          // parse error: "Expected SEMICOLON (got '??')"
+    Int a = - -1;                 // parse error, while !!true and ~~5 are accepted
+    [[Console stdout] writeLine:$"{a} {c}"];
+} }

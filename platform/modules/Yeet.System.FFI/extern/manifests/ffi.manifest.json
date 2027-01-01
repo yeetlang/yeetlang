@@ -1,0 +1,120 @@
+{
+  "module": "Yeet.System.FFI",
+  "path": "Yeet.System.FFI",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "Pointer"
+  ],
+  "cpp": {
+    "header": "yeet_system_ffi.h",
+    "sources": [
+      "yeet_system_ffi.cpp"
+    ],
+    "lib": "yeet_system_ffi"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "Pointer": {
+      "cpp": "::Yeet::System::FFI::Pointer",
+      "form": "value"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "Pointer",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "zero",
+          "call": "::Yeet::System::FFI::Pointer::zero()",
+          "returns": "Pointer",
+          "description": "The null (zero-address) Pointer constant."
+        },
+        {
+          "selector": "fromAddress:",
+          "call": "::Yeet::System::FFI::Pointer::fromAddress({0})",
+          "returns": "Pointer",
+          "description": "A Pointer reconstructed from an integer address.",
+          "param_types": [
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Pointer",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "isNull",
+          "call": "{recv}.isNull()",
+          "returns": "Bool",
+          "query": true,
+          "description": "True when the wrapped address is null."
+        },
+        {
+          "selector": "address",
+          "call": "{recv}.address()",
+          "returns": "Int",
+          "query": true,
+          "description": "The wrapped address as an Int, for inspection or for round-tripping a pointer value through integer-only boundaries."
+        },
+        {
+          "selector": "equals:",
+          "call": "{recv}.equals({0})",
+          "returns": "Bool",
+          "description": "Pointer identity: true when both wrap the same address, not a comparison of the pointees.",
+          "param_types": [
+            "Pointer"
+          ]
+        }
+      ]
+    }
+  ],
+  "members": {
+    "Pointer": {
+      "methods": {
+        "address": [
+          [
+            0,
+            0
+          ]
+        ],
+        "equals": [
+          [
+            1,
+            1
+          ]
+        ],
+        "fromAddress": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isNull": [
+          [
+            0,
+            0
+          ]
+        ],
+        "zero": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

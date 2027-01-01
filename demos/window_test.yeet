@@ -1,0 +1,8 @@
+import Yeet.Graphics.UI: Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Hello from Yeet" width:640 height:480];
+        [win run];
+    }
+}

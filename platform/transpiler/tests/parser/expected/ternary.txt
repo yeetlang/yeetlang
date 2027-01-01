@@ -1,0 +1,29 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Tern' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          body:
+            VarDecl name='a' is_const=False @L3:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L3:9
+              value: TernaryExpr @L3:17
+                condition: NameExpr name='c' @L3:17
+                true_val: NameExpr name='t' @L3:21
+                false_val: NameExpr name='e' @L3:25
+            VarDecl name='b' is_const=False @L4:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L4:9
+              value: TernaryExpr @L4:17
+                condition: NameExpr name='c1' @L4:17
+                true_val: NameExpr name='v1' @L4:22
+                false_val: TernaryExpr @L4:27
+                  condition: NameExpr name='c2' @L4:27
+                  true_val: NameExpr name='v2' @L4:32
+                  false_val: NameExpr name='v3' @L4:37
+            VarDecl name='g' is_const=False @L5:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L5:9
+              value: OrExpr @L5:17
+                value: NameExpr name='x' @L5:17
+                default: NameExpr name='y' @L5:22
+            ReturnStatement @L6:9
+              value: NameExpr name='a' @L6:16

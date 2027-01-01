@@ -1,0 +1,80 @@
+import SerialLink: Link;
+
+// Device — a simulated serial instrument: a line protocol of the kind a microcontroller or a
+// modem speaks, answering on the other end of the cable. One command per line:
+//
+//   INFO            → OK yeet-serial-sim/1
+//   PING            → PONG
+//   ECHO <text>     → <text>                          (any UTF-8 text)
+//   SUM <a> <b>     → <a+b>
+//   BLOB <n>        → BLOB <n>, then n raw bytes: byte i is i mod 256 (every byte value)
+//   UPLOAD <n>      → reads n raw bytes, then GOT <n> <sum of the bytes mod 65536>
+//   STATS           → commands <how many it has answered>
+//   QUIT            → BYE, and the device stops
+//   anything else   → ERR unknown command: <it>
+class Device {
+    Link link;
+    Int handled = 0;
+    Bool running = true;
+
+    - initWithLink:(Link)l {
+        self.link = l;
+    }
+
+    // Answers one command if a line arrives within `ms`; false when none did.
+    - (Bool) serveWithin:(Int)ms {
+        String? line = [self.link lineWithin:ms];
+        if (!line) { return false; }
+        [self answer:line ?? ""];
+        return true;
+    }
+
+    // Serves until QUIT. A port that fails (the cable is pulled) ends the loop with the error.
+    - (void) runUntilQuit {
+        until (!self.running) {
+            [self serveWithin:200];
+        }
+    }
+
+    - (void) answer:(String)line {
+        self.handled = self.handled + 1;
+        Array#String words = [line split:" "];
+        String cmd = [words count] > 0 ? [words at:0] : "";
+        if (cmd == "INFO") {
+            [self.link send:"OK yeet-serial-sim/1\n"];
+        } else if (cmd == "PING") {
+            [self.link send:"PONG\n"];
+        } else if (cmd == "ECHO") {
+            String text = [line length] > 5 ? [line substringFrom:5 length:[line length] - 5] : "";
+            [self.link send:text ++ "\n"];
+        } else if (cmd == "SUM" && [words count] == 3) {
+            Int a = [[words at:1] toInt] ?? 0;
+            Int b = [[words at:2] toInt] ?? 0;
+            [self.link send:$"{a + b}\n"];
+        } else if (cmd == "BLOB" && [words count] == 2) {
+            Int n = [[words at:1] toInt] ?? 0;
+            Bytes blob = [Bytes empty];
+            repeat n as i { [blob appendByte:i % 256]; }
+            [self.link send:$"BLOB {n}\n"];
+            [self.link sendBytes:blob];
+        } else if (cmd == "UPLOAD" && [words count] == 2) {
+            Int n = [[words at:1] toInt] ?? 0;
+            Bytes? data = [self.link bytes:n within:10000];
+            if (!data) {
+                [self.link send:$"ERR upload: fewer than {n} bytes arrived\n"];
+                return;
+            }
+            Bytes got = data ?? [Bytes empty];
+            Int sum = 0;
+            repeat [got count] as i { sum = (sum + [got byteAt:i]) % 65536; }
+            [self.link send:$"GOT {[got count]} {sum}\n"];
+        } else if (cmd == "STATS") {
+            [self.link send:$"commands {self.handled}\n"];
+        } else if (cmd == "QUIT") {
+            [self.link send:"BYE\n"];
+            self.running = false;
+        } else {
+            [self.link send:"ERR unknown command: " ++ line ++ "\n"];
+        }
+    }
+}

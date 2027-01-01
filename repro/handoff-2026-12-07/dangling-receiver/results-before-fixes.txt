@@ -1,0 +1,13 @@
+##### handoff_repro.yeet
+   ERROR: AddressSanitizer: stack-use-after-scope
+   exit status 1
+##### operands_of_fresh_objects.yeet
+   ERROR: AddressSanitizer: stack-use-after-scope
+   exit status 1
+##### owner_closure_over_field.yeet
+   ERROR: AddressSanitizer: heap-use-after-free
+   exit status 1
+##### owner_evaluated_twice.yeet
+   forEach over [self makeBox].items: makeBox ran 2 time(s), total 6
+   [s take:[self makeBox].items]: makeBox ran 2 time(s), count 3
+   exit status 0

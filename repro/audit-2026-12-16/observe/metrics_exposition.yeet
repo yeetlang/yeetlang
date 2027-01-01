@@ -1,0 +1,37 @@
+import Yeet.Foundation.Observe: LogEvent, Meter, MetricCounter, MetricGauge, MetricHistogram, Tracer, TraceSpan;
+
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Meter m = [Meter init];
+        // 1. name collision after Prometheus sanitising
+        MetricCounter a = [m counter:"http.requests"];
+        MetricCounter b = [m counter:"http_requests"];
+        [a incBy:1]; [b incBy:2];
+        // 2. reserved label on a histogram
+        MetricHistogram h = [m histogram:"lat" labels:@["le"]];
+        [h record:7.0 at:@["boom"]];
+        // 3. two label keys that sanitise to one
+        MetricGauge g = [m gauge:"g" labels:@["a-b", "a_b"]];
+        [g set:1.0 at:@["x", "y"]];
+        // 4. NaN through the back door
+        Float z = 0.0; Float inf = 1.0 / z;
+        MetricGauge q = [m gauge:"q"];
+        [q add:inf]; [q add:(0.0 - inf)];
+        MetricHistogram hh = [m histogram:"hh"];
+        [hh record:inf]; [hh record:(0.0 - inf)];
+        // 5. counter wrap
+        MetricCounter w = [m counter:"wrap"];
+        [w incBy:9223372036854775807]; [w incBy:5];
+        // 6. label value with a CR and raw invalid bytes
+        MetricCounter c = [m counter:"c" labels:@["k"]];
+        [c incBy:1 at:@["a\rb\x80\xff"]];
+        [m describe:"c" as:"help\r# TYPE evil counter" unit:""];
+        [o writeLine:[m prometheusText]];
+        [o writeLine:[m otlpJSON]];
+        [o writeLine:$"dropped={[m dropped]}"];
+        LogEvent ev = [LogEvent named:"x"];
+        [ev str:"event" is:"a"]; [ev str:"field.event" is:"b"];
+        [o writeLine:[ev toJSON]];
+    }
+}

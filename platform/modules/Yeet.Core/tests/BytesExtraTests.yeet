@@ -1,0 +1,25 @@
+// Covers Bytes gaps: int24At:, int64At:, setInt32:at:.
+// (int16/int32 round-trips already in BytesTests/BytesCoreTests.)
+
+class BytesExtraTests : YeetTest {
+
+    - (void) testInt24RoundTrip {
+        Bytes b = [Bytes empty];
+        [b appendInt24:1193046];   // 0x123456
+        [self assert:(([b int24At:0]) == 1193046) message:"int24 round-trips"];
+    }
+
+    - (void) testInt64ReadFromTwoInt32 {
+        Bytes b = [Bytes empty];
+        [b appendInt32:0];
+        [b appendInt32:0];
+        [self assert:(([b int64At:0]) == 0) message:"int64At reads 8 bytes"];
+    }
+
+    - (void) testSetInt32At {
+        Bytes b = [Bytes empty];
+        [b appendInt32:0];
+        [b setInt32:305419896 at:0];   // 0x12345678
+        [self assert:(([b int32At:0]) == 305419896) message:"setInt32:at: overwrites in place"];
+    }
+}

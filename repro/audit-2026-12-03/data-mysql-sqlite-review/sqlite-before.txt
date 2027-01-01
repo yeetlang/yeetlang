@@ -1,0 +1,52 @@
+Randomness seeded to: 2735400782
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+before_sqlite is a Catch2 v3.4.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+L-1: NULL is nil, an empty string is an empty string
+-------------------------------------------------------------------------------
+platform/modules/Yeet.Database.SQLite/tests/cpp/test_sqlite_review_20261205.cpp:16
+...............................................................................
+
+platform/modules/Yeet.Database.SQLite/tests/cpp/test_sqlite_review_20261205.cpp:21: FAILED:
+  REQUIRE_FALSE( null->text("name").has_value() )
+with expansion:
+  !true
+
+-------------------------------------------------------------------------------
+L-2: too few parameters is an error, not a NULL
+-------------------------------------------------------------------------------
+platform/modules/Yeet.Database.SQLite/tests/cpp/test_sqlite_review_20261205.cpp:27
+...............................................................................
+
+platform/modules/Yeet.Database.SQLite/tests/cpp/test_sqlite_review_20261205.cpp:30: FAILED:
+  REQUIRE_THROWS_AS( db->query_params("SELECT * FROM t WHERE id = ?", {}), SQLiteException )
+because no exception was thrown where one was expected:
+
+-------------------------------------------------------------------------------
+L-3: int:/float: take the whole value or answer nil
+-------------------------------------------------------------------------------
+platform/modules/Yeet.Database.SQLite/tests/cpp/test_sqlite_review_20261205.cpp:42
+...............................................................................
+
+platform/modules/Yeet.Database.SQLite/tests/cpp/test_sqlite_review_20261205.cpp:46: FAILED:
+  REQUIRE_FALSE( a->get_int("name").has_value() )
+with expansion:
+  !true
+
+-------------------------------------------------------------------------------
+L-4: a NUL in the path or in a script is refused
+-------------------------------------------------------------------------------
+platform/modules/Yeet.Database.SQLite/tests/cpp/test_sqlite_review_20261205.cpp:56
+...............................................................................
+
+platform/modules/Yeet.Database.SQLite/tests/cpp/test_sqlite_review_20261205.cpp:57: FAILED:
+  REQUIRE_THROWS_AS( DB::open(::std::string(":memory:\0x", 10)), SQLiteException )
+because no exception was thrown where one was expected:
+
+===============================================================================
+test cases: 5 | 1 passed | 4 failed
+assertions: 6 | 2 passed | 4 failed
+

@@ -1,0 +1,1371 @@
+{
+  "module": "Yeet.Foundation.Observe",
+  "path": "Yeet.Foundation.Observe",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "LogEvent",
+    "MetricCounter",
+    "MetricGauge",
+    "MetricHistogram",
+    "Meter",
+    "TraceSpan",
+    "Tracer"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_observe.h",
+    "sources": [
+      "yeet_foundation_observe.cpp"
+    ],
+    "lib": "yeet_foundation_observe"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "LogEvent": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Observe::LogEvent>",
+      "form": "ptr",
+      "lane_kind": "data"
+    },
+    "MetricCounter": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Observe::MetricCounter>",
+      "form": "ptr",
+      "lane_kind": "service"
+    },
+    "MetricGauge": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Observe::MetricGauge>",
+      "form": "ptr",
+      "lane_kind": "service"
+    },
+    "MetricHistogram": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Observe::MetricHistogram>",
+      "form": "ptr",
+      "lane_kind": "service"
+    },
+    "Meter": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Observe::Meter>",
+      "form": "ptr",
+      "lane_kind": "service"
+    },
+    "TraceSpan": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Observe::TraceSpan>",
+      "form": "ptr",
+      "lane_kind": "data"
+    },
+    "Tracer": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Observe::Tracer>",
+      "form": "ptr",
+      "lane_kind": "service"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "LogEvent",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "named:",
+          "call": "::Yeet::Foundation::Observe::LogEvent::named({0}).shared()",
+          "returns": "LogEvent",
+          "description": "A new event called `name`, with no fields yet.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "LogEvent",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "str:is:",
+          "call": "{recv}->str({0}, {1})",
+          "returns": "void",
+          "description": "Set a String field.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "int:is:",
+          "call": "{recv}->int_({0}, {1})",
+          "returns": "void",
+          "description": "Set an Int field.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "float:is:",
+          "call": "{recv}->float_({0}, {1})",
+          "returns": "void",
+          "description": "Set a Float field. A NaN or infinite value is written as null, since JSON has no spelling for it.",
+          "param_types": [
+            "String",
+            "Float"
+          ],
+          "as_double": [
+            1
+          ]
+        },
+        {
+          "selector": "bool:is:",
+          "call": "{recv}->bool_({0}, {1})",
+          "returns": "void",
+          "description": "Set a Bool field.",
+          "param_types": [
+            "String",
+            "Bool"
+          ]
+        },
+        {
+          "selector": "name",
+          "call": "{recv}->get_name()",
+          "returns": "String",
+          "query": true,
+          "description": "The event's name."
+        },
+        {
+          "selector": "count",
+          "call": "{recv}->count()",
+          "returns": "Int",
+          "description": "The number of fields."
+        },
+        {
+          "selector": "has:",
+          "call": "{recv}->has({0})",
+          "returns": "Bool",
+          "description": "True when a field called `key` has been set.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "toJSON",
+          "call": "{recv}->toJSON()",
+          "returns": "String",
+          "description": "The event as one JSON object on one line: `{\"event\":\"<name>\", \u2026fields}`. A field whose key is `event` is written as `field.event`."
+        }
+      ]
+    },
+    {
+      "receiver_type": "MetricCounter",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "inc",
+          "call": "{recv}->inc()",
+          "returns": "void",
+          "description": "Add one. On a counter declared with labels, use `incBy:at:` or a `labelled:` counter instead: a recording without its label values is dropped."
+        },
+        {
+          "selector": "incBy:",
+          "call": "{recv}->incBy({0})",
+          "returns": "void",
+          "description": "Add `n`. A negative `n` is dropped (a counter only goes up) and reported once. A counter that reaches the largest Int stays there; the increment that would pass it is dropped and reported once.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "incBy:at:",
+          "call": "{recv}->incByAt({0}, {1})",
+          "returns": "void",
+          "description": "Add `n` to the series with these label values \u2014 one per label key, in the order the keys were declared. The wrong number of values, or a new series past the meter's label limit, is dropped and reported once; it never raises.",
+          "param_types": [
+            "Int",
+            "Array"
+          ]
+        },
+        {
+          "selector": "labelled:",
+          "call": "{recv}->labelled({0}).shared()",
+          "returns": "MetricCounter",
+          "description": "This counter bound to one series: the label values are resolved once, and every `inc` / `incBy:` after that is a single atomic add with no lookup. Use it on a hot path. If the values do not fit (wrong count, or past the label limit) the result records nothing.",
+          "param_types": [
+            "Array"
+          ]
+        },
+        {
+          "selector": "value",
+          "call": "{recv}->value()",
+          "returns": "Int",
+          "description": "The current total (of the bound series, or of the unlabelled counter)."
+        },
+        {
+          "selector": "valueAt:",
+          "call": "{recv}->valueAt({0})",
+          "returns": "Int",
+          "description": "The current total of the series with these label values; 0 when there is no such series.",
+          "param_types": [
+            "Array"
+          ]
+        },
+        {
+          "selector": "name",
+          "call": "{recv}->get_name()",
+          "returns": "String",
+          "query": true,
+          "description": "The counter's name (\"\" for a counter that records nothing)."
+        }
+      ]
+    },
+    {
+      "receiver_type": "MetricGauge",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "set:",
+          "call": "{recv}->set({0})",
+          "returns": "void",
+          "description": "Set the reading. A NaN is dropped and reported once.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "set:at:",
+          "call": "{recv}->setAt({0}, {1})",
+          "returns": "void",
+          "description": "Set the reading of the series with these label values (one per label key, in declaration order).",
+          "param_types": [
+            "Float",
+            "Array"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "add:",
+          "call": "{recv}->add({0})",
+          "returns": "void",
+          "description": "Add `delta` (negative to subtract) to the reading, atomically. An add that would leave NaN (+Inf plus -Inf) is dropped and reported once.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "add:at:",
+          "call": "{recv}->addAt({0}, {1})",
+          "returns": "void",
+          "description": "Add `delta` to the reading of the series with these label values.",
+          "param_types": [
+            "Float",
+            "Array"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "labelled:",
+          "call": "{recv}->labelled({0}).shared()",
+          "returns": "MetricGauge",
+          "description": "This gauge bound to one series (see MetricCounter `labelled:`).",
+          "param_types": [
+            "Array"
+          ]
+        },
+        {
+          "selector": "value",
+          "call": "{recv}->value()",
+          "returns": "Float",
+          "description": "The current reading."
+        },
+        {
+          "selector": "valueAt:",
+          "call": "{recv}->valueAt({0})",
+          "returns": "Float",
+          "description": "The current reading of the series with these label values; 0.0 when there is no such series.",
+          "param_types": [
+            "Array"
+          ]
+        },
+        {
+          "selector": "name",
+          "call": "{recv}->get_name()",
+          "returns": "String",
+          "query": true,
+          "description": "The gauge's name (\"\" for a gauge that records nothing)."
+        }
+      ]
+    },
+    {
+      "receiver_type": "MetricHistogram",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "record:",
+          "call": "{recv}->record({0})",
+          "returns": "void",
+          "description": "Record one value. A NaN or an infinite value is dropped and reported once.",
+          "param_types": [
+            "Float"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "record:at:",
+          "call": "{recv}->recordAt({0}, {1})",
+          "returns": "void",
+          "description": "Record one value in the series with these label values (one per label key, in declaration order).",
+          "param_types": [
+            "Float",
+            "Array"
+          ],
+          "as_double": [
+            0
+          ]
+        },
+        {
+          "selector": "labelled:",
+          "call": "{recv}->labelled({0}).shared()",
+          "returns": "MetricHistogram",
+          "description": "This histogram bound to one series (see MetricCounter `labelled:`).",
+          "param_types": [
+            "Array"
+          ]
+        },
+        {
+          "selector": "count",
+          "call": "{recv}->count()",
+          "returns": "Int",
+          "description": "The number of recordings so far."
+        },
+        {
+          "selector": "sum",
+          "call": "{recv}->sum()",
+          "returns": "Float",
+          "description": "The sum of every recorded value."
+        },
+        {
+          "selector": "countAt:",
+          "call": "{recv}->countAt({0})",
+          "returns": "Int",
+          "description": "The number of recordings in the series with these label values; 0 when there is no such series.",
+          "param_types": [
+            "Array"
+          ]
+        },
+        {
+          "selector": "bounds",
+          "call": "{recv}->bounds()",
+          "returns": "Array",
+          "description": "The bucket upper bounds, ascending. The overflow bucket above the last one is not listed."
+        },
+        {
+          "selector": "bucketCounts",
+          "call": "{recv}->bucketCounts()",
+          "returns": "Array",
+          "description": "The per-bucket counts: one per bound, then the overflow bucket. Not cumulative."
+        },
+        {
+          "selector": "name",
+          "call": "{recv}->get_name()",
+          "returns": "String",
+          "query": true,
+          "description": "The histogram's name (\"\" for a histogram that records nothing)."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Meter",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "shared",
+          "call": "::Yeet::Foundation::Observe::Meter::shared().shared()",
+          "returns": "Meter",
+          "description": "The process-wide meter: every ask returns the same one."
+        },
+        {
+          "selector": "init",
+          "call": "::Yeet::Foundation::Observe::Meter::init().shared()",
+          "returns": "Meter",
+          "description": "A new, private meter."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Meter",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "counter:",
+          "call": "{recv}->counter({0}).shared()",
+          "returns": "MetricCounter",
+          "description": "The counter called `name`, with no labels (created on first ask).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "counter:labels:",
+          "call": "{recv}->counterLabels({0}, {1}).shared()",
+          "returns": "MetricCounter",
+          "description": "The counter called `name` with these label keys. Asking again must name the same keys in the same order.",
+          "param_types": [
+            "String",
+            "Array"
+          ]
+        },
+        {
+          "selector": "gauge:",
+          "call": "{recv}->gauge({0}).shared()",
+          "returns": "MetricGauge",
+          "description": "The gauge called `name`, with no labels.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "gauge:labels:",
+          "call": "{recv}->gaugeLabels({0}, {1}).shared()",
+          "returns": "MetricGauge",
+          "description": "The gauge called `name` with these label keys.",
+          "param_types": [
+            "String",
+            "Array"
+          ]
+        },
+        {
+          "selector": "histogram:",
+          "call": "{recv}->histogram({0}).shared()",
+          "returns": "MetricHistogram",
+          "description": "The histogram called `name`, with the default buckets (5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000 \u2014 a millisecond ladder) and no labels.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "histogram:buckets:",
+          "call": "{recv}->histogramBuckets({0}, {1}).shared()",
+          "returns": "MetricHistogram",
+          "description": "The histogram called `name` with these bucket upper bounds (sorted and de-duplicated for you) and no labels. An empty or unusable list falls back to the default buckets, reported once.",
+          "param_types": [
+            "String",
+            "Array"
+          ]
+        },
+        {
+          "selector": "histogram:labels:",
+          "call": "{recv}->histogramLabels({0}, {1}).shared()",
+          "returns": "MetricHistogram",
+          "description": "The histogram called `name` with the default buckets and these label keys.",
+          "param_types": [
+            "String",
+            "Array"
+          ]
+        },
+        {
+          "selector": "histogram:buckets:labels:",
+          "call": "{recv}->histogramBucketsLabels({0}, {1}, {2}).shared()",
+          "returns": "MetricHistogram",
+          "description": "The histogram called `name` with these bucket upper bounds and these label keys.",
+          "param_types": [
+            "String",
+            "Array",
+            "Array"
+          ]
+        },
+        {
+          "selector": "describe:as:unit:",
+          "call": "{recv}->describe({0}, {1}, {2})",
+          "returns": "void",
+          "description": "Say what the instrument called `name` measures and in what unit (\"ms\", \"By\", \"1\" for a plain count; \"\" for none): the `# HELP` line in Prometheus text, `description` and `unit` in OTLP. It may be called before or after the instrument is created; calling it again replaces both.",
+          "param_types": [
+            "String",
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "setServiceName:",
+          "call": "{recv}->setServiceName({0})",
+          "returns": "void",
+          "description": "Name the service this process is, for exports (`service.name` in OTLP).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setLabelLimit:",
+          "call": "{recv}->setLabelLimit({0})",
+          "returns": "void",
+          "description": "The most series (distinct label value sets) one instrument may hold; the default is 2000. It applies to instruments created AFTER the call. Past the limit a new series is dropped and reported once \u2014 an unbounded label is the classic way a metrics library exhausts memory. Values below 1 are treated as 1.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "prometheusText",
+          "call": "{recv}->prometheusText()",
+          "returns": "String",
+          "description": "Every instrument in the Prometheus text exposition format."
+        },
+        {
+          "selector": "otlpJSON",
+          "call": "{recv}->otlpJSON()",
+          "returns": "String",
+          "description": "Every instrument as an OpenTelemetry OTLP/JSON metrics request, timestamped now. Post it to a collector's `/v1/metrics` (Yeet.Net.OTLP does that on a timer)."
+        },
+        {
+          "selector": "dropped",
+          "call": "{recv}->get_dropped()",
+          "returns": "Int",
+          "query": true,
+          "description": "How many recordings and registrations have been dropped (bad label values, past the label limit, a negative counter increment, a name reused as something else)."
+        },
+        {
+          "selector": "lastWarning",
+          "call": "{recv}->get_lastWarning()",
+          "returns": "String",
+          "query": true,
+          "description": "The text of the most recent kind of drop, or \"\" when nothing has been dropped. (A reason an instrument has already reported is only counted when it happens again.)"
+        },
+        {
+          "selector": "instrumentCount",
+          "call": "{recv}->get_instrumentCount()",
+          "returns": "Int",
+          "query": true,
+          "description": "The number of instruments."
+        },
+        {
+          "selector": "serviceName",
+          "call": "{recv}->get_serviceName()",
+          "returns": "String",
+          "query": true,
+          "description": "The service name set with `setServiceName:` (\"\" when unset)."
+        }
+      ]
+    },
+    {
+      "receiver_type": "TraceSpan",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "str:is:",
+          "call": "{recv}->str({0}, {1})",
+          "returns": "void",
+          "description": "Set a String attribute. Setting a key again replaces its value; after `end` it does nothing.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "int:is:",
+          "call": "{recv}->int_({0}, {1})",
+          "returns": "void",
+          "description": "Set an Int attribute.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "float:is:",
+          "call": "{recv}->float_({0}, {1})",
+          "returns": "void",
+          "description": "Set a Float attribute.",
+          "param_types": [
+            "String",
+            "Float"
+          ],
+          "as_double": [
+            1
+          ]
+        },
+        {
+          "selector": "bool:is:",
+          "call": "{recv}->bool_({0}, {1})",
+          "returns": "void",
+          "description": "Set a Bool attribute.",
+          "param_types": [
+            "String",
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setError:",
+          "call": "{recv}->setError({0})",
+          "returns": "void",
+          "description": "Mark the span as failed, with a message saying why.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "end",
+          "call": "{recv}->end()",
+          "returns": "void",
+          "description": "Finish the span: its end time is taken now and it is handed to its tracer. Ending it again does nothing."
+        },
+        {
+          "selector": "name",
+          "call": "{recv}->get_name()",
+          "returns": "String",
+          "query": true,
+          "description": "The span's name."
+        },
+        {
+          "selector": "traceId",
+          "call": "{recv}->get_traceId()",
+          "returns": "String",
+          "query": true,
+          "description": "The trace this span belongs to: 32 lower-case hex digits."
+        },
+        {
+          "selector": "spanId",
+          "call": "{recv}->get_spanId()",
+          "returns": "String",
+          "query": true,
+          "description": "This span's own id: 16 lower-case hex digits."
+        },
+        {
+          "selector": "parentSpanId",
+          "call": "{recv}->get_parentSpanId()",
+          "returns": "String",
+          "query": true,
+          "description": "The parent span's id, or \"\" for a root span."
+        },
+        {
+          "selector": "traceparent",
+          "call": "{recv}->get_traceparent()",
+          "returns": "String",
+          "query": true,
+          "description": "This span as a W3C `traceparent` value (`00-<trace id>-<span id>-01`): pass it to another lane and start a child there with the tracer's `start:from:`, or send it as an HTTP `traceparent` header."
+        },
+        {
+          "selector": "ended",
+          "call": "{recv}->get_ended()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the span has ended."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Tracer",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "shared",
+          "call": "::Yeet::Foundation::Observe::Tracer::shared().shared()",
+          "returns": "Tracer",
+          "description": "The process-wide tracer: every ask returns the same one."
+        },
+        {
+          "selector": "init",
+          "call": "::Yeet::Foundation::Observe::Tracer::init().shared()",
+          "returns": "Tracer",
+          "description": "A new, private tracer."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Tracer",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "start:",
+          "call": "{recv}->start({0}).shared()",
+          "returns": "TraceSpan",
+          "description": "Start a span. If this lane has a span of this tracer open, the new one is its child in the same trace; otherwise it is a root span and begins a new trace. It becomes this lane's current span until it ends. This is right inside ONE uninterrupted piece of work. A lane that interleaves several \u2014 a reactor lane serving many requests \u2014 has \"the span opened last\", not \"the span of this request\": there, begin each piece of work with `startRoot:` (or `start:from:` when it continues a trace) and give its later spans their parent with `start:from:`.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "startRoot:",
+          "call": "{recv}->startRoot({0}).shared()",
+          "returns": "TraceSpan",
+          "description": "Start a root span \u2014 the first span of a new trace \u2014 whatever this lane has open. Use it where a new piece of work begins on a lane that may be in the middle of another: a request handler on a reactor lane, a timer callback, a subscriber. (`start:` there would make the new span a child of whichever unrelated span that lane opened last.)",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "start:from:",
+          "call": "{recv}->startFrom({0}, {1}).shared()",
+          "returns": "TraceSpan",
+          "description": "Start a span as the child of the span a `traceparent` value names \u2014 one taken from a span on another lane, or from an incoming request's header. An empty string, or one that is not a traceparent, starts a new trace instead. The context's sampling flag is kept: a context ending `-00` (its caller is not recording the trace) gives a span that is not exported and whose own `traceparent` ends `-00`. A `traceparent` from outside your system is input: whoever sends it chooses the trace id your spans are filed under.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "currentTraceparent",
+          "call": "{recv}->currentTraceparent()",
+          "returns": "String",
+          "description": "The `traceparent` of this lane's current span of this tracer, or \"\" when it has none open."
+        },
+        {
+          "selector": "setServiceName:",
+          "call": "{recv}->setServiceName({0})",
+          "returns": "void",
+          "description": "Name the service this process is, for exports (`service.name` in OTLP).",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setBufferLimit:",
+          "call": "{recv}->setBufferLimit({0})",
+          "returns": "void",
+          "description": "The most finished spans the tracer holds while waiting to be exported (default 4096; values below 1 are treated as 1). Past it, a finishing span is dropped and counted.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "otlpJSON",
+          "call": "{recv}->otlpJSON()",
+          "returns": "String",
+          "description": "Take every finished span out of the tracer, as one OpenTelemetry OTLP/JSON trace request. The spans are gone from the tracer afterwards: post the result to a collector's `/v1/traces` (Yeet.Net.OTLP does that on a timer)."
+        },
+        {
+          "selector": "finished",
+          "call": "{recv}->get_finished()",
+          "returns": "Int",
+          "query": true,
+          "description": "How many finished spans are waiting to be exported."
+        },
+        {
+          "selector": "dropped",
+          "call": "{recv}->get_dropped()",
+          "returns": "Int",
+          "query": true,
+          "description": "How many spans have been dropped because the buffer was full."
+        },
+        {
+          "selector": "started",
+          "call": "{recv}->get_started()",
+          "returns": "Int",
+          "query": true,
+          "description": "How many spans this tracer has started."
+        },
+        {
+          "selector": "serviceName",
+          "call": "{recv}->get_serviceName()",
+          "returns": "String",
+          "query": true,
+          "description": "The service name set with `setServiceName:` (\"\" when unset)."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "InstrumentSnapshot": {
+      "methods": {},
+      "bases": []
+    },
+    "LogEvent": {
+      "methods": {
+        "appendFields": [
+          [
+            2,
+            2
+          ]
+        ],
+        "bool_": [
+          [
+            2,
+            2
+          ]
+        ],
+        "count": [
+          [
+            0,
+            0
+          ]
+        ],
+        "fields": [
+          [
+            0,
+            0
+          ]
+        ],
+        "float_": [
+          [
+            2,
+            2
+          ]
+        ],
+        "get_name": [
+          [
+            0,
+            0
+          ]
+        ],
+        "has": [
+          [
+            1,
+            1
+          ]
+        ],
+        "int_": [
+          [
+            2,
+            2
+          ]
+        ],
+        "named": [
+          [
+            1,
+            1
+          ]
+        ],
+        "str": [
+          [
+            2,
+            2
+          ]
+        ],
+        "toJSON": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "Meter": {
+      "methods": {
+        "counter": [
+          [
+            1,
+            1
+          ]
+        ],
+        "counterLabels": [
+          [
+            2,
+            2
+          ]
+        ],
+        "describe": [
+          [
+            3,
+            3
+          ]
+        ],
+        "gauge": [
+          [
+            1,
+            1
+          ]
+        ],
+        "gaugeLabels": [
+          [
+            2,
+            2
+          ]
+        ],
+        "get_dropped": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_instrumentCount": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_lastWarning": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_serviceName": [
+          [
+            0,
+            0
+          ]
+        ],
+        "histogram": [
+          [
+            1,
+            1
+          ]
+        ],
+        "histogramBuckets": [
+          [
+            2,
+            2
+          ]
+        ],
+        "histogramBucketsLabels": [
+          [
+            3,
+            3
+          ]
+        ],
+        "histogramLabels": [
+          [
+            2,
+            2
+          ]
+        ],
+        "init": [
+          [
+            0,
+            0
+          ]
+        ],
+        "otlpJSON": [
+          [
+            0,
+            0
+          ]
+        ],
+        "otlpJSONAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "prometheusText": [
+          [
+            0,
+            0
+          ]
+        ],
+        "resetShared": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setLabelLimit": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setServiceName": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setStderrWarnings": [
+          [
+            1,
+            1
+          ]
+        ],
+        "shared": [
+          [
+            0,
+            0
+          ]
+        ],
+        "snapshot": [
+          [
+            0,
+            0
+          ]
+        ],
+        "warn": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "MetricCounter": {
+      "methods": {
+        "get_name": [
+          [
+            0,
+            0
+          ]
+        ],
+        "inc": [
+          [
+            0,
+            0
+          ]
+        ],
+        "incBy": [
+          [
+            1,
+            1
+          ]
+        ],
+        "incByAt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "labelled": [
+          [
+            1,
+            1
+          ]
+        ],
+        "value": [
+          [
+            0,
+            0
+          ]
+        ],
+        "valueAt": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "MetricGauge": {
+      "methods": {
+        "add": [
+          [
+            1,
+            1
+          ]
+        ],
+        "addAt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "get_name": [
+          [
+            0,
+            0
+          ]
+        ],
+        "labelled": [
+          [
+            1,
+            1
+          ]
+        ],
+        "set": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setAt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "value": [
+          [
+            0,
+            0
+          ]
+        ],
+        "valueAt": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "MetricHistogram": {
+      "methods": {
+        "bounds": [
+          [
+            0,
+            0
+          ]
+        ],
+        "bucketCounts": [
+          [
+            0,
+            0
+          ]
+        ],
+        "count": [
+          [
+            0,
+            0
+          ]
+        ],
+        "countAt": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_name": [
+          [
+            0,
+            0
+          ]
+        ],
+        "labelled": [
+          [
+            1,
+            1
+          ]
+        ],
+        "record": [
+          [
+            1,
+            1
+          ]
+        ],
+        "recordAt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "sum": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "SeriesSnapshot": {
+      "methods": {},
+      "bases": []
+    },
+    "Snapshot": {
+      "methods": {},
+      "bases": []
+    },
+    "SpanRecord": {
+      "methods": {},
+      "bases": []
+    },
+    "TraceSpan": {
+      "methods": {
+        "bool_": [
+          [
+            2,
+            2
+          ]
+        ],
+        "end": [
+          [
+            0,
+            0
+          ]
+        ],
+        "float_": [
+          [
+            2,
+            2
+          ]
+        ],
+        "get_ended": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_name": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_parentSpanId": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_spanId": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_traceId": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_traceparent": [
+          [
+            0,
+            0
+          ]
+        ],
+        "int_": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setError": [
+          [
+            1,
+            1
+          ]
+        ],
+        "str": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": [
+        "Homed"
+      ]
+    },
+    "Tracer": {
+      "methods": {
+        "bufferLimit": [
+          [
+            0,
+            0
+          ]
+        ],
+        "closed": [
+          [
+            1,
+            1
+          ]
+        ],
+        "currentTraceparent": [
+          [
+            0,
+            0
+          ]
+        ],
+        "drain": [
+          [
+            0,
+            0
+          ]
+        ],
+        "finish": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_dropped": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_finished": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_serviceName": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_started": [
+          [
+            0,
+            0
+          ]
+        ],
+        "init": [
+          [
+            0,
+            0
+          ]
+        ],
+        "otlpJSON": [
+          [
+            0,
+            0
+          ]
+        ],
+        "resetShared": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setBufferLimit": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setServiceName": [
+          [
+            1,
+            1
+          ]
+        ],
+        "shared": [
+          [
+            0,
+            0
+          ]
+        ],
+        "start": [
+          [
+            1,
+            1
+          ]
+        ],
+        "startFrom": [
+          [
+            2,
+            2
+          ]
+        ],
+        "startRoot": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "enable_shared_from_this"
+      ]
+    }
+  }
+}

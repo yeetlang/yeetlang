@@ -1,0 +1,182 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Graphics.UI: RenderContext, ScrollView, UIClickable, UIControl, UIElement, UIEvent, UIEventType,
+    VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Scroll Demo — Yeet v0.43
+//
+// 40 coloured rows inside a ScrollView.
+// · Mouse wheel scrolls — one row per tick
+// · Click any row to select/highlight it
+// · Tests: clipping, scroll offset rendering, click coord correction,
+//          markDirty wake-up from async subscriber thread
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── One row ───────────────────────────────────────────────────────────────────
+class Row : UIControl <UIClickable> {
+    Int rowIndex;
+    String baseColor;
+    String activeColor;
+    Bool selected;
+    Bool hovered;
+
+    - initWithIndex:(Int)idx base:(String)base active:(String)active {
+        self.rowIndex    = idx;
+        self.baseColor   = base;
+        self.activeColor = active;
+        self.selected    = false;
+        self.hovered     = false;
+    }
+
+    - (Int) minHeight {
+        return 48;
+    }
+
+    - (void) setSelected:(Bool)s {
+        self.selected = s;
+        [self markDirty];
+    }
+
+    - (void) onClick:(UIEvent)event {
+        [ControlBus publish:"row.clicked" payload:[self.rowIndex toString]];
+    }
+
+    - (void) onHover:(UIEvent)event {
+        if (event.type == UIEventType.HoverStart)    {
+            self.hovered = true;
+            [self markDirty];
+        }
+        if (event.type == UIEventType.HoverEnd) {
+            self.hovered = false;
+            [self markDirty];
+        }
+    }
+
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        Int cy = h / 2 + 5;
+
+        String fill = self.baseColor;
+        if (self.hovered)  {
+            fill = self.activeColor;
+        }
+        if (self.selected) {
+            fill = self.activeColor;
+        }
+
+        [ctx fillRect:0 y:0 width:w height:h color:fill];
+        // Bottom separator
+        [ctx fillRect:0 y:h-1 width:w height:1 color:"#0d0d1a"];
+
+        // Left accent stripe when selected
+        if (self.selected) {
+            [ctx fillRect:0 y:0 width:6 height:h color:"#ffffff"];
+        }
+
+        // Row label
+        String label = ["Row " cat:[self.rowIndex toString]];
+        [ctx drawText:label x:20 y:cy size:15 color:"#e8e8f0"];
+
+        // Selected dot
+        if (self.selected) {
+            [ctx drawText:"●" x:w-30 y:cy size:13 color:"#ffffff" align:1];
+        }
+    }
+}
+
+// ── Header bar ────────────────────────────────────────────────────────────────
+class Header <UIElement> {
+    String status;
+
+    - init {
+        self.status = "Scroll with mouse wheel  ·  Click a row to select";
+    }
+
+    - (void) setStatus:(String)s {
+        self.status = s;
+        [self markDirty];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#16213e"];
+        Int cx = self.frameWidth / 2;
+        Int cy = self.frameHeight / 2 + 5;
+        [ctx drawText:"Scroll Demo — Yeet v0.43" x:cx y:cy - 10 size:14 color:"#c0d8f0" align:1];
+        [ctx drawText:self.status x:cx y:cy + 12 size:11 color:"#445566" align:1];
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int rowCount = 40;
+        Int rowH     = 48;
+        Int winW     = 500;
+        Int winH     = 520;
+        Int headerH  = 56;
+        Int scrollH  = winH - headerH;
+        Int contentH = rowCount * rowH;
+
+        Window win = [Window initWithTitle:"Scroll Demo — Yeet v0.43" width:winW height:winH];
+        [win setBackground:"#0d0d1a"];
+
+        // ── Header ───────────────────────────────────────────────────────
+        Header hdr = [Header init];
+        [win addChild:hdr atX:0 y:0 width:winW height:headerH];
+
+        // ── ScrollView ───────────────────────────────────────────────────
+        ScrollView sv = [ScrollView initWithContentHeight:contentH];
+        [sv setStep:20];
+
+        // ── Rows inside a VerticalList ────────────────────────────────────
+        VerticalList content = [VerticalList init];
+        Array rows = [Array initWithType:Row];
+
+        // 8-colour palette cycling
+        Array bases = [Array initWithType:String];
+        [bases append:"#1a2a3a"]; [bases append:"#1a3a2a"];
+        [bases append:"#2a1a3a"]; [bases append:"#3a2a1a"];
+        [bases append:"#3a1a2a"]; [bases append:"#1a3a3a"];
+        [bases append:"#2a2a3a"]; [bases append:"#3a1a3a"];
+
+        Array actives = [Array initWithType:String];
+        [actives append:"#2a4a6a"]; [actives append:"#2a6a4a"];
+        [actives append:"#4a2a6a"]; [actives append:"#6a4a2a"];
+        [actives append:"#6a2a4a"]; [actives append:"#2a6a6a"];
+        [actives append:"#4a4a6a"]; [actives append:"#6a2a6a"];
+
+        Int i = 0;
+        until (i >= rowCount) {
+            Int ci      = [i mod:8];
+            String base = [bases   at:ci];
+            String act  = [actives at:ci];
+            Row r = [Row initWithIndex:i + 1 base:base active:act];
+            [rows   append:r];
+            [content addChild:r];
+            i = i + 1;
+        }
+
+        [sv setChild:content];
+        [win addChild:sv atX:0 y:headerH width:winW height:scrollH];
+
+        // ── Row click → select + update header ────────────────────────────
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<rows, hdr> do:{
+            if (msg.key == "row.clicked") {
+                Int clicked = [msg.payload toInt] ?? 0;
+                Int j = 0;
+                until (j >= [rows count]) {
+                    Row r = [rows at:j];
+                    [r setSelected:(j + 1 == clicked)];
+                    j = j + 1;
+                }
+                String status = ("Selected: Row " ++ msg.payload);
+                [hdr setStatus:status];
+            }
+        }];
+
+        [out writeLine:"Scroll with mouse wheel.  Click rows to select."];
+        [win run];
+    }
+}

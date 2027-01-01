@@ -1,0 +1,62 @@
+import Yeet.System.Memory: MemoryMap;
+
+
+// ── MemoryTests ───────────────────────────────────────────────────────────────
+// MEM-1 MemoryMap bindings. Cross-process shared memory (fork + fromFd:) and
+// file-backed maps are covered rigorously in C++ (test_memory.cpp); this drives
+// the Yeet-level bindings on an anonymous shared region (no peer required).
+
+class MemoryTests : YeetTest {
+
+    - (void) testSharedRoundTrip {
+        MemoryMap m = [MemoryMap createShared:128];
+        [self assert:(([m count]) == 128) message:"length reflects requested size"];
+        [self assert:([m isValid]) message:"a fresh mapping is valid"];
+
+        [m setByte:171 at:5];
+        [self assert:(([m byteAt:5]) == 171) message:"single byte round-trips"];
+
+        Bytes b = [Bytes fromString:"yeet"];
+        [m writeBytes:b at:16];
+        Bytes back = [m readRange:16 length:4];
+        [self assert:(([back toString]) == "yeet") message:"byte range round-trips"];
+
+        [self assert:(([m rawFd]) >= 0) message:"shared mapping exposes an fd to pass over a socket"];
+
+        [m close];
+        [self assert:(([m isValid]) == false) message:"a closed mapping is no longer valid"];
+    }
+
+    // a shared region is sealed against shrinking, and
+    // setByte:at: raises for a value that is not a byte (it stored the low 8 bits).
+    - (void) testSharedRegionIsShrinkProofAndBytesAreChecked {
+        MemoryMap m = [MemoryMap createShared:64];
+        [self assert:([m isShrinkProof]) message:"createShared: seals the region against shrinking"];
+        [m setByte:200 at:0];
+        Bool refused = false;
+        try { [m setByte:300 at:0]; } catch:(Exception)e { refused = true; }
+        [self assert:(refused) message:"setByte:300 raises"];
+        refused = false;
+        try { [m setByte:-1 at:0]; } catch:(Exception)e { refused = true; }
+        [self assert:(refused) message:"setByte:-1 raises"];
+        [self assert:(([m byteAt:0]) == 200) message:"a refused write changes nothing"];
+        [m close];
+    }
+}
+
+// fromFd:size: trusted the caller's size; a mapping longer than the
+// file passed byteAt:'s bounds check and then died with SIGBUS on access.
+class AuditMemoryMapTests : YeetTest {
+    - (void) testFromFdRefusesASizeBeyondTheObject {
+        MemoryMap m = [MemoryMap createShared:64];
+        Bool refused = false;
+        try {
+            MemoryMap bigger = [MemoryMap fromFd:[m rawFd] size:1048576];
+        } catch:(Exception)e {
+            refused = [e.message contains:"exceeds the object"];
+        }
+        [self assert:(refused) message:"a size past the object's length is refused up front"];
+        MemoryMap same = [MemoryMap fromFd:[m rawFd] size:64];
+        [self assert:([same count] == 64) message:"the real size still maps"];
+    }
+}

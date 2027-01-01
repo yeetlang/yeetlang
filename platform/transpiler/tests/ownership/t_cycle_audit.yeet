@@ -1,0 +1,24 @@
+// yeet:allow-multiclass
+class Node {
+    Node? other;
+    Array#Int payload;
+    - init { self.other = null; self.payload = [Array initWithType:Int]; }
+    - (void) link:(Node)n { self.other = n; }
+    - (void) fill { repeat 10000 as i { [self.payload append:i]; } }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int made = 0;
+        repeat 200000 as k {
+            Node a = [Node init];
+            Node b = [Node init];
+            [a fill];
+            [b fill];
+            [a link:b];
+            [b link:a];   // cycle: a<->b, each holding 10k ints
+            made = made + 1;
+        }
+        [out writeLine:$"made {made} cyclic pairs"];
+    }
+}

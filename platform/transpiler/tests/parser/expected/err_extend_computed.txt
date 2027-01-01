@@ -1,0 +1,1 @@
+ParseError: extensions add instance methods only; properties, computed properties, and visibility/ownership blocks are not allowed @ L2:5 [COMPUTED 'computed']

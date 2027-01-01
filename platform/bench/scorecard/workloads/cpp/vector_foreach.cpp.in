@@ -1,0 +1,16 @@
+// Scorecard fixture — cpp.vector_foreach. The C++ twin of collections.array_foreach: one pass
+// over a 1 024-element std::vector summing into a local, per iteration. @N@ is substituted.
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+int main() {
+    std::vector<int64_t> xs;
+    for (int64_t j = 0; j < 1024; ++j) xs.push_back(j);
+    int64_t total = 0;
+    for (int64_t i = 0; i < @N@LL; ++i) {
+        for (int64_t v : xs) total += v;
+    }
+    std::printf("loop %lld\n", (long long)total);
+    return 0;
+}

@@ -1,0 +1,9 @@
+== interval_overflow
+interval=9223372036854775807 ms -> posts in 1s: 0
+== start_stop_race
+no hang in 20520 iterations
+== destructor_blocks
+dropping the exporter blocked the caller for 2 ms
+== drop_path_cost
+recording into an existing series, 2 threads:      102 ns per call
+recording a NEW label value past the limit, 2 thr: 148 ns per call

@@ -1,0 +1,513 @@
+{
+  "module": "Yeet.Foundation.Store",
+  "path": "Yeet.Foundation.Store",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "Store"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_store.h",
+    "sources": [
+      "yeet_foundation_store.cpp"
+    ],
+    "lib": "yeet_foundation_store"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_data"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "Store": {
+      "cpp": "::std::shared_ptr<::Yeet::Foundation::Store::Store>",
+      "form": "ptr",
+      "lane_kind": "service"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "Store",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "init",
+          "call": "::Yeet::Foundation::Store::Store::init().shared()",
+          "returns": "Store",
+          "description": "A new, private store. Share it by capturing it into a cross-lane body; as a `service` it crosses freely."
+        },
+        {
+          "selector": "named:",
+          "call": "::Yeet::Foundation::Store::Store::named({0}).shared()",
+          "returns": "Store",
+          "description": "The process-wide store called `name`: the first ask creates it, every later ask by that name returns the SAME store \u2014 the cross-lane rendezvous that needs no handle passed.",
+          "param_types": [
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Store",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "int:",
+          "call": "{recv}->int_({0})",
+          "returns": "Int?",
+          "description": "The Int under `key`, or nil when absent or not an Int.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "int:or:",
+          "call": "{recv}->int_or({0}, {1})",
+          "returns": "Int",
+          "description": "The Int under `key`, or `fallback` when absent or not an Int.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "float:",
+          "call": "{recv}->float_({0})",
+          "returns": "Float?",
+          "description": "The Float under `key`, or nil when absent or not a Float.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "float:or:",
+          "call": "{recv}->float_or({0}, {1})",
+          "returns": "Float",
+          "description": "The Float under `key`, or `fallback` when absent or not a Float.",
+          "param_types": [
+            "String",
+            "Float"
+          ],
+          "as_double": [
+            1
+          ]
+        },
+        {
+          "selector": "bool:",
+          "call": "{recv}->bool_({0})",
+          "returns": "Bool?",
+          "description": "The Bool under `key`, or nil when absent or not a Bool.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "bool:or:",
+          "call": "{recv}->bool_or({0}, {1})",
+          "returns": "Bool",
+          "description": "The Bool under `key`, or `fallback` when absent or not a Bool.",
+          "param_types": [
+            "String",
+            "Bool"
+          ]
+        },
+        {
+          "selector": "string:",
+          "call": "{recv}->string_({0})",
+          "returns": "String?",
+          "description": "The String under `key`, or nil when absent or not a String.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "string:or:",
+          "call": "{recv}->string_or({0}, {1})",
+          "returns": "String",
+          "description": "The String under `key`, or `fallback` when absent or not a String.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "bytes:",
+          "call": "{recv}->bytes_({0})",
+          "returns": "Bytes?",
+          "description": "The Bytes under `key` (a copy), or nil when absent or not Bytes.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "tree:",
+          "call": "{recv}->tree_({0})",
+          "returns": "DataTree?",
+          "description": "A deep copy of the DataTree under `key` \u2014 the caller's own tree, unhomed \u2014 or nil when absent or not a tree.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setInt:to:",
+          "call": "{recv}->setInt({0}, {1})",
+          "returns": "void",
+          "description": "Store an Int under `key`.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "setFloat:to:",
+          "call": "{recv}->setFloat({0}, {1})",
+          "returns": "void",
+          "description": "Store a Float under `key`.",
+          "param_types": [
+            "String",
+            "Float"
+          ],
+          "as_double": [
+            1
+          ]
+        },
+        {
+          "selector": "setBool:to:",
+          "call": "{recv}->setBool({0}, {1})",
+          "returns": "void",
+          "description": "Store a Bool under `key`.",
+          "param_types": [
+            "String",
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setString:to:",
+          "call": "{recv}->setString({0}, {1})",
+          "returns": "void",
+          "description": "Store a String under `key`.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "setBytes:to:",
+          "call": "{recv}->setBytes({0}, {1})",
+          "returns": "void",
+          "description": "Store a copy of `v` under `key`.",
+          "param_types": [
+            "String",
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "setTree:to:",
+          "call": "{recv}->setTree({0}, {1})",
+          "returns": "void",
+          "description": "Store a deep copy of `tree` under `key`; the caller's tree is not shared with the Store.",
+          "param_types": [
+            "String",
+            "DataTree"
+          ]
+        },
+        {
+          "selector": "has:",
+          "call": "{recv}->has({0})",
+          "returns": "Bool",
+          "description": "True when `key` holds a value of any type.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "remove:",
+          "call": "{recv}->remove({0})",
+          "returns": "Bool",
+          "description": "Remove `key`; true when it held a value.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "keys",
+          "call": "{recv}->keys()",
+          "returns": "Array",
+          "description": "Every key, in no particular order (a snapshot)."
+        },
+        {
+          "selector": "count",
+          "call": "{recv}->count()",
+          "returns": "Int",
+          "description": "The number of keys."
+        },
+        {
+          "selector": "clear",
+          "call": "{recv}->clear()",
+          "returns": "void",
+          "description": "Remove every key."
+        },
+        {
+          "selector": "add:by:",
+          "call": "{recv}->add({0}, {1})",
+          "returns": "Int",
+          "description": "Add `n` (negative to subtract) to the Int under `key` atomically and return the NEW value; an absent key starts at 0. Throws when the key holds another type, or when the result does not fit in an Int (nothing is changed).",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "tryTake:by:",
+          "call": "{recv}->tryTake({0}, {1})",
+          "returns": "Bool",
+          "description": "The quota primitive: if the Int under `key` is at least `n`, subtract `n` and return true; otherwise leave it and return false \u2014 atomically, so of many threads racing for the last slots exactly the right number succeed. An absent key is 0. Throws when the key holds another type. Throws when `n` is negative (use add:by: to add).",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "compareAndSet:from:to:",
+          "call": "{recv}->compareAndSet({0}, {1}, {2})",
+          "returns": "Bool",
+          "description": "If the Int under `key` equals `expected`, store `v` and return true; otherwise leave it and return false \u2014 atomically. An absent key matches nothing. Throws when the key holds another type.",
+          "param_types": [
+            "String",
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "compareAndSetString:from:to:",
+          "call": "{recv}->compareAndSetString({0}, {1}, {2})",
+          "returns": "Bool",
+          "description": "If the String under `key` equals `expected`, store `v` and return true; otherwise false \u2014 atomically. An absent key matches nothing. Throws when the key holds another type.",
+          "param_types": [
+            "String",
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "setIfAbsent:to:",
+          "call": "{recv}->setIfAbsent({0}, {1})",
+          "returns": "Bool",
+          "description": "Store the String `v` under `key` only if the key is absent; true when this call stored it \u2014 of many threads racing to claim a key, exactly one sees true.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "setIntIfAbsent:to:",
+          "call": "{recv}->setIntIfAbsent({0}, {1})",
+          "returns": "Bool",
+          "description": "Store the Int `v` under `key` only if the key is absent; true when this call stored it.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        }
+      ]
+    }
+  ],
+  "members": {
+    "Store": {
+      "methods": {
+        "add": [
+          [
+            2,
+            2
+          ]
+        ],
+        "bool_": [
+          [
+            1,
+            1
+          ]
+        ],
+        "bool_or": [
+          [
+            2,
+            2
+          ]
+        ],
+        "bytes_": [
+          [
+            1,
+            1
+          ]
+        ],
+        "clear": [
+          [
+            0,
+            0
+          ]
+        ],
+        "cloneTree": [
+          [
+            1,
+            1
+          ]
+        ],
+        "compareAndSet": [
+          [
+            3,
+            3
+          ]
+        ],
+        "compareAndSetString": [
+          [
+            3,
+            3
+          ]
+        ],
+        "count": [
+          [
+            0,
+            0
+          ]
+        ],
+        "float_": [
+          [
+            1,
+            1
+          ]
+        ],
+        "float_or": [
+          [
+            2,
+            2
+          ]
+        ],
+        "has": [
+          [
+            1,
+            1
+          ]
+        ],
+        "init": [
+          [
+            0,
+            0
+          ]
+        ],
+        "int_": [
+          [
+            1,
+            1
+          ]
+        ],
+        "int_or": [
+          [
+            2,
+            2
+          ]
+        ],
+        "keys": [
+          [
+            0,
+            0
+          ]
+        ],
+        "named": [
+          [
+            1,
+            1
+          ]
+        ],
+        "remove": [
+          [
+            1,
+            1
+          ]
+        ],
+        "resetNamed": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setBool": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setBytes": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setFloat": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setIfAbsent": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setInt": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setIntIfAbsent": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setString": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setTree": [
+          [
+            2,
+            2
+          ]
+        ],
+        "string_": [
+          [
+            1,
+            1
+          ]
+        ],
+        "string_or": [
+          [
+            2,
+            2
+          ]
+        ],
+        "tree_": [
+          [
+            1,
+            1
+          ]
+        ],
+        "tryTake": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

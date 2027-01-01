@@ -1,0 +1,442 @@
+import Yeet.Foundation.ControlBus: Broker, BrokerCounter;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File, OS;
+import Yeet.Foundation.Time: Date;
+import Yeet.Foundation.Timer: BackgroundTimer;
+import Forge: Workspace, Unit, LexUnit, CompileUnit, LinkUnit, TestUnit, PackageUnit, Ticker;
+
+// Pipeline — the build orchestrator, SERIALIZED and homed on main. Five stages, each ONE
+// Coordinator whose units are registered from the previous stage's result VALUES:
+//
+//   lex (one per source file) → compile (one per module, fail-fast) → link (one per target)
+//     → test (one per target, under a deadline) → [retry: the failed tests] → package (one unit)
+//
+// Every continuation runs on the Broker's lane and only void-sends the InvocationResultSet (a
+// value) to a `…Done:` method here, so the registration of the next stage — and the decision to
+// stop — always happens on main, in order. A stage with a failure stops the build (after the
+// retry, for tests). Nothing busy-waits: main returns after `start`, the loop drain runs it all.
+class Pipeline {
+    Broker bus;
+    String root = "";
+    Int modules = 8;
+    Int files = 3;
+    Int targets = 2;
+    Int jobs = 0;                 // 0 = unbounded
+    Int pace = 0;                 // ms each unit lingers (a watchable run); 0 = none
+    BrokerCounter progress;       // units started in the current stage
+    Int stageUnits = 0;
+    Int testDeadlineMs = 2000;
+    String breakModule = "";
+    String slowModule = "";
+    String flakyTarget = "";
+    String hangTarget = "";
+    Map#String previous;          // the last build's records, key -> "<inputHash>|<value>"
+    Int previousCount = 0;
+    Array#String board;           // one HUD line per finished stage
+    String stage = "starting";
+    Int stageStartUs = 0;
+    Int buildStartUs = 0;
+    Array#String tokValues;
+    Array#String objValues;
+    Array#String binValues;
+    Array#String testValues;
+    Array#String timings;
+    Int cached = 0;
+    Int ran = 0;
+    Int retried = 0;
+    String verdict = "";
+    String detail = "";
+    Bool done = false;
+    Bool strict = false;
+    weak {
+        Ticker ticker;
+    }
+    ConsoleStream out;
+
+    - initWithBus:(Broker)b root:(String)r modules:(Int)m files:(Int)f targets:(Int)t jobs:(Int)j testDeadlineMs:(Int)dl {
+        self.bus = b;
+        self.root = r;
+        self.modules = m;
+        self.files = f;
+        self.targets = t;
+        self.jobs = j;
+        self.testDeadlineMs = dl;
+        self.previous = [Map initWithKeys:String withValues:String];
+        self.progress = [b counter:"progress" initial:0];
+        self.board = @[];
+        self.tokValues = @[];
+        self.objValues = @[];
+        self.binValues = @[];
+        self.testValues = @[];
+        self.timings = @[];
+        self.out = [Console stdout];
+    }
+
+    - (void) setTicker:(Ticker)t {
+        self.ticker = t;
+    }
+    - (void) setStrict:(Bool)s {
+        self.strict = s;
+    }
+    - (void) setPace:(Int)ms {
+        self.pace = ms;
+    }
+    - (void) setBreak:(String)m slow:(String)s flaky:(String)f hang:(String)h {
+        self.breakModule = m;
+        self.slowModule = s;
+        self.flakyTarget = f;
+        self.hangTarget = h;
+    }
+
+    // The last build's manifest, if there is one: its artifact records make this build incremental.
+    - (void) loadPrevious {
+        String p = [Workspace manifestPath:self.root];
+        if (![File exists:p]) {
+            return;
+        }
+        DataTree? m = [JSON tryParse:[File readAll:p]];
+        if (m == null) {
+            return;
+        }
+        DataTree? arts = [m at:"artifacts"];
+        if (arts == null) {
+            return;
+        }
+        Array keys = [arts keys];
+        Int i = 0;
+        until (i >= [keys count]) {
+            String k = [keys at:i];
+            DataTree? v = [arts at:k];
+            String? s = [?v stringValue];
+            if (s != null) {
+                [self.previous set:k to:s];
+                self.previousCount = self.previousCount + 1;
+            }
+            i = i + 1;
+        }
+    }
+
+    - (Coordinator) newStage:(String)name {
+        self.stage = name;
+        self.stageStartUs = [Date monotonicMicros];
+        Coordinator c = [Coordinator on:self.bus];
+        if (self.jobs > 0) {
+            [c setMaxParallel:self.jobs];
+        }
+        [self.progress set:0];
+        self.stageUnits = 0;
+        return c;
+    }
+
+    // Register a unit with the run's pace and the stage's progress counter.
+    - (void) add:(Unit)u to:(Coordinator)c {
+        [u setPace:self.pace progress:self.progress];
+        [c register:u];
+        self.stageUnits = self.stageUnits + 1;
+    }
+
+    - (void) start {
+        self.buildStartUs = [Date monotonicMicros];
+        Bool quiet = [?self.ticker isQuiet] ?? true;
+        if (!quiet) {
+            [self.out enterAlternateScreen];
+        }
+        [self loadPrevious];
+        [self lex];
+    }
+
+    // ── stage 1: lex ──
+    - (void) lex {
+        Coordinator c = [self newStage:"lex"];
+        Int m = 0;
+        until (m >= self.modules) {
+            Int f = 0;
+            until (f >= self.files) {
+                [self add:[LexUnit initWithRoot:self.root module:[Workspace moduleName:m] file:[Workspace fileName:f] previous:self.previous] to:c];
+                f = f + 1;
+            }
+            m = m + 1;
+        }
+        Pipeline me = self;
+        [c executeThen:@(InvocationResultSet)results with:<me> do:{
+            [me lexDone:results];
+        }];
+    }
+
+    - (void) lexDone:(InvocationResultSet)results {
+        [self record:results];
+        if ([results failed] > 0 || [results dropped] > 0) {
+            [self fail:$"lex: {[results failed]} failed" results:results];
+            return;
+        }
+        self.tokValues = [self valuesOf:results];
+        [self compile];
+    }
+
+    // ── stage 2: compile (fail-fast) ──
+    - (void) compile {
+        Coordinator c = [self newStage:"compile"];
+        [c setFailFast:true];
+        Int m = 0;
+        until (m >= self.modules) {
+            String mod = [Workspace moduleName:m];
+            Array#String toks = [Array initWithType:String];
+            Int i = 0;
+            until (i >= [self.tokValues count]) {
+                String v = [self.tokValues at:i];
+                if ([[Workspace keyOf:v] startsWith:$"tok:{mod}/"]) {
+                    [toks append:v];
+                }
+                i = i + 1;
+            }
+            [self add:[CompileUnit initWithRoot:self.root module:mod toks:toks previous:self.previous broken:(mod == self.breakModule) slowMs:((mod == self.slowModule) ? 400 : 0)]
+                   to:c];
+            m = m + 1;
+        }
+        Pipeline me = self;
+        [c executeThen:@(InvocationResultSet)results with:<me> do:{
+            [me compileDone:results];
+        }];
+    }
+
+    - (void) compileDone:(InvocationResultSet)results {
+        [self record:results];
+        if ([results failed] > 0 || [results dropped] > 0) {
+            [self fail:$"compile: {[results failed]} failed, {[results dropped]} not attempted (fail-fast)" results:results];
+            return;
+        }
+        self.objValues = [self valuesOf:results];
+        [self link];
+    }
+
+    // ── stage 3: link ──
+    - (void) link {
+        Coordinator c = [self newStage:"link"];
+        Int t = 0;
+        until (t >= self.targets) {
+            Array#String objs = [Array initWithType:String];
+            Int m = 0;
+            until (m >= self.modules) {
+                if ([Workspace targetOfModule:m targets:self.targets] == t) {
+                    [objs append:[self.objValues at:m]];
+                }
+                m = m + 1;
+            }
+            [self add:[LinkUnit initWithRoot:self.root target:[Workspace targetName:t] objs:objs previous:self.previous] to:c];
+            t = t + 1;
+        }
+        Pipeline me = self;
+        [c executeThen:@(InvocationResultSet)results with:<me> do:{
+            [me linkDone:results];
+        }];
+    }
+
+    - (void) linkDone:(InvocationResultSet)results {
+        [self record:results];
+        if ([results failed] > 0 || [results dropped] > 0) {
+            [self fail:$"link: {[results failed]} failed" results:results];
+            return;
+        }
+        self.binValues = [self valuesOf:results];
+        [self test];
+    }
+
+    // ── stage 4: test, under a deadline ──
+    - (void) test {
+        Coordinator c = [self newStage:"test"];
+        Int t = 0;
+        until (t >= self.targets) {
+            String name = [Workspace targetName:t];
+            BrokerCounter a = [self.bus counter:$"attempts:{name}" initial:0];
+            [self add:[TestUnit initWithRoot:self.root target:name bin:[self.binValues at:t] flaky:(name == self.flakyTarget) hangMs:((name == self.hangTarget) ? (self.testDeadlineMs * 3) : 0) attempts:a]
+                   to:c];
+            t = t + 1;
+        }
+        Pipeline me = self;
+        [c executeWithTimeout:self.testDeadlineMs then:@(InvocationResultSet)results with:<me> do:{
+            [me testDone:results retry:true];
+        }];
+    }
+
+    - (void) testDone:(InvocationResultSet)results retry:(Bool)mayRetry {
+        [self record:results];
+        Array#String failedTargets = [Array initWithType:String];
+        Int i = 0;
+        until (i >= [results count]) {
+            InvocationResult r = [results resultAt:i];
+            if (r.ok) {
+                [self.testValues append:r.value];
+            }
+            if (!r.ok && !r.dropped) {
+                Array#String w = [r.label split:" "];
+                [failedTargets append:[w at:1]];
+            }
+            i = i + 1;
+        }
+        if ([results timedOut]) {
+            [self fail:$"test: the deadline of {self.testDeadlineMs} ms passed ({[results failed]} failed, {[results dropped]} not attempted)" results:results];
+            return;
+        }
+        if ([failedTargets count] == 0) {
+            [self package];
+            return;
+        }
+        if (!mayRetry) {
+            [self fail:$"test: {[failedTargets count]} still failing after a retry" results:results];
+            return;
+        }
+        [self retry:failedTargets];
+    }
+
+    // ── stage 4b: the failed tests again, once ──
+    - (void) retry:(Array#String)names {
+        Coordinator c = [self newStage:"retry"];
+        self.retried = self.retried + [names count];
+        Int i = 0;
+        until (i >= [names count]) {
+            String name = [names at:i];
+            Int t = [[name substringFrom:1 length:([name length] - 1)] toInt] ?? 0;   // "t<N>", written by this program
+            BrokerCounter a = [self.bus counter:$"attempts:{name}" initial:0];
+            [self add:[TestUnit initWithRoot:self.root target:name bin:[self.binValues at:t] flaky:(name == self.flakyTarget) hangMs:0 attempts:a] to:c];
+            i = i + 1;
+        }
+        Pipeline me = self;
+        [c executeWithTimeout:self.testDeadlineMs then:@(InvocationResultSet)results with:<me> do:{
+            [me testDone:results retry:false];
+        }];
+    }
+
+    // ── stage 5: package ──
+    - (void) package {
+        Coordinator c = [self newStage:"package"];
+        Array#String arts = [Array initWithType:String];
+        [arts appendAll:self.tokValues];
+        [arts appendAll:self.objValues];
+        [arts appendAll:self.binValues];
+        [self add:[PackageUnit initWithRoot:self.root artifacts:arts tests:self.testValues timings:self.timings] to:c];
+        Pipeline me = self;
+        [c executeThen:@(InvocationResultSet)results with:<me> do:{
+            [me packageDone:results];
+        }];
+    }
+
+    - (void) packageDone:(InvocationResultSet)results {
+        [self record:results];
+        if ([results failed] > 0) {
+            [self fail:"package failed" results:results];
+            return;
+        }
+        Int ms = ([Date monotonicMicros] - self.buildStartUs) / 1000;
+        self.verdict = $"BUILD OK  ({self.ran} ran, {self.cached} cached, {self.retried} retried, {ms} ms)";
+        self.detail = $"    {[results resultAt:0].value}\n";
+        [self finish];
+    }
+
+    // ── bookkeeping ──
+    - (Array#String) valuesOf:(InvocationResultSet)results {
+        Array#String out = [Array initWithType:String];
+        Int i = 0;
+        until (i >= [results count]) {
+            InvocationResult r = [results resultAt:i];
+            [out append:r.value];
+            i = i + 1;
+        }
+        return out;
+    }
+
+    - (void) record:(InvocationResultSet)results {
+        Int ms = ([Date monotonicMicros] - self.stageStartUs) / 1000;
+        Int cachedHere = 0;
+        Int i = 0;
+        until (i >= [results count]) {
+            InvocationResult r = [results resultAt:i];
+            if (r.ok && [Workspace isCached:r.value]) {
+                cachedHere = cachedHere + 1;
+            }
+            i = i + 1;
+        }
+        self.cached = self.cached + cachedHere;
+        self.ran = self.ran + ([results succeeded] - cachedHere);
+        String flags = [results timedOut] ? "  TIMED OUT" : "";
+        String name = [self.stage padRight:8 with:" "];
+        String units = [Pipeline pad:[results count] to:3];
+        String ranHere = [Pipeline pad:([results succeeded] - cachedHere) to:3];
+        String cachedCol = [Pipeline pad:cachedHere to:3];
+        String failed = [Pipeline pad:[results failed] to:3];
+        String dropped = [Pipeline pad:[results dropped] to:3];
+        String took = [Pipeline pad:ms to:5];
+        [self.board append:$"  {name} {units} units   {ranHere} ran   {cachedCol} cached   {failed} failed   {dropped} dropped   {took} ms{flags}"];
+        [self.timings append:$"{self.stage}={ms}"];
+    }
+
+    + (String) pad:(Int)n to:(Int)width {
+        String t = $"{n}";
+        return [t padLeft:width with:" "];
+    }
+
+    - (void) fail:(String)why results:(InvocationResultSet)results {
+        StringBuilder sb = [StringBuilder init];
+        Int i = 0;
+        until (i >= [results count]) {
+            InvocationResult r = [results resultAt:i];
+            if (!r.ok && !r.dropped) {
+                [sb appendLine:$"    {r.label}: {r.error}"];
+            }
+            if (r.dropped) {
+                [sb appendLine:$"    {r.label}: not attempted"];
+            }
+            i = i + 1;
+        }
+        Int ms = ([Date monotonicMicros] - self.buildStartUs) / 1000;
+        self.verdict = $"BUILD FAILED  at {self.stage}: {why}  ({ms} ms)";
+        self.detail = [sb toString];
+        [self.bus publish:"build" payload:self.verdict];
+        [self finish];
+        if (self.strict) {
+            [OS exit:1];
+        }
+    }
+
+    - (void) finish {
+        self.done = true;
+        self.stage = "done";
+        [self draw];
+        if (self.ticker != null) {
+            [BackgroundTimer cancel:self.ticker];
+        }
+    }
+
+    // ── the HUD (read on main; drawn by the Ticker, and once at the end) ──
+    - (void) draw {
+        StringBuilder sb = [StringBuilder init];
+        Int ms = ([Date monotonicMicros] - self.buildStartUs) / 1000;
+        String prev = (self.previousCount > 0) ? $"incremental over {self.previousCount} recorded artifacts" : "clean build";
+        String jobsText = (self.jobs > 0) ? $"{self.jobs}" : "unbounded";
+        [sb appendLine:$"  FORGE   {self.modules} modules x {self.files} files -> {self.targets} targets   jobs {jobsText}   {prev}"];
+        String progressText = (!self.done && self.stageUnits > 0) ? $"   {[self.progress get]} / {self.stageUnits} units started" : "";
+        [sb appendLine:$"  stage: {self.stage}{progressText}   {ms} ms"];
+        [sb appendLine:""];
+        Int i = 0;
+        until (i >= [self.board count]) {
+            [sb appendLine:[self.board at:i]];
+            i = i + 1;
+        }
+        if (self.done) {
+            [sb appendLine:""];
+            [sb appendLine:$"  {self.verdict}"];
+            if (![self.detail isEmpty]) {
+                [sb append:self.detail];
+            }
+            [self.out leaveAlternateScreen];      // the verdict lands on the normal screen
+            [self.out writeText:[sb toString]];
+            [self.out flush];
+            return;
+        }
+        [self.out drawFrame:[sb toString]];       // in place, on the alternate screen (plain text when piped)
+    }
+
+    - (Bool) isDone {
+        return self.done;
+    }
+}

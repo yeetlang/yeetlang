@@ -1,0 +1,146 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Button, Checkbox, Divider, GridContainer, Label, Spacer, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"GridContainer Demo — Yeet v0.44" width:600 height:540];
+        [win setMinSize:400 height:360];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:24];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"GridContainer"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+
+        [root addChild:[Spacer fixed:8]];
+
+        Label sub = [Label initWithText:"3-column button grid with equal widths"];
+        [sub applyRole:"label"];
+        [root addChild:sub];
+
+        [root addChild:[Spacer fixed:16]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:16]];
+
+        // ── 3-column button grid ──────────────────────────────────────────
+        GridContainer grid = [GridContainer initWithColumns:3 gap:8];
+
+        Button b1 = [Button initWithRole:"primaryButton"];
+        [b1 setLabel:"New"];
+        [b1 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.new" payload:""];
+        }];
+        [grid addChild:b1];
+
+        Button b2 = [Button initWithRole:"primaryButton"];
+        [b2 setLabel:"Open"];
+        [b2 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.open" payload:""];
+        }];
+        [grid addChild:b2];
+
+        Button b3 = [Button initWithRole:"primaryButton"];
+        [b3 setLabel:"Save"];
+        [b3 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.save" payload:""];
+        }];
+        [grid addChild:b3];
+
+        Button b4 = [Button initWithRole:"primaryButton"];
+        [b4 setLabel:"Cut"];
+        [b4 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.cut" payload:""];
+        }];
+        [grid addChild:b4];
+
+        Button b5 = [Button initWithRole:"primaryButton"];
+        [b5 setLabel:"Copy"];
+        [b5 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.copy" payload:""];
+        }];
+        [grid addChild:b5];
+
+        Button b6 = [Button initWithRole:"primaryButton"];
+        [b6 setLabel:"Paste"];
+        [b6 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.paste" payload:""];
+        }];
+        [grid addChild:b6];
+
+        Button b7 = [Button initWithRole:"primaryButton"];
+        [b7 setLabel:"Undo"];
+        [b7 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.undo" payload:""];
+        }];
+        [grid addChild:b7];
+
+        Button b8 = [Button initWithRole:"primaryButton"];
+        [b8 setLabel:"Redo"];
+        [b8 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.redo" payload:""];
+        }];
+        [grid addChild:b8];
+
+        Button b9 = [Button initWithRole:"primaryButton"];
+        [b9 setLabel:"Find"];
+        [b9 onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"btn.find" payload:""];
+        }];
+        [grid addChild:b9];
+
+        [root addChild:grid];
+
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:12]];
+
+        // ── 4-column checkbox grid ────────────────────────────────────────
+        Label sub2 = [Label initWithText:"4-column checkbox grid"];
+        [sub2 applyRole:"label"];
+        [root addChild:sub2];
+
+        [root addChild:[Spacer fixed:12]];
+
+        GridContainer checks = [GridContainer initWithColumns:4 gap:4];
+
+        Checkbox c1 = [Checkbox initWithLabel:"Bold"];
+        [checks addChild:c1];
+        Checkbox c2 = [Checkbox initWithLabel:"Italic"];
+        [checks addChild:c2];
+        Checkbox c3 = [Checkbox initWithLabel:"Underline"];
+        [checks addChild:c3];
+        Checkbox c4 = [Checkbox initWithLabel:"Strike"];
+        [checks addChild:c4];
+        Checkbox c5 = [Checkbox initWithLabel:"Wrap"];
+        [checks addChild:c5];
+        Checkbox c6 = [Checkbox initWithLabel:"Spell"];
+        [checks addChild:c6];
+        Checkbox c7 = [Checkbox initWithLabel:"Auto"];
+        [checks addChild:c7];
+        Checkbox c8 = [Checkbox initWithLabel:"Sync"];
+        [checks addChild:c8];
+
+        [root addChild:checks];
+
+        [root addChild:[Spacer fixed:16]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:12]];
+
+        Label status = [Label initWithText:"Click a button"];
+        [status applyRole:"label"];
+        [root addChild:status];
+
+        [root addChild:[Spacer init]];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<status> do:{
+            [status setText:("Last action: " ++ msg.payload)];
+        }];
+
+        [win run];
+    }
+}

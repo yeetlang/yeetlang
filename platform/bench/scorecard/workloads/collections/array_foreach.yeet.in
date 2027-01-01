@@ -1,0 +1,13 @@
+// Scorecard fixture — collections.array_foreach. One iteration is one forEach pass over a 1 024-element Array#Int with a capturing closure.
+// Checksum: "loop <523776 * N>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Array#Int xs = [Array initWithType:Int];
+        Int j = 0;
+        until (j >= 1024) { [xs append:j]; j = j + 1; }
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { [xs forEach:@(Int)v with:<total> do:{ total = total + v; }]; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

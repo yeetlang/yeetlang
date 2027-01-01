@@ -1,0 +1,6 @@
+//////////////////// SECTION: STATE ////////////////////
+class Registers {
+    Int major;
+    Int minor;
+    Bool valid;
+}

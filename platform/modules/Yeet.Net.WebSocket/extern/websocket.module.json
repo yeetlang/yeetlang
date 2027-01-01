@@ -1,0 +1,26 @@
+{
+  "//": "Hand-authored stub for Yeet.Net.WebSocket. exports/types/routing/properties are generated",
+  "//2": "from the marked header. WebSocket is static-only (no forms entry — no instance surface).",
+  "//3": "WebSocketConn and WebSocketMessage are reference types (ptr). WebSocketConn.isOpen is a",
+  "//4": "property from get_isOpen(). accept:/acceptSecure: take a net Socket/TLSSocket (cross-module",
+  "//5": "ptr param_types resolved from the C++ argument type). No sugar/bare_exports needed.",
+  "//6": "derive_ptr_nullability (null-safety A): return nullability comes from the C++ type. Every",
+  "//7": "factory (connect*/accept*) throws a Core Exception on failure and is ::Yeet::Core::NonNull<WebSocketConn>",
+  "//8": "-> WebSocketConn; receive is the one honest nil (WebSocketMessage?, nil when the peer closes).",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_net_websocket.h", "sources": ["yeet_net_websocket.cpp"], "lib": "yeet_net_websocket" },
+  "build": {
+    "dependencies": ["yeet_net_sockets", "yeet_foundation_eventloop", "yeet_foundation_crypto", "yeet_core"],
+    "system_libraries": ["ssl", "crypto"],
+    "system_headers": []
+  },
+  "forms": {
+    "WebSocketConn": "ptr",
+    "WebSocketMessage": "ptr",
+    "WebSocketRequest": "ptr"
+  },
+  "generated": true,
+  "derive_ptr_nullability": true
+}

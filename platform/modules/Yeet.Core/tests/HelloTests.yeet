@@ -1,0 +1,11 @@
+class HelloTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        [__sb append:("hello world")];
+
+        [self assert:(([__sb toString]) == "hello world") message:"output matches captured baseline"];
+    }
+}
+

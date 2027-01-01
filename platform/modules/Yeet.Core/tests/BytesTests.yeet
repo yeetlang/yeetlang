@@ -1,0 +1,92 @@
+// ── BytesTest ─────────────────────────────────────────────────────────────────
+
+class BytesTests : YeetTest {
+
+    - (void) testInit {
+        Bytes empty = [Bytes empty];
+        [self assert:([empty isEmpty]) message:"empty isEmpty"];
+        [self assert:(([empty count]) == (0)) message:"empty count"];
+
+        Bytes fixed = [Bytes withLength:4];
+        [self assert:(([fixed count]) == (4)) message:"withLength count"];
+        [self assert:(([fixed isEmpty]) == false) message:"withLength not empty"];
+
+        Bytes fromStr = [Bytes fromString:"ABC"];
+        [self assert:(([fromStr count]) == (3)) message:"fromString count"];
+    }
+
+    - (void) testByteAtFromStringRoundTrip {
+        Bytes fromStr = [Bytes fromString:"ABC"];
+        [self assert:(([fromStr byteAt:0]) == (65)) message:"byteAt 0 A=65"];
+        [self assert:(([fromStr byteAt:1]) == (66)) message:"byteAt 1 B=66"];
+        [self assert:(([fromStr byteAt:2]) == (67)) message:"byteAt 2 C=67"];
+    }
+
+    - (void) testAppendByteAppendInt16AppendInt32 {
+        Bytes empty = [Bytes empty];
+        Bytes b = [Bytes empty];
+        [b appendByte:0xFF];
+        [self assert:(([b count]) == (1)) message:"appendByte count"];
+        [self assert:(([b byteAt:0]) == (255)) message:"appendByte value"];
+
+        Bytes b2 = [Bytes empty];
+        [b2 appendInt16:0x0102];
+        [self assert:(([b2 count]) == (2)) message:"appendInt16 count"];
+
+        Bytes b3 = [Bytes empty];
+        [b3 appendInt32:0x01020304];
+        [self assert:(([b3 count]) == (4)) message:"appendInt32 count"];
+    }
+
+    - (void) testAppendString {
+        Bytes empty = [Bytes empty];
+        Bytes bs = [Bytes empty];
+        [bs appendString:"hi"];
+        [self assert:(([bs count]) == (2)) message:"appendString count"];
+        [self assert:(([bs byteAt:0]) == (104)) message:"appendString byte 0"];
+        [self assert:(([bs byteAt:1]) == (105)) message:"appendString byte 1"];
+    }
+
+    - (void) testAppendBytes {
+        Bytes src = [Bytes fromString:"XY"];
+        Bytes dst = [Bytes fromString:"AB"];
+        [dst appendBytes:src];
+        [self assert:(([dst count]) == (4)) message:"appendBytes count"];
+        [self assert:(([dst byteAt:2]) == (88)) message:"appendBytes byte 2"];
+    }
+
+    - (void) testSlice {
+        Bytes full = [Bytes fromString:"ABCDE"];
+        Bytes sl = [full slice:1 length:3];
+        [self assert:(([sl count]) == (3)) message:"slice count"];
+        [self assert:(([sl byteAt:0]) == (66)) message:"slice byte 0"];
+        [self assert:(([sl byteAt:2]) == (68)) message:"slice byte 2"];
+    }
+
+    - (void) testSetByteAt {
+        Bytes mbytes = [Bytes withLength:3];
+        [mbytes setByte:0xAB at:1];
+        [self assert:(([mbytes byteAt:1]) == (171)) message:"setByte"];
+    }
+
+    - (void) testToString {
+        Bytes strBytes = [Bytes fromString:"hello"];
+        [self assert:(([strBytes toString]) == ("hello")) message:"toString"];
+    }
+
+    - (void) testXorWith {
+        Bytes key  = [Bytes fromString:"AB"];
+        Bytes data = [Bytes withLength:2];   // 2 zero bytes — avoids null-byte string issue
+        Bytes xored = [data xorWith:key];
+        [self assert:(([xored byteAt:0]) == (65)) message:"xor byte 0"];
+        [self assert:(([xored byteAt:1]) == (66)) message:"xor byte 1"];
+    }
+
+    - (void) testInt32At {
+        Bytes empty = [Bytes empty];
+        Bytes ints = [Bytes empty];
+        [ints appendInt32:305419896];
+        [self assert:(([ints int32At:0]) == (305419896)) message:"int32At"];
+    }
+}
+

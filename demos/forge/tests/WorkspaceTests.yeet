@@ -1,0 +1,47 @@
+import Forge: Workspace;
+
+// The build's pure rules: names, source text, the lexer, the compiler's symbol fold, wire values.
+class WorkspaceTests : YeetTest {
+    - (void) testNamesAndPaths {
+        [self assert:([Workspace moduleName:3] == "m3") message:"module names"];
+        [self assert:([Workspace tokPath:"/r" module:"m1" file:"f2"] == "/r/out/lex/m1/f2.tok") message:"tok path"];
+        [self assert:([Workspace objPath:"/r" module:"m1"] == "/r/out/obj/m1.obj") message:"obj path"];
+        [self assert:([Workspace binPath:"/r" target:"t0"] == "/r/out/bin/t0.bin") message:"bin path"];
+        [self assert:([Workspace targetOfModule:5 targets:2] == 1) message:"round-robin targets"];
+    }
+
+    - (void) testSourceTextIsDeterministicAndDeclares {
+        String a = [Workspace sourceText:2 file:1 lines:5];
+        String b = [Workspace sourceText:2 file:1 lines:5];
+        [self assert:(a == b) message:"deterministic"];
+        [self assert:(a != [Workspace sourceText:2 file:0 lines:5]) message:"the file index changes it"];
+        [self assert:([a contains:"let sym_2_"]) message:"declares symbols of its module"];
+        // 7 lines of text. The final newline no longer yields a phantom 8th empty line: the Core
+        // `lines` fix (2026-10-29) drops a trailing empty, so `[a lines]` is exactly the 7 real
+        // lines (formerly finding 1). The Lex unit still skips empties defensively.
+        Array#String ls = [a lines];
+        [self assert:([ls count] == 7) message:"a comment, a blank, and 5 declarations (no trailing empty)"];
+    }
+
+    - (void) testTokenCountSkipsComments {
+        [self assert:([Workspace tokenCount:"// only a comment\n"] == 0) message:"comments are not tokens"];
+        [self assert:([Workspace tokenCount:"let a = call(x, 1);   // decl\n\nlet b = 2;\n"] == 9) message:"words of the code part"];
+    }
+
+    - (void) testSymbolsFoldAcrossFilesAndSort {
+        String tok = "# tok m0/f0\nlet sym_b = 1;\nlet sym_a = 2;\n# tok m0/f1\nlet sym_a = 3;\nlet sym_c = 4;\n";
+        Array#String syms = [Workspace symbolsOf:tok];
+        [self assert:([syms count] == 3) message:"duplicates fold"];
+        [self assert:([syms at:0] == "sym_a" && [syms at:2] == "sym_c") message:"sorted"];
+    }
+
+    - (void) testWireValues {
+        String v = "tok:m1/f2:abc123:60";
+        [self assert:([Workspace keyOf:v] == "tok:m1/f2") message:"key"];
+        [self assert:([Workspace hashIn:v] == "abc123") message:"hash"];
+        [self assert:([Workspace isCached:$"cached:{v}"]) message:"cached prefix"];
+        [self assert:([Workspace uncached:$"cached:{v}"] == v) message:"uncached strips it"];
+        [self assert:([Workspace keyOf:$"cached:{v}"] == "tok:m1/f2") message:"key of a cached value"];
+        [self assert:([[Workspace hashOf:"x"] length] == 64) message:"sha256"];
+    }
+}

@@ -1,0 +1,1114 @@
+{
+  "module": "Yeet.Net.Sockets",
+  "path": "Yeet.Net.Sockets",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "Socket",
+    "Datagram",
+    "UDPSocket",
+    "TLSContext",
+    "TLSSocket",
+    "SocketException"
+  ],
+  "cpp": {
+    "header": "yeet_net_sockets.h",
+    "sources": [
+      "yeet_net_sockets.cpp"
+    ],
+    "lib": "yeet_net_sockets"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_eventloop",
+      "yeet_foundation_controlbus",
+      "yeet_foundation_crypto",
+      "yeet_foundation_tls"
+    ],
+    "system_libraries": [
+      "ssl",
+      "crypto"
+    ],
+    "system_headers": [
+      "openssl/ssl.h",
+      "openssl/err.h"
+    ]
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "Socket": {
+      "cpp": "::std::shared_ptr<::Yeet::Net::Sockets::Socket>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "Datagram": {
+      "cpp": "::Yeet::Net::Sockets::Datagram",
+      "form": "value"
+    },
+    "UDPSocket": {
+      "cpp": "::std::shared_ptr<::Yeet::Net::Sockets::UDPSocket>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "TLSSocket": {
+      "cpp": "::std::shared_ptr<::Yeet::Net::Sockets::TLSSocket>",
+      "form": "ptr",
+      "lane_kind": "handle"
+    },
+    "TLSContext": {
+      "cpp": "::std::shared_ptr<::Yeet::Net::Sockets::TLSContext>",
+      "form": "ptr",
+      "lane_kind": "service"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "Socket",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "connect:port:timeoutMs:",
+          "call": "::Yeet::Net::Sockets::Socket::connect({0}, {1}, {2}).shared()",
+          "returns": "Socket",
+          "description": "Connect a client TCP socket to host:port, optionally bounded by a connect timeout (ms). Throws SocketException (naming the host, port and OS reason) when the host cannot be resolved, the connection is refused or the timeout elapses; the result is never null. Every address the host resolves to is tried in turn (the timeout applies to each).",
+          "param_types": [
+            "String",
+            "Int",
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "listenOnPort:",
+          "call": "::Yeet::Net::Sockets::Socket::listenOnPort({0}).shared()",
+          "returns": "Socket",
+          "description": "Create a loopback-only listening socket bound to port. Throws SocketException (with the OS reason, e.g. \"Address already in use\") if the socket cannot be created, bound or listened on; the result is never null.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "listenOnHost:port:",
+          "call": "::Yeet::Net::Sockets::Socket::listenOnHost({0}, {1}).shared()",
+          "returns": "Socket",
+          "description": "Bind a listening socket to a specific host/interface and port (\"0.0.0.0\" or \"\" = all interfaces; a hostname is resolved). Throws SocketException if the host cannot be resolved or the socket cannot be bound or listened on; the result is never null.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Socket",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "readBytes:",
+          "call": "{recv}->readBytes({0})",
+          "returns": "Bytes",
+          "description": "Read exactly n bytes from the connection (blocking until they arrive); raises on a negative n or one above 1 GiB.",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "readSome:",
+          "call": "{recv}->readSome({0})",
+          "returns": "Bytes",
+          "description": "Read UP TO n bytes in one read: fewer than n when that is all that has arrived, empty only at a clean EOF, raising on a timeout or error.",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "readUntilNull",
+          "call": "{recv}->readUntilNull()",
+          "returns": "Bytes",
+          "description": "Read bytes up to the next NUL byte (consumed, not returned); raises if the connection closes first or no NUL arrives within 1 MiB.",
+          "blocking": true
+        },
+        {
+          "selector": "writeBytes:",
+          "call": "{recv}->writeBytes({0})",
+          "returns": "void",
+          "description": "Write all the given bytes to the connection.",
+          "param_types": [
+            "Bytes"
+          ],
+          "lane_kind": "service"
+        },
+        {
+          "selector": "writeString:",
+          "call": "{recv}->writeString({0})",
+          "returns": "void",
+          "description": "Write a string to the connection.",
+          "param_types": [
+            "String"
+          ],
+          "lane_kind": "service"
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Close the socket and stop watching it on the event loop. Idempotent.",
+          "lane_kind": "service"
+        },
+        {
+          "selector": "isConnected",
+          "call": "{recv}->get_isConnected()",
+          "returns": "Bool",
+          "query": true,
+          "description": "Whether the socket is currently connected."
+        },
+        {
+          "selector": "rawFd",
+          "call": "{recv}->rawFd()",
+          "returns": "Int",
+          "query": true,
+          "description": "The underlying OS socket descriptor, or -1 when closed or unconnected."
+        },
+        {
+          "selector": "localPort",
+          "call": "{recv}->localPort()",
+          "returns": "Int",
+          "query": true,
+          "description": "The local (bound) port, read back from the kernel \u2014 bind port 0 and read this for an OS-assigned listener port. 0 when closed or unbound."
+        },
+        {
+          "selector": "localAddress",
+          "call": "{recv}->localAddress()",
+          "returns": "String",
+          "query": true,
+          "description": "The local address as a dotted-quad, read back from the kernel. \"\" when closed or unbound; \"0.0.0.0\" when listening on all interfaces (System.localAddresses names the real ones)."
+        },
+        {
+          "selector": "setNoDelay:",
+          "call": "{recv}->setNoDelay({0})",
+          "returns": "void",
+          "description": "Enable or disable TCP_NODELAY (Nagle's algorithm) for lower latency.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setKeepAlive:",
+          "call": "{recv}->setKeepAlive({0})",
+          "returns": "void",
+          "description": "Enable or disable SO_KEEPALIVE to detect dead peers.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setReadTimeoutMs:",
+          "call": "{recv}->setReadTimeoutMs({0})",
+          "returns": "void",
+          "description": "Set the read timeout in milliseconds; a stalled read then throws instead of blocking forever.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setWriteTimeoutMs:",
+          "call": "{recv}->setWriteTimeoutMs({0})",
+          "returns": "void",
+          "description": "Set the write timeout in milliseconds.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setReceiveBufferSize:",
+          "call": "{recv}->setReceiveBufferSize({0})",
+          "returns": "void",
+          "description": "Set the receive buffer size (SO_RCVBUF), in bytes.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setSendBufferSize:",
+          "call": "{recv}->setSendBufferSize({0})",
+          "returns": "void",
+          "description": "Set the send buffer size (SO_SNDBUF), in bytes. Setting it stops the kernel growing the buffer on its own, which is what lets setOutboundLimit:policy: notice a peer that has stopped reading.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "accept",
+          "call": "{recv}->accept().shared()",
+          "returns": "Socket",
+          "description": "Block for the next incoming connection on a listening socket and return it. Throws SocketException if the accept fails (the listener was closed or interrupted); the result is never null.",
+          "blocking": true
+        },
+        {
+          "selector": "acceptTimeoutMs:",
+          "call": "{recv}->acceptTimeoutMs({0})",
+          "returns": "Socket?",
+          "description": "Accept the next incoming connection, waiting at most timeout_ms; nil if none arrived in time (throws SocketException if the accept itself fails).",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "readLine",
+          "call": "{recv}->readLine()",
+          "returns": "String",
+          "description": "Read one CRLF/LF-terminated line, with the terminator stripped; the line read so far at EOF (\"\" when nothing came); a stalled read under setReadTimeoutMs: throws, as does a line that reaches 1 MiB with no terminator.",
+          "blocking": true
+        },
+        {
+          "selector": "setNonBlocking:",
+          "call": "{recv}->setNonBlocking({0})",
+          "returns": "void",
+          "description": "Put the socket into non-blocking mode (registering any handler implies this).",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "onReadable:",
+          "call": "{recv}->onReadable({0})",
+          "returns": "void",
+          "description": "Register a handler called with each chunk of data as it arrives (non-blocking, libuv style).",
+          "closure_args": {
+            "0": {
+              "param_type": "Bytes",
+              "lane": "loop",
+              "async": false,
+              "owner": "Socket"
+            }
+          }
+        },
+        {
+          "selector": "onWritable:",
+          "call": "{recv}->onWritable({0})",
+          "returns": "void",
+          "description": "Register a handler called once each time the bytes queued by writeBytes: have all been handed to the kernel (the queue drained); between drains the socket is not watched for writability, so it never fires idly.",
+          "closure_args": {
+            "0": {
+              "no_payload": true,
+              "lane": "loop",
+              "async": false,
+              "owner": "Socket"
+            }
+          }
+        },
+        {
+          "selector": "onClose:",
+          "call": "{recv}->onClose({0})",
+          "returns": "void",
+          "description": "Register a handler called when the connection closes.",
+          "closure_args": {
+            "0": {
+              "no_payload": true,
+              "lane": "loop",
+              "async": false,
+              "owner": "Socket"
+            }
+          }
+        },
+        {
+          "selector": "onConnection:",
+          "call": "{recv}->onConnection({0})",
+          "returns": "void",
+          "description": "On a listening socket, register a handler called once per accepted connection.",
+          "closure_args": {
+            "0": {
+              "param_type": "Socket",
+              "lane": "loop",
+              "async": false,
+              "owner": "Socket"
+            }
+          }
+        },
+        {
+          "selector": "unwatch",
+          "call": "{recv}->unwatch()",
+          "returns": "void",
+          "description": "Stop watching this socket on the event loop."
+        },
+        {
+          "selector": "setOutboundLimit:policy:",
+          "call": "{recv}->setOutboundLimit({0}, {1})",
+          "returns": "void",
+          "description": "Bound the outbound buffer of a non-blocking socket to `bytes` and choose what happens to a message that would exceed it: DropNewest, DropOldest or Disconnect (Block is refused \u2014 a lane cannot wait on a peer). 0 removes the bound. The bound counts only what this socket is holding back; bytes the kernel has already accepted into its own send buffer are not counted, and Linux grows that buffer to several megabytes on its own \u2014 so to drop a peer that has stopped reading, cap it first with setSendBufferSize: (for example 65536), or the limit is reached only megabytes later.",
+          "param_types": [
+            "Int",
+            "BrokerOverflow"
+          ],
+          "lane_kind": "service"
+        },
+        {
+          "selector": "outboundPending",
+          "call": "{recv}->outboundPending()",
+          "returns": "Int",
+          "query": true,
+          "description": "Bytes queued for the peer and not yet taken by the kernel.",
+          "lane_kind": "service"
+        },
+        {
+          "selector": "outboundDropped",
+          "call": "{recv}->outboundDropped()",
+          "returns": "Int",
+          "query": true,
+          "description": "Messages dropped by the outbound buffer's policy so far (DropNewest / DropOldest).",
+          "lane_kind": "service"
+        }
+      ]
+    },
+    {
+      "receiver_type": "UDPSocket",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "new",
+          "call": "::Yeet::Net::Sockets::UDPSocket::makeNew().shared()",
+          "returns": "UDPSocket",
+          "description": "Create an unbound UDP socket, usable for sending only."
+        },
+        {
+          "selector": "boundToHost:port:",
+          "call": "::Yeet::Net::Sockets::UDPSocket::boundToHost({0}, {1}).shared()",
+          "returns": "UDPSocket",
+          "description": "Create a UDP socket bound to host:port for receiving (\"0.0.0.0\" = all interfaces). Throws SocketException if the host cannot be resolved or the socket cannot be bound.",
+          "param_types": [
+            "String",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "UDPSocket",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "rawFd",
+          "call": "{recv}->rawFd()",
+          "returns": "Int",
+          "query": true,
+          "description": "The underlying OS socket descriptor, or -1 when closed."
+        },
+        {
+          "selector": "sendBytes:toHost:port:",
+          "call": "{recv}->sendBytes({0}, {1}, {2})",
+          "returns": "Int",
+          "description": "Send a datagram to host:port; returns the number of bytes sent (an empty payload is allowed).",
+          "param_types": [
+            "Bytes",
+            "String",
+            "Int"
+          ]
+        },
+        {
+          "selector": "receive",
+          "call": "{recv}->receive()",
+          "returns": "Datagram",
+          "description": "Block for one datagram, using the default 65507-byte buffer.",
+          "blocking": true
+        },
+        {
+          "selector": "receiveMax:",
+          "call": "{recv}->receiveMax({0})",
+          "returns": "Datagram",
+          "description": "Block for one datagram, capping the receive buffer at n bytes.",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "setBroadcast:",
+          "call": "{recv}->setBroadcast({0})",
+          "returns": "void",
+          "description": "Allow sending to a broadcast address (SO_BROADCAST) \u2014 e.g. 255.255.255.255 or the subnet's x.y.z.255. Off by default; the kernel rejects broadcast sends without it (EACCES).",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "joinMulticastGroup:",
+          "call": "{recv}->joinMulticastGroup({0})",
+          "returns": "void",
+          "description": "Join an IPv4 multicast group (e.g. \"239.255.77.77\") on all interfaces, so a bound socket receives the group's datagrams. Throws on an invalid group address or a kernel refusal.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "leaveMulticastGroup:",
+          "call": "{recv}->leaveMulticastGroup({0})",
+          "returns": "void",
+          "description": "Leave a previously joined multicast group.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "setMulticastTTL:",
+          "call": "{recv}->setMulticastTTL({0})",
+          "returns": "void",
+          "description": "Set the multicast TTL (IP_MULTICAST_TTL): 1 (the default) keeps datagrams link-local \u2014 right for LAN discovery.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setMulticastLoopback:",
+          "call": "{recv}->setMulticastLoopback({0})",
+          "returns": "void",
+          "description": "Choose whether this host's own multicast sends loop back to local listeners (IP_MULTICAST_LOOP, on by default) \u2014 helps two processes on one machine find each other in testing.",
+          "param_types": [
+            "Bool"
+          ]
+        },
+        {
+          "selector": "setReceiveTimeoutMs:",
+          "call": "{recv}->setReceiveTimeoutMs({0})",
+          "returns": "void",
+          "description": "Set the receive timeout in milliseconds (SO_RCVTIMEO; 0 clears it): a receive with nothing arriving then throws (\"timed out\") instead of blocking forever \u2014 a discovery client's bounded wait for replies.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "localPort",
+          "call": "{recv}->localPort()",
+          "returns": "Int",
+          "query": true,
+          "description": "The local (bound) port, read back from the kernel \u2014 so binding port 0 and reading the OS-assigned port works. 0 when unbound or closed."
+        },
+        {
+          "selector": "localAddress",
+          "call": "{recv}->localAddress()",
+          "returns": "String",
+          "query": true,
+          "description": "The local address as a dotted-quad, read back from the kernel. \"\" when unbound or closed; \"0.0.0.0\" when bound to all interfaces (System.localAddresses names the real ones)."
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Close the socket. Idempotent \u2014 a double close is safe."
+        }
+      ]
+    },
+    {
+      "receiver_type": "TLSContext",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "serverWithCertFile:keyFile:",
+          "call": "::Yeet::Net::Sockets::TLSContext::serverWithCertFile({0}, {1}).shared()",
+          "returns": "TLSContext",
+          "description": "Load a PEM certificate chain and private key into a reusable server TLS context; throws on load failure. The key file must not be passphrase-protected: an encrypted key is refused (it is never prompted for).",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "serverWithCertificate:key:",
+          "call": "::Yeet::Net::Sockets::TLSContext::serverWithCertificate({0}, {1}).shared()",
+          "returns": "TLSContext",
+          "description": "Build a reusable server TLS context from an in-memory certificate and its key pair (no files). The key pair must hold the private key matching the certificate; throws on a mismatch or load failure.",
+          "param_types": [
+            "Certificate",
+            "KeyPair"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "TLSSocket",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "connect:port:",
+          "call": "::Yeet::Net::Sockets::TLSSocket::connect({0}, {1}).shared()",
+          "returns": "TLSSocket",
+          "description": "Client: TCP connect plus TLS handshake, verifying that the server's certificate chains to the system trust store AND was issued for `host` \u2014 a name, or an IP address (matched against the certificate's IP subjectAltName). SNI = host when it is a name. Throws on failure.",
+          "param_types": [
+            "String",
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "connect:port:verify:",
+          "call": "::Yeet::Net::Sockets::TLSSocket::connectVerify({0}, {1}, {2}).shared()",
+          "returns": "TLSSocket",
+          "description": "Client connect where verify=false accepts any/self-signed certificate (testing or pinned out of band). Throws on failure.",
+          "param_types": [
+            "String",
+            "Int",
+            "Bool"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "acceptOn:context:",
+          "call": "::Yeet::Net::Sockets::TLSSocket::acceptOn({0}, {1}).shared()",
+          "returns": "TLSSocket",
+          "description": "Server: accept the next connection on a listening socket and run the TLS server handshake using the given context. Throws on failure.",
+          "param_types": [
+            "Socket",
+            "TLSContext"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "acceptOn:context:handshakeTimeoutMs:",
+          "call": "::Yeet::Net::Sockets::TLSSocket::acceptOnWithTimeout({0}, {1}, {2}).shared()",
+          "returns": "TLSSocket",
+          "description": "The same, with a limit on how long this one client may take over the TLS handshake, in milliseconds (1 to 3600000; acceptOn:context: allows 30000). The handshake runs on the accepting thread, so a client that connects and sends nothing delays other connections for this long \u2014 give a few seconds on a server exposed to untrusted clients. Reads and writes on the established connection keep their own 30-second limit.",
+          "param_types": [
+            "Socket",
+            "TLSContext",
+            "Int"
+          ],
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "receiver_type": "TLSSocket",
+      "receiver_form": "ptr",
+      "selectors": [
+        {
+          "selector": "readBytes:",
+          "call": "{recv}->readBytes({0})",
+          "returns": "Bytes",
+          "description": "Read exactly n bytes over TLS (blocking until they arrive); raises on a negative n, one above 1 GiB, a timeout, EOF before n, or a closed socket.",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "readSome:",
+          "call": "{recv}->readSome({0})",
+          "returns": "Bytes",
+          "description": "Read UP TO n bytes over TLS in one read: fewer than n when that is all that has arrived, empty only at a clean EOF (the peer's TLS close), raising on a timeout, an error, a connection cut without a TLS close, or a closed socket.",
+          "param_types": [
+            "Int"
+          ],
+          "blocking": true
+        },
+        {
+          "selector": "writeBytes:",
+          "call": "{recv}->writeBytes({0})",
+          "returns": "void",
+          "description": "Write all the given bytes over TLS; raises if the socket is closed or the write fails.",
+          "param_types": [
+            "Bytes"
+          ]
+        },
+        {
+          "selector": "writeString:",
+          "call": "{recv}->writeString({0})",
+          "returns": "void",
+          "description": "Write a string over TLS.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "close",
+          "call": "{recv}->close()",
+          "returns": "void",
+          "description": "Close the TLS connection. Idempotent."
+        },
+        {
+          "selector": "setReadTimeoutMs:",
+          "call": "{recv}->setReadTimeoutMs({0})",
+          "returns": "void",
+          "description": "Set how long a read may wait for the peer, in milliseconds; 0 means no limit. A new TLS socket allows 30000 (30 seconds): a read that waits longer raises. Raise it, or, for a connection that is expected to sit idle. Throws on a negative value or a closed socket.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "setWriteTimeoutMs:",
+          "call": "{recv}->setWriteTimeoutMs({0})",
+          "returns": "void",
+          "description": "Set how long a write may wait for the peer to take the data, in milliseconds; 0 means no limit. A new TLS socket allows 30000 (30 seconds). Throws on a negative value or a closed socket.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "rawFd",
+          "call": "{recv}->rawFd()",
+          "returns": "Int",
+          "query": true,
+          "description": "The underlying OS socket descriptor, or -1 when closed."
+        },
+        {
+          "selector": "peerCertificate",
+          "call": "{recv}->peerCertificate()",
+          "returns": "Certificate?",
+          "description": "The certificate the peer presented in the handshake, or nil when there is none (closed socket, or a server-side socket whose client sent no certificate). A client that connected with verify:false pins its fingerprint here."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Socket",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "connect:port:",
+          "param_types": [
+            "String",
+            "Int"
+          ],
+          "call": "::Yeet::Net::Sockets::Socket::connect({0}, {1}).shared()",
+          "returns": "Socket",
+          "blocking": true,
+          "description": "Connect a client TCP socket to host:port, optionally bounded by a connect timeout (ms). Throws SocketException (naming the host, port and OS reason) when the host cannot be resolved, the connection is refused or the timeout elapses; the result is never null."
+        }
+      ]
+    }
+  ],
+  "properties": {
+    "Datagram": {
+      "bytes": {
+        "call": "{recv}.bytes",
+        "returns": "Bytes",
+        "description": "The received datagram's payload bytes."
+      },
+      "host": {
+        "call": "{recv}.host",
+        "returns": "String",
+        "description": "The sender's IP address, as a dotted-quad string."
+      },
+      "port": {
+        "call": "{recv}.port",
+        "returns": "Int",
+        "description": "The sender's port."
+      }
+    }
+  },
+  "members": {
+    "Datagram": {
+      "methods": {},
+      "bases": []
+    },
+    "Socket": {
+      "methods": {
+        "accept": [
+          [
+            0,
+            0
+          ]
+        ],
+        "acceptTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "connect": [
+          [
+            2,
+            3
+          ]
+        ],
+        "get_isConnected": [
+          [
+            0,
+            0
+          ]
+        ],
+        "listenOnHost": [
+          [
+            2,
+            2
+          ]
+        ],
+        "listenOnPort": [
+          [
+            1,
+            1
+          ]
+        ],
+        "localAddress": [
+          [
+            0,
+            0
+          ]
+        ],
+        "localPort": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onClose": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onConnection": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onReadable": [
+          [
+            1,
+            1
+          ]
+        ],
+        "onWritable": [
+          [
+            1,
+            1
+          ]
+        ],
+        "outboundDropped": [
+          [
+            0,
+            0
+          ]
+        ],
+        "outboundPending": [
+          [
+            0,
+            0
+          ]
+        ],
+        "rawFd": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "readLine": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readSome": [
+          [
+            1,
+            1
+          ]
+        ],
+        "readUntilNull": [
+          [
+            0,
+            0
+          ]
+        ],
+        "setKeepAlive": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setNoDelay": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setNonBlocking": [
+          [
+            0,
+            1
+          ]
+        ],
+        "setOutboundLimit": [
+          [
+            2,
+            2
+          ]
+        ],
+        "setReadTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setReceiveBufferSize": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setSendBufferSize": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setWriteTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "unwatch": [
+          [
+            0,
+            0
+          ]
+        ],
+        "writeBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeString": [
+          [
+            1,
+            1
+          ]
+        ],
+        "yeet_adopt_here": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "enable_shared_from_this",
+        "Homed"
+      ]
+    },
+    "SocketException": {
+      "methods": {},
+      "bases": [
+        "Exception"
+      ]
+    },
+    "TLSContext": {
+      "methods": {
+        "serverWithCertFile": [
+          [
+            2,
+            2
+          ]
+        ],
+        "serverWithCertificate": [
+          [
+            2,
+            2
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "TLSSocket": {
+      "methods": {
+        "acceptOn": [
+          [
+            2,
+            2
+          ]
+        ],
+        "acceptOnWithTimeout": [
+          [
+            3,
+            3
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "connect": [
+          [
+            2,
+            2
+          ]
+        ],
+        "connectVerify": [
+          [
+            3,
+            3
+          ]
+        ],
+        "peerCertificate": [
+          [
+            0,
+            0
+          ]
+        ],
+        "rawFd": [
+          [
+            0,
+            0
+          ]
+        ],
+        "readBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "readSome": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setReadTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setWriteTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeBytes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "writeString": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "enable_shared_from_this",
+        "Homed"
+      ]
+    },
+    "UDPSocket": {
+      "methods": {
+        "boundToHost": [
+          [
+            2,
+            2
+          ]
+        ],
+        "close": [
+          [
+            0,
+            0
+          ]
+        ],
+        "joinMulticastGroup": [
+          [
+            1,
+            1
+          ]
+        ],
+        "leaveMulticastGroup": [
+          [
+            1,
+            1
+          ]
+        ],
+        "localAddress": [
+          [
+            0,
+            0
+          ]
+        ],
+        "localPort": [
+          [
+            0,
+            0
+          ]
+        ],
+        "makeNew": [
+          [
+            0,
+            0
+          ]
+        ],
+        "rawFd": [
+          [
+            0,
+            0
+          ]
+        ],
+        "receive": [
+          [
+            0,
+            0
+          ]
+        ],
+        "receiveMax": [
+          [
+            1,
+            1
+          ]
+        ],
+        "sendBytes": [
+          [
+            3,
+            3
+          ]
+        ],
+        "setBroadcast": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMulticastLoopback": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setMulticastTTL": [
+          [
+            1,
+            1
+          ]
+        ],
+        "setReceiveTimeoutMs": [
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": [
+        "enable_shared_from_this",
+        "Homed"
+      ]
+    }
+  }
+}

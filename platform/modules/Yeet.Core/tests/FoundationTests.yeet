@@ -1,0 +1,83 @@
+class FdnAnimal : YTObject {
+    String name;
+    String species;
+    Int age;
+    - initWithName:(String)name species:(String)species age:(Int)age {
+        self.name = name; self.species = species; self.age = age;
+    }
+}
+
+class FdnPerson : YTObject {
+    String name;
+    Int age;
+    - initWithName:(String)name age:(Int)age { self.name = name; self.age = age; }
+    - (String) describe { return $"{self.name} (age {self.age})"; }
+}
+
+class FdnAccount : YTObject {
+    String username;
+    - initWithUsername:(String)username password:(String)password {
+        self.username = username; self.password = password;
+    }
+    private {
+        String password;
+    }
+}
+
+class FdnValidationException : Exception {
+    String field;
+    - initWithField:(String)field message:(String)message {
+        self.field = field;
+        self.message = $"Validation failed for {field}: {message}";
+    }
+}
+
+class FdnPoint {
+    Int x;
+    Int y;
+    - initWithX:(Int)x y:(Int)y { self.x = x; self.y = y; }
+}
+
+class FoundationTests : YeetTest {
+    - (void) testCustomDescribeOverride {
+        const alice = [FdnPerson initWithName:"Alice" age:30];
+        [self assert:([alice describe] == "Alice (age 30)") message:"custom describe override"];
+    }
+    - (void) testDefaultDescribeIncludesFields {
+        const dog = [FdnAnimal initWithName:"Rex" species:"Dog" age:3];
+        String d = [dog describe];
+        [self assert:([d contains:"Rex"]) message:"default describe includes name"];
+        [self assert:([d contains:"Dog"]) message:"default describe includes species"];
+    }
+    - (void) testPrivateExcludedFromDescribe {
+        const acct = [FdnAccount initWithUsername:"alice" password:"secret123"];
+        String d = [acct describe];
+        [self assert:([d contains:"alice"]) message:"describe includes public username"];
+        [self assert:(([d contains:"secret123"]) == false) message:"describe excludes private password"];
+    }
+    - (void) testCustomExceptionCaughtByType {
+        Int caught = 0;
+        String field = "";
+        try {
+            throw [FdnValidationException initWithField:"email" message:"cannot be empty"];
+        } catch:(FdnValidationException)e {
+            caught = 1;
+            field = e.field;
+        }
+        [self assert:(caught == 1) message:"custom exception caught by its type"];
+        [self assert:(field == "email") message:"exception subclass field accessible"];
+    }
+    - (void) testCustomExceptionCaughtAsBase {
+        String msg = "";
+        try {
+            throw [FdnValidationException initWithField:"age" message:"must be positive"];
+        } catch:(Exception)e {
+            msg = e.message;
+        }
+        [self assert:([msg contains:"must be positive"]) message:"subclass caught as base Exception"];
+    }
+    - (void) testPlainClassFieldAccess {
+        const p = [FdnPoint initWithX:10 y:20];
+        [self assert:(p.x == 10 && p.y == 20) message:"plain class field access"];
+    }
+}

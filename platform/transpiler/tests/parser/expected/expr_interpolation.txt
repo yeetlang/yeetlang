@@ -1,0 +1,29 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='App' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=True selector_parts=['main'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='void' nullable=False is_do=False element_type='' @L2:8
+          body:
+            VarDecl name='x' is_const=False @L3:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L3:9
+              value: IntLiteral value=1 @L3:17
+            VarDecl name='s' is_const=False @L4:9
+              type_annotation: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L4:9
+              value: InterpolatedString @L4:20
+                parts:
+                  ('lit', StringLiteral(line=4, col=20, value='x = '))
+                  ('expr', NameExpr(line=4, col=27, name='x'))
+                  ('lit', StringLiteral(line=4, col=20, value=', sum = '))
+                  ('expr', BinaryOp(line=4, col=40, left=NameExpr(line=4, col=38, name='x'), op='+', right=IntLiteral(line=4, col=42, value=2)))
+            VarDecl name='t' is_const=False @L5:9
+              type_annotation: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L5:9
+              value: InterpolatedString @L5:20
+                parts:
+                  ('lit', StringLiteral(line=5, col=20, value='plain'))
+            VarDecl name='u' is_const=False @L6:9
+              type_annotation: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L6:9
+              value: InterpolatedString @L6:20
+                parts:
+                  ('lit', StringLiteral(line=6, col=20, value='braces {literal} and '))
+                  ('expr', MessageSend(line=6, col=46, receiver=NameExpr(line=6, col=47, name='s'), parts=[MessagePart(selector='length', argument=None)], optional=False))

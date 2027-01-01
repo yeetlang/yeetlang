@@ -1,0 +1,21 @@
+// `Float y` in one block, `Int y` in a later sibling block.
+// Both were emitted `double y` (scalar_escape.py keys slots by name; first declaration wins),
+// so the Int is computed in floating point: y+2 printed ...994 and y%10 printed 2.
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Bool t = true;
+        if (t) { Float y = 1.5; Int q = 1; [o writeLine:$"first block: y={y} q={q}"]; }
+        if (t) {
+            Int y = 9007199254740993;
+            Int z = y + 2;
+            [o writeLine:$"Int y = 9007199254740993  -> y={y}  y+2={z}  y%10={y % 10}"];
+            Float q = 7.9;
+            Float h = q / 2;
+            [o writeLine:$"Float q = 7.9 -> q={q} q/2={h}"];
+            Int a = 7; Int b = 2;
+            Float r = a / b;
+            [o writeLine:$"r={r}"];
+        }
+    }
+}

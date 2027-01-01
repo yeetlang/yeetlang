@@ -1,0 +1,26 @@
+// Before: `check` OK, then g++: "cannot convert 'Value' to 'const std::string&'".
+// A String property of a custom widget is a Value in C++; drawText's text/color
+// slots were `null` in param_types, so no yeet_arg_string() was emitted.
+import Yeet.Graphics.UI: RenderContext, UIElement, Window;
+class Panel <UIElement> {
+    String caption;
+    String ink;
+    - init {
+        self.caption = "hello";
+        self.ink = "#c0d8f0";
+    }
+    - (void) render:(RenderContext)ctx {
+        [ctx drawText:self.caption x:10 y:20 size:14 color:self.ink];
+        [ctx drawText:self.caption x:10 y:40 size:14 color:"#ffffff" align:1];
+        [ctx drawText:self.caption y:60 size:14 color:self.ink];
+        Int w = [ctx textWidth:self.caption size:14];
+        Int h = [ctx drawTextWrapped:self.caption x:10 y:80 maxWidth:100 lineHeight:16 size:14 color:self.ink];
+    }
+}
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"d1" width:200 height:120];
+        [win addChild:[Panel init] atX:0 y:0 width:200 height:120];
+        [win run];
+    }
+}

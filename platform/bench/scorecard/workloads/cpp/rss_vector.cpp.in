@@ -1,0 +1,12 @@
+// Scorecard fixture — cpp.rss_vector. The C++ twin of memory/rss_array: a std::vector of @N@
+// 64-bit integers held at exit; at 0 it is the C++ runtime's floor. @N@ is substituted.
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+int main() {
+    std::vector<int64_t> xs;
+    for (int64_t i = 0; i < @N@LL; ++i) xs.push_back(i);
+    std::printf("loop %lld\n", (long long)xs.size());
+    return 0;
+}

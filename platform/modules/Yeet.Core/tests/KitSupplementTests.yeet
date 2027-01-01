@@ -1,0 +1,68 @@
+// The surface described by docs/app_kit_src/api_supplement.json — selectors and
+// properties that are native to the code generator and so appear in no manifest
+//The app kit documents them from that file; this
+// suite is what keeps the file true. Add a test here with every entry added there.
+
+class KitSupplementTests : YeetTest {
+
+    - (void) testMapGetSetRemove {
+        Map#Int m = [Map initWithKeys:String withValues:Int];
+        [m set:"a" to:1];
+        [m set:"b" to:2];
+        [m set:"a" to:10];                       // replaces; "a" keeps its place
+        Int? hit = [m get:"a"];
+        Int? miss = [m get:"zz"];
+        [self assert:((hit ?? -1) == 10) message:"get: returns the value"];
+        [self assert:(miss == null) message:"get: of an absent key is null"];
+        [self assert:([m getOrDefault:"zz" default:7] == 7) message:"getOrDefault:default: — absent"];
+        [self assert:([m getOrDefault:"b" default:7] == 2) message:"getOrDefault:default: — present"];
+        Int? gone = [m remove:"b"];
+        Int? again = [m remove:"b"];
+        [self assert:((gone ?? -1) == 2) message:"remove: returns the removed value"];
+        [self assert:(again == null) message:"remove: of an absent key is null"];
+        [self assert:([m count] == 1) message:"count after remove"];
+        [m removeAll];
+        [self assert:([m count] == 0) message:"removeAll empties the map"];
+        [self assert:[m isEmpty] message:"isEmpty after removeAll"];
+    }
+
+    - (void) testMapMergeKeysValuesEntries {
+        Map#Int m = [Map initWithKeys:String withValues:Int];
+        [m set:"a" to:1];
+        [m set:"b" to:2];
+        Map#Int other = [Map initWithKeys:String withValues:Int];
+        [other set:"c" to:3];
+        [other set:"a" to:99];
+        [m merge:other];
+        [self assert:([m count] == 3) message:"merge: adds the other map's entries"];
+        [self assert:(([m get:"a"] ?? -1) == 99) message:"merge: the other map's value wins"];
+        [self assert:([m isEmpty] == false) message:"isEmpty"];
+        Array#String ks = [m keys];
+        [self assert:([ks join:","] == "a,b,c") message:"keys, in insertion order"];
+        Array#Int vs = [m values];
+        [self assert:([vs count] == 3) message:"values"];
+        StringBuilder sb = [StringBuilder init];
+        [[m entries] forEach:@(Entry)e with:<sb> do:{
+            String k = e.key;
+            Int v = e.value;
+            [sb append:$"{k}={v};"];
+        }];
+        [self assert:([sb toString] == "a=99;b=2;c=3;") message:"entries: key and value, in order"];
+    }
+
+    - (void) testSetCountAndIsEmpty {
+        Set#String s = [Set initWithType:String];
+        [self assert:[s isEmpty] message:"a new set is empty"];
+        [s add:"x"];
+        [s add:"x"];
+        [s add:"y"];
+        [self assert:([s count] == 2) message:"count of distinct elements"];
+        [self assert:([s isEmpty] == false) message:"isEmpty"];
+    }
+
+    - (void) testStringLengthIsBytes {
+        String t = "héllo";
+        [self assert:([t length] == 6) message:"length counts UTF-8 bytes"];
+        [self assert:(["" length] == 0) message:"empty string"];
+    }
+}

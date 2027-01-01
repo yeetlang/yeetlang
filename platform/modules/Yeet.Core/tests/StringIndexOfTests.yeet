@@ -1,0 +1,27 @@
+class StringIndexOfTests : YeetTest {
+
+    - (void) testMain {
+        const s = "Hello, World!";
+
+        const i1 = [s indexOf:"World"];
+        [self assert:(i1 == 7) message:"indexOf found at 7"];
+
+        const i2 = [s indexOf:"xyz"];
+        [self assert:(i2 == -1) message:"indexOf not found = -1"];
+
+        const s2 = "abcabc";
+
+        const i3 = [s2 lastIndexOf:"bc"];
+        [self assert:(i3 == 4) message:"lastIndexOf found at 4"];
+
+        const i4 = [s2 lastIndexOf:"zzz"];
+        [self assert:(i4 == -1) message:"lastIndexOf not found = -1"];
+
+        const i5 = [s indexOf:"Hello"];
+        [self assert:(i5 == 0) message:"indexOf at position 0"];
+
+        const pos = [s indexOf:"World"];
+        [self assert:(pos >= 0) message:"indexOf >= 0 means found"];
+    }
+}
+

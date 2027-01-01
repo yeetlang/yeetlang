@@ -1,0 +1,16 @@
+== names.yeet
+86 7 14 (exit 0)
+== found/f1_enum_with_values_compared.yeet
+  ✖  'Shade' has cases that carry values, so two of them cannot be compared with '!='.
+== found/f2_match_on_untyped_enum_literal.yeet
+   builds (exit 7)
+== found/f3_enum_arms_on_a_non_enum.yeet
+  ✖  this match has an enum-case arm ('.big'), but the type of what it matches is not known to be an enum.
+== found/f4_type_as_an_operand.yeet
+  ✖  'Thing' is a type, not a value: '+' needs a value on each side.
+== found/f5_unknown_superclass.yeet
+  ✖  'Bse' is not a type this program knows
+== found/f6_unknown_protocol.yeet
+  ✖  'Shapee' is not a type this program knows
+== found/f7_unknown_catch_type.yeet
+  ✖  'Nope' is not a type this program knows

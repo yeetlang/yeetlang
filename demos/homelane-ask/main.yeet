@@ -1,0 +1,98 @@
+// yeet:allow-multiclass
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.Data: DataTree;
+import Yeet.Foundation.Timer: BackgroundTimer, TimerHandler;
+
+// Homelane bundle 4 (HOMELANE-design §14, the 2026-11-15 amendment): every cross-lane call is
+// synchronous. `stats` and `tree` live on main. A body that runs somewhere else — a
+// `subscribe:…async:` body, on a reactor lane under YEET_LANES>1 — calls them the way any Yeet
+// code does: a void send, a value send, a property read, a property write. Each one is queued to
+// main and waited for; main's exception comes back on the caller. Nothing in this file knows which
+// lane it runs on, and the same source runs at YEET_LANES=1 and 2.
+//
+// The same body runs twice: a first publish kicks it off, and it re-publishes at the end to run a
+// second time. Before bundle 4 the second was a compile error (H5, "a lane never waits"); now a
+// parked lane serves the calls that reach it, so a cross-lane body may wait like any thread.
+class Stats {
+    Int count = 0;
+    Int done = 0;
+    - (void) bump {
+        self.count = self.count + 1;
+    }
+    - (Int) total {
+        return self.count;
+    }
+    - (String) describe:(String)prefix {
+        return prefix ++ ":" ++ [self.count toString];
+    }
+    - (Int) boom {
+        throw [Exception initWithMessage:"boom on main"];
+        return 0;
+    }
+    - (void) report:(String)who total:(Int)n text:(String)d prop:(Int)p tree:(Int)t caught:(String)c {
+        [[Console stdout] writeLine:$"{who} saw total={n} {d} prop={p} tree={t} caught={c}"];
+        self.done = self.done + 1;
+    }
+}
+
+class Stopper : TimerHandler {
+    Stats stats; DataTree tree; Int ticks = 0; Subscription? keep;
+    - initWith:(Stats)s tree:(DataTree)t {
+        self.stats = s;
+        self.tree = t;
+    }
+    - (void) hold:(Subscription)s {
+        self.keep = s;
+    }
+    - (void) onTick {
+        self.ticks = self.ticks + 1;
+        if (self.stats.done == 2) {
+            [BackgroundTimer cancel:self];
+            Int t = [?[self.tree at:"n"] intValue] ?? -1;
+            [[Console stdout] writeLine:$"done total={self.stats.count} tree={t}"];
+            [ControlBus shutdown];
+        } else if (self.ticks > 600) {
+            [BackgroundTimer cancel:self];
+            [[Console stdout] writeLine:"timeout"];
+            [ControlBus shutdown];
+        }
+    }
+}
+
+class App {
+    + (void) main {
+        Stats stats = [Stats init];
+        DataTree tree = [DataTree init];
+        [tree setInt:"n" to:40];
+
+        // a subscribe:…async: body — at YEET_LANES=2 a reactor lane, a lane that waits. The same
+        // body runs for each packet: once for "pool", then (re-published from inside) once for
+        // "reactor", proving a second cross-lane body waits where H5 once forbade it.
+        Subscription s = [ControlBus subscribe:@(ControlBusPacket)m with:<stats, tree> async:{
+            [stats bump]; [stats bump]; [stats bump]; [stats bump];   // four void calls, each waited for
+            Int n = [stats total];                                    // a value call
+            String d = [stats describe:m.payload];                    // with an argument
+            Int p = stats.count;                                      // a property read
+            Int t = [?[tree at:"n"] intValue] ?? -1;                  // on a `data` native, and on the reference it returned
+            [tree setInt:"n" to:t + n];                               // a void call to the data native
+            String caught = "";
+            try {
+                Int z = [stats boom];
+            } catch:(Exception)e {
+                caught = e.message;
+            }   // main's exception, rethrown here
+            [stats report:m.payload total:n text:d prop:p tree:t caught:caught];
+            if (n == 4) {
+                [ControlBus publish:"run" payload:"second"];
+            }   // kick the second run
+        }];
+
+        // Kick off the first run on the body above.
+        [ControlBus publish:"run" payload:"first"];
+
+        Stopper st = [Stopper initWith:stats tree:tree];
+        [st hold:s];
+        [BackgroundTimer register:st withInterval:20];
+        [BackgroundTimer start:st];
+    }
+}

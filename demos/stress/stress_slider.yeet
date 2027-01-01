@@ -1,0 +1,343 @@
+import Yeet.Foundation.Timer: WindowTimerHandler;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, Divider, HorizontalList, Label, ProgressBar, Slider, Spacer, UIEvent, VerticalList,
+    Window;
+
+// ── AnimHandler — drives the animated ProgressBar via WindowTimerHandler ──────
+// A handler that runs later holds a read-only copy of an Array it captures, so state a
+// handler changes lives in a small object instead (objects are shared, not copied).
+class FloatCell {
+    Float v = 0.0;
+}
+
+class AnimHandler : WindowTimerHandler {
+    ProgressBar _pb;
+    Float _val;
+    Float _dir;
+
+    - initWithPb:(ProgressBar)pb {
+        self._pb  = pb;
+        self._val = 0.0;
+        self._dir = 1.0;
+    }
+
+    - (void) onTick {
+        Float step = 0.005;
+        if (self._dir > 0.0) {
+            self._val = self._val + step;
+            if (self._val >= 1.0) {
+                self._val = 1.0;
+                self._dir = -1.0;
+            }
+        } else {
+            self._val = self._val - step;
+            if (self._val <= 0.0) {
+                self._val = 0.0;
+                self._dir = 1.0;
+            }
+        }
+        [self._pb setValue:self._val];
+        [self._pb markDirty];
+    }
+
+    - (void) reset {
+        self._val = 0.0;
+        self._dir = 1.0;
+        [self._pb setValue:0.0];
+        [self._pb markDirty];
+    }
+
+    - (void) setFull {
+        self._val = 1.0;
+        [self._pb setValue:1.0];
+        [self._pb markDirty];
+    }
+
+    - (void) onWindowClose { }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// stress_slider.yeet — Slider, VSlider & ProgressBar Stress Test
+//
+// Covers:
+//   · Horizontal Sliders: integer range, float range, negative range
+//   · Sliders wired to ProgressBars — live output
+//   · VSliders (RGB mixer) — orientation:"vertical", role:"vslider"
+//   · ProgressBar: setShowLabel, setValue near 0.0, 0.5, 1.0
+//   · ProgressBar driven by a Timer — animated fill/drain loop
+//   · Boundary: dragging to exact 0.0 and 1.0 endpoints
+// ─────────────────────────────────────────────────────────────────────────────
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Slider Stress Test — Yeet" width:820 height:700];
+        [win setMinSize:640 height:540];
+        [ThemeRegistry loadFromFile:"stress_theme.json"];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:22];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"Slider Stress Test"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+        [root addChild:[Spacer fixed:4]];
+        Label sub = [Label initWithText:"Horizontal sliders, vertical sliders (RGB), and animated ProgressBar."];
+        [sub applyRole:"label"];
+        [root addChild:sub];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        Label status = [Label initWithText:"Ready — drag sliders to test"];
+        [status applyRole:"label"];
+
+        // Shared state for combined progress bar
+        FloatCell volArr = [FloatCell init];
+        volArr.v = 75.0;
+        FloatCell balArr = [FloatCell init];
+        FloatCell fineArr = [FloatCell init];
+        fineArr.v = 0.5;
+        FloatCell rArr = [FloatCell init];
+        rArr.v = 220.0;
+        FloatCell gArr = [FloatCell init];
+        gArr.v = 100.0;
+        FloatCell bArr = [FloatCell init];
+        bArr.v = 60.0;
+
+        ProgressBar combPb = [ProgressBar init];
+        [combPb applyRole:"progressBar"];
+        [combPb setValue:0.583];
+        [combPb setShowLabel:true];
+
+        // ── Horizontal sliders ────────────────────────────────────────────
+        Label hHead = [Label initWithText:"Horizontal Sliders"];
+        [hHead applyRole:"heading"];
+        [root addChild:hHead];
+        [root addChild:[Spacer fixed:10]];
+
+        // Volume: 0–100 integer
+        Label volLbl = [Label initWithText:"Volume: 75"];
+        [volLbl applyRole:"label"];
+        [root addChild:volLbl];
+        [root addChild:[Spacer fixed:4]];
+        Slider volSlider = [Slider initWithRole:"slider"];
+        [volSlider setMin:0.0 max:100.0];
+        [volSlider setValue:75.0];
+        [volSlider setTooltip:"Volume: 0–100"];
+        [volSlider onChange:@(UIEvent)ev with:<status, volLbl, combPb, volArr, balArr, fineArr> do:{
+            Float v = ev.floatValue;
+            volArr.v = v;
+            Int d = [v toInt];
+            [volLbl setText:("Volume: " ++ [d toString])];
+            Float vol = volArr.v; Float bal = balArr.v; Float fine = fineArr.v;
+            [combPb setValue:((vol / 100.0 + (bal + 50.0) / 100.0 + fine) / 3.0)];
+            [status setText:("vol=" ++ [d toString])];
+        }];
+        [root addChild:volSlider];
+
+        [root addChild:[Spacer fixed:10]];
+
+        // Balance: -50 to +50
+        Label balLbl = [Label initWithText:"Balance: 0"];
+        [balLbl applyRole:"label"];
+        [root addChild:balLbl];
+        [root addChild:[Spacer fixed:4]];
+        Slider balSlider = [Slider initWithRole:"slider"];
+        [balSlider setMin:-50.0 max:50.0];
+        [balSlider setValue:0.0];
+        [balSlider setTooltip:"Balance: -50 (left) to +50 (right)"];
+        [balSlider onChange:@(UIEvent)ev with:<status, balLbl, combPb, volArr, balArr, fineArr> do:{
+            Float v = ev.floatValue;
+            balArr.v = v;
+            Int d = [v toInt];
+            [balLbl setText:("Balance: " ++ [d toString])];
+            Float vol = volArr.v; Float bal = balArr.v; Float fine = fineArr.v;
+            [combPb setValue:((vol / 100.0 + (bal + 50.0) / 100.0 + fine) / 3.0)];
+            [status setText:("balance=" ++ [d toString])];
+        }];
+        [root addChild:balSlider];
+
+        [root addChild:[Spacer fixed:10]];
+
+        // Fine: 0.0–1.0 float
+        Label fineLbl = [Label initWithText:"Fine: 0.500"];
+        [fineLbl applyRole:"label"];
+        [root addChild:fineLbl];
+        [root addChild:[Spacer fixed:4]];
+        Slider fineSlider = [Slider initWithRole:"slider"];
+        [fineSlider setMin:0.0 max:1.0];
+        [fineSlider setValue:0.5];
+        [fineSlider setTooltip:"Fine control 0.0–1.0"];
+        [fineSlider onChange:@(UIEvent)ev with:<status, fineLbl, combPb, volArr, balArr, fineArr> do:{
+            Float v = ev.floatValue;
+            fineArr.v = v;
+            [fineLbl setText:("Fine: " ++ [v toString])];
+            Float vol = volArr.v; Float bal = balArr.v; Float fine = fineArr.v;
+            [combPb setValue:((vol / 100.0 + (bal + 50.0) / 100.0 + fine) / 3.0)];
+            [status setText:("fine=" ++ [v toString])];
+        }];
+        [root addChild:fineSlider];
+
+        [root addChild:[Spacer fixed:10]];
+
+        Label combLbl = [Label initWithText:"Combined (vol/100 + (bal+50)/100 + fine) ÷ 3:"];
+        [combLbl applyRole:"label"];
+        [root addChild:combLbl];
+        [root addChild:[Spacer fixed:4]];
+        [root addChild:combPb];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // ── VSlider RGB mixer ─────────────────────────────────────────────
+        Label vHead = [Label initWithText:"Vertical Sliders (RGB Color Mixer)"];
+        [vHead applyRole:"heading"];
+        [root addChild:vHead];
+        [root addChild:[Spacer fixed:10]];
+
+        HorizontalList vRow = [HorizontalList init];
+        [vRow setGap:30];
+
+        // Red
+        VerticalList vCol1 = [VerticalList init]; [vCol1 setGap:8];
+        Slider rSlider = [Slider initWithRole:"vslider"];
+        [rSlider setOrientation:"vertical"];
+        [rSlider setMin:0.0 max:255.0];
+        [rSlider setValue:220.0];
+        [rSlider setTooltip:"Red channel 0–255"];
+        Label rLbl = [Label initWithText:"R: 220"]; [rLbl applyRole:"label"];
+        [rSlider onChange:@(UIEvent)ev with:<status, rLbl, rArr, gArr, bArr> do:{
+            Float v = ev.floatValue; rArr.v = v; Int d = [v toInt];
+            [rLbl setText:("R: " ++ [d toString])];
+            Float r = rArr.v; Float g = gArr.v; Float b = bArr.v;
+            [status setText:("RGB=(" ++ [[r toInt] toString] ++ "," ++ [[g toInt] toString] ++ "," ++ [[b toInt] toString] ++ ")")];
+        }];
+        [vCol1 addChild:rSlider]; [vCol1 addChild:rLbl]; [vRow addChild:vCol1];
+
+        // Green
+        VerticalList vCol2 = [VerticalList init]; [vCol2 setGap:8];
+        Slider gSlider = [Slider initWithRole:"vslider"];
+        [gSlider setOrientation:"vertical"];
+        [gSlider setMin:0.0 max:255.0];
+        [gSlider setValue:100.0];
+        [gSlider setTooltip:"Green channel 0–255"];
+        Label gLbl = [Label initWithText:"G: 100"]; [gLbl applyRole:"label"];
+        [gSlider onChange:@(UIEvent)ev with:<status, gLbl, rArr, gArr, bArr> do:{
+            Float v = ev.floatValue; gArr.v = v; Int d = [v toInt];
+            [gLbl setText:("G: " ++ [d toString])];
+            Float r = rArr.v; Float g = gArr.v; Float b = bArr.v;
+            [status setText:("RGB=(" ++ [[r toInt] toString] ++ "," ++ [[g toInt] toString] ++ "," ++ [[b toInt] toString] ++ ")")];
+        }];
+        [vCol2 addChild:gSlider]; [vCol2 addChild:gLbl]; [vRow addChild:vCol2];
+
+        // Blue
+        VerticalList vCol3 = [VerticalList init]; [vCol3 setGap:8];
+        Slider bSlider = [Slider initWithRole:"vslider"];
+        [bSlider setOrientation:"vertical"];
+        [bSlider setMin:0.0 max:255.0];
+        [bSlider setValue:60.0];
+        [bSlider setTooltip:"Blue channel 0–255"];
+        Label bLbl = [Label initWithText:"B: 60"]; [bLbl applyRole:"label"];
+        [bSlider onChange:@(UIEvent)ev with:<status, bLbl, rArr, gArr, bArr> do:{
+            Float v = ev.floatValue; bArr.v = v; Int d = [v toInt];
+            [bLbl setText:("B: " ++ [d toString])];
+            Float r = rArr.v; Float g = gArr.v; Float b = bArr.v;
+            [status setText:("RGB=(" ++ [[r toInt] toString] ++ "," ++ [[g toInt] toString] ++ "," ++ [[b toInt] toString] ++ ")")];
+        }];
+        [vCol3 addChild:bSlider]; [vCol3 addChild:bLbl]; [vRow addChild:vCol3];
+
+        // Alpha
+        VerticalList vCol4 = [VerticalList init]; [vCol4 setGap:8];
+        Slider aSlider = [Slider initWithRole:"vslider"];
+        [aSlider setOrientation:"vertical"];
+        [aSlider setMin:0.0 max:100.0];
+        [aSlider setValue:100.0];
+        [aSlider setTooltip:"Alpha (opacity) 0–100%"];
+        Label aLbl = [Label initWithText:"A: 100%"]; [aLbl applyRole:"label"];
+        [aSlider onChange:@(UIEvent)ev with:<status, aLbl> do:{
+            Float v = ev.floatValue; Int d = [v toInt];
+            [aLbl setText:("A: " ++ [d toString] ++ "%")];
+            [status setText:("alpha=" ++ [d toString] ++ "%")];
+        }];
+        [vCol4 addChild:aSlider]; [vCol4 addChild:aLbl]; [vRow addChild:vCol4];
+
+        [root addChild:vRow];
+
+        [root addChild:[Spacer fixed:14]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // ── Animated ProgressBar ──────────────────────────────────────────
+        Label animHead = [Label initWithText:"Animated ProgressBar (auto-cycles via Timer):"];
+        [animHead applyRole:"heading"];
+        [root addChild:animHead];
+        [root addChild:[Spacer fixed:8]];
+
+        ProgressBar animPb = [ProgressBar init];
+        [animPb applyRole:"progressBar"];
+        [animPb setValue:0.0];
+        [animPb setShowLabel:true];
+        [root addChild:animPb];
+
+        AnimHandler animHandler = [AnimHandler initWithPb:animPb];
+        [win registerTimer:animHandler withInterval:50];
+
+        HorizontalList animCtrl = [HorizontalList init];
+        [animCtrl setGap:8];
+        [animCtrl addChild:[Spacer fixed:0]];
+
+        Button animStart = [Button initWithRole:"primaryButton"];
+        [animStart setLabel:"Start"];
+        [animStart onClick:@(UIEvent)ev with:<win, animHandler, status> do:{
+            [win startTimer:animHandler];
+            [status setText:"Timer started"];
+        }];
+        [animCtrl addChild:animStart];
+
+        Button animStop = [Button initWithRole:"secondaryButton"];
+        [animStop setLabel:"Stop"];
+        [animStop onClick:@(UIEvent)ev with:<win, animHandler, status> do:{
+            [win stopTimer:animHandler];
+            [status setText:"Timer stopped"];
+        }];
+        [animCtrl addChild:animStop];
+
+        Button animReset = [Button initWithRole:"secondaryButton"];
+        [animReset setLabel:"Reset to 0"];
+        [animReset onClick:@(UIEvent)ev with:<animHandler, status> do:{
+            [animHandler reset];
+            [status setText:"Progress reset to 0"];
+        }];
+        [animCtrl addChild:animReset];
+
+        Button animFull = [Button initWithRole:"secondaryButton"];
+        [animFull setLabel:"Set to 1.0"];
+        [animFull onClick:@(UIEvent)ev with:<animHandler, status> do:{
+            [animHandler setFull];
+            [status setText:"Progress set to 1.0"];
+        }];
+        [animCtrl addChild:animFull];
+
+        [root addChild:[Spacer fixed:6]];
+        [root addChild:animCtrl];
+
+        [root addChild:[Spacer init]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:8]];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        [win onKey:@(String)key with:<win> do:{
+            if (key == "Escape" || key == "Ctrl+Q" || key == "Ctrl+q") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

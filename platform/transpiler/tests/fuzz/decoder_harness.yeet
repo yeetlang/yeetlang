@@ -1,0 +1,43 @@
+// The decoder fuzz harness (tests/test_fuzz.py builds it under ASan + UBSan and feeds it files).
+//
+// Usage: decoder_harness <directory>. Every file in the directory is handed to every decoder that
+// takes untrusted bytes — JSON, XML, TOML, CSV, MessagePack, CBOR (each parsed and, when it
+// parses, re-encoded through the other formats), the regex engine (the file as a PATTERN),
+// urlDecoded, and the base64 / hex / base32 decoders. A decoder may refuse an input by throwing;
+// what it must never do is crash, hang, or trip a sanitizer.
+//
+// "F <name>" goes to stderr before each file, so the runner can name the file a crash happened in.
+import Yeet.Foundation.Data: DataTree, JSON, XML, CSV, TOML, MessagePack, CBOR;
+import Yeet.Foundation.OS: File, OS;
+class Main {
+    + (Int) one:(String)path {
+        // A decoder that refuses an input throws; each refusal is counted, so a catch here
+        // records what happened instead of dropping the error (strict catch).
+        Int refused = 0;
+        String s = [File readAll:path];
+        Bytes b = [Bytes fromString:s];
+        try { DataTree t = [JSON parse:s]; String o = [JSON stringify:t]; DataTree t2 = [JSON parse:o]; String d = [t describe]; Bytes m = [MessagePack encode:t]; Bytes c = [CBOR encode:t]; String x = [XML stringify:t]; String tm = [TOML stringify:t]; } catch:(Exception)e { refused = refused + 1; }
+        try { DataTree t = [XML parse:s]; String o = [XML stringify:t]; String j = [JSON stringify:t]; } catch:(Exception)e { refused = refused + 1; }
+        try { DataTree t = [TOML parse:s]; String o = [TOML stringify:t]; String j = [JSON stringify:t]; } catch:(Exception)e { refused = refused + 1; }
+        try { DataTree t = [CSV parse:s]; String o = [CSV stringify:t]; DataTree t3 = [CSV parseWithHeader:s]; String j = [JSON stringify:t3]; } catch:(Exception)e { refused = refused + 1; }
+        try { DataTree t = [MessagePack decode:b]; String j = [JSON stringify:t]; Bytes r = [MessagePack encode:t]; } catch:(Exception)e { refused = refused + 1; }
+        try { DataTree t = [CBOR decode:b]; String j = [JSON stringify:t]; Bytes r = [CBOR encode:t]; } catch:(Exception)e { refused = refused + 1; }
+        try { String u = [s urlDecoded]; } catch:(Exception)e { refused = refused + 1; }
+        try { MatchResult mr = ["aaaa bbb 123 foo@bar.com" matches:s]; } catch:(Exception)e { refused = refused + 1; }
+        try { Bytes h = [Bytes fromBase64:s]; } catch:(Exception)e { refused = refused + 1; }
+        try { Bytes h = [Bytes fromHex:s]; } catch:(Exception)e { refused = refused + 1; }
+        try { Bytes h = [Bytes fromBase32:s]; } catch:(Exception)e { refused = refused + 1; }
+        return refused;
+    }
+    + (void) main {
+        Array args = [OS argsString];
+        String dir = [args at:1];
+        Array files = [[OS listDir:dir] sorted];
+        [files forEach:@(String)f with:<dir> do:{
+            [[Console stderr] writeLine:"F " ++ f];
+            Int refused = [Main one:dir ++ "/" ++ f];
+            [[Console stderr] writeLine:$"R {refused}"];
+        }];
+        [[Console stdout] writeLine:"ok"];
+    }
+}

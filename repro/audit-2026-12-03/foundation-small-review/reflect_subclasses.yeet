@@ -1,0 +1,35 @@
+import Yeet.Core;
+import Yeet.Foundation.Reflect: Mirror, Reflectable;
+
+class Animal <Reflectable> {
+    String name;
+    Int legs;
+    private {
+        String secret;
+    }
+    - (void) setSecret:(String)s { self.secret = s; }
+}
+class Dog : Animal {
+    Int tricks;
+}
+class Cat : Animal <Reflectable> {
+    Bool indoor;
+}
+class Main {
+    + (void) describe:(String)label of:(Mirror)m {
+        String line = $"{label}: typeName={[m typeName]} fieldCount={[m fieldCount]} fields=";
+        Int i = 0;
+        until (i >= [m fieldCount]) { line = line ++ [m nameAt:i] ++ " "; i = i + 1; }
+        [[Console stdout] writeLine:line];
+    }
+    + (void) main {
+        Animal a = [Animal init]; a.name = "generic"; a.legs = 4; [a setSecret:"hunter2"];
+        Dog d = [Dog init]; d.name = "rex"; d.legs = 4; d.tricks = 7;
+        Cat c = [Cat init]; c.name = "tom"; c.legs = 4; c.indoor = true;
+        [Main describe:"Animal" of:[Mirror reflecting:a]];
+        [Main describe:"Dog (subclass, does not repeat <Reflectable>)" of:[Mirror reflecting:d]];
+        [Main describe:"Cat (subclass, repeats <Reflectable>)" of:[Mirror reflecting:c]];
+        Mirror ma = [Mirror reflecting:a];
+        [[Console stdout] writeLine:$"private field through the mirror: secret={[ma stringForField:"secret"]}"];
+    }
+}

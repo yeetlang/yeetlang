@@ -1,0 +1,4 @@
+{
+  "runs": [ { "args": ["--ticks", "20", "--speed", "20"], "lanes": [1, 2], "timeout": 90, "expect": "ticks" } ],
+  "tsan": { "lanes": [1, 2], "timeout": 600 }
+}

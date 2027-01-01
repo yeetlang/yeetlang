@@ -1,0 +1,5 @@
+{
+  "name": "yeet-database-sqlite",
+  "namespace": "Yeet.Database.SQLite",
+  "version": "0.1.0"
+}

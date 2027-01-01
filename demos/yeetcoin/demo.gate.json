@@ -1,0 +1,5 @@
+{
+  "runs": [ { "args": ["--blocks", "3", "--quiet"], "lanes": [1, 2], "timeout": 120, "expect": "audit passed" },
+            { "args": ["--blocks", "2", "--cap", "40", "--miners", "6", "--quiet"], "lanes": [2], "timeout": 120, "expect": "audit passed" } ],
+  "tsan": { "lanes": [1, 2], "timeout": 900 }
+}

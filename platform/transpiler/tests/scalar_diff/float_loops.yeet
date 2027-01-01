@@ -1,0 +1,59 @@
+// yeet:allow-multiclass
+// scalar_diff corpus — Float accumulators in loops.
+//
+// A raw Float local that an outermost loop assigns is passed through yeet_float_settle just
+// before and just after the loop (codegen_statements.py, _float_settle_names) so the compiler
+// keeps it in a register inside the loop. The value must be exactly what it was: this program
+// accumulates through every loop shape — repeat, until, nested, a loop that leaves early by
+// return, one that throws, a parameter, special values (-0.0, infinity, NaN, the largest and
+// smallest doubles) — and must print the same thing in both carriers.
+class Num {
+    + (Float) firstOver:(Float)limit step:(Float)step {
+        Float x = 0.0;
+        repeat 1000 as i { x = x + step; if (x > limit) { return x; } }
+        return x;
+    }
+    + (Float) grow:(Float)seed times:(Int)n {
+        [[Console stdout] writeLine:$"grow from {seed}"];
+        repeat n as i { seed = seed * 1.5 + i; }
+        return seed;
+    }
+    + (Float) throwsAt:(Int)k {
+        Float t = 1.0;
+        Array#Int one = @[1];
+        repeat 10 as i { t = t * 2.0; if (i == k) { Int bad = [one at:5]; t = t + bad; } }
+        return t;
+    }
+}
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Float acc = 0.0;
+        repeat 1000 as i { acc = acc + i * 0.5; }
+        [out writeLine:$"repeat {acc}"];
+        Float x = 0.0; Int steps = 0;
+        until (x >= 12.75) { x = x + 0.25; steps = steps + 1; }
+        [out writeLine:$"until {x} {steps}"];
+        Float grid = 0.0; Float rows = 0.0;
+        repeat 7 as r {
+            Float row = 0.0;
+            repeat 9 as c { grid = grid + r * 0.1 + c * 0.01; row = row + c; }
+            rows = rows + row / 3.0;
+        }
+        [out writeLine:$"nested {grid} {rows}"];
+        [out writeLine:$"early {[Num firstOver:2.0 step:0.3]} {[Num grow:0.1 times:12]}"];
+        Bool caught = false;
+        try { Float never = [Num throwsAt:3]; [out writeLine:$"{never}"]; } catch:(Exception)e { caught = true; }
+        [out writeLine:$"throws {caught} {[Num throwsAt:99]}"];
+        Float negZero = -0.0; Float big = 1.7976931348623157e308; Float tiny = 5e-324; Float third = 0.0;
+        repeat 1 as i { negZero = negZero * 1.0; big = big * 1.0; tiny = tiny * 1.0; third = third + 1.0 / 3.0; }
+        [out writeLine:$"exact {1.0 / negZero} {big} {tiny} {third}"];
+        Float inf = 1.0; Float nan = 0.0;
+        repeat 2000 as i { inf = inf * 10.0; }
+        repeat 1 as i { nan = inf - inf; }
+        [out writeLine:$"special {inf} {nan} {nan == nan}"];
+        Float a = 0.0; Float b = 1.0;
+        repeat 50 as i { a = a + b; b = b * 1.1 - a * 0.001; }
+        [out writeLine:$"pair {a} {b}"];
+    }
+}

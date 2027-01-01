@@ -1,0 +1,91 @@
+// yeet:allow-multiclass
+import Yeet.Foundation.Time: Date;
+import Yeet.Foundation.OS: File;
+
+protocol Shape {
+    - (Float) area
+    - (String) name
+}
+
+enum Mode {
+    Fast
+    Slow
+
+    - (Int) weight { match self { .Fast : { return 1; }, .Slow : { return 5; } } }
+}
+
+class Square <Shape> {
+    Float side = 1.0;
+    - (Float) area { return self.side * self.side; }
+    - (String) name { return "square"; }
+    - (void) grow:(Float)by { self.side = self.side + by; }
+}
+
+class Circle <Shape> {
+    Float r = 1.0;
+    - (Float) area { return 3.14159 * self.r * self.r; }
+    - (String) name { return "circle"; }
+}
+
+class Counter {
+    Int n = 0;
+    String label = "c";
+    - (void) bump { self.n = self.n + 1; }
+    - (void) bumpBy:(Int)k { self.n = self.n + k; }
+    - (Int) twice { return self.n * 2; }
+    - (String) describeWith:(String)prefix and:(Int)pad { return $"{prefix}{self.label}:{self.n + pad}"; }
+    - (Counter?) maybe:(Bool)yes { if (yes) { return self; } return null; }
+}
+
+class Tally : Counter {
+    Array#String log = @[];
+    - (void) note:(String)s { [self.log append:s]; [self bump]; }
+    - (Int) total { return [self.log count] + self.n; }
+}
+
+class Main {
+    + (Int) sum:(Array#Int)xs {
+        Int t = 0;
+        [xs forEach:@(Int)x with:<t> do:{ t = t + x; }];
+        return t;
+    }
+    + (void) main {
+        Counter c = [Counter init];
+        [c bump];
+        [c bumpBy:3];
+        Int tw = [c twice];
+        String d = [c describeWith:"n=" and:2];
+        Tally t = [Tally init];
+        [t note:"a"];
+        [t note:d];
+        Int total = [t total];
+        Counter? mc = [c maybe:true];
+        if (mc != null) { [mc bump]; }
+        Array#Int nums = @[1, 2, 3];
+        Int s = [Main sum:nums];
+        Array#String words = ["a b c" split:" "];
+        String joined = [words join:"-"];
+        Map#Int ages = [Map initWithKeys:String withValues:Int];
+        [ages set:"ann" to:30];
+        Int age = [ages get:"ann"] ?? 0;
+        Array shapes = [Array initWithType:Shape];
+        Square sq = [Square init];
+        [sq grow:2.0];
+        [shapes append:sq];
+        [shapes append:[Circle init]];
+        Float area = 0.0;
+        [shapes forEach:@(Shape)sh with:<area> do:{ area = area + [sh area]; }];
+        Mode m = Mode.Slow;
+        Int w = [m weight];
+        Bool big = (area > 10.0) && (w > 2);
+        String up = [joined uppercased];
+        Int len = [up length];
+        Date now = [Date now];
+        Int year = [now year];
+        File f = [File openForWriting:"/tmp/yeet_gap_base.txt"];
+        [f writeLine:$"{tw} {total} {s} {age} {len} {year} {big}"];
+        [f close];
+        ConsoleStream out = [Console stdout];
+        [out writeLine:$"{d} {joined} {area}"];
+    }
+}

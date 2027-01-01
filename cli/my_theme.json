@@ -1,0 +1,17 @@
+{
+  "button": {
+    "backgroundColor": "#000000",
+    "hoverColor": "#3a4a5c",
+    "activeColor": "#1a3a5a",
+    "disabledColor": "#1a202c",
+    "textColor": "#e2e8f0",
+    "hoverTextColor": "#ffffff",
+    "disabledTextColor": "#4a5568",
+    "accentColor": "#4299e1",
+    "borderWidth": 0,
+    "borderRadius": 4,
+    "fontSize": 14,
+    "padding": 8,
+    "margin": 0
+  }
+}

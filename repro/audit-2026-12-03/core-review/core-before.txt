@@ -1,0 +1,138 @@
+Randomness seeded to: 3733321493
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+core_before is a Catch2 v3.4.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+K-1: a greedy repetition of a lazy body matches as far as ECMAScript says
+-------------------------------------------------------------------------------
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:22
+...............................................................................
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:23: FAILED:
+  CHECK( first("a_x1xb1", "(.*?)*") == "0,7|1" )
+with expansion:
+  "0,1|a" == "0,7|1"
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:24: FAILED:
+  CHECK( first("abxb", "(\\S*?)*") == "0,4|b" )
+with expansion:
+  "0,1|a" == "0,4|b"
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:25: FAILED:
+  CHECK( first(".ab", "(\\D*?)+") == "0,3|b" )
+with expansion:
+  "0,1|." == "0,3|b"
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:26: FAILED:
+  CHECK( first("cb\n", "(\\w*?)*") == "0,2|b" )
+with expansion:
+  "0,1|c" == "0,2|b"
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:27: FAILED:
+  CHECK( first("bac_", "(\\w*?\\B)+") == "0,3|c" )
+with expansion:
+  "0,2|a" == "0,3|c"
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:28: FAILED:
+  CHECK( first("xaxc a1x", "(a|ab)+(\\D*?){2,}") == "1,6|a|a" )
+with expansion:
+  "1,3|a|x" == "1,6|a|a"
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:29: FAILED:
+  CHECK( first("cx.axa_", "b??\\D{2}(\\S*?[a-c1]??)*") == "0,7|_" )
+with expansion:
+  "0,3|." == "0,7|_"
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:30: FAILED:
+  CHECK( first("aaa", "(?:a*?)*") == "0,3" )
+with expansion:
+  "0,1" == "0,3"
+
+-------------------------------------------------------------------------------
+K-4: fromBase64: refuses trailing data, impossible lengths and spare bits
+-------------------------------------------------------------------------------
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:50
+...............................................................................
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:58: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase64(bad), Exception )
+because no exception was thrown where one was expected:
+  QUJD=junk!!
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:58: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase64(bad), Exception )
+because no exception was thrown where one was expected:
+  QQ==QUJD
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:58: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase64(bad), Exception )
+because no exception was thrown where one was expected:
+  QR==
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:58: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase64(bad), Exception )
+because no exception was thrown where one was expected:
+  QQ=
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:58: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase64(bad), Exception )
+because no exception was thrown where one was expected:
+  Q
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:58: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase64(bad), Exception )
+because no exception was thrown where one was expected:
+  QUJDR
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:58: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase64(bad), Exception )
+because no exception was thrown where one was expected:
+  ====
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:58: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase64(bad), Exception )
+because no exception was thrown where one was expected:
+  QQ===
+
+-------------------------------------------------------------------------------
+K-4: fromBase32: the same rules
+-------------------------------------------------------------------------------
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:67
+...............................................................................
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:74: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase32(bad), Exception )
+because no exception was thrown where one was expected:
+  IE=junk
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:74: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase32(bad), Exception )
+because no exception was thrown where one was expected:
+  IE======IFBEG===
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:74: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase32(bad), Exception )
+because no exception was thrown where one was expected:
+  IF======
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:74: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase32(bad), Exception )
+because no exception was thrown where one was expected:
+  I
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:74: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase32(bad), Exception )
+because no exception was thrown where one was expected:
+  IFB
+
+/home/user/yeet_src/platform/modules/Yeet.Core/tests/cpp/test_core_review_20261206.cpp:74: FAILED:
+  CHECK_THROWS_AS( Bytes::fromBase32(bad), Exception )
+because no exception was thrown where one was expected:
+  IE=====
+
+===============================================================================
+test cases:   5 |   2 passed |  3 failed
+assertions: 815 | 793 passed | 22 failed
+

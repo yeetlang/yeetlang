@@ -1,0 +1,64 @@
+import Yeet.Foundation.ControlBus: Broker, BrokerCounter, BrokerStatus;
+
+// ── CellOwnerTests ────────────────────────────────────────────────────────────
+// Closures as objects, : a VALUE
+// owner. Inside a cell's `update:` body, `self` IS the cell the send was made to (the
+// receiver, bound once for the call). The body runs under the cell's lock on the caller's
+// thread and may touch only values (BROKER-design §9.4): a cell operation on `self` inside
+// it is the §9.4 guard error — which is exactly how this suite proves `self` is the cell.
+// (shipped the selector as `update:do:`, a key no send produces — the `do:` part
+// folds into the closure — so the slot was never routed through the manifest;
+// keys it `update:` and the routed, owner-bound form is what runs here.)
+
+class CellOwnerTests : YeetTest {
+
+    // The counter's body returns the new value; the parameter is the current one.
+    - (void) testCounterUpdateRoutesAndReturnsTheNewValue {
+        Broker b = [Broker init];
+        BrokerCounter c = [b counter:"c" initial:5];
+        Int v = [c update:@(Int)n do:{ return n + 2; }];
+        [self assert:(v == 7) message:"5 + 2"];
+        [self assert:([c get] == 7) message:"the cell holds the new value"];
+    }
+
+    // self is the cell: a cell operation on it inside the body is the §9.4 guard.
+    - (void) testSelfInsideUpdateIsTheCounterItself {
+        Broker b = [Broker init];
+        BrokerCounter c = [b counter:"c" initial:5];
+        String why = "";
+        try {
+            [c update:@(Int)n with:<why> do:{ why = "read " ++ [[self get] toString]; return n; }];
+        } catch:(Exception)e {
+            why = e.message;
+        }
+        [self assert:([why contains:"inside a Broker cell's update:do: body"])
+              message:"[self get] under the cell's own lock is the §9.4 guard: self IS the cell"];
+        [self assert:([c get] == 5) message:"the refused update left the value alone"];
+    }
+
+    // The status cell too.
+    - (void) testSelfInsideStatusUpdateIsTheStatusItself {
+        Broker b = [Broker init];
+        BrokerStatus st = [b status:"phase" initial:"calm"];
+        String w = [st update:@(String)s do:{ return s ++ "!"; }];
+        [self assert:(w == "calm!") message:"the status body returned the new value"];
+        String why = "";
+        try {
+            [st update:@(String)s with:<why> do:{ why = [self get]; return s; }];
+        } catch:(Exception)e {
+            why = e.message;
+        }
+        [self assert:([why contains:"inside a Broker cell's update:do: body"])
+              message:"self is the status cell: its own lock discipline applies"];
+    }
+
+    // The enclosing object is never self: it is `me`.
+    Int tally = 0;
+    - (void) bump { self.tally = self.tally + 1; }
+    - (void) testEnclosingObjectIsMe {
+        Broker b = [Broker init];
+        BrokerCounter c = [b counter:"c" initial:0];
+        Int v = [c update:@(Int)n with:<self as me> do:{ [me bump]; return n + 1; }];
+        [self assert:(v == 1 && self.tally == 1) message:"me reached the test object; self was the cell"];
+    }
+}

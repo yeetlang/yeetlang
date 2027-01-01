@@ -1,0 +1,54 @@
+import Yeet.Graphics.Theme: ComponentStyle, ThemeRegistry;
+
+class ThemeRegistryTests : YeetTest {
+    - (String) themeJson {
+        return "{\"bigButton\":{\"minWidth\":200,\"maxWidth\":200,\"minHeight\":60,\"maxHeight\":60,\"fontSize\":16,\"fontWeight\":700,\"paddingTop\":12,\"paddingRight\":12,\"backgroundColor\":\"#1a1a2e\",\"hoverColor\":\"#2a2a4e\",\"textColor\":\"#e0e0e0\",\"borderColor\":\"#e94560\",\"borderRadius\":4,\"accentColor\":\"#e94560\"},\"smallButton\":{\"minWidth\":80,\"maxWidth\":80,\"minHeight\":32,\"fontSize\":12,\"borderRadius\":2},\"panel\":{\"minWidth\":100,\"backgroundColor\":\"#16213e\"},\"toolbar\":{\"minHeight\":48,\"maxHeight\":48,\"paddingH\":12,\"paddingV\":8}}";
+    }
+    - (void) testHasRole {
+        [ThemeRegistry loadFromString:[self themeJson]];
+        [self assert:([ThemeRegistry hasRole:"bigButton"]) message:"hasRole bigButton"];
+        [self assert:([ThemeRegistry hasRole:"smallButton"]) message:"hasRole smallButton"];
+        [self assert:([ThemeRegistry hasRole:"panel"]) message:"hasRole panel"];
+        [self assert:([ThemeRegistry hasRole:"toolbar"]) message:"hasRole toolbar"];
+        [self assert:(([ThemeRegistry hasRole:"doesNotExist"]) == false) message:"missing role returns false"];
+    }
+    - (void) testBigButtonStyle {
+        [ThemeRegistry loadFromString:[self themeJson]];
+        ComponentStyle big = [ThemeRegistry styleFor:"bigButton"];
+        [self assert:(big.minWidth == 200) message:"bigButton minWidth 200"];
+        [self assert:(big.maxWidth == 200) message:"bigButton maxWidth 200"];
+        [self assert:(big.maxHeight == 60) message:"bigButton maxHeight 60"];
+        [self assert:(big.fontSize == 16) message:"bigButton fontSize 16"];
+        [self assert:(big.fontWeight == 700) message:"bigButton fontWeight 700 (bold)"];
+        [self assert:(big.paddingTop == 12) message:"bigButton paddingTop 12"];
+        [self assert:(big.backgroundColor == "#1a1a2e") message:"bigButton backgroundColor"];
+        [self assert:(big.textColor == "#e0e0e0") message:"bigButton textColor"];
+        [self assert:(big.borderRadiusTL == 4) message:"borderRadius shorthand -> TL 4"];
+        [self assert:(big.accentColor == "#e94560") message:"bigButton accentColor"];
+    }
+    - (void) testSmallButtonStyle {
+        [ThemeRegistry loadFromString:[self themeJson]];
+        ComponentStyle small = [ThemeRegistry styleFor:"smallButton"];
+        [self assert:(small.minWidth == 80) message:"smallButton minWidth 80"];
+        [self assert:(small.maxWidth == 80) message:"smallButton maxWidth 80"];
+        [self assert:(small.minHeight == 32) message:"smallButton minHeight 32"];
+        [self assert:(small.fontSize == 12) message:"smallButton fontSize 12"];
+        [self assert:(small.fontWeight == 400) message:"smallButton default fontWeight 400"];
+        [self assert:(small.borderRadiusTL == 2) message:"smallButton borderRadius 2"];
+    }
+    - (void) testToolbarShorthandPadding {
+        [ThemeRegistry loadFromString:[self themeJson]];
+        ComponentStyle tb = [ThemeRegistry styleFor:"toolbar"];
+        [self assert:(tb.minHeight == 48) message:"toolbar minHeight 48"];
+        [self assert:(tb.maxHeight == 48) message:"toolbar maxHeight 48"];
+        [self assert:(tb.paddingLeft == 12) message:"paddingH -> paddingLeft 12"];
+        [self assert:(tb.paddingRight == 12) message:"paddingH -> paddingRight 12"];
+        [self assert:(tb.paddingTop == 8) message:"paddingV -> paddingTop 8"];
+        [self assert:(tb.paddingBottom == 8) message:"paddingV -> paddingBottom 8"];
+    }
+    - (void) testMissingRoleReturnsDefaults {
+        [ThemeRegistry loadFromString:[self themeJson]];
+        ComponentStyle missing = [ThemeRegistry styleFor:"doesNotExist"];
+        [self assert:(missing.minWidth == 0) message:"missing role returns default minWidth 0"];
+    }
+}

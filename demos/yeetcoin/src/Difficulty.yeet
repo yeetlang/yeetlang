@@ -1,0 +1,89 @@
+import Yeet.Foundation.Crypto: Hash;
+
+// Difficulty — the proof-of-work rules, pure. A hash MEETS (zeros, nibble) when it starts with
+// `zeros` hex zeros and its next hex digit is below `nibble` (1..16; 16 = any digit). Expected
+// hashes per block: 16^zeros * 16/nibble. Retargeting halves/doubles the nibble and carries into
+// the zero count, so one step is a factor of two in work (not sixteen).
+class Difficulty {
+    // The block header every miner hashes, nonce last.
+    + (String) header:(Int)index prev:(String)prev payload:(String)payload nonce:(Int)nonce {
+        return $"{index}|{prev}|{payload}|{nonce}";
+    }
+
+    + (String) hashOf:(String)header {
+        return [Hash sha256:header];
+    }
+
+    + (Bool) hash:(String)hash meetsZeros:(Int)zeros nibble:(Int)nibble {
+        if ([hash length] <= zeros) {
+            return false;
+        }
+        String want = ["0" repeat:zeros];
+        if (![hash startsWith:want]) {
+            return false;
+        }
+        if (nibble >= 16) {
+            return true;
+        }
+        Int digit = [[hash charAt:zeros] toIntWithRadix:16] ?? 16;
+        return digit < nibble;
+    }
+
+    // Expected hashes for a (zeros, nibble) pair.
+    + (Int) expectedHashes:(Int)zeros nibble:(Int)nibble {
+        Int e = 1;
+        Int i = 0;
+        until (i >= zeros) {
+            e = e * 16;
+            i = i + 1;
+        }
+        return (e * 16) / nibble;
+    }
+
+    // One step harder: halve the nibble; at 1, carry into another zero.
+    // Encoded as "zeros:nibble" so a single value crosses a lane.
+    + (String) harder:(Int)zeros nibble:(Int)nibble {
+        if (nibble > 1) {
+            return $"{zeros}:{nibble / 2}";
+        }
+        return $"{zeros + 1}:16";
+    }
+
+    // One step easier: double the nibble; at 16, borrow a zero (16 -> one fewer zero, nibble 2:
+    // expected work drops by 8x, the coarse step the hex alphabet forces).
+    + (String) easier:(Int)zeros nibble:(Int)nibble {
+        if (nibble < 16) {
+            return $"{zeros}:{[Math min:16 b:(nibble * 2)]}";
+        }
+        if (zeros > 1) {
+            return $"{zeros - 1}:2";
+        }
+        return "1:16";
+    }
+
+    // Retarget after a block took `tookMs` against a `targetMs`: harder when it came in under half
+    // the target, easier when it took over double; unchanged in between (a dead band, so the
+    // difficulty does not oscillate on every block).
+    + (String) retarget:(Int)zeros nibble:(Int)nibble tookMs:(Int)tookMs targetMs:(Int)targetMs {
+        if (tookMs * 2 < targetMs) {
+            return [Difficulty harder:zeros nibble:nibble];
+        }
+        if (tookMs > targetMs * 2) {
+            return [Difficulty easier:zeros nibble:nibble];
+        }
+        return $"{zeros}:{nibble}";
+    }
+
+    // NOTE (finding, 2026-10-26): `[[[encoded split:":"] at:0] toInt]` fails in g++ ("base operand
+    // of '->' has non-pointer type 'String'") — `split:` returns an UNTYPED Array (manifest selectors
+    // carry no element_type, by design so far), so a send on `at:`'s result takes the unknown-type
+    // `->` default. Bind the element to a typed local first.
+    + (Int) zerosOf:(String)encoded {
+        String z = [[encoded split:":"] at:0];
+        return [z toInt] ?? 0;
+    }   // "z:n", written by encode:
+    + (Int) nibbleOf:(String)encoded {
+        String n = [[encoded split:":"] at:1];
+        return [n toInt] ?? 0;
+    }
+}

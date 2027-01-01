@@ -1,0 +1,71 @@
+// Input traversal with 1-based line/col tracking.
+//
+// Stateful but token-agnostic: it knows how to move through characters, nothing
+// about what they mean. Instances are reference types, so one Cursor shared by a
+// lexer and its scanners advances a single shared position.
+//
+// Columns here are UTF-8 *byte* offsets: String.length is a byte count and
+// advance walks one byte at a time. The Python reconstruction in lexer.py
+// (_byte_col_to_codepoint_col) normalises these to code-point columns, so both
+// lexer engines — and the caret renderer, which counts characters — end up on a
+// single basis. On ASCII the two are identical; the normalisation only matters
+// when a line contains a multi-byte character before a token.
+
+class Cursor {
+    String src;
+    Int pos;
+    Int line;
+    Int col;
+    Int len;
+
+    - initWithSource:(String)s {
+        self.src = s;
+        self.pos = 0;
+        self.line = 1;
+        self.col = 1;
+        self.len = [s length];
+    }
+
+    - (Bool) atEnd {
+        return (self.pos >= self.len);
+    }
+
+    - (String) peek {
+        if (self.pos < self.len) {
+            return [self.src charAt:self.pos];
+        }
+        return "";
+    }
+
+    - (String) peekAt:(Int)off {
+        const i = self.pos + off;
+        if (i < self.len) {
+            return [self.src charAt:i];
+        }
+        return "";
+    }
+
+    - (String) advance {
+        const ch = [self.src charAt:self.pos];
+        self.pos = self.pos + 1;
+        if (ch == "\n") {
+            self.line = self.line + 1;
+            self.col = 1;
+        } else {
+            self.col = self.col + 1;
+        }
+        return ch;
+    }
+
+    - (void) advanceN:(Int)n {
+        repeat n { [self advance]; }
+    }
+
+    - (Bool) matchesAt:(String)s {
+        const n = [s length];
+        if ((self.pos + n) > self.len) {
+            return false;
+        }
+        return ([self.src substringFrom:self.pos to:(self.pos + n)] == s);
+    }
+}

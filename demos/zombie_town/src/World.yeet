@@ -1,0 +1,374 @@
+import Yeet.Foundation.ControlBus: BrokerCounter, BrokerStatus;
+import ZombieTown: Log;
+
+// World — the RESOLVER of the tick (BROKER-design §9.10's architecture): the single owner
+// of the authoritative state. A SERIALIZED object homed on the main lane: agents, running
+// on their Broker's lane, only ever SEND it their decisions (`propose:` — a void send, so it
+// queues when it crosses a lane and runs inline when it does not); the main lane then
+// `resolve`s every proposal in one defined order and reads the result (`snapshot`,
+// `render`) where the object lives. Per-object atomicity is the Serialized guarantee;
+// cross-object causality (a bitten survivor shoots back this tick or not) is a GAME RULE
+// the resolver applies, not a race.
+//
+// Grid: `cells` is w*h single-character strings — '#' wall, '.' floor, 'x' corpse.
+// Entities: parallel arrays indexed by agent id (0..n-1): zombies first, then survivors.
+
+class World {
+    Int w = 0;
+    Int h = 0;
+    Int tick = 0;
+    Array#String cells = @[];
+    Array#String kinds = @[];      // "Z" | "S"
+    Array#Int xs = @[];
+    Array#Int ys = @[];
+    Array#Int hps = @[];
+    Array#Bool alive = @[];
+    Array#String pending = @[];    // this tick's proposals, in arrival order
+    Array#Int reaped = @[];        // ids that died this tick, for main to deactivate
+    Int zombieCount = 0;
+    Int survivorCount = 0;
+    Int shotsFired = 0;
+    Int hitChance = 70;            // percent; tests set 100 for determinism
+    Log events;
+    BrokerCounter kills;           // Broker cells: shared coordination values
+    BrokerCounter losses;
+    BrokerStatus phase;
+
+    // An initialiser, not a setup method called after `[World init]`: `events`, `kills`,
+    // `losses` and `phase` are not optional, so a World has them from the moment it exists
+    // (a non-optional reference property must be assigned by every initialiser).
+    - initWithWidth:(Int)width height:(Int)height zombies:(Int)nz survivors:(Int)ns
+             events:(Log)l kills:(BrokerCounter)k losses:(BrokerCounter)d phase:(BrokerStatus)p {
+        self.w = width;
+        self.h = height;
+        self.events = l;
+        self.kills = k;
+        self.losses = d;
+        self.phase = p;
+        // floor everywhere, a wall border, and a few interior walls
+        repeat (width * height) as i {
+            Int x = i % width;
+            Int y = i / width;
+            Bool border = (x == 0) || (y == 0) || (x == width - 1) || (y == height - 1);
+            [self.cells append:(border ? "#" : ".")];
+        }
+        repeat 6 {
+            Int bx = [Math randomIntFrom:3 to:(width - 6)];
+            Int by = [Math randomIntFrom:2 to:(height - 4)];
+            Int len = [Math randomIntFrom:2 to:5];
+            Bool horizontal = ([Math randomIntFrom:0 to:1] == 0);
+            repeat len as k {
+                Int wx = bx;
+                Int wy = by;
+                if (horizontal) {
+                    wx = bx + k;
+                } else {
+                    wy = by + k;
+                }
+                if (wx < width - 1 && wy < height - 1) {
+                    [self.cells set:"#" at:(wy * width + wx)];
+                }
+            }
+        }
+        // zombies spawn in the left third, survivors in the right third
+        repeat nz {
+            [self spawn:"Z" minX:1 maxX:(width / 2) hp:1];
+        }
+        repeat ns {
+            [self spawn:"S" minX:((width * 2) / 3) maxX:(width - 2) hp:2];
+        }
+        self.zombieCount = nz;
+        self.survivorCount = ns;
+        [self.phase set:"calm"];
+    }
+
+    // A deterministic board for tests: the border only, no random walls, no spawns —
+    // place entities with placeKind:x:y:hp:.
+    - initEmptyWidth:(Int)width height:(Int)height
+             events:(Log)l kills:(BrokerCounter)k losses:(BrokerCounter)d phase:(BrokerStatus)p {
+        self.w = width;
+        self.h = height;
+        self.events = l;
+        self.kills = k;
+        self.losses = d;
+        self.phase = p;
+        repeat (width * height) as i {
+            Int x = i % width;
+            Int y = i / width;
+            Bool border = (x == 0) || (y == 0) || (x == width - 1) || (y == height - 1);
+            [self.cells append:(border ? "#" : ".")];
+        }
+        [self.phase set:"calm"];
+    }
+
+    // Place one entity at an exact free cell; its id is the next index. Counts it.
+    - (void) placeKind:(String)kind x:(Int)x y:(Int)y hp:(Int)hp {
+        if (![self isFreeX:x y:y]) {
+            return;
+        }
+        [self.kinds append:kind];
+        [self.xs append:x];
+        [self.ys append:y];
+        [self.hps append:hp];
+        [self.alive append:true];
+        if (kind == "Z") {
+            self.zombieCount = self.zombieCount + 1;
+        } else {
+            self.survivorCount = self.survivorCount + 1;
+        }
+    }
+
+    - (void) setHitChance:(Int)percent {
+        self.hitChance = percent;
+    }
+    - (Int) xOf:(Int)id {
+        return [self.xs at:id];
+    }
+    - (Int) yOf:(Int)id {
+        return [self.ys at:id];
+    }
+    - (Int) hpOf:(Int)id {
+        return [self.hps at:id];
+    }
+
+    - (void) spawn:(String)kind minX:(Int)minX maxX:(Int)maxX hp:(Int)hp {
+        Int tries = 0;
+        until (tries >= 500) {
+            Int x = [Math randomIntFrom:minX to:maxX];
+            Int y = [Math randomIntFrom:1 to:(self.h - 2)];
+            if ([self isFreeX:x y:y]) {
+                [self.kinds append:kind];
+                [self.xs append:x];
+                [self.ys append:y];
+                [self.hps append:hp];
+                [self.alive append:true];
+                return;
+            }
+            tries = tries + 1;
+        }
+    }
+
+    // ── reads (same-lane: the main lane owns this object) ──
+
+    - (Int) agentCount {
+        return [self.kinds count];
+    }
+    - (Int) aliveCount {
+        Int n = 0;
+        repeat [self.alive count] as i {
+            if ([self.alive at:i]) {
+                n = n + 1;
+            }
+        }
+        return n;
+    }
+    - (Int) zombies {
+        return self.zombieCount;
+    }
+    - (Int) survivors {
+        return self.survivorCount;
+    }
+    - (Int) ticks {
+        return self.tick;
+    }
+    - (Bool) isOver {
+        return (self.zombieCount == 0) || (self.survivorCount == 0);
+    }
+    - (Bool) isAlive:(Int)id {
+        return [self.alive at:id];
+    }
+
+    // The ids that died since the last call (main deactivates their subscriptions).
+    - (Array) reapDead {
+        Array#Int out = @[];
+        [self.reaped forEach:@(Int)i with:<out> do:{
+            [out append:i];
+        }];
+        [self.reaped removeAll];
+        return out;
+    }
+
+    // The immutable value the agents decide on (format: Tactics.yeet header).
+    - (String) snapshot {
+        StringBuilder sb = [StringBuilder init];
+        [sb appendLine:$"{self.w} {self.h} {self.tick}"];
+        repeat self.h as y {
+            StringBuilder row = [StringBuilder init];
+            repeat self.w as x {
+                [row append:[self.cells at:(y * self.w + x)]];
+            }
+            [sb appendLine:[row toString]];
+        }
+        repeat [self.kinds count] as i {
+            if ([self.alive at:i]) {
+                [sb appendLine:$"{i} {[self.kinds at:i]} {[self.xs at:i]} {[self.ys at:i]} {[self.hps at:i]}"];
+            }
+        }
+        return [sb toString];
+    }
+
+    // ── the DECIDE → RESOLVE handoff ──
+
+    // An agent's decision for this tick (sent from the agent's Broker lane).
+    - (void) propose:(String)decision {
+        [self.pending append:decision];
+    }
+
+    // Apply every proposal in one defined order: shots first (survivors are quicker than the
+    // dead), then bites, then moves in arrival order. Then advance the tick and the phase.
+    - (void) resolve {
+        [self applyKind:"shoot"];
+        [self applyKind:"bite"];
+        [self applyKind:"move"];
+        [self.pending removeAll];
+        self.tick = self.tick + 1;
+        if (self.zombieCount == 0) {
+            [self.phase set:"cleared"];
+        } else if (self.survivorCount == 0) {
+            [self.phase set:"overrun"];
+        } else if ([self anyZombieWithin:2]) {
+            [self.phase set:"alert"];
+        } else {
+            [self.phase set:"calm"];
+        }
+    }
+
+    - (void) applyKind:(String)verb {
+        repeat [self.pending count] as i {
+            String line = [self.pending at:i];
+            Array words = [line words];
+            if ([words count] >= 2) {
+                String v = [words at:0];
+                if (v == verb) {
+                    [self apply:words];
+                }
+            }
+        }
+    }
+
+    - (void) apply:(Array)words {
+        String verb = [words at:0];
+        String idWord = [words at:1];
+        Int id = [idWord toInt] ?? -1;   // a malformed command names nobody: the range check below drops it
+        if (id < 0 || id >= [self.kinds count]) {
+            return;
+        }
+        if (![self.alive at:id]) {
+            return;
+        }
+        if (verb == "move" && [words count] >= 4) {
+            String dxWord = [words at:2];
+            String dyWord = [words at:3];
+            Int nx = [self.xs at:id] + ([dxWord toInt] ?? 0);
+            Int ny = [self.ys at:id] + ([dyWord toInt] ?? 0);
+            if ([self isFreeX:nx y:ny]) {
+                [self.xs set:nx at:id];
+                [self.ys set:ny at:id];
+            }
+        } else if (verb == "bite" && [words count] >= 3) {
+            String tWord = [words at:2];
+            Int t = [tWord toInt] ?? -1;
+            if ([self validTarget:t ofKind:"S"] && [self distance:id to:t] <= 1) {
+                Int hp = [self.hps at:t] - 1;
+                [self.hps set:hp at:t];
+                if (hp <= 0) {
+                    [self kill:t];
+                    self.survivorCount = self.survivorCount - 1;
+                    [self.losses add:1];
+                    [self.events say:$"Z{id} bites S{t} -- S{t} is down"];
+                } else {
+                    [self.events say:$"Z{id} bites S{t} (hp {hp})"];
+                }
+            }
+        } else if (verb == "shoot" && [words count] >= 3) {
+            String tWord = [words at:2];
+            Int t = [tWord toInt] ?? -1;
+            self.shotsFired = self.shotsFired + 1;
+            Bool hit = ([Math randomIntFrom:1 to:100] <= self.hitChance);   // a shot under pressure can miss
+            if (hit && [self validTarget:t ofKind:"Z"] && [self distance:id to:t] <= 3) {
+                [self kill:t];
+                self.zombieCount = self.zombieCount - 1;
+                [self.kills add:1];
+                [self.events say:$"S{id} shoots Z{t}"];
+            } else {
+                [self.events say:$"S{id} fires and misses"];
+            }
+        }
+    }
+
+    - (Bool) validTarget:(Int)t ofKind:(String)kind {
+        if (t < 0 || t >= [self.kinds count]) {
+            return false;
+        }
+        return [self.alive at:t] && ([self.kinds at:t] == kind);
+    }
+
+    - (Int) distance:(Int)a to:(Int)b {
+        Int dx = [Math abs:([self.xs at:a] - [self.xs at:b])];
+        Int dy = [Math abs:([self.ys at:a] - [self.ys at:b])];
+        return [Math max:dx b:dy];
+    }
+
+    - (void) kill:(Int)id {
+        [self.alive set:false at:id];
+        [self.cells set:"x" at:([self.ys at:id] * self.w + [self.xs at:id])];
+        [self.reaped append:id];
+    }
+
+    - (Bool) isFreeX:(Int)x y:(Int)y {
+        if (x < 0 || y < 0 || x >= self.w || y >= self.h) {
+            return false;
+        }
+        if ([self.cells at:(y * self.w + x)] == "#") {
+            return false;
+        }
+        repeat [self.kinds count] as i {
+            if ([self.alive at:i] && [self.xs at:i] == x && [self.ys at:i] == y) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    - (Bool) anyZombieWithin:(Int)r {
+        repeat [self.kinds count] as i {
+            if ([self.alive at:i] && [self.kinds at:i] == "Z") {
+                repeat [self.kinds count] as j {
+                    if ([self.alive at:j] && [self.kinds at:j] == "S") {
+                        if ([self distance:i to:j] <= r) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    // The map with the agents drawn over it: Z zombies, @ survivors (a survivor on 1 hp is 'a').
+    - (String) render {
+        StringBuilder sb = [StringBuilder init];
+        repeat self.h as y {
+            StringBuilder row = [StringBuilder init];
+            repeat self.w as x {
+                String c = [self.cells at:(y * self.w + x)];
+                repeat [self.kinds count] as i {
+                    if ([self.alive at:i] && [self.xs at:i] == x && [self.ys at:i] == y) {
+                        if ([self.kinds at:i] == "Z") {
+                            c = "Z";
+                        } else {
+                            c = ([self.hps at:i] <= 1) ? "a" : "@";
+                        }
+                    }
+                }
+                [row append:c];
+            }
+            [sb appendLine:("  " ++ [row toString])];
+        }
+        return [sb toString];
+    }
+
+    - (Int) shots {
+        return self.shotsFired;
+    }
+}

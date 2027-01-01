@@ -1,0 +1,130 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription, Broker, BrokerCounter, BrokerFault;
+
+// ── ValueTypeCollectionTests ──────────────────────────────────────────────────
+// An Array of a MODULE VALUE TYPE (NEW; COORDINATOR-design,
+// ). `Subscription`, `BrokerFault` and the Broker cells are `form: value` in the
+// manifest — a variable of one holds the object itself — so `Array#Subscription` must be a
+// vector of the value, not of shared_ptr. Before the fix the element lowering treated every
+// manifest class as a pointer type, and appending a `Subscription s` to an `Array#Subscription`
+// did not compile (the zombie demo worked around it with an `Agent` object). This suite is the
+// runtime half of the pin (the codegen half is test_typed_collections.py): append values, read
+// them back by value, iterate them, and act through the copies — a Subscription copy shares its
+// state (deactivating the copy deactivates the subscription), a cell copy shares its cell.
+//
+// Determinism: at the dark default the Broker's lane is the main lane and publish only enqueues,
+// so [ControlBus drainMainLane] runs every drain here. Counts accumulate through a SERIALIZED
+// helper (the one kind of reference safely captured into a handler closure under strict lanes).
+
+class HitTally {
+    Int n = 0;
+    - (void) bump { self.n = self.n + 1; }
+    - (Int) count { return self.n; }
+}
+
+class ValueTypeCollectionTests : YeetTest {
+
+    // `#` form: append three Subscriptions, read one back by value, and the copy is live.
+    - (void) testArrayOfSubscriptionsHoldsAndReturnsValues {
+        Broker b = [Broker init];
+        HitTally tally = [HitTally init];
+        Array#Subscription subs = @[];
+        repeat 3 as i {
+            Subscription s = [b subscribe:"tick" closureHandler:@(ControlBusPacket)m with:<tally> do:{ [tally bump]; }];
+            [subs append:s];
+        }
+        [self assert:([subs count] == 3) message:"three subscriptions appended"];
+        Subscription second = [subs get:1];
+        [self assert:([second active]) message:"an element read back by value is an active subscription"];
+        [b publish:"tick" payload:"x"];
+        [ControlBus drainMainLane];
+        [self assert:([tally count] == 3) message:"every stored subscription received the publish"];
+    }
+
+    // A copy shares its state: deactivating the element deactivates the subscription itself.
+    - (void) testDeactivatingAnElementDeactivatesTheSubscription {
+        Broker b = [Broker init];
+        HitTally tally = [HitTally init];
+        Subscription s = [b subscribe:"tick" closureHandler:@(ControlBusPacket)m with:<tally> do:{ [tally bump]; }];
+        Array#Subscription subs = @[];
+        [subs append:s];
+        Subscription copy = [subs get:0];
+        [copy deactivate];
+        [self assert:(![s active]) message:"the original reads inactive after its copy was deactivated"];
+        [b publish:"tick" payload:"x"];
+        [ControlBus drainMainLane];
+        [self assert:([tally count] == 0) message:"a deactivated subscription receives nothing"];
+    }
+
+    // Iteration over value elements: forEach binds each Subscription by value.
+    - (void) testForEachOverSubscriptionValues {
+        Broker b = [Broker init];
+        Array#Subscription subs = @[];
+        repeat 4 {
+            Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m do:{ return; }];
+            [subs append:s];
+        }
+        Int live = 0;
+        [subs forEach:@(Subscription)s with:<live> do:{ if ([s active]) { live = live + 1; } }];
+        [self assert:(live == 4) message:"forEach visited four active subscriptions"];
+        // A value element is read out as a const reference (yeet_array_at), so a MUTATING
+        // send goes through a copy — the copy shares the subscription's state (backlog §3a).
+        Subscription first = [subs get:0];
+        Subscription last = [subs get:3];
+        [first deactivate];
+        [last deactivate];
+        Int stillLive = 0;
+        [subs forEach:@(Subscription)s with:<stillLive> do:{ if ([s active]) { stillLive = stillLive + 1; } }];
+        [self assert:(stillLive == 2) message:"two deactivated through their elements, two remain"];
+    }
+
+    // The initWithType: form agrees with the `#` form (the type-argument slot is fixed too).
+    - (void) testInitWithTypeOfAValueType {
+        Broker b = [Broker init];
+        Array subs = [Array initWithType:Subscription];
+        Subscription s1 = [b subscribe:"t" closureHandler:@(ControlBusPacket)m do:{ return; }];
+        Subscription s2 = [b subscribe:"t" closureHandler:@(ControlBusPacket)m do:{ return; }];
+        [subs append:s1];
+        [subs append:s2];
+        [self assert:([subs count] == 2) message:"two values appended through initWithType:"];
+    }
+
+    // Broker cells are values too: a copy in the array is the same cell.
+    - (void) testArrayOfCountersSharesTheCells {
+        Broker b = [Broker init];
+        Array#BrokerCounter cells = @[];
+        [cells append:[b counter:"a" initial:0]];
+        [cells append:[b counter:"b" initial:10]];
+        BrokerCounter a = [cells get:0];
+        BrokerCounter bb = [cells get:1];
+        [a add:5];
+        [bb add:1];
+        [self assert:([[b counter:"a" initial:0] get] == 5) message:"adding through the element reached cell a"];
+        [self assert:([[b counter:"b" initial:0] get] == 11) message:"...and cell b"];
+        [self assert:([[cells get:0] get] == 5) message:"the element reads the shared cell"];
+    }
+
+    // BrokerFault is a plain value with properties: collect faults into an array and read them.
+    - (void) testArrayOfFaultsCollectedFromAHandler {
+        FaultBag bag = [FaultBag init];
+        Broker b = [Broker initWithErrorHandler:@(BrokerFault)f with:<bag> do:{ [bag keep:f]; }];
+        Subscription s = [b subscribe:"boom" closureHandler:@(ControlBusPacket)m do:{
+            throw [Exception initWithMessage:"blew up"];
+        }];
+        [b publish:"boom" payload:"1"];
+        [b publish:"boom" payload:"2"];
+        [ControlBus drainMainLane];
+        [self assert:([bag count] == 2) message:"two faults collected into the Array#BrokerFault"];
+        [self assert:(([bag topicAt:1]) == "boom") message:"a fault read back by value carries its topic"];
+        [self assert:(([bag messageAt:0]) == "blew up") message:"...and its message"];
+    }
+}
+
+// Keeps the faults a handler saw, in an Array#BrokerFault (a value element on a serialized
+// object — the handler void-sends into it from the Broker's lane).
+class FaultBag {
+    Array#BrokerFault faults;
+    - (void) keep:(BrokerFault)f { [self.faults append:f]; }
+    - (Int) count { return [self.faults count]; }
+    - (String) topicAt:(Int)i { BrokerFault f = [self.faults get:i]; return f.topic; }
+    - (String) messageAt:(Int)i { BrokerFault f = [self.faults get:i]; return f.message; }
+}

@@ -1,0 +1,525 @@
+// yeet:allow-multiclass
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Foundation.OS: OS;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// fractal.yeet — Animated Mandelbrot set, 8 reactor lanes
+//
+// Architecture:
+//   8 worker subscribers run on the ControlBus BACKGROUND lane (subscribeAsync):
+//   with worker lanes live (YEET_LANES>0) each is homed to its own reactor lane,
+//   so the eight bands are computed genuinely in parallel, off the main lane.
+//   Each listens for "fractal.compute", computes its band, publishes "fractal.band".
+//
+//   1 display subscriber (SYNC, lane 0) collects bands into a FrameBuffer; when all
+//   8 arrive it renders the frame and publishes "fractal.rendered".
+//   1 controller subscriber (SYNC, lane 0) advances zoom/pan and kicks the next frame.
+//   main() drains lane 0 each tick, so the sync display/controller run and the screen
+//   is painted on one thread (no tearing) while the workers churn behind them.
+//
+//   Every subscription handle is HELD (ownership == lifetime: a dropped Subscription
+//   tears the subscription down at once).
+//
+// Terminal: 78 cols × 40 pixel rows packed 2-per-char = 20 terminal rows (3-22)
+// Colour:   256-colour ANSI palette via \033[38;5;Nm fg + \033[48;5;Nm bg
+//
+//   ./fractal              # workers on the background pool (dark default)
+//   YEET_LANES=8 ./fractal # workers on 8 dedicated reactor lanes
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── Frame buffer — collected on the main lane (display subscriber only) ───────
+
+class FrameBuffer {
+    Int arrivedBands;
+    Int currentFrame;
+    String band0; String band1; String band2; String band3;
+    String band4; String band5; String band6; String band7;
+
+    - init {
+        self.arrivedBands = 0;
+        self.currentFrame = -1;
+        self.band0 = ""; self.band1 = ""; self.band2 = ""; self.band3 = "";
+        self.band4 = ""; self.band5 = ""; self.band6 = ""; self.band7 = "";
+    }
+
+    - (void) resetForFrame:(Int)frame {
+        self.arrivedBands = 0;
+        self.currentFrame = frame;
+        self.band0 = ""; self.band1 = ""; self.band2 = ""; self.band3 = "";
+        self.band4 = ""; self.band5 = ""; self.band6 = ""; self.band7 = "";
+    }
+
+    - (void) storeBand:(Int)idx data:(String)data {
+        if (idx == 0) {
+            self.band0 = data;
+        }
+        if (idx == 1) {
+            self.band1 = data;
+        }
+        if (idx == 2) {
+            self.band2 = data;
+        }
+        if (idx == 3) {
+            self.band3 = data;
+        }
+        if (idx == 4) {
+            self.band4 = data;
+        }
+        if (idx == 5) {
+            self.band5 = data;
+        }
+        if (idx == 6) {
+            self.band6 = data;
+        }
+        if (idx == 7) {
+            self.band7 = data;
+        }
+        self.arrivedBands = self.arrivedBands + 1;
+    }
+
+    - (Bool) isComplete {
+        return self.arrivedBands == 8;
+    }
+
+    - (String) bandAt:(Int)idx {
+        if (idx == 0) {
+            return self.band0;
+        }
+        if (idx == 1) {
+            return self.band1;
+        }
+        if (idx == 2) {
+            return self.band2;
+        }
+        if (idx == 3) {
+            return self.band3;
+        }
+        if (idx == 4) {
+            return self.band4;
+        }
+        if (idx == 5) {
+            return self.band5;
+        }
+        if (idx == 6) {
+            return self.band6;
+        }
+        if (idx == 7) {
+            return self.band7;
+        }
+        return "";
+    }
+}
+
+// ── Animation state ───────────────────────────────────────────────────────────
+
+class ZoomState {
+    Float cx;
+    Float cy;
+    Float zoom;
+    Int maxIter;
+    Int frame;
+    Bool running;
+
+    - init {
+        self.cx      = -0.6;
+        self.cy      =  0.0;
+        self.zoom    =  80.0;
+        self.maxIter =  80;
+        self.frame   =  0;
+        self.running = true;
+    }
+
+    - (void) advance {
+        // Zoom 12% per frame, steer toward seahorse valley (-0.7435, 0.1314)
+        self.cx   = self.cx   + (-0.7435 - self.cx)   * 0.08;
+        self.cy   = self.cy   + ( 0.1314 - self.cy)   * 0.08;
+        self.zoom = self.zoom * 1.04;
+        if (self.zoom >   300.0) {
+            self.maxIter = 120;
+        }
+        if (self.zoom >  1000.0) {
+            self.maxIter = 180;
+        }
+        if (self.zoom >  5000.0)      {
+            self.maxIter = 256;
+        }
+        // Reset when we hit float precision limits — start a new journey
+        if (self.zoom > 100000000.0) {
+            self.cx   = -0.6;
+            self.cy   =  0.0;
+            self.zoom =  80.0;
+            self.maxIter = 80;
+        }
+        self.frame = self.frame + 1;
+    }
+
+    - (String) payload {
+        StringBuilder p = [StringBuilder init];
+        [p append:[self.frame   toString]]; [p append:":"];
+        [p append:[self.cx      toString]]; [p append:":"];
+        [p append:[self.cy      toString]]; [p append:":"];
+        [p append:[self.zoom    toString]]; [p append:":"];
+        [p append:[self.maxIter toString]];
+        return [p toString];
+    }
+}
+
+// ── Mandelbrot computation ────────────────────────────────────────────────────
+
+class Mandelbrot {
+    + (Int) iterForPx:(Int)px py:(Int)py
+              cols:(Int)cols rows:(Int)rows
+                cx:(Float)cx cy:(Float)cy
+              zoom:(Float)zoom maxIter:(Int)maxIter {
+        Float scale = 1.0 / zoom;
+        Float cr = cx + (px - cols / 2) * scale;
+        Float ci = cy + (py - rows / 2) * scale;
+        Float zr = 0.0;
+        Float zi = 0.0;
+        Int iter = 0;
+        until (iter >= maxIter) {
+            Float zr2 = zr * zr;
+            Float zi2 = zi * zi;
+            if (zr2 + zi2 > 4.0) {
+                return iter;
+            }
+            Float nzr = zr2 - zi2 + cr;
+            zi = 2.0 * zr * zi + ci;
+            zr = nzr;
+            iter = iter + 1;
+        }
+        return maxIter;
+    }
+
+    // Compute one band: bandRows pixel rows starting at rowOffset.
+    // Returns pipe-separated terminal rows; each row is semicolon-separated
+    // "topColour,botColour" pairs — one pair per column.
+    + (String) bandWithCols:(Int)cols bandRows:(Int)bandRows
+                 rowOffset:(Int)rowOffset totalRows:(Int)totalRows
+                        cx:(Float)cx cy:(Float)cy
+                      zoom:(Float)zoom maxIter:(Int)maxIter {
+        StringBuilder result = [StringBuilder init];
+        Int pRow = rowOffset;
+        until (pRow >= rowOffset + bandRows) {
+            Int col = 0;
+            until (col >= cols) {
+                Int ti = [Mandelbrot iterForPx:col py:pRow cols:cols rows:totalRows cx:cx cy:cy zoom:zoom maxIter:maxIter];
+                Int bi = [Mandelbrot iterForPx:col py:pRow + 1 cols:cols rows:totalRows cx:cx cy:cy zoom:zoom maxIter:maxIter];
+                [result append:[[Mandelbrot colour:ti max:maxIter] toString]];
+                [result append:","];
+                [result append:[[Mandelbrot colour:bi max:maxIter] toString]];
+                [result append:";"];
+                col = col + 1;
+            }
+            [result append:"|"];
+            pRow = pRow + 2;
+        }
+        return [result toString];
+    }
+
+    // Map iteration count to 256-colour palette index.
+    // Uses a vivid 48-step cycle: deep blue -> cyan -> white -> gold -> red -> magenta -> blue
+    // Scaled so the full cycle spans the escape range, not a fixed modulus.
+    + (Int) colour:(Int)iter max:(Int)maxIter {
+        if (iter == maxIter) {
+            return 16;
+        }   // interior — black
+
+        // Scale iter to 0-47 across the escape range for even colour spread
+        Int scaled = (iter * 48) / maxIter;
+        Int t = [scaled mod:48];
+
+        // 8 steps each: deep blue, mid blue, cyan, teal, lime, yellow, orange, red
+        if (t < 6)  {
+            return 17  + t;
+        }       // 17-22:  dark blues
+        if (t < 12) {
+            return 27  + (t - 6);
+        } // 27-32:  mid blue -> cyan
+        if (t < 18) {
+            return 51  - (t - 12);
+        }// 51-46:  bright cyan -> teal
+        if (t < 24) {
+            return 46  + (t - 18);
+        }// 46-51:  teal -> bright green
+        if (t < 30) {
+            return 226 + (t - 24);
+        }// 226-231: yellow -> white
+        if (t < 36) {
+            return 220 - (t - 30);
+        }// 220-215: gold -> orange
+        if (t < 42) {
+            return 196 + (t - 36);
+        }// 196-201: red -> magenta
+        return 201 - (t - 42);                 // 201-196: magenta -> red (reverse)
+    }
+}
+
+// ── Renderer ──────────────────────────────────────────────────────────────────
+
+class Renderer {
+    + (void) drawBand:(String)encoded termRow:(Int)startRow {
+        const rows = [encoded split:"|"];
+        Int row = startRow;
+        [rows forEach:@(String)rowStr with:<row> do:{
+            ConsoleStream out = [Console stdout];
+            if ([rowStr length] > 0) {
+                StringBuilder line = [StringBuilder init];
+                [line append:"\033["];
+                [line append:[row toString]];
+                [line append:";1H"];
+                const cells = [rowStr split:";"];
+                [cells forEach:@(String)cell with:<line> do:{
+                    if ([cell length] > 0) {
+                        const parts = [cell split:","];
+                        Int tc = [[parts at:0] toInt] ?? 0;
+                        Int bc = [[parts at:1] toInt] ?? 0;
+                        [line append:"\033[38;5;"];
+                        [line append:[tc toString]];
+                        [line append:"m\033[48;5;"];
+                        [line append:[bc toString]];
+                        [line append:"m\xe2\x96\x80"];
+                    }
+                }];
+                [line append:"\033[0m"];
+                [out writeText:[line toString]];
+                row = row + 1;
+            }
+        }];
+    }
+
+    + (void) drawHeader:(Int)frame zoom:(Float)zoom {
+        ConsoleStream out = [Console stdout];
+        StringBuilder sb = [StringBuilder init];
+        [sb append:"\033[1;1H\033[48;5;17m\033[38;5;195m\033[1m Yeet Fractal \033[0;48;5;17m\033[38;5;110m"];
+        [sb append:" frame:"];
+        [sb append:[frame toString]];
+        [sb append:"  zoom:"];
+        [sb append:[zoom toString]];
+        [sb append:"                              \033[0m"];
+        [out writeText:[sb toString]];
+    }
+
+    + (void) drawFooter {
+        ConsoleStream out = [Console stdout];
+        [out writeText:"\033[23;1H\033[48;5;233m\033[38;5;240m  8 worker reactor lanes \xe2\x80\x94 ControlBus fork/join \xe2\x80\x94 Ctrl+C to exit                     \033[0m"];
+    }
+}
+
+// ── App ───────────────────────────────────────────────────────────────────────
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        const cols       = 78;
+        const pixelRows = 40;
+        const bandRows  = 5;    // pixel rows per worker (40 / 8)
+        const firstRow  = 2;    // first fractal terminal row
+
+        FrameBuffer fb = [FrameBuffer init];
+        ZoomState zs = [ZoomState init];
+
+        // the alternate screen (cursor hidden): Ctrl-C and exit restore the terminal (TERM-2)
+        [out enterAlternateScreen];
+        [out writeText:"\033[2J"];
+        [Renderer drawFooter];
+
+        // ── Controller (SYNC, lane 0) — advances zoom, kicks next frame ───────
+        Subscription ctrl = [ControlBus subscribe:@(ControlBusPacket)msg with:<fb, zs> do:{
+            if (msg.key == "fractal.start" || msg.key == "fractal.rendered") {
+                [zs advance];
+                [fb resetForFrame:zs.frame];
+                [Renderer drawHeader:zs.frame zoom:zs.zoom];
+                [OS sleepMs:80];
+                String payload = [zs payload];
+                [ControlBus publish:"fractal.compute" payload:payload];
+            }
+        }];
+
+        // ── Display (SYNC, lane 0) — collects bands, renders complete frames ──
+        Subscription disp = [ControlBus subscribe:@(ControlBusPacket)msg with:<fb, firstRow, bandRows> do:{
+            if (msg.key == "fractal.band") {
+                // payload: "frame:bandIdx:data"
+                String raw    = msg.payload;
+                Int colon1 = [raw indexOf:":"] ?? 0;
+                String rest   = [raw substringFrom:colon1 + 1 to:[raw length]];
+                Int colon2 = [rest indexOf:":"] ?? 0;
+                String fStr   = [raw substringFrom:0 to:colon1];
+                String bStr   = [rest substringFrom:0 to:colon2];
+                String data   = [rest substringFrom:colon2 + 1 to:[rest length]];
+                Int frame  = [fStr toInt] ?? 0;
+                Int bIdx   = [bStr toInt] ?? 0;
+
+                if (frame == fb.currentFrame) {
+                    [fb storeBand:bIdx data:data];
+                    if ([fb isComplete]) {
+                        Int w = 0;
+                        repeat 8 as w {
+                            Int termStart = firstRow + (w * (bandRows / 2));
+                            [Renderer drawBand:[fb bandAt:w] termRow:termStart];
+                        }
+                        [ControlBus publish:"fractal.rendered" payload:[frame toString]];
+                    }
+                }
+            }
+        }];
+
+        // ── 8 worker subscribers (ASYNC → reactor lanes) ──────────────────────
+        // Each parses its band index + params from the payload, computes its band,
+        // publishes "fractal.band". Stateless: captures only Int values.
+        Subscription w0 = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<cols, bandRows, pixelRows> do:{
+            if (msg.key == "fractal.compute") {
+                Array parts   = [msg.payload split:":"];
+                Int frame   = [[parts at:0] toInt] ?? 0;
+                Float cx      = [[parts at:1] toFloat] ?? 0.0;
+                Float cy      = [[parts at:2] toFloat] ?? 0.0;
+                Float zoom    = [[parts at:3] toFloat] ?? 0.0;
+                Int maxIter = [[parts at:4] toInt] ?? 0;
+                const data    = [Mandelbrot bandWithCols:cols bandRows:bandRows
+                                 rowOffset:0 totalRows:pixelRows
+                                 cx:cx cy:cy zoom:zoom maxIter:maxIter];
+                StringBuilder reply = [StringBuilder init];
+                [reply append:[frame toString]]; [reply append:":0:"];
+                [reply append:data];
+                [ControlBus publish:"fractal.band" payload:[reply toString]];
+            }
+        }];
+
+        Subscription w1 = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<cols, bandRows, pixelRows> do:{
+            if (msg.key == "fractal.compute") {
+                Array parts   = [msg.payload split:":"];
+                Int frame   = [[parts at:0] toInt] ?? 0;
+                Float cx      = [[parts at:1] toFloat] ?? 0.0;
+                Float cy      = [[parts at:2] toFloat] ?? 0.0;
+                Float zoom    = [[parts at:3] toFloat] ?? 0.0;
+                Int maxIter = [[parts at:4] toInt] ?? 0;
+                const data    = [Mandelbrot bandWithCols:cols bandRows:bandRows
+                                 rowOffset:5 totalRows:pixelRows
+                                 cx:cx cy:cy zoom:zoom maxIter:maxIter];
+                StringBuilder reply = [StringBuilder init];
+                [reply append:[frame toString]]; [reply append:":1:"];
+                [reply append:data];
+                [ControlBus publish:"fractal.band" payload:[reply toString]];
+            }
+        }];
+
+        Subscription w2 = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<cols, bandRows, pixelRows> do:{
+            if (msg.key == "fractal.compute") {
+                Array parts   = [msg.payload split:":"];
+                Int frame   = [[parts at:0] toInt] ?? 0;
+                Float cx      = [[parts at:1] toFloat] ?? 0.0;
+                Float cy      = [[parts at:2] toFloat] ?? 0.0;
+                Float zoom    = [[parts at:3] toFloat] ?? 0.0;
+                Int maxIter = [[parts at:4] toInt] ?? 0;
+                const data    = [Mandelbrot bandWithCols:cols bandRows:bandRows
+                                 rowOffset:10 totalRows:pixelRows
+                                 cx:cx cy:cy zoom:zoom maxIter:maxIter];
+                StringBuilder reply = [StringBuilder init];
+                [reply append:[frame toString]]; [reply append:":2:"];
+                [reply append:data];
+                [ControlBus publish:"fractal.band" payload:[reply toString]];
+            }
+        }];
+
+        Subscription w3 = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<cols, bandRows, pixelRows> do:{
+            if (msg.key == "fractal.compute") {
+                Array parts   = [msg.payload split:":"];
+                Int frame   = [[parts at:0] toInt] ?? 0;
+                Float cx      = [[parts at:1] toFloat] ?? 0.0;
+                Float cy      = [[parts at:2] toFloat] ?? 0.0;
+                Float zoom    = [[parts at:3] toFloat] ?? 0.0;
+                Int maxIter = [[parts at:4] toInt] ?? 0;
+                const data    = [Mandelbrot bandWithCols:cols bandRows:bandRows
+                                 rowOffset:15 totalRows:pixelRows
+                                 cx:cx cy:cy zoom:zoom maxIter:maxIter];
+                StringBuilder reply = [StringBuilder init];
+                [reply append:[frame toString]]; [reply append:":3:"];
+                [reply append:data];
+                [ControlBus publish:"fractal.band" payload:[reply toString]];
+            }
+        }];
+
+        Subscription w4 = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<cols, bandRows, pixelRows> do:{
+            if (msg.key == "fractal.compute") {
+                Array parts   = [msg.payload split:":"];
+                Int frame   = [[parts at:0] toInt] ?? 0;
+                Float cx      = [[parts at:1] toFloat] ?? 0.0;
+                Float cy      = [[parts at:2] toFloat] ?? 0.0;
+                Float zoom    = [[parts at:3] toFloat] ?? 0.0;
+                Int maxIter = [[parts at:4] toInt] ?? 0;
+                const data    = [Mandelbrot bandWithCols:cols bandRows:bandRows
+                                 rowOffset:20 totalRows:pixelRows
+                                 cx:cx cy:cy zoom:zoom maxIter:maxIter];
+                StringBuilder reply = [StringBuilder init];
+                [reply append:[frame toString]]; [reply append:":4:"];
+                [reply append:data];
+                [ControlBus publish:"fractal.band" payload:[reply toString]];
+            }
+        }];
+
+        Subscription w5 = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<cols, bandRows, pixelRows> do:{
+            if (msg.key == "fractal.compute") {
+                Array parts   = [msg.payload split:":"];
+                Int frame   = [[parts at:0] toInt] ?? 0;
+                Float cx      = [[parts at:1] toFloat] ?? 0.0;
+                Float cy      = [[parts at:2] toFloat] ?? 0.0;
+                Float zoom    = [[parts at:3] toFloat] ?? 0.0;
+                Int maxIter = [[parts at:4] toInt] ?? 0;
+                const data    = [Mandelbrot bandWithCols:cols bandRows:bandRows
+                                 rowOffset:25 totalRows:pixelRows
+                                 cx:cx cy:cy zoom:zoom maxIter:maxIter];
+                StringBuilder reply = [StringBuilder init];
+                [reply append:[frame toString]]; [reply append:":5:"];
+                [reply append:data];
+                [ControlBus publish:"fractal.band" payload:[reply toString]];
+            }
+        }];
+
+        Subscription w6 = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<cols, bandRows, pixelRows> do:{
+            if (msg.key == "fractal.compute") {
+                Array parts   = [msg.payload split:":"];
+                Int frame   = [[parts at:0] toInt] ?? 0;
+                Float cx      = [[parts at:1] toFloat] ?? 0.0;
+                Float cy      = [[parts at:2] toFloat] ?? 0.0;
+                Float zoom    = [[parts at:3] toFloat] ?? 0.0;
+                Int maxIter = [[parts at:4] toInt] ?? 0;
+                const data    = [Mandelbrot bandWithCols:cols bandRows:bandRows
+                                 rowOffset:30 totalRows:pixelRows
+                                 cx:cx cy:cy zoom:zoom maxIter:maxIter];
+                StringBuilder reply = [StringBuilder init];
+                [reply append:[frame toString]]; [reply append:":6:"];
+                [reply append:data];
+                [ControlBus publish:"fractal.band" payload:[reply toString]];
+            }
+        }];
+
+        Subscription w7 = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<cols, bandRows, pixelRows> do:{
+            if (msg.key == "fractal.compute") {
+                Array parts   = [msg.payload split:":"];
+                Int frame   = [[parts at:0] toInt] ?? 0;
+                Float cx      = [[parts at:1] toFloat] ?? 0.0;
+                Float cy      = [[parts at:2] toFloat] ?? 0.0;
+                Float zoom    = [[parts at:3] toFloat] ?? 0.0;
+                Int maxIter = [[parts at:4] toInt] ?? 0;
+                const data    = [Mandelbrot bandWithCols:cols bandRows:bandRows
+                                 rowOffset:35 totalRows:pixelRows
+                                 cx:cx cy:cy zoom:zoom maxIter:maxIter];
+                StringBuilder reply = [StringBuilder init];
+                [reply append:[frame toString]]; [reply append:":7:"];
+                [reply append:data];
+                [ControlBus publish:"fractal.band" payload:[reply toString]];
+            }
+        }];
+
+        // ── Kick off, then pump lane 0 so the sync display/controller run ─────
+        [OS sleepMs:100];
+        [ControlBus publish:"fractal.start" payload:""];
+
+        // The reactor threads compute bands; draining lane 0 delivers each band to
+        // the display and each "rendered" to the controller. Ctrl+C to exit.
+        until (false) {
+            [ControlBus drainMainLane];
+            [OS sleepMs:16];
+        }
+    }
+}

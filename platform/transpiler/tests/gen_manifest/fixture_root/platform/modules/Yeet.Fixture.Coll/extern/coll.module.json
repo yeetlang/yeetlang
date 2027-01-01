@@ -1,0 +1,22 @@
+{
+  "//": "B-4c fixture stub. Bag is a ptr class; the sugar group is an irreducible container factory.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_fixture_coll.h", "sources": ["yeet_fixture_coll.cpp"], "lib": "yeet_fixture_coll" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "Bag": "ptr" },
+  "serialized": ["Bag"],
+  "enums": [],
+  "sugar": [
+    {
+      "receiver_type": "Array",
+      "receiver_form": "static",
+      "selectors": [
+        { "selector": "initWithType:", "call": "::std::vector<{0}>()", "type_args": [0], "returns": "Array" }
+      ]
+    }
+  ],
+  "//nullsafety": "derive_ptr_nullability is mandatory for every stub since the null-safety A rollout (no ptr returns here).",
+  "derive_ptr_nullability": true
+}

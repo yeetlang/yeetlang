@@ -1,0 +1,107 @@
+// yeet:allow-multiclass
+// Language behaviour from the adversarial audit of.
+// Each of these was a parse error, or reached the C++ compiler, before its fix; here they
+// compile, run and give the right answer. The compile-time side — what is now REFUSED — is in
+// platform/transpiler/tests/test_audit_20261216.py.
+
+// L2 — names that the C headers define as macros, in every position. `SIGINT` is a number
+// to the preprocessor, `NAN` an expression, `M_PI` a float literal.
+enum A16Signal { SIGINT SIGTERM SIGHUP }
+
+class EINTR {
+    Int BUFSIZ = 7;
+    - (Int) M_PI { return 3; }
+    - (Int) twice:(Int)RAND_MAX { return RAND_MAX * 2; }
+}
+
+class A16Opt {
+    + (Int?) none { return null; }
+    + (Int?) seven { return 7; }
+    + (String?) noText { return null; }
+}
+
+class A16Box {
+    Int v = 4;
+    + (A16Box?) maybe { return [A16Box init]; }
+}
+
+class Audit20261216Tests : YeetTest {
+
+    // T1 — `yeet test` writes the line into each assert ([self assert:c] becomes
+    // [self assert:c line:n]). An assert that proves an optional present must still narrow it:
+    // the next line reads `b.v` with no guard of its own.
+    - (void) testAnAssertStillNarrowsAnOptional {
+        A16Box? b = [A16Box maybe];
+        [self assert:(b != null) message:"the box is there"];
+        [self assert:(b.v == 4)];
+        A16Box? c = [A16Box maybe];
+        [self assert:(c != null)];
+        [self assert:(c.v == 4) message:"and after the form without a message"];
+    }
+
+    - (void) testAnEnumCaseNamedLikeAMacroKeepsItsName {
+        A16Signal s = A16Signal.SIGINT;
+        String seen = "";
+        match s {
+            .SIGINT  : { seen = "int"; },
+            .SIGTERM : { seen = "term"; },
+            .SIGHUP  : { seen = "hup"; }
+        }
+        [self assert:(seen == "int") message:"the case is matched as itself"];
+        [self assert:(s != A16Signal.SIGTERM) message:"and compares as a case, not as the signal's number"];
+        [self assert:($"{s}" == "SIGINT") message:"its name is what the program wrote"];
+    }
+
+    - (void) testAClassAPropertyASelectorAndLocalsNamedLikeMacros {
+        EINTR e = [EINTR init];
+        Int NAN = [e M_PI];
+        Int INFINITY = e.BUFSIZ;
+        Int INT64_MAX = [e twice:NAN];
+        [self assert:(NAN == 3 && INFINITY == 7 && INT64_MAX == 6) message:"each is the program's own value"];
+    }
+
+    // D1 — `??` chains from the right: the first present value, else the last operand.
+    - (void) testNullCoalescingChains {
+        Int? p = [A16Opt none];
+        Int? q = [A16Opt none];
+        Int? r = [A16Opt seven];
+        [self assert:((p ?? q ?? 3) == 3) message:"none of them present: the last operand"];
+        [self assert:((p ?? r ?? 3) == 7) message:"the second is present"];
+        [self assert:((r ?? q ?? 3) == 7) message:"the first is present"];
+        String? s = [A16Opt noText];
+        String? t = [A16Opt noText];
+        [self assert:((s ?? t ?? "dflt") == "dflt") message:"and for Strings"];
+    }
+
+    // D2 — a prefix operator may follow unary minus.
+    - (void) testPrefixOperatorsAfterUnaryMinus {
+        Int n = 5;
+        [self assert:(- -1 == 1) message:"- -1"];
+        [self assert:(-~n == 6) message:"-~n is n + 1"];
+        [self assert:(10 - -n == 15) message:"a binary minus then a unary one"];
+        Int mn = -9223372036854775807 - 1;
+        Bool threw = false;
+        try { Int x = - -mn; threw = (x == 0) && false; } catch:(Exception)e { threw = true; }
+        [self assert:threw message:"the inner negation of INT64_MIN is still checked"];
+    }
+
+    // M1 — a flat chain is not "nested too deeply". (40 here; the compile-time test does 1000.)
+    - (void) testALongFlatChain {
+        String s = "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a"
+                ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a"
+                ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a"
+                ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a" ++ "a";
+        [self assert:([s length] == 40) message:"forty operands"];
+    }
+
+    // T1 — each test gets a suite object of its own.
+    Int touched = 0;
+    - (void) testASuiteObjectIsFreshForThisTest {
+        self.touched = self.touched + 1;
+        [self assert:(self.touched == 1) message:"no other test's change is visible here"];
+    }
+    - (void) testASuiteObjectIsFreshForThatTestToo {
+        self.touched = self.touched + 1;
+        [self assert:(self.touched == 1) message:"whichever of the two runs first"];
+    }
+}

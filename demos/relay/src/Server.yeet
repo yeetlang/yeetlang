@@ -1,0 +1,35 @@
+import Yeet.Net.Sockets: Socket;
+import Relay: Hub;
+
+// Server — the listener. Every accepted connection gets a readable handler (self: the connection;
+// I-3) that forwards chunks to the Hub by fd, and a close handler that removes it. The Hub is
+// serialized and homed on main — the same lane the handlers run on, so these are inline sends.
+class Server {
+    Socket listener;
+    Hub hub;
+    Int port = 0;
+
+    - initWithPort:(Int)p hub:(Hub)h {
+        self.port = p;
+        self.hub = h;
+    }
+
+    - (void) start {
+        self.listener = [Socket listenOnPort:self.port];
+        Hub hub = self.hub;
+        [self.listener onConnection:@(Socket)conn with:<hub> do:{
+            [hub attach:[conn rawFd] socket:conn];
+            Int fd = [conn rawFd];
+            [conn onReadable:@(Bytes)data with:<hub, fd> do:{
+                [hub received:fd chunk:[data toString]];
+            }];
+            [conn onClose:@with:<hub, fd> do:{
+                [hub left:fd];
+            }];
+        }];
+    }
+
+    - (void) stop {
+        [self.listener close];
+    }
+}

@@ -1,0 +1,21 @@
+import Yeet.Foundation.OS: File, FileWatcher, Path;
+
+
+// ── FileWatcherTests ──────────────────────────────────────────────────────────
+// FS-6 inotify bindings: create a file in a watched dir, observe the event.
+
+class FileWatcherTests : YeetTest {
+
+    - (void) testCreateEvent {
+        const dir = [File makeTempDir];
+        const w = [FileWatcher watch:dir];
+        const path = [Path join:dir with:"new.txt"];
+        [File write:"hi" toFile:path];
+
+        const ev = [w nextTimeoutMs:3000];          // WatchEvent? (nil on timeout)
+        guard (ev != null);
+        [self assert:(([ev kind]) == ("created")) message:"creating a file yields a created event"];
+        [self assert:(([ev name]) == ("new.txt")) message:"the event names the created file"];
+        [w close];
+    }
+}

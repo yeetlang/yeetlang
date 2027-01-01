@@ -1,0 +1,24 @@
+// Built against the freshly installed SDK by build-platform (test_sdk_app.py):
+// each import is a module whose header and library the SDK build must find.
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.Geometry: Vec3;
+import Yeet.Foundation.OS: Args, OS;
+import Yeet.Graphics.Bitmap: Bitmap;
+
+class App {
+    + (Int) main {
+        ConsoleStream out = [Console stdout];
+        Args args = [OS args];
+        [out writeLine:$"args: {[args at:0]}"];
+        Bitmap b = [Bitmap blankWidth:2 height:3];
+        [out writeLine:$"bitmap: {[b width]}x{[b height]}"];
+        Bytes bytes = [Bytes fromString:"yeet"];
+        [out writeLine:$"bytes: {[bytes count]}"];
+        DataTree t = [JSON parse:"{\"n\": 42}"];
+        [out writeLine:$"json: {[?[t at:"n"] intValue] ?? 0}"];
+        Vec3 v = [Vec3 x:3.0 y:4.0 z:0.0];
+        [out writeLine:$"vec3: {[v length]}"];
+        [out writeLine:$"payload: {[Payload get:"greeting"]}"];
+        return 0;
+    }
+}

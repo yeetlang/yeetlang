@@ -1,0 +1,9 @@
+// Repro 3: `[ConsoleStream write:String]` passes `yeet check`, then fails in C++
+// (native write takes YeetBytes&). `write:` is not in the app kit's ConsoleStream docs.
+// Expected: either a Yeet-level error, or it prints "hi".
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        [out write:"hi\n"];
+    }
+}

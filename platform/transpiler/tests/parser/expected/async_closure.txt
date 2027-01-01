@@ -1,0 +1,58 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='M' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=True selector_parts=['main'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='void' nullable=False is_do=False element_type='' @L2:8
+          body:
+            VarDecl name='f' is_const=False @L3:9
+              type_annotation: TypeAnnotation name='Flag' nullable=False is_do=False element_type='' @L3:9
+              value: MessageSend optional=False @L3:18
+                receiver: NameExpr name='Flag' @L3:19
+                parts:
+                  MessagePart selector='init' argument=None
+            ExprStatement @L4:9
+              expression: MessageSend optional=False @L4:9
+                receiver: NameExpr name='ControlBus' @L4:10
+                parts:
+                  MessagePart selector='subscribe'
+                    argument: ClosureExpr param_name='m' param2_name=None param2_type=None is_async=False @L4:21
+                      param_type: TypeAnnotation name='ControlBusPacket' nullable=False is_do=False element_type='' @L4:33
+                      captures:
+                        CaptureItem name='f' alias=None weak=False copy=False
+                      body:
+                        ExprStatement @L4:66
+                          expression: MessageSend optional=False @L4:66
+                            receiver: NameExpr name='f' @L4:67
+                            parts:
+                              MessagePart selector='set' argument=None
+            ExprStatement @L5:9
+              expression: MessageSend optional=False @L5:9
+                receiver: NameExpr name='ControlBus' @L5:10
+                parts:
+                  MessagePart selector='subscribe'
+                    argument: ClosureExpr param_name='m' param2_name=None param2_type=None is_async=True @L5:21
+                      param_type: TypeAnnotation name='ControlBusPacket' nullable=False is_do=False element_type='' @L5:33
+                      captures:
+                        CaptureItem name='f' alias=None weak=False copy=False
+                      body:
+                        ExprStatement @L5:69
+                          expression: MessageSend optional=False @L5:69
+                            receiver: NameExpr name='f' @L5:70
+                            parts:
+                              MessagePart selector='set' argument=None
+            ExprStatement @L6:9
+              expression: MessageSend optional=False @L6:9
+                receiver: NameExpr name='ControlBus' @L6:10
+                parts:
+                  MessagePart selector='subscribe'
+                    argument: ClosureExpr param_name='m' param2_name=None param2_type=None is_async=True @L6:21
+                      param_type: TypeAnnotation name='ControlBusPacket' nullable=False is_do=False element_type='' @L6:33
+                      captures:
+                        CaptureItem name='f' alias=None weak=False copy=True
+                      body:
+                        ExprStatement @L6:74
+                          expression: MessageSend optional=False @L6:74
+                            receiver: NameExpr name='f' @L6:75
+                            parts:
+                              MessagePart selector='set' argument=None

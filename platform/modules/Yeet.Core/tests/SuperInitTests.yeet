@@ -1,0 +1,83 @@
+// super_init_test.yeet
+// Tests that subclass initialisers properly chain to parent initialisers
+// via an explicit [super initWith...:] call.
+
+class SuperAnimal {
+    String name;
+    Int    legs;
+
+    - initWithName:(String)name legs:(Int)legs {
+        self.name = name;
+        self.legs = legs;
+    }
+
+    - (String) describe {
+        return $"{self.name}  ({self.legs} legs)";
+    }
+}
+
+class SuperDog : SuperAnimal {
+    String breed;
+
+    - initWithName:(String)name breed:(String)breed {
+        [super initWithName:name legs:4];
+        self.breed = breed;
+    }
+
+    - (String) describe {
+        return $"{[super describe]} — breed: {self.breed}";
+    }
+}
+
+class Parrot : SuperAnimal {
+    Bool   canTalk;
+
+    - initWithName:(String)name canTalk:(Bool)canTalk {
+        [super initWithName:name legs:2];
+        self.canTalk = canTalk;
+    }
+
+    - (String) describe {
+        String talks = "silent";
+        if (self.canTalk) { talks = "talks"; }
+        return $"{[super describe]} ({"bird"}) — {talks}";
+    }
+}
+
+// Three-level chain
+class GuideDog : SuperDog {
+    String owner;
+
+    - initWithName:(String)name breed:(String)breed owner:(String)owner {
+        [super initWithName:name breed:breed];
+        self.owner = owner;
+    }
+
+    - (String) describe {
+        return $"{[super describe]} — guide for {self.owner}";
+    }
+}
+
+class SuperInitTests : YeetTest {
+
+    - (void) testMain {
+        ConsoleStream out = [Console stdout];
+        SuperDog    rex    = [SuperDog    initWithName:"Rex"    breed:"Labrador"];
+
+        Parrot polly  = [Parrot initWithName:"Polly"  canTalk:true];
+
+        Parrot silent = [Parrot initWithName:"Tweety" canTalk:false];
+
+        GuideDog buddy = [GuideDog initWithName:"Buddy" breed:"Golden" owner:"Alice"];
+
+        // Verify field values are correct
+        if (rex.legs == 4 && rex.name == "Rex" && rex.breed == "Labrador") {
+            [out writeLine:"PASS: Dog fields correct"];
+        } else {
+            [out writeLine:"FAIL: Dog fields wrong"];
+        }
+        [self assert:(polly.legs == 2 && polly.canTalk == true) message:"Parrot fields correct"];
+        [self assert:(buddy.legs == 4 && buddy.breed == "Golden" && buddy.owner == "Alice") message:"GuideDog three-level chain correct"];
+    }
+}
+

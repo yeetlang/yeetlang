@@ -1,0 +1,47 @@
+// Http — the hand-rolled request parser. There is no HTTP *server* module in the platform
+// (Yeet.Net.HTTP is a libcurl client), so a server on Yeet.Net.Sockets parses requests itself
+// (HOMELANE-design §7.2). These are pure string helpers over the request head — everything before
+// the blank line — and are unit-tested in tests/HttpTests.yeet. Conn feeds them the head it has
+// accumulated from the socket.
+class Http {
+    // The method token of the request line, e.g. "GET" / "POST" (empty if the head is malformed).
+    + (String) method:(String)head {
+        Array#String lines = [head split:"\r\n"];
+        if ([lines count] == 0) {
+            return "";
+        }
+        Array#String parts = [[lines at:0] split:" "];
+        if ([parts count] < 1) {
+            return "";
+        }
+        return [parts at:0];
+    }
+
+    // The request-target of the request line, e.g. "/events" (empty if malformed).
+    + (String) path:(String)head {
+        Array#String lines = [head split:"\r\n"];
+        if ([lines count] == 0) {
+            return "";
+        }
+        Array#String parts = [[lines at:0] split:" "];
+        if ([parts count] < 2) {
+            return "";
+        }
+        return [parts at:1];
+    }
+
+    // The Content-Length header value (case-insensitive), or 0 when absent/unparseable.
+    + (Int) contentLength:(String)head {
+        Array#String lines = [head split:"\r\n"];
+        Int i = 1;
+        until (i >= [lines count]) {
+            String ln = [lines at:i];
+            if ([[ln lowercased] startsWith:"content-length:"]) {
+                String v = [[ln substringFrom:15 to:[ln length]] trimmed];
+                return [v toInt] ?? 0;
+            }
+            i = i + 1;
+        }
+        return 0;
+    }
+}

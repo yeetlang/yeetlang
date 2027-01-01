@@ -1,0 +1,3 @@
+# Scorecard fixture — python.startup. The Python twin of native.startup: a program that prints
+# one line and exits. The whole run is the measurement. @N@ is substituted.
+print(f"loop {@N@}")

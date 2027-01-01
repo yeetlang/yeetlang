@@ -1,0 +1,31 @@
+{
+  "$schema": "https://puremourning.github.io/vimspector/schema/vimspector.schema.json",
+  "adapters": {
+    "yeet": {
+      "name": "yeet",
+      "command": ["yeet", "debug", "--dap"]
+    }
+  },
+  "configurations": {
+    "Yeet: debug this file": {
+      "adapter": "yeet",
+      "filetypes": ["yeet"],
+      "configuration": {
+        "request": "launch",
+        "program": "${file}",
+        "cwd": "${workspaceRoot}",
+        "stopOnEntry": false,
+        "args": []
+      }
+    },
+    "Yeet: debug the project": {
+      "adapter": "yeet",
+      "filetypes": ["yeet"],
+      "configuration": {
+        "request": "launch",
+        "cwd": "${workspaceRoot}",
+        "args": []
+      }
+    }
+  }
+}

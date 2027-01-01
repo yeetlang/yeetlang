@@ -1,0 +1,12 @@
+// yeet:allow-multiclass
+// Scorecard fixture — memory.alloc_object. One iteration allocates one small object, writes it, reads it, and lets it go.
+// Checksum: "loop <sum of i>". @N@ is substituted.
+class Node { Int v = 0; }
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { Node n = [Node init]; n.v = i; total = total + n.v; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

@@ -1,0 +1,52 @@
+// Tests for Package — pure namespace/path transforms and the fromSpec factory.
+// No I/O.
+import Yeet.CLI: Package;
+import Yeet.Foundation.Data: DataTree, JSON;
+
+class PackageTests : YeetTest {
+
+    - (Package) _p {
+        return [Package initWithNs:"Alice.Charts" source:"git+https://x.git" ref:"v1.2.0"];
+    }
+
+    - (void) testSlotIsTheDottedNamespace {
+        [self assert:([[self _p] slot] == "Alice.Charts") message:"a wad's slot is one dotted folder (M10)"];
+        [self assert:([Package slotOf:"Alice.Charts" under:"/p" lane:"remote"] == "/p/vendor/remote/Alice.Charts")
+              message:"slotOf builds the flat path"];
+    }
+
+    - (void) testLockKeyIsNamespace {
+        [self assert:([[self _p] lockKey] == "Alice.Charts") message:"lockKey is the dotted ns"];
+    }
+
+    - (void) testVendorRelPaths {
+        Package p = [self _p];
+        [self assert:([p remoteRelPath] == "vendor/remote/Alice.Charts") message:"remote rel path (flat, M10)"];
+        [self assert:([p localRelPath]  == "vendor/local/Alice.Charts")  message:"local rel path (flat, M10)"];
+    }
+
+    - (void) testDisplayUsesVersion {
+        Package p = [self _p];
+        [self assert:([p display] == "Alice.Charts@0.0.0") message:"display defaults to 0.0.0"];
+        p.version = "2.0.0";
+        [self assert:([p display] == "Alice.Charts@2.0.0") message:"display reflects version"];
+    }
+
+    - (void) testFromSpecReadsSourceAndRef {
+        DataTree spec = [JSON parse:"{\"source\":\"git+https://y.git\",\"ref\":\"main\"}"];
+        Package p = [Package fromSpec:"Bob.Util" spec:spec];
+        [self assert:([p lockKey] == "Bob.Util")          message:"fromSpec sets ns"];
+        [self assert:(p.source == "git+https://y.git")    message:"fromSpec reads source"];
+        [self assert:(p.ref == "main")                    message:"fromSpec reads ref"];
+        [self assert:(p.range == "")                      message:"no range when the spec pins a ref"];
+        [self assert:([p constraint] == "main")           message:"the constraint is the ref"];
+    }
+
+    - (void) testFromSpecReadsVersionRange {
+        DataTree spec = [JSON parse:"{\"source\":\"git+https://y.git\",\"version\":\"^1.2\"}"];
+        Package p = [Package fromSpec:"Bob.Util" spec:spec];
+        [self assert:(p.range == "^1.2")                  message:"fromSpec reads the version range (M11)"];
+        [self assert:(p.ref == "")                        message:"no ref when the spec gives a range"];
+        [self assert:([p constraint] == "^1.2")           message:"the constraint is the range"];
+    }
+}

@@ -1,0 +1,165 @@
+// Tests for YeetLex, the scanner: the record protocol it emits for tokens and for
+// errors, positions, numbers, strings and interpolation. The token tables come from
+// lexer_tokens.json in this folder — the file the Python lexer reads too.
+//
+// Each expectation is one protocol record:  T<TAB>TYPE<TAB>line<TAB>col<TAB>value
+import Yeet.Lexer: YeetLex;
+import Yeet.Foundation.OS: File;
+
+class YeetLexTests : YeetTest {
+
+    - (String) lex:(String)src {
+        YeetLex lx = [YeetLex initWithSource:src config:[File readAll:"lexer_tokens.json"]];
+        [lx tokenize];
+        return [lx outText];
+    }
+
+    - (void) testASimpleStatement {
+        String want = "T\tIDENTIFIER\t1\t1\tInt\n"
+                   ++ "T\tIDENTIFIER\t1\t5\tx\n"
+                   ++ "T\tEQUALS\t1\t7\t=\n"
+                   ++ "T\tINTEGER\t1\t9\t5\n"
+                   ++ "T\tSEMICOLON\t1\t10\t;\n"
+                   ++ "T\tEOF\t1\t11\t\n";
+        [self assert:([self lex:"Int x = 5;"] == want) message:"`Int x = 5;` is five tokens and EOF, each with its position"];
+    }
+
+    - (void) testEmptySourceIsJustEOF {
+        [self assert:([self lex:""] == "T\tEOF\t1\t1\t\n") message:"an empty source is one EOF at 1:1"];
+    }
+
+    // One kind of name: a capitalised word and a lowercase one are the same token.
+    // Whether a name is a type or a value is looked up after parsing, never read
+    // off its first letter.
+    - (void) testKeywordsAndNames {
+        String out = [self lex:"class Apple weak apple"];
+        [self assert:[out contains:"T\tCLASS\t1\t1\tclass\n"]       message:"a keyword has its own type"];
+        [self assert:[out contains:"T\tIDENTIFIER\t1\t7\tApple\n"]  message:"a capitalised word is an IDENTIFIER, like any name"];
+        [self assert:([out contains:"TYPE_NAME"] == false)           message:"there is no separate token for a capitalised word"];
+        [self assert:[out contains:"T\tWEAK\t1\t13\tweak\n"]        message:"weak is a keyword"];
+        [self assert:[out contains:"T\tIDENTIFIER\t1\t18\tapple\n"] message:"a lowercase word is an IDENTIFIER"];
+    }
+
+    - (void) testCommentsAreSkippedAndLinesCounted {
+        String out = [self lex:"a\n// line\n/* block\n */ b"];
+        [self assert:[out contains:"T\tIDENTIFIER\t1\t1\ta\n"] message:"the token before the comments"];
+        [self assert:[out contains:"T\tIDENTIFIER\t4\t5\tb\n"] message:"the token after them is on line 4, column 5"];
+        [self assert:([out contains:"line"] == false && [out contains:"block"] == false) message:"comment text is not emitted"];
+    }
+
+    - (void) testNewlinesAreTokens {
+        String out = [self lex:"a\nb"];
+        [self assert:[out contains:"T\tNEWLINE\t1\t2\t\\\\n\n"] message:"a newline is a NEWLINE token; its value is the two characters \\ and n, escaped"];
+    }
+
+    - (void) testOperators {
+        String out = [self lex:"a ?? b ++ c == d"];
+        [self assert:[out contains:"T\tQUESTION_QUESTION\t1\t3\t??\n"] message:"?? is one token"];
+        [self assert:[out contains:"T\tPLUS_PLUS\t1\t8\t++\n"]         message:"++ is one token"];
+        [self assert:[out contains:"T\tEQUAL_EQUAL\t1\t13\t==\n"]      message:"== is one token"];
+    }
+
+    - (void) testNumbers {
+        [self assert:[[self lex:"0x1F"] contains:"T\tINTEGER\t1\t1\t31\n"]  message:"a hex literal is emitted in decimal"];
+        [self assert:[[self lex:"3.14"] contains:"T\tFLOAT\t1\t1\t3.14\n"]  message:"a decimal point makes a FLOAT"];
+        [self assert:[[self lex:"1e3"] contains:"T\tFLOAT\t1\t1\t1e3\n"]    message:"an exponent makes a FLOAT"];
+        [self assert:[[self lex:"42"] contains:"T\tINTEGER\t1\t1\t42\n"]    message:"a plain integer"];
+    }
+
+    // octal/binary literals, and '_' digit separators.
+    - (void) testOctalBinaryAndSeparators {
+        [self assert:[[self lex:"0o755"] contains:"T\tINTEGER\t1\t1\t493\n"]   message:"an octal literal is emitted in decimal"];
+        [self assert:[[self lex:"0b1010"] contains:"T\tINTEGER\t1\t1\t10\n"]   message:"a binary literal is emitted in decimal"];
+        [self assert:[[self lex:"1_000"] contains:"T\tINTEGER\t1\t1\t1000\n"]  message:"'_' separates decimal digits"];
+        [self assert:[[self lex:"0xFF_FF"] contains:"T\tINTEGER\t1\t1\t65535\n"] message:"'_' separates hex digits"];
+        [self assert:[[self lex:"0b1111_0000"] contains:"T\tINTEGER\t1\t1\t240\n"] message:"'_' separates binary digits"];
+        [self assert:([self lex:"0o"] == "E\tOCT_NO_DIGITS\t1\t1\t\n")  message:"0o with no digits is an error"];
+        [self assert:([self lex:"0b2"] == "E\tBIN_NO_DIGITS\t1\t1\t\n") message:"0b with no binary digit is an error"];
+        [self assert:([self lex:"1__0"] == "E\tDIGIT_SEP\t1\t2\t\n")    message:"a doubled '_' is an error"];
+        [self assert:([self lex:"0o1000000000000000000000"] == "E\tOCT_RANGE\t1\t1\t\n") message:"an octal above 2^63-1 is OCT_RANGE"];
+    }
+
+    // N-6: a hex literal is a 64-bit bit pattern; the high bit
+    // is the sign, carried as the signed two's-complement value. The native lexer used
+    // to CRASH on these (checked '* 16' overflow).
+    - (void) testHighBitHexIsSignedNotACrash {
+        [self assert:[[self lex:"0xFFFFFFFFFFFFFFFF"] contains:"T\tINTEGER\t1\t1\t-1\n"] message:"0xFFFFFFFFFFFFFFFF is -1"];
+        [self assert:[[self lex:"0x8000000000000000"] contains:"T\tINTEGER\t1\t1\t-9223372036854775808\n"] message:"0x8000000000000000 is INT64_MIN"];
+        [self assert:[[self lex:"0x7FFFFFFFFFFFFFFF"] contains:"T\tINTEGER\t1\t1\t9223372036854775807\n"] message:"0x7FFFFFFFFFFFFFFF is INT64_MAX"];
+        [self assert:([self lex:"0x1FFFFFFFFFFFFFFFF"] == "E\tHEX_RANGE\t1\t1\t\n") message:"a hex past 64 bits is HEX_RANGE, not a crash"];
+    }
+
+    - (void) testMinusIsItsOwnToken {
+        String out = [self lex:"a-5"];
+        [self assert:[out contains:"T\tMINUS\t1\t2\t-\n"]   message:"a - between values is MINUS"];
+        [self assert:[out contains:"T\tINTEGER\t1\t3\t5\n"] message:"… and the number is unsigned"];
+    }
+
+    - (void) testIntegerRange {
+        [self assert:[[self lex:"9223372036854775807"] contains:"T\tINTEGER\t1\t1\t9223372036854775807\n"] message:"Int's maximum lexes"];
+        [self assert:([self lex:"9223372036854775808"] == "E\tINT_RANGE\t1\t1\t\n") message:"one past it is INT_RANGE"];
+    }
+
+    - (void) testStringEscapes {
+        String out = [self lex:"\"a\\nb\\t\\\"q\\\"\""];
+        [self assert:[out contains:"T\tSTRING\t1\t1\ta\\nb\\t\"q\"\n"] message:"escapes are decoded, then newline and tab are protocol-escaped"];
+    }
+
+    - (void) testInterpolatedString {
+        String out = [self lex:"$\"hi {name}!\""];
+        [self assert:[out startsWith:"T\tFSTRING\t1\t1\t\n"]        message:"an interpolated string opens an FSTRING record"];
+        [self assert:[out contains:"P\tlit\t0\t0\thi \n"]           message:"its literal text is a `lit` part"];
+        [self assert:[out contains:"P\texpr\t1\t7\tname\n"]         message:"a slot is an `expr` part with its position"];
+        [self assert:[out contains:"Q\tIDENTIFIER\t1\t1\tname\n"]   message:"the slot arrives already lexed"];
+        [self assert:[out contains:"Q\tEOF\t1\t5\t\nX\n"]           message:"… ending in EOF and the slot terminator"];
+        [self assert:[out contains:"P\tlit\t0\t0\t!\n"]             message:"text after the slot is another `lit` part"];
+    }
+
+    - (void) testUnknownEscapeIsAnError {
+        [self assert:([self lex:"\"a\\qb\""] == "E\tSTRING_UNKNOWN_ESCAPE\t1\t5\tq\n") message:"an undefined escape names the offending char"];
+        [self assert:([self lex:"\"a\\x\""] == "E\tSTRING_HEX_NO_DIGITS\t1\t5\t\n")     message:"\\x with no hex digit is an error"];
+        // the documented escapes still decode
+        [self assert:[[self lex:"\"a\\x41\""] contains:"T\tSTRING\t1\t1\taA\n"] message:"\\xNN still works"];
+    }
+
+    - (void) testErrors {
+        [self assert:([self lex:"\"unterminated"] == "E\tSTRING_UNTERMINATED\t1\t2\t\n") message:"an unterminated string"];
+        [self assert:([self lex:"/* open"] == "E\tBLOCK_COMMENT\t1\t8\t\n")              message:"an unterminated block comment"];
+        [self assert:([self lex:"'c'"] == "E\tUNEXPECTED_CHAR\t1\t1\t'\n")               message:"a character the language does not have"];
+    }
+
+    - (void) testAnErrorEndsTheOutput {
+        String want = "T\tIDENTIFIER\t1\t1\ta\n"
+                   ++ "T\tIDENTIFIER\t1\t3\tb\n"
+                   ++ "E\tSTRING_UNTERMINATED\t1\t6\t\n";
+        [self assert:([self lex:"a b \"x c d"] == want) message:"tokens before an error are kept; the error record is last, with no EOF"];
+    }
+
+    - (void) testDecimalHelpers {
+        [self assert:([YeetLex stripZeros:"000123"] == "123") message:"stripZeros drops leading zeros"];
+        [self assert:([YeetLex stripZeros:"000"] == "0")      message:"… but leaves one for zero"];
+        [self assert:([YeetLex cmpDec:"9" to:"10"] < 0)       message:"cmpDec: a shorter number is smaller"];
+        [self assert:([YeetLex cmpDec:"10" to:"9"] > 0)       message:"cmpDec: a longer number is larger"];
+        [self assert:([YeetLex cmpDec:"123" to:"123"] == 0)   message:"cmpDec: equal"];
+        [self assert:([YeetLex cmpDec:"129" to:"131"] < 0)    message:"cmpDec: same length compares digit by digit"];
+    }
+
+    - (void) testEscapeIsReversibleProtocolEscaping {
+        YeetLex lx = [YeetLex initWithSource:"" config:[File readAll:"lexer_tokens.json"]];
+        [self assert:([lx escape:"a\tb"] == "a\\tb")   message:"tab"];
+        [self assert:([lx escape:"a\nb"] == "a\\nb")   message:"newline"];
+        [self assert:([lx escape:"a\\b"] == "a\\\\b")  message:"backslash"];
+        [self assert:([lx escape:"plain"] == "plain")  message:"plain text is unchanged"];
+    }
+
+    - (void) testAConfigWithoutARequiredTableThrows {
+        Bool threw = false;
+        try {
+            YeetLex lx = [YeetLex initWithSource:"a" config:"{\"keywords\":{}}"];
+            [lx tokenize];
+        } catch:(Exception)e {
+            threw = [e.message contains:"missing required table"];
+        }
+        [self assert:threw message:"a lexer config missing a table fails at construction, naming the table"];
+    }
+}

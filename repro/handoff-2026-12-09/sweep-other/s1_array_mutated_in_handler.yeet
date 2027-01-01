@@ -1,0 +1,18 @@
+// Found by the sweep (stress_button/input/menubar/selection/slider, keyboard_demo).
+// known_issues.md: an Array captured by a UI on<Event>: handler is a read-only copy,
+// "so mutating it is a compile error". It is not refused: g++ fails with
+// "no matching function for call to 'yeet_array_set_at(const std::vector<long>&, ...)'".
+import Yeet.Graphics.UI: Button, UIEvent, Window;
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"s1" width:200 height:60];
+        Array counts = @[0];
+        Button b = [Button init];
+        [b onClick:@(UIEvent)ev with:<counts> do:{
+            Int n = [counts at:0];
+            [counts set:(n + 1) at:0];
+        }];
+        [win addChild:b atX:0 y:0 width:200 height:60];
+        [win run];
+    }
+}

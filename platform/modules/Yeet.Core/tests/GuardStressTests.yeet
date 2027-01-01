@@ -1,0 +1,174 @@
+// guard_stress_test.yeet — guard in loops, complex conditions, recursive methods
+
+class GuardStressTests : YeetTest {
+
+    - (void) testTest1GuardThatPassesExecutionContinues {
+        ConsoleStream out = [Console stdout];
+        Int x = 5;
+
+        guard (x > 0) else { [out writeLine:"FAIL — should not fire"]; }
+    }
+
+    - (void) testTest2GuardWithSentinelReturn {
+        const p1 = [self parsePositive:"42"];
+
+        const p2 = [self parsePositive:"-5"];
+
+        const p3 = [self parsePositive:"0"];
+        [self assert:(p1 == 42) message:"42 accepted"];
+        [self assert:(p2 == -1) message:"negative rejected"];
+        [self assert:(p3 == -1) message:"zero rejected"];
+    }
+
+    - (void) testTest3GuardInLoopWithContinue {
+        Array emails = [Array initWithType:String];
+
+        [emails append:"a@b.com"];
+
+        [emails append:""];
+
+        [emails append:"nope"];
+
+        [emails append:"x@y.org"];
+
+        [emails append:"bad"];
+
+        [emails append:"z@z.z"];
+
+        Int validCount = 0;
+
+        Int k = 0;
+
+        until (k >= [emails count]) {
+
+            const email = [emails at:k];
+
+            guard ([email contains:"@"]) else {
+                k = k + 1;
+                continue;
+            }
+
+            guard ([email length] > 4) else {
+                k = k + 1;
+                continue;
+            }
+
+            validCount = validCount + 1;
+
+            k = k + 1;
+        }
+        [self assert:(validCount == 3) message:"3 valid emails"];
+    }
+
+    - (void) testTest4GuardInRecursiveMethod {
+        Array mixed = [Array initWithType:Int];
+
+        [mixed append:5];
+
+        [mixed append:-3];
+
+        [mixed append:10];
+
+        [mixed append:-1];
+
+        [mixed append:7];
+
+        const total = [self sumPositives:mixed index:0];
+    }
+
+    - (void) testTest5GuardComplexBooleanCondition {
+        Array scores = [Array initWithType:Int];
+
+        [scores append:85];
+
+        [scores append:45];
+
+        [scores append:92];
+
+        [scores append:55];
+
+        [scores append:78];
+
+        Int passCount = 0;
+
+        Int s = 0;
+
+        until (s >= [scores count]) {
+
+            const score = [scores at:s];
+
+            guard (score >= 60 && score <= 100) else {
+                s = s + 1;
+                continue;
+            }
+
+            passCount = passCount + 1;
+
+            s = s + 1;
+        }
+        [self assert:(passCount == 3) message:"3 passing scores"];
+    }
+
+    - (void) testTest6NestedGuards {
+        MutableString log = [MutableString init];
+
+        Array nums2 = [Array initWithType:Int];
+
+        [nums2 append:15];
+
+        [nums2 append:-2];
+
+        [nums2 append:0];
+
+        [nums2 append:8];
+
+        [nums2 append:-99];
+
+        [nums2 append:42];
+
+        Int n2 = 0;
+
+        until (n2 >= [nums2 count]) {
+
+            const val = [nums2 at:n2];
+
+            guard (val > 0) else {
+                n2 = n2 + 1;
+                continue;
+            }
+
+            guard (val < 20) else {
+                n2 = n2 + 1;
+                continue;
+            }
+
+            [log append:[val toString]];
+
+            [log append:" "];
+
+            n2 = n2 + 1;
+        }
+
+        const logResult = [log toString];
+        [self assert:(logResult == "15 8 ") message:"nested guards filtered correctly"];
+    }
+
+    // Recursive with guard — sums only positive numbers
+    - (Int) sumPositives:(Array)nums index:(Int)i {
+        guard (i < [nums count]) else { return 0; }
+        const n = [nums at:i];
+        guard (n > 0) else {
+            return [self sumPositives:nums index:i + 1];
+        }
+        return n + [self sumPositives:nums index:i + 1];
+    }
+
+    // Returns -1 as sentinel for "invalid"
+    - (Int) parsePositive:(String)s {
+        const n = [s toInt] ?? -1;
+        guard (n > 0) else { return -1; }
+        return n;
+    }
+
+}
+

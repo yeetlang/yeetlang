@@ -1,0 +1,22 @@
+// Scorecard fixture — cpp.map_get. The C++ twin of collections.map_string_get: look up one of
+// 64 std::string keys in a std::unordered_map per iteration. @N@ is substituted.
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+int main() {
+    std::vector<std::string> keys;
+    std::unordered_map<std::string, int64_t> table;
+    for (int64_t j = 0; j < 64; ++j) { keys.push_back("key" + std::to_string(j)); table[keys.back()] = j; }
+    int64_t total = 0;
+    size_t k = 0;
+    for (int64_t i = 0; i < @N@LL; ++i) {
+        auto it = table.find(keys[k]);
+        if (it != table.end()) total += it->second;
+        if (++k == 64) k = 0;
+    }
+    std::printf("loop %lld\n", (long long)total);
+    return 0;
+}

@@ -1,0 +1,267 @@
+// Coverage.yeet — test-coverage analysis, written in Yeet.
+//
+// Yeet exposes no reflection or call-stack to user code, so coverage can't be
+// observed passively. Coverage.yeet INSTRUMENTS a throwaway copy of the project:
+// it injects a one-line marker at the top of every method body, runs `yeet test`
+// against the copy, and diffs the markers that printed (covered) against every
+// method it injected (the universe).
+//
+// Two metrics are reported:
+//   • methods — fraction of methods entered at least once.
+//   • lines   — fraction of code lines that belong to methods that executed.
+//     This is method-resolved: a method that ran counts all its body lines. True
+//     per-statement/branch coverage would need probes the text rewriter can't
+//     place safely (it'd need the compiler's AST), so this is a size-weighted
+//     upper bound, not gcov-style line coverage.
+//
+// Config (env, all optional):
+//   YEETCOV_PROJECT  project root to analyse                 (default ".")
+//   YEETCOV_TEST     toolchain command prefix                (default "yeet")
+//   YEETCOV_BUILD    scratch dir for the instrumented copy   (default /tmp/yeetcov_build)
+//
+// Assumes the standard layout (src/, tests/) and 4-space-indented method
+// declarations — the style yeet's own sources use.
+// SPDX-License-Identifier: GPL-3.0-or-later WITH Yeet-Runtime-Library-Exception-1.0
+// Part of the Yeet Runtime Library: GPLv3 with the Yeet Runtime Library Exception
+// (LICENSE.RUNTIME-EXCEPTION at the repository root). A program built with Yeet may
+// include this code and be distributed under terms of its author's choice.
+import Yeet.Foundation.OS: File, OS;
+
+class Coverage {
+    Array _universe;     // ordered, de-duped "Class.selector" ids
+    Array _lineCounts;   // parallel: code-line count of each method body
+
+    - init {
+        self._universe   = [Array initWithType:String];
+        self._lineCounts = [Array initWithType:Int];
+    }
+
+    - (Array) universe { return self._universe; }
+
+    - (Int) _indexOf:(String)id {
+        repeat [self._universe count] as i {
+            if ([self._universe at:i] == id) { return i; }
+        }
+        return -1;
+    }
+    - (void) _add:(String)id {
+        if ([self _indexOf:id] < 0) {
+            [self._universe append:id];
+            [self._lineCounts append:0];
+        }
+    }
+
+    // ── source-scanning helpers (instance; keep Coverage self-contained) ─────
+    - (Bool) starts:(String)s prefix:(String)p {
+        if ([s length] < [p length]) { return false; }
+        return [s substring:0 length:[p length]] == p;
+    }
+    - (Bool) isMethodDecl:(String)line {
+        if ([line length] < 6) { return false; }
+        String p = [line substring:0 length:6];
+        return p == "    - " || p == "    + ";
+    }
+    - (String) tokenUntilDelims:(String)r {
+        String tok = "";
+        Bool stop = false;
+        repeat [r length] as idx {
+            if (!stop) {
+                String ch = [r substring:idx length:1];
+                if (ch == " " || ch == ":" || ch == "(" || ch == "{") { stop = true; }
+                else { tok = (tok ++ ch); }
+            }
+        }
+        return tok;
+    }
+    - (String) classNameOf:(String)t {
+        return [self tokenUntilDelims:[t substring:6 length:([t length] - 6)]];
+    }
+    - (String) selectorOf:(String)line {
+        String t = [line trimmed];
+        String r = [[t substring:2 length:([t length] - 2)] trimmed];   // drop "- "/"+ "
+        if ([r length] > 0 && [r substring:0 length:1] == "(") {
+            Int depth = 0; Int cut = 0; Bool done = false;
+            repeat [r length] as idx {
+                if (!done) {
+                    String ch = [r substring:idx length:1];
+                    if (ch == "(") { depth = depth + 1; }
+                    if (ch == ")") { depth = depth - 1; if (depth == 0) { cut = idx + 1; done = true; } }
+                }
+            }
+            r = [[r substring:cut length:([r length] - cut)] trimmed];
+        }
+        return [self tokenUntilDelims:r];
+    }
+
+    // Net { vs } on a line, ignoring braces inside strings and // comments.
+    - (Int) braceDelta:(String)line {
+        Int d = 0;
+        Bool inStr = false;
+        Bool prevBackslash = false;
+        Bool stop = false;
+        repeat [line length] as i {
+            if (!stop) {
+                String ch = [line substring:i length:1];
+                if (inStr) {
+                    if (ch == "\\" && !prevBackslash) { prevBackslash = true; }
+                    else { if (ch == "\"" && !prevBackslash) { inStr = false; } prevBackslash = false; }
+                } else {
+                    if (ch == "\"") { inStr = true; }
+                    else if (ch == "/" && (i + 1) < [line length] && [line substring:(i + 1) length:1] == "/") { stop = true; }
+                    else if (ch == "{") { d = d + 1; }
+                    else if (ch == "}") { d = d - 1; }
+                }
+            }
+        }
+        return d;
+    }
+
+    // A line counts as code if it has an alphanumeric char and isn't a comment.
+    - (Bool) isCodeLine:(String)trimmed {
+        if ([trimmed length] == 0) { return false; }
+        if ([self starts:trimmed prefix:"//"]) { return false; }
+        Bool found = false;
+        repeat [trimmed length] as i {
+            if (!found) {
+                String ch = [trimmed substring:i length:1];
+                if ((ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9")) {
+                    found = true;
+                }
+            }
+        }
+        return found;
+    }
+
+    // Rewrite one source file; record injected method ids + per-method line counts.
+    - (String) instrument:(String)src {
+        Array lines = [src split:"\n"];
+        String out = "";
+        String cls = "";
+        Bool awaiting = false;
+        String pending = "";
+        Int depth = 0;      // 0 = top level, 1 = class body, >=2 = inside a method
+        Int curIdx = -1;    // method whose body we're inside
+        repeat [lines count] as i {
+            String line = [lines at:i];
+            String trimmed = [line trimmed];
+
+            if ([self starts:trimmed prefix:"class "]) { cls = [self classNameOf:trimmed]; }
+            if (!awaiting && [self isMethodDecl:line]) {
+                pending = (cls ++ ("." ++ [self selectorOf:line]));
+                awaiting = true;
+            }
+
+            Bool isBodyOpen = false;
+            Bool openHasCode = false;
+            if (awaiting && [line contains:"{"]) {
+                Int bi = [line indexOf:"{"];
+                String before = [line substring:0 length:(bi + 1)];
+                String after  = [line substring:(bi + 1) length:([line length] - (bi + 1))];
+                String marker = (" [[Console stderr] writeLine:\"__YCOV__ " ++ (pending ++ "\"];"));
+                out = (out ++ (before ++ (marker ++ (after ++ "\n"))));
+                [self _add:pending];
+                awaiting = false;
+                isBodyOpen = true;
+                openHasCode = [self isCodeLine:[after trimmed]];   // single-line body?
+            } else {
+                out = (out ++ (line ++ "\n"));
+            }
+
+            // depth + per-method line accounting (metrics only; no emitted code)
+            Int wasDepth = depth;
+            depth = depth + [self braceDelta:line];
+            if (isBodyOpen) {
+                curIdx = [self _indexOf:pending];
+                if (curIdx >= 0 && openHasCode) {
+                    [self._lineCounts set:([self._lineCounts at:curIdx] + 1) at:curIdx];
+                }
+            } else {
+                if (curIdx >= 0 && (wasDepth >= 2 || depth >= 2) && [self isCodeLine:trimmed]) {
+                    [self._lineCounts set:([self._lineCounts at:curIdx] + 1) at:curIdx];
+                }
+            }
+            if (depth <= 1) { curIdx = -1; }
+        }
+        return out;
+    }
+
+    - (Int) report:(String)raw {
+        ConsoleStream out = [Console stdout];
+        Int total = [self._universe count];
+        Int hitM = 0;
+        Int totalLines = 0;
+        Int hitLines = 0;
+        String curCls = "";
+        [out writeLine:""];
+        [out writeLine:"  Coverage"];
+        [out writeLine:""];
+        repeat [self._universe count] as i {
+            String id = [self._universe at:i];
+            Int lc = [self._lineCounts at:i];
+            Bool c = [raw contains:("__YCOV__ " ++ (id ++ "\n"))];
+            totalLines = totalLines + lc;
+            if (c) { hitM = hitM + 1; hitLines = hitLines + lc; }
+            Int dot = [id indexOf:"."];
+            String cname = [id substring:0 length:dot];
+            String sel   = [id substring:(dot + 1) length:([id length] - (dot + 1))];
+            if (cname != curCls) { [out writeAll:@["  ", cname, "\n"]]; curCls = cname; }
+            [out writeAll:@["      ", (c ? "✓" : "·"), "  ", sel,
+                               "  ", [lc toString], (lc == 1 ? " line\n" : " lines\n")]];
+        }
+        Int pctM = total > 0 ? (hitM * 100) / total : 0;
+        Int pctL = totalLines > 0 ? (hitLines * 100) / totalLines : 0;
+        [out writeLine:""];
+        [out writeLine:"  --------------------------------------------------"];
+        [out writeAll:@["  methods:  ", [hitM toString], "/", [total toString],
+                           "  (", [pctM toString], "%)\n"]];
+        [out writeAll:@["  lines:    ", [hitLines toString], "/", [totalLines toString],
+                           "  (", [pctL toString], "%)\n"]];
+        [out writeLine:"            (line counts are method-resolved: code lines in methods that ran)"];
+        [out writeLine:""];
+        return 0;
+    }
+}
+
+class App {
+    + (Int) main {
+        ConsoleStream consoleOut = [Console stdout];
+        String proj = [OS environment:"YEETCOV_PROJECT"] ?? "";
+        if ([proj length] == 0) { proj = "."; }
+        String testcmd = [OS environment:"YEETCOV_TEST"] ?? "";
+        if ([testcmd length] == 0) { testcmd = "yeet"; }
+        String build = [OS environment:"YEETCOV_BUILD"] ?? "";
+        if ([build length] == 0) { build = "/tmp/yeetcov_build"; }
+
+        String srcDir = (proj ++ "/src");
+
+        [OS shellCapture:$"rm -rf '{build}'"];
+        [OS shellCapture:$"cp -r '{proj}' '{build}'"];
+
+        String found = [OS shellCapture:$"find '{srcDir}' -name '*.yeet' 2>/dev/null | LC_ALL=C sort"];
+        Array files = [found split:"\n"];
+
+        Coverage cov = [Coverage init];
+        Int prefix = [srcDir length] + 1;
+        repeat [files count] as i {
+            String f = [files at:i];
+            if ([f length] > 0) {
+                String rel = [f substring:prefix length:([f length] - prefix)];
+                [File write:[cov instrument:[File readAll:f]] toFile:(build ++ ("/src/" ++ rel))];
+            }
+        }
+
+        [consoleOut writeAll:@["  instrumented ", [[[cov universe] count] toString],
+                           " methods across ", [[files count] toString], " files\n"]];
+        [consoleOut writeLine:"  running instrumented test suite ..."];
+
+        String out = [OS shellCapture:$"cd '{build}' && {testcmd} test 2>&1"];
+
+        if (![out contains:"__YCOV__ "]) {
+            [consoleOut writeLine:"  no coverage markers captured — the instrumented test run likely failed:"];
+            [consoleOut writeLine:""];
+            [consoleOut writeLine:out];
+            return 1;
+        }
+        return [cov report:out];
+    }
+}

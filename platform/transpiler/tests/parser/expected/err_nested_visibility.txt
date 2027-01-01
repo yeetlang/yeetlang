@@ -1,0 +1,1 @@
+ParseError: 'protected' block cannot be nested inside a 'private' block — use separate top-level blocks instead @ L3:9 [PROTECTED 'protected']

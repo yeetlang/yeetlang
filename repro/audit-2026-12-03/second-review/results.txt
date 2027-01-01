@@ -1,0 +1,43 @@
+== method case
+   request:"head" -> status 200 in 3 ms; server saw {"method": "head", "path": "/x", "body": "body", "headers": 
+   request:"get" -> status 200 in 3 ms; server saw {"method": "get", "path": "/x", "body": "body", "headers": {
+   request:"post" -> status 200 in 4 ms; server saw {"method": "post", "path": "/x", "body": "body", "headers": 
+   request:"Delete" -> status 200 in 4 ms; server saw {"method": "Delete", "path": "/x", "body": "body", "headers"
+== GET with a body
+   server saw {"method": "GET", "path": "/x", "body": "", "headers": {"hos
+== headers that follow a redirect to another origin (port 18601 -> 18602)
+   authorization: not forwarded
+   cookie: not forwarded
+   x-api-key: FORWARDED to the other origin
+   x-custom: FORWARDED to the other origin
+== 303 after a DELETE
+   redirect target received: {"method": "DELETE", "path": "/landing",
+== what an exception message contains
+   Couldn't connect to server: http://admin:hunter2@127.0.0.1:1/path?api_key=SECRET123
+== withQuery on a URL ending in '?'
+   http://h/p?&a=1
+== retries on the stream and download paths (server: 503 once, then 200)
+   streamRequest with retries:3 -> status 503
+   downloadToFile with retries:3 -> status 503
+== default size cap on the paths that do not buffer in memory (135 MiB response)
+   downloadToFile, no options: threw response exceeded maxResponseBytes (134217728): http://127.0.0.1:18601/big
+   streamRequest, no options: threw after 128 MiB: response exceeded maxResponseBytes (134217728): http://127.0
+== Password.verify against a stored hash that is only 1 byte long
+   stored = pbkdf2-sha256$1000$00112233445566778899aabbccddeeff$4c
+   right password verifies: 1
+   WRONG password "guess149" also verifies (found after 150 guesses)
+== Base64 decode: malformed input vs empty input
+   decode("") = ''   decode("!!!not base64!!!") = ''   (indistinguishable)
+== an oversized request for random bytes
+   NOT a Yeet Exception: std::bad_alloc
+== HMAC with an empty key through the Bytes API
+   32 bytes; matches hmacSha256("abc", ""): fd7adb15 vs first byte fd
+== empty secrets elsewhere (HS256 now refuses one)
+   AES.encrypt with an empty password: accepted (data)
+   Password.hash:iterations: of an empty password: pbkdf2-sha256$1000$af9... accepted
+== KeyPair.verify: mixed base64 alphabets
+   original verifies: 1; same bytes with one '-' written as '+': 1  (a second spelling)
+== a freshly minted certificate's validity start
+   notBefore = Dec  3 23:04:05 2026 GMT   now = Dec  3 23:04:05 2026 GMT
+== weak keys accepted
+   HS256 with a 1-byte key: 1

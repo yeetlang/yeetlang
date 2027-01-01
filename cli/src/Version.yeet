@@ -1,0 +1,161 @@
+// yeet CLI — Version  (SemVer versions and ranges; imports design v0.14 M11)
+//
+// A published version is a git tag shaped vX.Y.Z. A dependency names either an
+// exact `ref` (a tag, branch or commit — the form that always existed) or a
+// `version` range, one of:
+//
+//   ^X.Y.Z   compatible: >= X.Y.Z, < next major (for 0.Y.Z: < next minor;
+//            for 0.0.Z: exactly Z) — SemVer's caret rule
+//   ~X.Y.Z   >= X.Y.Z, < next minor
+//   X.Y.Z    exactly that version
+//   X.Y      reads as ^X.Y.0;  ^X.Y / ~X.Y / ^X fill the missing segments with 0
+//
+// Resolution picks, per namespace, the highest published version satisfying
+// every requirer's constraint (CmdWad). Everything here is pure string work:
+// no I/O, so it is testable in isolation (VersionTests).
+class Version {
+    Int  major;
+    Int  minor;
+    Int  patch;
+    Bool valid;
+
+    // "1.2.3" or "v1.2.3" → a Version; anything else → valid == false.
+    + (Version) parse:(String)text {
+        Version v = [Version init];
+        v.major = 0; v.minor = 0; v.patch = 0; v.valid = false;
+        String s = [text trimmed];
+        if ([s startsWith:"v"]) { s = [s substringFrom:1 to:[s length]]; }
+        if (![s matches:"/^[0-9]+\\.[0-9]+\\.[0-9]+$/"].isMatch) { return v; }
+        Array parts = [s split:"."];
+        v.major = [[parts at:0] toInt] ?? 0;
+        v.minor = [[parts at:1] toInt] ?? 0;
+        v.patch = [[parts at:2] toInt] ?? 0;
+        v.valid = true;
+        return v;
+    }
+
+    // An exact version string, X.Y.Z (a leading "v" is accepted: a tag).
+    + (Bool) isVersion:(String)s {
+        return [Version parse:s].valid;
+    }
+
+    // A range as yeet.json's `version` field writes it: ^X[.Y[.Z]], ~X.Y[.Z],
+    // X.Y.Z or X.Y. A bare ref such as "main" or a commit is not a range.
+    + (Bool) isRange:(String)s {
+        String t = [s trimmed];
+        if ([t length] == 0) { return false; }
+        if ([t startsWith:"^"]) { return [Version isPartial:[t substringFrom:1 to:[t length]]]; }
+        if ([t startsWith:"~"]) { return [Version isPartial:[t substringFrom:1 to:[t length]]]; }
+        return [Version isPartial:t];
+    }
+
+    // X, X.Y or X.Y.Z (digits only).
+    + (Bool) isPartial:(String)s {
+        return [s matches:"/^[0-9]+(\\.[0-9]+){0,2}$/"].isMatch;
+    }
+
+    // The three segments of a partial version, missing ones 0: "1.2" → 1.2.0.
+    + (Version) parsePartial:(String)s {
+        Version v = [Version init];
+        v.major = 0; v.minor = 0; v.patch = 0; v.valid = [Version isPartial:s];
+        if (!v.valid) { return v; }
+        Array parts = [s split:"."];
+        v.major = [[parts at:0] toInt] ?? 0;
+        if ([parts count] > 1) { v.minor = [[parts at:1] toInt] ?? 0; }
+        if ([parts count] > 2) { v.patch = [[parts at:2] toInt] ?? 0; }
+        return v;
+    }
+
+    // -1, 0 or 1: how version `a` orders against `b` (both X.Y.Z, "v" allowed).
+    + (Int) compare:(String)a to:(String)b {
+        Version x = [Version parse:a];
+        Version y = [Version parse:b];
+        if (x.major != y.major) { return x.major < y.major ? -1 : 1; }
+        if (x.minor != y.minor) { return x.minor < y.minor ? -1 : 1; }
+        if (x.patch != y.patch) { return x.patch < y.patch ? -1 : 1; }
+        return 0;
+    }
+
+    // Whether `version` (X.Y.Z) satisfies `range` (see the header). An exact
+    // ref written as a tag, "vX.Y.Z", is the exact range X.Y.Z. A range that
+    // isn't one (a branch name) is satisfied by nothing.
+    + (Bool) version:(String)version satisfies:(String)range {
+        Version v = [Version parse:version];
+        if (!v.valid) { return false; }
+        String r = [range trimmed];
+        if ([r startsWith:"v"] && [Version isVersion:r]) { r = [r substringFrom:1 to:[r length]]; }
+        if (![Version isRange:r]) { return false; }
+
+        String op = "";
+        String body = r;
+        if ([r startsWith:"^"] || [r startsWith:"~"]) {
+            op   = [r substringFrom:0 to:1];
+            body = [r substringFrom:1 to:[r length]];
+        }
+        Version lo = [Version parsePartial:body];
+        Array bodyParts = [body split:"."];
+        Int segments = [bodyParts count];
+
+        // Exact: X.Y.Z with no operator. A bare X.Y reads as ^X.Y.0.
+        if ([op length] == 0) {
+            if (segments == 3) {
+                return v.major == lo.major && v.minor == lo.minor && v.patch == lo.patch;
+            }
+            op = "^";
+        }
+        if ([Version isBelow:v than:lo]) { return false; }
+
+        if (op == "~") {
+            return v.major == lo.major && v.minor == lo.minor;
+        }
+        // caret
+        if (lo.major > 0) { return v.major == lo.major; }
+        if (lo.minor > 0 || segments < 3) { return v.major == 0 && v.minor == lo.minor; }
+        return v.major == 0 && v.minor == 0 && v.patch == lo.patch;
+    }
+
+    + (Bool) isBelow:(Version)v than:(Version)lo {
+        if (v.major != lo.major) { return v.major < lo.major; }
+        if (v.minor != lo.minor) { return v.minor < lo.minor; }
+        return v.patch < lo.patch;
+    }
+
+    // The highest of `versions` (X.Y.Z strings) satisfying every constraint in
+    // `ranges`; "" when none does. Non-version strings are skipped.
+    + (String) highestOf:(Array)versions satisfyingAll:(Array)ranges {
+        String best = "";
+        [versions forEach:@(String)cand with:<ranges, best> do:{
+            if ([Version isVersion:cand]) {
+                Bool ok = true;
+                [ranges forEach:@(String)r with:<cand, ok> do:{
+                    if (![Version version:cand satisfies:r]) { ok = false; }
+                }];
+                if (ok) {
+                    if ([best length] == 0 || [Version compare:cand to:best] > 0) { best = cand; }
+                }
+            }
+        }];
+        return best;
+    }
+
+    // The highest of `versions` satisfying one range.
+    + (String) highestOf:(Array)versions satisfying:(String)range {
+        Array one = [Array initWithType:String];
+        [one append:range];
+        return [Version highestOf:versions satisfyingAll:one];
+    }
+
+    // The X.Y.Z versions among a repository's tags (one per line, as
+    // `git tag --list` prints them): every tag shaped vX.Y.Z, without its "v".
+    + (Array) versionsOfTags:(String)tagListing {
+        Array out = [Array initWithType:String];
+        Array lines = [tagListing split:"\n"];
+        [lines forEach:@(String)ln with:<out> do:{
+            String t = [ln trimmed];
+            if ([t startsWith:"v"] && [Version isVersion:t]) {
+                [out append:[t substringFrom:1 to:[t length]]];
+            }
+        }];
+        return out;
+    }
+}

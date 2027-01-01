@@ -1,0 +1,6 @@
+class T {
+    - (Bool) didThrow:(Do)b { [b invoke]; return false; }
+    - (void) go {
+        Bool t = [self didThrow:{ Int y = 2; }];
+    }
+}

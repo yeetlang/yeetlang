@@ -1,0 +1,21 @@
+Program imports=[] @L0:0
+  declarations:
+    EnumDecl name='Shape' @L1:1
+      cases:
+        EnumCase name='point' associated_values=[] @L0:0
+        EnumCase name='circle' @L0:0
+          associated_values:
+            EnumAssocValue name='radius'
+              type_annotation: TypeAnnotation name='Float' nullable=False is_do=False element_type='' @L3:15
+        EnumCase name='rectangle' @L0:0
+          associated_values:
+            EnumAssocValue name='width'
+              type_annotation: TypeAnnotation name='Float' nullable=False is_do=False element_type='' @L4:18
+            EnumAssocValue name='height'
+              type_annotation: TypeAnnotation name='Float' nullable=False is_do=False element_type='' @L4:31
+      methods:
+        MethodDecl is_class_method=False selector_parts=['area'] params=[] visibility='public' @L6:5
+          return_type: TypeAnnotation name='Float' nullable=False is_do=False element_type='' @L6:8
+          body:
+            ReturnStatement @L7:9
+              value: FloatLiteral value=0.0 @L7:16

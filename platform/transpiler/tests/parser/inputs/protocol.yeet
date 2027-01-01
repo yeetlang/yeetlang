@@ -1,0 +1,5 @@
+protocol Printable {
+    - (String) prettyPrint
+    - (Bool) equals:(Printable)other
+    + (Printable) makeEmpty
+}

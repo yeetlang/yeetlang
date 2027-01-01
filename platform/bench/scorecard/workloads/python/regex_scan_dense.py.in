@@ -1,0 +1,16 @@
+# Scorecard fixture — python.regex_scan_dense. The Python twin of strings.regex_scan_dense: a
+# 220 KB subject where /[0-9]+x/ could begin at almost every byte and never matches.
+# @N@ is substituted.
+import re
+
+
+def main():
+    subject = "0123456789 " * 20000
+    pattern = re.compile(r"[0-9]+x")
+    total = 0
+    for _ in range(@N@):
+        total += len(pattern.findall(subject)) + 1
+    print(f"loop {total}")
+
+
+main()

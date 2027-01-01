@@ -1,0 +1,883 @@
+{
+  "module": "Yeet.Foundation.Time",
+  "path": "Yeet.Foundation.Time",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "Duration",
+    "Date"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_time.h",
+    "sources": [
+      "yeet_foundation_time.cpp"
+    ],
+    "lib": "yeet_foundation_time"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core"
+    ],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "types": {
+    "Duration": {
+      "cpp": "::Yeet::Foundation::Time::Duration",
+      "form": "value"
+    },
+    "Date": {
+      "cpp": "::Yeet::Foundation::Time::Date",
+      "form": "value"
+    }
+  },
+  "routing": [
+    {
+      "receiver_type": "Duration",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "seconds:",
+          "call": "::Yeet::Foundation::Time::Duration::seconds({0})",
+          "returns": "Duration",
+          "description": "A duration of the given whole seconds.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "minutes:",
+          "call": "::Yeet::Foundation::Time::Duration::minutes({0})",
+          "returns": "Duration",
+          "description": "A duration of the given whole minutes.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "hours:",
+          "call": "::Yeet::Foundation::Time::Duration::hours({0})",
+          "returns": "Duration",
+          "description": "A duration of the given whole hours.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "days:",
+          "call": "::Yeet::Foundation::Time::Duration::days({0})",
+          "returns": "Duration",
+          "description": "A duration of the given whole days.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "hours:minutes:",
+          "call": "::Yeet::Foundation::Time::Duration::hours_minutes({0}, {1})",
+          "returns": "Duration",
+          "description": "A duration combining whole hours and minutes.",
+          "param_types": [
+            "Int",
+            "Int"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Duration",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "totalSeconds",
+          "call": "{recv}.get_totalSeconds()",
+          "returns": "Int",
+          "query": true,
+          "description": "The whole duration expressed in seconds."
+        },
+        {
+          "selector": "totalMinutes",
+          "call": "{recv}.get_totalMinutes()",
+          "returns": "Int",
+          "query": true,
+          "description": "The whole duration expressed in minutes, truncated toward zero."
+        },
+        {
+          "selector": "totalHours",
+          "call": "{recv}.get_totalHours()",
+          "returns": "Int",
+          "query": true,
+          "description": "The whole duration expressed in hours, truncated toward zero."
+        },
+        {
+          "selector": "totalDays",
+          "call": "{recv}.get_totalDays()",
+          "returns": "Int",
+          "query": true,
+          "description": "The whole duration expressed in days, truncated toward zero."
+        },
+        {
+          "selector": "seconds",
+          "call": "{recv}.get_seconds()",
+          "returns": "Int",
+          "query": true,
+          "description": "The seconds component of the broken-down duration."
+        },
+        {
+          "selector": "minutes",
+          "call": "{recv}.get_minutes()",
+          "returns": "Int",
+          "query": true,
+          "description": "The minutes component of the broken-down duration."
+        },
+        {
+          "selector": "hours",
+          "call": "{recv}.get_hours()",
+          "returns": "Int",
+          "query": true,
+          "description": "The hours component of the broken-down duration."
+        },
+        {
+          "selector": "days",
+          "call": "{recv}.get_days()",
+          "returns": "Int",
+          "query": true,
+          "description": "The whole-days component of the broken-down duration."
+        },
+        {
+          "selector": "add:",
+          "call": "{recv}.add({0})",
+          "returns": "Duration",
+          "description": "A new duration that is this one plus another.",
+          "param_types": [
+            "Duration"
+          ]
+        },
+        {
+          "selector": "subtract:",
+          "call": "{recv}.subtract({0})",
+          "returns": "Duration",
+          "description": "A new duration that is this one minus another.",
+          "param_types": [
+            "Duration"
+          ]
+        },
+        {
+          "selector": "toString",
+          "call": "{recv}.toString()",
+          "returns": "String",
+          "description": "A human-readable rendering of the duration."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Date",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "now",
+          "call": "::Yeet::Foundation::Time::Date::now()",
+          "returns": "Date",
+          "description": "The current instant, from the system clock."
+        },
+        {
+          "selector": "fromTimestamp:",
+          "call": "::Yeet::Foundation::Time::Date::fromTimestamp({0})",
+          "returns": "Date",
+          "description": "The instant the given number of seconds after the Unix epoch (1970-01-01 00:00:00 UTC): the inverse of timestamp. Raises when the instant is outside the years 1 to 9999.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "monotonicMicros",
+          "call": "::Yeet::Foundation::Time::Date::monotonicMicros()",
+          "returns": "Int",
+          "description": "A microsecond reading from a monotonic clock; only differences between readings are meaningful."
+        },
+        {
+          "selector": "monotonicNanos",
+          "call": "::Yeet::Foundation::Time::Date::monotonicNanos()",
+          "returns": "Int",
+          "description": "A nanosecond reading from a monotonic clock, for finer timing; only differences between readings are meaningful."
+        },
+        {
+          "selector": "epochNanos",
+          "call": "::Yeet::Foundation::Time::Date::epochNanos()",
+          "returns": "Int",
+          "description": "Nanoseconds since the Unix epoch (1970-01-01T00:00:00Z) from the wall clock: a timestamp for a record that another system will read, at the resolution OpenTelemetry uses. The wall clock can be stepped (NTP, an administrator), so measure durations with `monotonicNanos` instead."
+        },
+        {
+          "selector": "year:month:day:",
+          "call": "::Yeet::Foundation::Time::Date::year_month_day({0}, {1}, {2})",
+          "returns": "Date",
+          "description": "A date at midnight on the given calendar day, in local time. Raises when the components do not name a real date (month 13, February 30) or the year is outside 1 to 9999.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "year:month:day:hour:minute:second:",
+          "call": "::Yeet::Foundation::Time::Date::year_month_day_hour_minute_second({0}, {1}, {2}, {3}, {4}, {5})",
+          "returns": "Date",
+          "description": "A date at the given local wall-clock time. Raises when the components do not name a real date and time, or the year is outside 1 to 9999.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int"
+          ]
+        },
+        {
+          "selector": "parse:format:",
+          "call": "::Yeet::Foundation::Time::Date::parse_format({0}, {1})",
+          "returns": "Date?",
+          "description": "A date parsed from a string according to a pattern of yyyy/MM-style tokens, or nil when the string does not match the pattern in full or names a date that does not exist (February 30).",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "parse:format:zone:",
+          "call": "::Yeet::Foundation::Time::Date::parseFormatZone({0}, {1}, {2})",
+          "returns": "Date?",
+          "description": "A date parsed from a wall-clock string interpreted in the named time zone (DST-correct), or nil when the string does not match the format in full; throws on an unknown zone.",
+          "param_types": [
+            "String",
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "year:month:day:hour:minute:second:zone:",
+          "call": "::Yeet::Foundation::Time::Date::ymdhmsZone({0}, {1}, {2}, {3}, {4}, {5}, {6})",
+          "returns": "Date",
+          "description": "A date from wall-clock components interpreted in the named time zone. Raises when the components do not name a real date and time, or on an unknown zone.",
+          "param_types": [
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "Int",
+            "String"
+          ]
+        }
+      ]
+    },
+    {
+      "receiver_type": "Date",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "year",
+          "call": "{recv}.get_year()",
+          "returns": "Int",
+          "query": true,
+          "description": "The calendar year."
+        },
+        {
+          "selector": "month",
+          "call": "{recv}.get_month()",
+          "returns": "Int",
+          "query": true,
+          "description": "The calendar month, 1 through 12."
+        },
+        {
+          "selector": "day",
+          "call": "{recv}.get_day()",
+          "returns": "Int",
+          "query": true,
+          "description": "The day of the month."
+        },
+        {
+          "selector": "hour",
+          "call": "{recv}.get_hour()",
+          "returns": "Int",
+          "query": true,
+          "description": "The hour of the day, 0 through 23."
+        },
+        {
+          "selector": "minute",
+          "call": "{recv}.get_minute()",
+          "returns": "Int",
+          "query": true,
+          "description": "The minute of the hour."
+        },
+        {
+          "selector": "second",
+          "call": "{recv}.get_second()",
+          "returns": "Int",
+          "query": true,
+          "description": "The second of the minute."
+        },
+        {
+          "selector": "timestamp",
+          "call": "{recv}.get_timestamp()",
+          "returns": "Int",
+          "query": true,
+          "description": "Seconds since the Unix epoch."
+        },
+        {
+          "selector": "dayOfWeek",
+          "call": "{recv}.get_dayOfWeek()",
+          "returns": "Int",
+          "query": true,
+          "description": "The ISO weekday, 1 for Monday through 7 for Sunday."
+        },
+        {
+          "selector": "dayOfYear",
+          "call": "{recv}.get_dayOfYear()",
+          "returns": "Int",
+          "query": true,
+          "description": "The day of the year, 1 for January 1st."
+        },
+        {
+          "selector": "addDays:",
+          "call": "{recv}.addDays({0})",
+          "returns": "Date",
+          "description": "A new date this many calendar days later, at the same local wall-clock time (so across a daylight-saving change the elapsed time is 23 or 25 hours; use addHours: for elapsed time).",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "addMonths:",
+          "call": "{recv}.addMonths({0})",
+          "returns": "Date",
+          "description": "A new date this many calendar months later.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "addYears:",
+          "call": "{recv}.addYears({0})",
+          "returns": "Date",
+          "description": "A new date this many years later.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "addHours:",
+          "call": "{recv}.addHours({0})",
+          "returns": "Date",
+          "description": "A new date this many hours later.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "addMinutes:",
+          "call": "{recv}.addMinutes({0})",
+          "returns": "Date",
+          "description": "A new date this many minutes later.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "addSeconds:",
+          "call": "{recv}.addSeconds({0})",
+          "returns": "Date",
+          "description": "A new date this many seconds later.",
+          "param_types": [
+            "Int"
+          ]
+        },
+        {
+          "selector": "isBefore:",
+          "call": "{recv}.isBefore({0})",
+          "returns": "Bool",
+          "description": "Whether this instant precedes another.",
+          "param_types": [
+            "Date"
+          ]
+        },
+        {
+          "selector": "isAfter:",
+          "call": "{recv}.isAfter({0})",
+          "returns": "Bool",
+          "description": "Whether this instant follows another.",
+          "param_types": [
+            "Date"
+          ]
+        },
+        {
+          "selector": "isSameDay:",
+          "call": "{recv}.isSameDay({0})",
+          "returns": "Bool",
+          "description": "Whether two instants fall on the same calendar day.",
+          "param_types": [
+            "Date"
+          ]
+        },
+        {
+          "selector": "durationSince:",
+          "call": "{recv}.durationSince({0})",
+          "returns": "Duration",
+          "description": "The duration elapsed from another instant to this one.",
+          "param_types": [
+            "Date"
+          ]
+        },
+        {
+          "selector": "format:",
+          "call": "{recv}.format({0})",
+          "returns": "String",
+          "description": "A rendering of this date using yyyy/MM-style pattern tokens.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "formatSpec:",
+          "call": "{recv}.formatSpec({0})",
+          "returns": "String",
+          "description": "A rendering of this date using strftime specifiers, in system-local time.",
+          "param_types": [
+            "String"
+          ]
+        },
+        {
+          "selector": "formatSpec:zone:",
+          "call": "{recv}.formatSpecZone({0}, {1})",
+          "returns": "String",
+          "description": "A rendering of this date using strftime specifiers, as observed in the named zone.",
+          "param_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "selector": "toString",
+          "call": "{recv}.toString()",
+          "returns": "String",
+          "description": "The date in ISO-8601 form."
+        },
+        {
+          "selector": "describe",
+          "call": "{recv}.describe()",
+          "returns": "String",
+          "description": "A human-readable rendering of the date."
+        }
+      ]
+    },
+    {
+      "receiver_type": "Duration",
+      "receiver_form": "value",
+      "selectors": [
+        {
+          "selector": "toSeconds",
+          "call": "get_totalSeconds()",
+          "returns": "Int",
+          "description": "The whole duration expressed in seconds."
+        }
+      ]
+    }
+  ],
+  "members": {
+    "Date": {
+      "methods": {
+        "_at": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_check_components": [
+          [
+            6,
+            6
+          ]
+        ],
+        "_convert_format": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_from_components": [
+          [
+            6,
+            6
+          ]
+        ],
+        "_in_range": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_plus": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_secs": [
+          [
+            0,
+            0
+          ]
+        ],
+        "_to_tm": [
+          [
+            0,
+            0
+          ]
+        ],
+        "addDays": [
+          [
+            1,
+            1
+          ]
+        ],
+        "addDuration": [
+          [
+            1,
+            1
+          ]
+        ],
+        "addHours": [
+          [
+            1,
+            1
+          ]
+        ],
+        "addMinutes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "addMonths": [
+          [
+            1,
+            1
+          ]
+        ],
+        "addSeconds": [
+          [
+            1,
+            1
+          ]
+        ],
+        "addYears": [
+          [
+            1,
+            1
+          ]
+        ],
+        "describe": [
+          [
+            0,
+            0
+          ]
+        ],
+        "durationSince": [
+          [
+            1,
+            1
+          ]
+        ],
+        "epochNanos": [
+          [
+            0,
+            0
+          ]
+        ],
+        "format": [
+          [
+            1,
+            1
+          ]
+        ],
+        "formatSpec": [
+          [
+            1,
+            1
+          ]
+        ],
+        "formatSpecZone": [
+          [
+            2,
+            2
+          ]
+        ],
+        "fromTimestamp": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_day": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_dayOfWeek": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_dayOfYear": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_hour": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_minute": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_month": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_second": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_timestamp": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_year": [
+          [
+            0,
+            0
+          ]
+        ],
+        "isAfter": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isBefore": [
+          [
+            1,
+            1
+          ]
+        ],
+        "isSameDay": [
+          [
+            1,
+            1
+          ]
+        ],
+        "monotonicMicros": [
+          [
+            0,
+            0
+          ]
+        ],
+        "monotonicNanos": [
+          [
+            0,
+            0
+          ]
+        ],
+        "now": [
+          [
+            0,
+            0
+          ]
+        ],
+        "parseFormatZone": [
+          [
+            3,
+            3
+          ]
+        ],
+        "parse_format": [
+          [
+            2,
+            2
+          ]
+        ],
+        "subtractDuration": [
+          [
+            1,
+            1
+          ]
+        ],
+        "toString": [
+          [
+            0,
+            0
+          ]
+        ],
+        "year_month_day": [
+          [
+            3,
+            3
+          ]
+        ],
+        "year_month_day_hour_minute_second": [
+          [
+            6,
+            6
+          ]
+        ],
+        "ymdhmsZone": [
+          [
+            7,
+            7
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "Duration": {
+      "methods": {
+        "_abs": [
+          [
+            1,
+            1
+          ]
+        ],
+        "_scaled": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_sum": [
+          [
+            2,
+            2
+          ]
+        ],
+        "_too_large": [
+          [
+            0,
+            0
+          ]
+        ],
+        "add": [
+          [
+            1,
+            1
+          ]
+        ],
+        "days": [
+          [
+            1,
+            1
+          ]
+        ],
+        "get_days": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_hours": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_minutes": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_seconds": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_totalDays": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_totalHours": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_totalMinutes": [
+          [
+            0,
+            0
+          ]
+        ],
+        "get_totalSeconds": [
+          [
+            0,
+            0
+          ]
+        ],
+        "hours": [
+          [
+            1,
+            1
+          ]
+        ],
+        "hours_minutes": [
+          [
+            2,
+            2
+          ]
+        ],
+        "minutes": [
+          [
+            1,
+            1
+          ]
+        ],
+        "seconds": [
+          [
+            1,
+            1
+          ]
+        ],
+        "subtract": [
+          [
+            1,
+            1
+          ]
+        ],
+        "toString": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    }
+  }
+}

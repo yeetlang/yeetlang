@@ -1,0 +1,6 @@
+test_observe.cpp                   27 test cases, 0 failed; 2159 assertions
+test_observe_trace.cpp             20 test cases, 0 failed; 40120 assertions
+test_logging.cpp                   6 test cases, 0 failed; 25 assertions
+test_logging_emit.cpp              6 test cases, 0 failed; 33 assertions
+test_logging_review_20261206.cpp   4 test cases, 0 failed; 23 assertions
+test_otlp.cpp (socket client)      14 test cases, 0 failed; 125 assertions

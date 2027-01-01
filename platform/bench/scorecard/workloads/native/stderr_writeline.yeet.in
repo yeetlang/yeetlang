@@ -1,0 +1,11 @@
+// Scorecard fixture — native.stderr_writeline. One iteration writes one line to stderr through a native stream handle (a write syscall).
+// Checksum: "loop <sum of i>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        ConsoleStream err = [Console stderr];
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { [err writeLine:"."]; total = total + i; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

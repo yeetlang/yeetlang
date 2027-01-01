@@ -1,0 +1,28 @@
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Int a = 5;
+        [o writeLine:$"clamp inverted {[a clamp:10 max:0]}"];
+        try { [o writeLine:$"abs min {[Math abs:(-9223372036854775807 - 1)]}"]; } catch:(Exception)e { [o writeLine:"abs: " ++ e.message]; }
+        try { [o writeLine:$"rand {[Math randomIntFrom:10 to:0]}"]; } catch:(Exception)e { [o writeLine:"rand: " ++ e.message]; }
+        try { [o writeLine:$"rand full {[Math randomIntFrom:(-9223372036854775807 - 1) to:9223372036854775807]}"]; } catch:(Exception)e { [o writeLine:"randfull: " ++ e.message]; }
+        try { [o writeLine:$"round {[Math round:1.0e300]}"]; } catch:(Exception)e { [o writeLine:"round: " ++ e.message]; }
+        Float z = 0.0; Float nan = z / z; Float inf = 1.0 / z;
+        try { [o writeLine:$"floor nan {[Math floor:nan]}"]; } catch:(Exception)e { [o writeLine:"floor: " ++ e.message]; }
+        try { [o writeLine:$"rounded inf {[inf rounded]}"]; } catch:(Exception)e { [o writeLine:"rounded: " ++ e.message]; }
+        try { [o writeLine:$"ceil {[inf ceiling]}"]; } catch:(Exception)e { [o writeLine:"ceiling: " ++ e.message]; }
+        try { [o writeLine:$"mod0 {[a mod:0]}"]; } catch:(Exception)e { [o writeLine:"mod0: " ++ e.message]; }
+        try { [o writeLine:$"modmin {[a mod:(-9223372036854775807 - 1)]}"]; } catch:(Exception)e { [o writeLine:"modmin: " ++ e.message]; }
+        Int mn = -9223372036854775807 - 1;
+        try { [o writeLine:$"minmod {[mn mod:-1]} {[mn mod:7]} {mn % -1}"]; } catch:(Exception)e { [o writeLine:"minmod: " ++ e.message]; }
+        try { [o writeLine:$"radix1 {["11" toIntWithRadix:1] ?? -1} r37 {["z" toIntWithRadix:37] ?? -1} r0 {["0x10" toIntWithRadix:0] ?? -1} neg {["z" toIntWithRadix:-5] ?? -1}"]; } catch:(Exception)e { [o writeLine:"radix: " ++ e.message]; }
+        [o writeLine:$"toInt {[" 42 " toInt] ?? -1} {["+42" toInt] ?? -1} {["42abc" toInt] ?? -1} {["9223372036854775808" toInt] ?? -1} {["0x1F" toInt] ?? -1} {["1e3" toInt] ?? -1} {["" toInt] ?? -1} {["-0" toInt] ?? -1}"];
+        [o writeLine:$"toFloat {["nan" toFloat] ?? -1.0} {["inf" toFloat] ?? -1.0} {["0x1p3" toFloat] ?? -1.0} {["1e999" toFloat] ?? -1.0} {["1,5" toFloat] ?? -1.0} {[" 1.5" toFloat] ?? -1.0} {["1.5x" toFloat] ?? -1.0}"];
+        [o writeLine:$"hex {[mn toHex]} {[-1 toHex]} {[255 toHex]}"];
+        try { [o writeLine:$"fromAscii {[[String fromAscii:300] length]} {[[String fromAscii:-1] length]} {[[String fromAscii:0] length]}"]; } catch:(Exception)e { [o writeLine:"fromAscii: " ++ e.message]; }
+        try { [o writeLine:$"ascii empty {["" asciiValue]}"]; } catch:(Exception)e { [o writeLine:"asciiValue: " ++ e.message]; }
+        [o writeLine:$"float fmt {0.1 + 0.2} {1.0e21} {1.0e-7} {100.0} {-0.0} {nan} {inf} {1.0/3.0}"];
+        [o writeLine:$"int/float eq {1 == 1.0} {[1.9 toInt]} {[-1.9 toInt]} {7 / -2} {-7 % 2} {[-7 mod:2]}"];
+        [o writeLine:$"pow {[2.0 pow:0.5]} sqrt neg {[-1.0 sqrt]} log0 {[0.0 log]}"];
+    }
+}

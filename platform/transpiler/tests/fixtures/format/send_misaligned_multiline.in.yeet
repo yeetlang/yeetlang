@@ -1,0 +1,18 @@
+class App {
+    PaneView paneView;
+    Mode normalMode;
+    Palette pal;
+
+    - (void) draw:(Grid)g {
+        [self.paneView drawInto:g
+                                  pane:self.left
+                                     x:leftX
+                              w:leftW
+                                   top:top
+                 h:paneH
+                                 active:([self.normalMode focus] == 0)
+                     filtering:self.filtering
+                              searchLabel:self.searchLabel
+                                     palette:self.pal];
+    }
+}

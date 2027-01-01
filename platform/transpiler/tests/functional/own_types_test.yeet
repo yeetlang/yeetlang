@@ -1,0 +1,39 @@
+// A program's own types named like stdlib types it doesn't import are its own
+// (imports design D13, step 3-6c; the Label bug, L1). Codegen used to take
+// this Label for UI's and this Date for Time's.
+// yeet:allow-multiclass
+
+class Label {
+    String text;
+    - initWithText:(String)t {
+        self.text = t;
+    }
+    - (String) shout {
+        return [self.text uppercased];
+    }
+    + (Label) make {
+        return [Label initWithText:"made"];
+    }
+}
+
+class Date {
+    Int day;
+    - initWithDay:(Int)d {
+        self.day = d;
+    }
+}
+
+class App {
+    + (Int) main {
+        ConsoleStream out = [Console stdout];
+        Label l = [Label initWithText:"hi"];
+        Label m = [Label make];
+        Date d = [Date initWithDay:3];
+        if (([l shout] == "HI") && ([m shout] == "MADE") && (d.day == 3)) {
+            [out writeLine:"PASS own Label and Date"];
+        } else {
+            [out writeLine:"FAIL own Label and Date"];
+        }
+        return 0;
+    }
+}

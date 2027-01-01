@@ -1,0 +1,5 @@
+class Bad {
+    - (Int) f {
+        return 5
+    }
+}

@@ -1,0 +1,260 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Button, Checkbox, Label, ProgressBar, RenderContext, Style, TextInput, UIElement, UIEvent,
+    VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Widgets Demo — Yeet v0.43
+//
+// Demonstrates all five built-in widgets:
+//   Label, Button, ProgressBar, Checkbox, TextInput
+//
+// All widgets inherit style from the window — no per-widget style args.
+// Left panel:  Style.raised
+// Right panel: Style.dark
+// ─────────────────────────────────────────────────────────────────────────────
+
+// A handler that runs later holds a read-only copy of an Array it captures, so state a
+// handler changes lives in a small object instead (objects are shared, not copied).
+class FloatCell {
+    Float v = 0.0;
+}
+
+class SectionLabel <UIElement> {
+    String text;
+    - initWithText:(String)t {
+        self.text = t;
+    }
+    - (Int) minHeight {
+        return 32;
+    }
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.style.activeColor];
+        [ctx drawText:self.text x:self.style.padding y:22 size:11 color:self.style.hoverTextColor];
+    }
+}
+
+class GapSpacer <UIElement> {
+    Int h;
+    - initWithHeight:(Int)h {
+        self.h = h;
+    }
+    - (Int) minHeight {
+        return self.h;
+    }
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.style.backgroundColor];
+    }
+}
+
+class StatusDisplay <UIElement> {
+    String text;
+    - init {
+        self.text = "—";
+    }
+    - (void) setText:(String)t {
+        self.text = t;
+        [self markDirty];
+    }
+    - (Int) minHeight {
+        return 36;
+    }
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        Int p = self.style.padding;
+        [ctx fillRect:0 y:0 width:w height:h color:self.style.backgroundColor];
+        [ctx fillRect:p y:h/2-1 width:w-p*2 height:1 color:self.style.borderColor != "" ? self.style.borderColor : "#2a3a4a"];
+        [ctx drawText:self.text x:p y:h/2+6 size:13 color:self.style.accentColor];
+    }
+}
+
+// ── One panel — a VerticalList with style + all five widgets ──────────────────
+class WidgetPanel : VerticalList {
+    TextInput input;
+    ProgressBar progress;
+    Checkbox check1;
+    Checkbox check2;
+    StatusDisplay status;
+    String panelKey;
+
+    - initWithKey:(String)key {
+        [super init];
+        self.status = [StatusDisplay init];   // every reference property is set in the initialiser
+        self.panelKey = key;
+        [self setGap:8];
+        [self setPadding:14];
+    }
+
+    - (void) buildUI {
+        // Label
+        SectionLabel s1 = [SectionLabel initWithText:"LABEL"];
+        [self addChild:s1];
+        Label lbl = [Label initWithText:"Built-in Label widget"];
+        [self addChild:lbl];
+
+        [self addChild:[GapSpacer initWithHeight:4]];
+
+        // Button
+        SectionLabel s2 = [SectionLabel initWithText:"BUTTON"];
+        [self addChild:s2];
+        String btnKey = (self.panelKey ++ ".clicked");
+        Button btn = [Button initWithLabel:"Click Me"];
+        [btn onClick:@(UIEvent)ev with:<btnKey> do:{
+            [ControlBus publish:btnKey payload:"clicked"];
+        }];
+        [self addChild:btn];
+
+        [self addChild:[GapSpacer initWithHeight:4]];
+
+        // ProgressBar
+        SectionLabel s3 = [SectionLabel initWithText:"PROGRESS BAR"];
+        [self addChild:s3];
+        self.progress = [ProgressBar init];
+        [self.progress setValue:0.35];
+        [self addChild:self.progress];
+
+        [self addChild:[GapSpacer initWithHeight:4]];
+
+        // Checkboxes
+        SectionLabel s4 = [SectionLabel initWithText:"CHECKBOXES"];
+        [self addChild:s4];
+        String chk1Key = (self.panelKey ++ ".check1");
+        String chk2Key = (self.panelKey ++ ".check2");
+        self.check1 = [Checkbox initWithLabel:"Enable notifications"];
+        [self.check1 onToggle:@(UIEvent)ev with:<chk1Key> do:{
+            [ControlBus publish:chk1Key payload:[ev.boolValue toString]];
+        }];
+        [self.check1 setChecked:true];
+        [self addChild:self.check1];
+        self.check2 = [Checkbox initWithLabel:"Dark mode"];
+        [self.check2 onToggle:@(UIEvent)ev with:<chk2Key> do:{
+            [ControlBus publish:chk2Key payload:[ev.boolValue toString]];
+        }];
+        [self addChild:self.check2];
+
+        [self addChild:[GapSpacer initWithHeight:4]];
+
+        // TextInput
+        SectionLabel s5 = [SectionLabel initWithText:"TEXT INPUT  (click to focus, type, Return to submit)"];
+        [self addChild:s5];
+        String inputKey = (self.panelKey ++ ".submitted");
+        self.input = [TextInput initWithPlaceholder:"Type something and press Return..."];
+        [self.input onChange:@(UIEvent)ev with:<inputKey> do:{
+            [ControlBus publish:inputKey payload:ev.stringValue];
+        }];
+        [self addChild:self.input];
+
+        [self addChild:[GapSpacer initWithHeight:4]];
+
+        // Status
+        SectionLabel s6 = [SectionLabel initWithText:"EVENTS"];
+        [self addChild:s6];
+        [self addChild:self.status];
+    }
+
+    - (void) handleKey:(String)key {
+        [self.input handleKey:key];
+    }
+
+    - (void) setProgressValue:(Float)v {
+        [self.progress setValue:v];
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Window win = [Window initWithTitle:"Widgets Demo — Yeet v0.43" width:800 height:680];
+        [win setBackground:"#070d18"];
+
+        // ── Left panel — Style.raised ─────────────────────────────────────
+        WidgetPanel left = [WidgetPanel initWithKey:"left"];
+        [left setStyle:[Style raised]];
+        [left buildUI];
+
+        // ── Right panel — Style.dark ──────────────────────────────────────
+        WidgetPanel right = [WidgetPanel initWithKey:"right"];
+        [right setStyle:[Style dark]];
+        [right buildUI];
+
+        Int gap = 10;
+        Int pw  = (800 - gap * 3) / 2;
+        Int ph  = 656;
+
+        [win addChild:left  atX:gap     y:12 width:pw height:ph];
+        [win addChild:right atX:gap*2+pw y:12 width:pw height:ph];
+
+        // ── Progress slider via arrow keys ────────────────────────────────
+        FloatCell prog = [FloatCell init];
+        prog.v = 0.35;
+
+        // ── Key handler ───────────────────────────────────────────────────
+        [win onKey:@(UIEvent)event with:<left, right, prog, win> do:{
+            String key = event.stringValue;
+            [left  handleKey:key];
+            [right handleKey:key];
+            // Arrow keys adjust progress bars
+            Float v = prog.v;
+            if (key == "Right") {
+                v = v + 0.05;
+                if (v > 1.0) {
+                    v = 1.0;
+                }
+                prog.v = v;
+                [left  setProgressValue:v];
+                [right setProgressValue:v];
+            }
+            if (key == "Left") {
+                v = v - 0.05;
+                if (v < 0.0) {
+                    v = 0.0;
+                }
+                prog.v = v;
+                [left  setProgressValue:v];
+                [right setProgressValue:v];
+            }
+            if (key == "Escape") {
+                [win close];
+            }
+        }];
+
+        // ── Event handlers ────────────────────────────────────────────────
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg
+              with:<left, right> do:{
+            // Button clicks
+            if (msg.key == "left.clicked")  {
+                [left.status  setText:"Button clicked!"];
+            }
+            if (msg.key == "right.clicked") {
+                [right.status setText:"Button clicked!"];
+            }
+            // Text input submitted
+            String s = ("Submitted: " ++ msg.payload);
+            if (msg.key == "left.submitted")  {
+                [left.status  setText:s];
+            }
+            if (msg.key == "right.submitted") {
+                [right.status setText:s];
+            }
+            // Checkboxes
+            if (msg.key == "left.check1")  {
+                [left.status  setText:("Notifications: " ++ msg.payload)];
+            }
+            if (msg.key == "left.check2")  {
+                [left.status  setText:("Dark mode: " ++ msg.payload)];
+            }
+            if (msg.key == "right.check1") {
+                [right.status setText:("Notifications: " ++ msg.payload)];
+            }
+            if (msg.key == "right.check2") {
+                [right.status setText:("Dark mode: " ++ msg.payload)];
+            }
+        }];
+
+        [out writeLine:"← → arrow keys adjust progress bars"];
+        [out writeLine:"Click TextInput to focus, type, Return to submit"];
+        [out writeLine:"Esc to quit"];
+        [win run];
+    }
+}

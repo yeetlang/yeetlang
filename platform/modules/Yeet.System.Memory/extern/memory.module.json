@@ -1,0 +1,13 @@
+{
+  "//": "Hand-authored stub for Yeet.System.Memory. exports/types/routing/properties are generated",
+  "//2": "from the marked header. MemoryMap is a ptr (shared_ptr) receiver.",
+  "//3": "derive_ptr_nullability (null-safety A): all four MemoryMap factories throw on failure and are ::Yeet::Core::NonNull<MemoryMap> -> MemoryMap.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_system_memory.h", "sources": ["yeet_system_memory.cpp"], "lib": "yeet_system_memory" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "forms": { "MemoryMap": "ptr" },
+  "generated": true,
+  "derive_ptr_nullability": true
+}

@@ -1,0 +1,11 @@
+// Before: refused. Button -> UIControl is a direct native base (members.bases).
+import Yeet.Graphics.UI: Button, UIControl;
+class App {
+    + (UIControl) make {
+        Button b = [Button init];
+        return b;
+    }
+    + (void) main {
+        UIControl c = [App make];
+    }
+}

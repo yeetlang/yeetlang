@@ -1,0 +1,46 @@
+##### cb1
+   UBSan: runtime error: signed integer overflow
+   UBSan: runtime error: signed integer overflow
+== cells
+   counter at INT64_MAX, add:1                                -> -9223372036854775808
+   quota 10, tryTake:-5                                       -> true, quota now 15
+   counter at INT64_MIN+1, tryTake: INT64_MAX                 -> false
+   counter:"n" asked again with another initial value         -> -9223372036854775808  (the second initial value is ignored)
+== log
+   recentLog: INT64_MIN                                       -> 0 entries
+   recentLog: -1                                              -> 0 entries
+== worker pool
+terminate called after throwing an instance of 'Yeet::Core::Exception'
+  what():  boom
+   a job handed to the pool throws                            -> PROCESS KILLED by signal 6
+      workerCount = 1
+   setWorkers: 4294967297 (2^32 + 1), then workerCount        -> returned normally
+   thread limit reached while the pool starts (RLIMIT_NPROC)  -> NATIVE: Resource temporarily unavailable
+##### cb2
+== memory held after subscriptions end (200000 subscribe + deactivate each)
+   Broker, one topic never published                    -> +56648 kB
+   bus, a fresh topic name each time (reply.<n>)        -> +25136 kB
+   bus subscribe:handler:, owner drops the handler      -> +16100 kB
+   600 publishes of 1 MiB with no subscriber            -> +514704 kB resident afterwards
+== dispatch
+   first handler deactivates the second, same publish   -> second handler ran 1 time(s)
+   a handler publishes its own topic                    -> PROCESS KILLED by signal 11
+   subscriberCount: a=1 (1 main)  b=0 (1 background)  *=1
+   one handler on two topics, second deactivated        -> a delivered 1, b delivered 0; s1 active=1
+##### lane1
+   UBSan: runtime error: signed integer overflow
+   pumpMainLaneMs: Int.max                      -> returned after 0 ms
+   pumpMainLaneMs: 10^13 (317 years)            -> returned after 0 ms
+   pumpMainLaneMs: 300                          -> returned after 300 ms
+   pumpMainLaneMs: -5                           -> returned after 0 ms
+   pumpMainLaneMs: Int.min                      -> returned after 0 ms
+   sleep helper, Int.max ms (on a lane)         -> returned after 0 ms
+   sleep helper, 10^13 ms (on a lane)           -> returned after 0 ms
+   blocking wait, timeout Int.max (on a lane)   -> returned after 0 ms
+   blocking wait, timeout 10^13 (on a lane)     -> returned after 0 ms
+##### race1 (ThreadSanitizer)
+      1    stress finished: 316397 deliveries, 7384 faults routed
+##### race1 (AddressSanitizer)
+      1    stress finished: 3487972 deliveries, 56334 faults routed
+##### life1 (AddressSanitizer)
+      1    lifetimes finished: 3040 deliveries, 1760 faults routed after 2000 Brokers

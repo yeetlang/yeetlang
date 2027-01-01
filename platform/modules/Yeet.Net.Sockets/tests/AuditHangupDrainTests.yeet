@@ -1,0 +1,96 @@
+import Yeet.Net.Sockets: Socket;
+import Yeet.Foundation.EventLoop: EventLoop;
+import Yeet.Foundation.Time: Date;
+
+// ── AuditHangupDrainTests ─────────────────────────────────────────
+// The Yeet-facing contract of two fixes in the loop and the socket:
+//   • a peer that goes away is reported: onClose: fires once, isConnected turns
+//     false, and the loop goes back to sleep (before: a socket waiting to send was
+//     redispatched on every pass — 100 % CPU — and never told);
+//   • onWritable: means "the bytes you queued with writeBytes:/writeString: have
+//     all been handed to the kernel" — once per drain, never idly (before: it fired
+//     on every loop pass for as long as the handler existed).
+// The pass count is the tell: a quiet loop makes a handful of runOnce: passes in
+// 300 ms; a spinning one makes hundreds of thousands. The C++ suite
+// (tests/cpp/test_b6_hangup_drain.cpp) covers the queued/drained and RST cases that
+// need a non-reading peer and SO_LINGER; these are the cases a Yeet program sees.
+
+class AuditHangupDrainTests : YeetTest {
+
+    - (Int) pumpFor:(Int)ms {
+        EventLoop loop = [EventLoop shared];
+        Int t0 = [Date monotonicMicros];
+        Int passes = 0;
+        until (([Date monotonicMicros] - t0) >= (ms * 1000)) {
+            [loop runOnce:50];
+            passes = passes + 1;
+        }
+        return passes;
+    }
+
+    - (void) testAPeerThatClosesIsReportedOnceAndTheLoopSleeps {
+        Socket server = [Socket listenOnPort:0];
+        Socket client = [Socket connect:"127.0.0.1" port:[server localPort]];
+        Socket conn = [server accept];
+        MutableString log = [MutableString init];
+        [conn onWritable:@with:<log> do:{ [log append:"writable;"]; }];
+        [conn onClose:@with:<log> do:{ [log append:"close;"]; }];
+
+        [client close];
+        Int passes = [self pumpFor:300];
+
+        [self assert:([log toString] == "close;") message:"onClose: once, onWritable: never (got '" ++ [log toString] ++ "')"];
+        [self assert:([conn isConnected] == false) message:"isConnected is false after the peer closed"];
+        [self assert:(passes < 50) message:"the loop slept (passes=" ++ [passes toString] ++ ")"];
+        [server close];
+    }
+
+    - (void) testOnWritableFiresOncePerDrainAndNeverIdly {
+        Socket server = [Socket listenOnPort:0];
+        Socket client = [Socket connect:"127.0.0.1" port:[server localPort]];
+        Socket conn = [server accept];
+        MutableString log = [MutableString init];
+        [conn onWritable:@with:<log> do:{ [log append:"drained;"]; }];
+
+        // Nothing queued: nothing to report, and the loop is not kept awake.
+        Int idle = [self pumpFor:300];
+        [self assert:([log toString] == "") message:"no writes, no onWritable: (got '" ++ [log toString] ++ "')"];
+        [self assert:(idle < 50) message:"an idle socket with onWritable: does not spin (passes=" ++ [idle toString] ++ ")"];
+
+        // One write → one drain → one call.
+        [conn writeString:"ping"];
+        [self pumpFor:100];
+        [self assert:([log toString] == "drained;") message:"one write, one onWritable: (got '" ++ [log toString] ++ "')"];
+        [client setReadTimeoutMs:500];
+        [self assert:([[client readBytes:4] toString] == "ping") message:"and the bytes arrived"];
+
+        // Two more writes → two more drains, and still no idle firing afterwards.
+        [conn writeString:"a"];
+        [self pumpFor:50];
+        [conn writeString:"b"];
+        Int after = [self pumpFor:300];
+        [self assert:([log toString] == "drained;drained;drained;") message:"one onWritable: per write that drained (got '" ++ [log toString] ++ "')"];
+        [self assert:(after < 50) message:"and the loop sleeps between drains (passes=" ++ [after toString] ++ ")"];
+
+        [conn unwatch];
+        [client close];
+        [server close];
+    }
+
+    - (void) testAReadingSocketStillGetsItsDataThenOnClose {
+        Socket server = [Socket listenOnPort:0];
+        Socket client = [Socket connect:"127.0.0.1" port:[server localPort]];
+        Socket conn = [server accept];
+        MutableString log = [MutableString init];
+        [conn onReadable:@(Bytes)data with:<log> do:{ [log append:"read:" ++ [data toString] ++ ";"]; }];
+        [conn onClose:@with:<log> do:{ [log append:"close;"]; }];
+
+        [client writeString:"bye"];
+        [client close];
+        Int passes = [self pumpFor:300];
+
+        [self assert:([log toString] == "read:bye;close;") message:"the buffered bytes, then one onClose: (got '" ++ [log toString] ++ "')"];
+        [self assert:(passes < 50) message:"and the loop slept (passes=" ++ [passes toString] ++ ")"];
+        [server close];
+    }
+}

@@ -1,0 +1,1 @@
+ParseError: a closure's body is a block: 'do:' must be followed by '{ ... }' — write 'do:{ ... }' with the statements inside (a value is given back with 'return', e.g. 'do:{ return x * 2; }') @ L4:32 [INTEGER '5']

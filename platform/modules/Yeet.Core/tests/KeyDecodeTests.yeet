@@ -1,0 +1,59 @@
+// TERM-4: the key decoder, reached from Yeet through [ConsoleInputStream decodeKeys:].
+// decodeKeys: is pure (no terminal), so it is the part that can be checked in the gate's
+// shared test process; readKey / readKeyTimeout: (which read the terminal) are covered in
+// tests/cpp/test_term4_keys.cpp through a pty. The decode rule itself is pinned against the
+// 22-terminal survey in that same C++ test.
+
+class KeyDecodeTests : YeetTest {
+
+    - (void) testDecodesOneArrowSequence {
+        // ESC [ A  ->  one token, UP.
+        Bytes b = [Bytes fromString:"\x1b[A"];
+        Array toks = [ConsoleInputStream decodeKeys:b];
+        [self assert:(([toks count]) == 1) message:"an arrow sequence decodes to one token"];
+    }
+
+    - (void) testDecodesSeveralKeysFromOneBuffer {
+        // ESC[A ESC[B x  ->  UP, DOWN, "x": three tokens from one buffer.
+        Bytes b = [Bytes fromString:"\x1b[A\x1b[Bx"];
+        Array toks = [ConsoleInputStream decodeKeys:b];
+        [self assert:(([toks count]) == 3) message:"a buffer of three keys decodes to three tokens"];
+    }
+
+    - (void) testEmptyBufferDecodesToNoTokens {
+        Bytes b = [Bytes fromString:""];
+        Array toks = [ConsoleInputStream decodeKeys:b];
+        [self assert:([toks isEmpty]) message:"an empty buffer yields no tokens"];
+    }
+
+    // TERM-5: the opt-in input modes decode to their own tokens (the paste text and mouse detail
+    // are surfaced by pastedText/lastMouse on the live reader, not by the pure decoder).
+    - (void) testBracketedPasteIsOneToken {
+        Bytes b = [Bytes fromString:("\x1b[200~" ++ "hello" ++ "\x1b[201~")];
+        Array toks = [ConsoleInputStream decodeKeys:b];
+        [self assert:(([toks count]) == 1) message:"a bracketed paste decodes to one token"];
+        [self assert:(([toks at:0]) == "PASTE") message:"the token is PASTE"];
+    }
+
+    - (void) testSgrMouseIsOneToken {
+        Bytes b = [Bytes fromString:"\x1b[<0;20;10M"];
+        Array toks = [ConsoleInputStream decodeKeys:b];
+        [self assert:(([toks at:0]) == "MOUSE") message:"an SGR mouse report decodes to MOUSE"];
+    }
+
+    - (void) testFocusEventsDecode {
+        Array inTok  = [ConsoleInputStream decodeKeys:[Bytes fromString:"\x1b[I"]];
+        Array outTok = [ConsoleInputStream decodeKeys:[Bytes fromString:"\x1b[O"]];
+        [self assert:(([inTok at:0]) == "FOCUS_IN")   message:"ESC[I is FOCUS_IN"];
+        [self assert:(([outTok at:0]) == "FOCUS_OUT") message:"ESC[O is FOCUS_OUT"];
+    }
+
+    // TERM-5: the MouseEvent value type is nameable (it is in the prelude) and its properties
+    // read. Before any mouse input lastMouse is the default event — no I/O, so no terminal needed.
+    - (void) testMouseEventDefault {
+        MouseEvent m = [[Console stdin] lastMouse];
+        [self assert:((m.button) == -1) message:"default MouseEvent has no button"];
+        [self assert:((m.x) == 0) message:"default MouseEvent x is 0"];
+        [self assert:((m.kind) == "") message:"default MouseEvent kind is empty"];
+    }
+}

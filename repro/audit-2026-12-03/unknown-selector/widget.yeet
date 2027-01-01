@@ -1,0 +1,10 @@
+import Yeet.Graphics.UI: Button, Window;
+
+class Main {
+    + (void) main {
+        Window w = [Window headlessWidth:200 height:100];
+        Button b = [Button init];
+        [b setLable:"OK"];
+        [w addChild:b atX:0 y:0 width:100 height:30];
+    }
+}

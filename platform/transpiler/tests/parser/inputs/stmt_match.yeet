@@ -1,0 +1,11 @@
+class M {
+    - (Int) f {
+        match shape {
+            .circle r: { return 1; }
+            Shape.rectangle box: { return 2; }
+            0 | 1 | 2: { return 3; }
+            _: { return 4; }
+        }
+        return 0;
+    }
+}

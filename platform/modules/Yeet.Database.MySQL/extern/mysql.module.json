@@ -1,0 +1,26 @@
+{
+  "//": "Hand-authored stub for Yeet.Database.MySQL. exports/types/routing are generated from the",
+  "//2": "marked header. MySQL is a static facade (no types entry); MySQLDB and MySQLRow are reference",
+  "//3": "handles (ptr); MySQLException is a value (thrown, never sent a selector) with one property, code. MySQLRow's four",
+  "//4": "accessors return std::optional<T>, marked YEET_OPTIONAL so they declare String/Int/Float/Bool.",
+  "//5": "connectFromConfig: takes a DataTree from Yeet.Foundation.Data (a cross-module param type).",
+  "//6": "derive_ptr_nullability (null-safety A): return nullability comes from the C++ type. Every pointer",
+  "//7": "connect* throws MySQLException on every failure (unreachable included) and is ::Yeet::Core::NonNull<MySQLDB>",
+  "//8": "-> MySQLDB; queryOne returns nil on no rows (bare shared_ptr -> MySQLRow?, the honest absence).",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_database_mysql.h", "sources": ["yeet_database_mysql.cpp"], "lib": "yeet_database_mysql" },
+  "build": {
+    "dependencies": ["yeet_core", "yeet_foundation_data", "yeet_foundation_crypto", "yeet_foundation_tls"],
+    "system_libraries": [],
+    "system_headers": []
+  },
+  "forms": {
+    "MySQLDB": "ptr",
+    "MySQLRow": "ptr",
+    "MySQLException": "value"
+  },
+  "generated": true,
+  "derive_ptr_nullability": true
+}

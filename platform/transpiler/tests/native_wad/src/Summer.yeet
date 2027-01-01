@@ -1,0 +1,4 @@
+import Alice.Native.Tally: Tally;
+class Summer {
+    + (Int) sumOf:(Int)a and:(Int)b { return [Tally add:a to:b]; }
+}

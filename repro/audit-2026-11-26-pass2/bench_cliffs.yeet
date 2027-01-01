@@ -1,0 +1,75 @@
+// yeet:allow-multiclass
+import Yeet.Foundation.Time: Date;
+class Bag { Array#Int xs; Map#Int m; String name; Int n;
+  - init { self.xs = @[]; self.m = [Map initWithKeys:String withValues:Int]; self.name = "bag"; self.n = 0; }
+  - (Int) sum:(Array#Int)a { Int s = 0; repeat [a count] as i { s = s + [a at:i]; } return s; }
+  - (Int) first:(Array#Int)a { return [a at:0]; }
+  - (Int) len:(String)s { return [s length]; }
+  - (Int) sumOwn { Int s = 0; repeat [self.xs count] as i { s = s + [self.xs at:i]; } return s; }
+  - (Array#Int) items { return self.xs; }
+  - (void) bump { self.n = self.n + 1; }
+  - (Bag) me { return self; }
+}
+class Main {
+    + (Int) ms { return [Date monotonicMicros] / 1000; }
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Bag b = [Bag init];
+        repeat 1000000 as i { [b.xs append:i]; }
+        Int t0 = [Main ms];
+        Int acc = 0;
+        repeat 2000 as i { acc = acc + [b first:b.xs]; }
+        Int t1 = [Main ms];
+        [out writeLine:$"pass 1M-array to method x2000: {t1 - t0} ms"];
+        repeat 20 as i { acc = acc + [b sumOwn]; }
+        Int t2 = [Main ms];
+        [out writeLine:$"sum own 1M array x20 (self.xs at:i): {t2 - t1} ms"];
+        repeat 2000 as i { acc = acc + [[b items] count]; }
+        Int t3 = [Main ms];
+        [out writeLine:$"return 1M-array property x2000: {t3 - t2} ms"];
+        String big = ["abcdefghij" repeat:500000];
+        Int t4 = [Main ms];
+        Int c = 0;
+        repeat [big length] as i { if ([big charAt:i] == "a") { c = c + 1; } }
+        Int t5 = [Main ms];
+        [out writeLine:$"charAt loop over 5MB: {t5 - t4} ms c={c}"];
+        repeat 100000 as i { c = c + [b len:big]; }
+        Int t6 = [Main ms];
+        [out writeLine:$"pass 5MB string to method x100k: {t6 - t5} ms"];
+        repeat 20000000 as i { [b bump]; }
+        Int t7 = [Main ms];
+        [out writeLine:$"20M method calls: {t7 - t6} ms"];
+        repeat 20000000 as i { Bag q = [b me]; c = c + q.n; }
+        Int t8 = [Main ms];
+        [out writeLine:$"20M object-returning calls: {t8 - t7} ms"];
+        Int caught = 0;
+        repeat 200000 as i { try { throw [Exception initWithMessage:"x"]; } catch:(Exception)e { caught = caught + 1; } }
+        Int t9 = [Main ms];
+        [out writeLine:$"200k throw/catch: {t9 - t8} ms"];
+        Array#String keys = @[];
+        repeat 1000000 as i { [keys append:$"key{i}"]; }
+        Int t10 = [Main ms];
+        [out writeLine:$"1M interpolations+append: {t10 - t9} ms"];
+        Map#Int m = [Map initWithKeys:String withValues:Int];
+        repeat 1000000 as i { [m set:[keys at:i] to:i]; }
+        Int t11 = [Main ms];
+        Int hits = 0;
+        repeat 1000000 as i { Int v = [m get:[keys at:i]] ?? -1; if (v == i) { hits = hits + 1; } }
+        Int t12 = [Main ms];
+        [out writeLine:$"map set 1M: {t11 - t10} ms, get 1M: {t12 - t11} ms"];
+        Int fe = 0;
+        Array#Int small = @[1,2,3,4,5,6,7,8];
+        repeat 1000000 as i { [small forEach:@(Int)x with:<fe> do:{ fe = fe + x; }]; }
+        Int t13 = [Main ms];
+        [out writeLine:$"1M forEach over 8 elems: {t13 - t12} ms"];
+        repeat 200 as i { [b.xs forEach:@(Int)x with:<fe> do:{ fe = fe + x; }]; }
+        Int t14 = [Main ms];
+        [out writeLine:$"200 forEach over 1M elems: {t14 - t13} ms"];
+        Array any = @[];
+        repeat 2000000 as i { [any append:i]; }
+        Int s2 = 0;
+        repeat [any count] as i { Int v = [any at:i]; s2 = s2 + v; }
+        Int t15 = [Main ms];
+        [out writeLine:$"untyped Array 2M append+sum: {t15 - t14} ms {acc + c + hits + fe + s2 > 0}"];
+    }
+}

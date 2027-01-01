@@ -1,0 +1,91 @@
+// TypedCollectionsTests — the Array#T / Set#T form: element-typed storage,
+// typed literals, typed properties with self.prop = [] init, typed params and
+// return types, cast-free element access, and HOF closures bound with @(T)x.
+// Migrated from platform/tests/typed_collections_test.yeet (app-style -> YeetTest).
+
+class Animal {
+    String name;
+    - initWithName:(String)n { self.name = n; }
+    - (String) speak { return self.name; }
+}
+
+class Zoo {
+    Array#Animal animals;
+    - init { self.animals = @[]; }
+    - (void) add:(Animal)a { [self.animals append:a]; }
+    - (Array#Animal) all { return self.animals; }
+    - (Int) size { return [self.animals count]; }
+}
+
+class TypedCollectionsTests : YeetTest {
+
+    // Array#Int — typed literal, count, get
+    - (void) testArrayIntTyped {
+        Array#Int nums = @[10, 20, 30];
+        [self assert:([nums count] == 3) message:"Array#Int count is 3"];
+        [self assert:([nums get:1] == 20) message:"Array#Int get:1 is 20"];
+    }
+
+    // Array#Bool — a std::vector<bool> underneath, whose element access is a PROXY: at: must
+    // return the element by value (the generic const-reference path dangled and crashed —
+    // found by the Broker demo). Read, write, and read back under a loop.
+    - (void) testArrayBoolElementAccess {
+        Array#Bool flags = @[];
+        repeat 5 { [flags append:false]; }
+        [flags set:true at:2];
+        [flags set:true at:4];
+        Int on = 0;
+        repeat [flags count] as i { if ([flags at:i]) { on = on + 1; } }
+        [self assert:(on == 2) message:"two of five flags read back true"];
+        [self assert:([flags at:2] == true) message:"at: returns the element set"];
+        [self assert:([flags at:3] == false) message:"...and an unset one reads false"];
+        Bool third = [flags at:2];
+        [self assert:(third) message:"an element bound to a Bool local is intact"];
+        [flags set:false at:2];
+        [self assert:([flags at:2] == false) message:"a later write reads back"];
+    }
+
+    // Array#Animal local — empty literal, append, cast-free element access
+    - (void) testArrayAnimalLocal {
+        Array#Animal xs = @[];
+        [xs append:[Animal initWithName:"lion"]];
+        [xs append:[Animal initWithName:"tiger"]];
+        [self assert:([xs count] == 2) message:"Array#Animal count is 2"];
+        // [xs get:0] is statically an Animal, so the method call needs no cast
+        String first = [[xs get:0] speak];
+        [self assert:(first == "lion") message:"cast-free get:0 speak is lion"];
+    }
+
+    // typed property, self.prop = [] init, typed return type
+    - (void) testTypedPropertyAndReturn {
+        Zoo z = [Zoo init];
+        [z add:[Animal initWithName:"bear"]];
+        [z add:[Animal initWithName:"wolf"]];
+        [self assert:([z size] == 2) message:"Array#Animal property count is 2"];
+        Array#Animal got = [z all];
+        String second = [[got get:1] speak];
+        [self assert:(second == "wolf") message:"typed return get:1 speak is wolf"];
+    }
+
+    // HOF closure bound with @(T)x: map -> Array#String (cast-free element access)
+    - (void) testTypedHigherOrderClosures {
+        Zoo z = [Zoo init];
+        [z add:[Animal initWithName:"bear"]];
+        [z add:[Animal initWithName:"wolf"]];
+        Array#Animal got = [z all];
+
+        Array#String names = [got map:@(Animal)a do:{ return a.name; }];
+        [self assert:([names count] == 2) message:"map produced 2 names"];
+        [self assert:([names get:0] == "bear") message:"map get:0 is bear"];
+        [self assert:([names get:1] == "wolf") message:"map get:1 is wolf"];
+    }
+
+    // Set#Int — typed storage (YeetSet<int64_t>), add + contains
+    - (void) testSetIntTyped {
+        Set#Int ids = @[];
+        [ids add:7];
+        [ids add:9];
+        [self assert:([ids contains:7] == true) message:"Set#Int contains 7"];
+        [self assert:([ids contains:5] == false) message:"Set#Int does not contain 5"];
+    }
+}

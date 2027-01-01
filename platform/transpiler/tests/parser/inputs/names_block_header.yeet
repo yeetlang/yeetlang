@@ -1,0 +1,26 @@
+class M {
+    - (Int) f {
+        match Color {
+            Red: { return 1; }
+            green: { return 2; }
+            _: { return 0; }
+        }
+        match x { Red: { return 1; } _: { return 0; } }
+        repeat Count { [self tick]; }
+        repeat n { [self tick]; }
+        repeat Count as I { [self tick]; }
+        match (Shape { point }) {
+            .point: { return 1; }
+            _: { return 0; }
+        }
+        match [self classify:Shape { circle: { radius: 2 } }] {
+            .round: { return 1; }
+            _: { return 0; }
+        }
+        repeat [xs count:Shape { point }] { [self tick]; }
+        const a = Shape { point };
+        b = shade { dark };
+        const c = Shape { circle: { radius: Count } };
+        return 0;
+    }
+}

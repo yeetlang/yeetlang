@@ -1,0 +1,126 @@
+yeet-platform — the Yeet platform's tool
+
+Usage: yeet-platform <command> [options]
+
+Platform (build and test write only to the scratch area, ~/.config/yeet/gate-*;
+nothing you use changes):
+  build [scope] [--sanitize=address|thread]
+                           Compile the scope; no tests. Only what changed is
+                           recompiled
+  test [scope] [--sanitize=address|thread] [--from P] [--only SUITE[,...]]
+                           Build the scope, then run its test phases one at a
+                           time, stopping at the first failure. --from P starts
+                           at phase P; --only runs only a phase (cpp), a phase
+                           and a part (compile:fuzz) or a part alone (fuzz).
+                           --sanitize=address adds the ASan/UBSan phase
+  test --list              The phases, suites, modules and demos you can name
+                           scope: nothing (every selected module, from source),
+                           <Module>... (a path or unique tail, e.g. Serial or
+                           Net.HTTP; built against the active SDK), compiler,
+                           tools, tools:<lexer|parser|ownership|yeet|
+                           yeet-platform>, or all (everything, in order:
+                           transpiler, the scratch SDK, cpp, tsan, compile,
+                           functional, yeet, the tools, tools, demos, sdk-app,
+                           contract)
+
+Active SDK (the only commands that change what `yeet` uses):
+  install                  Promote the last successful build to the active SDK,
+                           in one step, and say how it was tested (tests
+                           passed, untested, tests failed, partly tested).
+                           Refused for a sanitized build, when the tree changed
+                           since the build, or for a module or tools build made
+                           against another SDK. Stamps X.Y.Z.N; keeps the SDK
+                           it replaces as a snapshot (at most 10)
+  history                  The active SDK's version, then the snapshots, newest
+                           first
+  rollback [VERSION]       Make the newest snapshot (or VERSION) the active SDK
+                           again; the one it replaces is kept
+  release major|minor|patch
+                           Everything from empty folders in release mode, then
+                           every phase (asan included), stopping at the first
+                           failure; only if all of it passes, install as X.Y.Z
+                           and bump platform/version.txt and
+                           cli/assets/version.txt. Refuses --sanitize, a scope,
+                           --from/--only, and diagnostic switches in the
+                           environment (YEET_NO_SDK, YEET_GATE_NO_PREBUILT,
+                           YEET_DOT_QUERY_REPORT, the YEET_*_BIN overrides…)
+  --sdk-dir DIR            (install, history, rollback, release, build, test) the active
+                           SDK, if not the configured one
+
+  bump [major|minor|patch] Bump the platform version in platform/version.txt
+  version                  This tool's version, the tree's platform version and
+                           the active SDK's
+
+Profiling (Scorecard — reports, never fails a build):
+  bench run [<selector>...] [--mode icount|wall|both]
+                           Measure this build on this machine and print the
+                           scorecard: what regressed, what improved, then one
+                           line per workload. A selector is a category
+                           (arithmetic) or a workload (strings.copy_256); none
+                           means everything (about 18 minutes; --mode icount,
+                           the exact numbers only, about 8). Every run is
+                           recorded under its platform version
+  bench compare [OLD] [NEW]
+                           Score one recorded release against another on this
+                           machine; by default the last run against the release
+                           before it
+  bench report             Show the last run again without re-measuring
+  bench versions           List the releases recorded on this machine
+  bench baseline --set     Make the last run this machine's timing baseline
+  bench baseline --promote <selector>...|--all --rationale TEXT
+                           Write the last run's exact numbers into the in-tree
+                           baselines (platform/bench/scorecard/baselines/)
+  bench trend <workload>   This machine's history of one workload
+  bench list               List the workloads and what each one is for
+                           Add --full for every number, --json for tools. See
+                           platform/bench/scorecard/README.md
+
+Modules:
+  add <git-url> [ref]      Fetch a platform module, validate it (Yeet.*, one
+                           native module whose path is its namespace; its
+                           yeet.json "platform" range, if any, must take this
+                           tree's version), put it into platform/modules/<Path>/
+                           and record it in platform/modules.lock. Builds
+                           nothing: test it, then the platform, then install
+  remove <ns> [--force]    Delete a FETCHED module (one add recorded in
+                           platform/modules.lock) from the tree. Builds nothing:
+                           the active SDK keeps it until the next install. Refused for a
+                           compulsory module (Core or Foundation) or while another
+                           installed module needs it; --force overrides those. A
+                           module that is part of the tree is never deleted:
+                           exclude it with `modules --exclude`
+  modules [options]        Show or change which present modules the platform
+                           build includes (platform/modules.local.json):
+                           --all, --json, --exclude M[,M...], --include M[,M...],
+                           --include-all, --config. Core and Foundation cannot be
+                           excluded, nor a module another selected one needs
+  list [--markdown]        List the present modules — selected or excluded,
+                           version, origin (tree or url@ref), tests, system
+                           libraries — or regenerate the module table in
+                           docs/README.md
+  deps [--install]         Show each selected module's system libraries and
+                           whether they are present; --install runs the platform
+                           installer (install_deps.sh)
+
+A regular developer never runs this: `yeet` is the developer's tool. The
+driver behind build/bump/test/bench/version/modules is platform/transpiler/yeetp.py, which
+also runs on its own with no SDK and no binaries (`python3
+platform/transpiler/yeetp.py test all`).
+
+Examples:
+  yeet-platform test all
+  yeet-platform test Serial
+  yeet-platform test Serial --only cpp
+  yeet-platform test compiler --only fuzz
+  yeet-platform test all --from demos
+  yeet-platform build all --sanitize=address
+  yeet-platform install
+  yeet-platform rollback
+  yeet-platform modules --exclude Yeet.Database.MySQL
+  yeet-platform modules --all
+  yeet-platform bump minor
+  yeet-platform bench run
+  yeet-platform bench compare
+  yeet-platform list
+  yeet-platform add git+https://github.com/alice/yeet-charts.git v1.0.0
+  yeet-platform remove Yeet.Media.Audio

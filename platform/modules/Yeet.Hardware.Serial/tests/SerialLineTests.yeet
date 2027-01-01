@@ -1,0 +1,162 @@
+// Serial on a real tty. The rest of these tests only ever open a device that doesn't
+// exist; here both ends of a virtual null-modem cable are real pseudo-terminals joined by socat
+// (a system dependency of this module: platform/transpiler/module_selection.py), opened by path
+// exactly as /dev/ttyUSB0 would be. What one end writes, the other reads, through the kernel's
+// tty layer with the rate and raw mode SerialPort sets. demos/serial-link drives the same cable
+// with a device in its own process.
+import Yeet.Foundation.OS: File, OS, Process;
+import Yeet.Hardware.Serial: SerialPort;
+
+// yeet:allow-multiclass
+// A virtual null-modem cable: socat with both ends linked under a fresh directory. `timeout
+// 120`: a cable lives at most two minutes, so a test that fails before `unplug` leaves nothing
+// running (socat's -T idle timeout never fires while bytes sit in a pty nobody reads, as in
+// testAFullLineTakesNoBytesButIsNoError). timeout passes unplug's SIGTERM on to socat.
+class TestCable {
+    Process socat;
+    String a = "";
+    String b = "";
+
+    + (TestCable) plug {
+        TestCable c = [TestCable init];
+        String dir = [File makeTempDir];
+        c.a = dir ++ "/a";
+        c.b = dir ++ "/b";
+        c.socat = [Process start:@["timeout", "120", "socat", "pty,raw,echo=0,link=" ++ c.a, "pty,raw,echo=0,link=" ++ c.b]];
+        Int waited = 0;
+        until (([File exists:c.a] && [File exists:c.b]) || waited >= 3000) {
+            [OS sleepMs:5];
+            waited = waited + 5;
+        }
+        return c;
+    }
+
+    - (void) unplug {
+        [self.socat terminate];
+        [self.socat wait];
+    }
+}
+
+class SerialLineTests : YeetTest {
+    // Everything that arrives at `port` within `ms` (or once `want` bytes have).
+    + (Bytes) readFrom:(SerialPort)port want:(Int)want within:(Int)ms {
+        Bytes got = [Bytes empty];
+        Int waited = 0;
+        until ([got count] >= want || waited >= ms) {
+            Bytes b = [port readBytes:4096];
+            if ([b count] == 0) {
+                [OS sleepMs:2];
+                waited = waited + 2;
+            }
+            [got appendBytes:b];
+        }
+        return got;
+    }
+
+    - (void) testBytesCrossTheLineBothWays {
+        TestCable cable = [TestCable plug];
+        SerialPort a = [SerialPort open:cable.a baud:115200];
+        SerialPort b = [SerialPort open:cable.b baud:115200];
+        [self assert:[a isOpen] && [b isOpen] message:"both ends of the cable open"];
+        [self assert:[a writeString:"hello\n"] == 6 message:"six bytes written"];
+        [self assert:[[SerialLineTests readFrom:b want:6 within:2000] toString] == "hello\n" message:"... and read at the other end"];
+        [b writeString:"and back"];
+        [self assert:[[SerialLineTests readFrom:a want:8 within:2000] toString] == "and back" message:"the line works the other way too"];
+        [cable unplug];
+    }
+
+    - (void) testEveryByteValueArrivesUnchanged {
+        TestCable cable = [TestCable plug];
+        SerialPort a = [SerialPort open:cable.a baud:115200];
+        SerialPort b = [SerialPort open:cable.b baud:115200];
+        Bytes all = [Bytes empty];
+        repeat 256 as i { [all appendByte:i]; }
+        [a writeString:[all toString]];
+        Bytes got = [SerialLineTests readFrom:b want:256 within:2000];
+        Int right = 0;
+        repeat [got count] as i { if ([got byteAt:i] == i) { right = right + 1; } }
+        [self assert:[got count] == 256 && right == 256 message:$"raw mode: 0x00 to 0xFF, no byte changed or dropped ({right}/{[got count]})"];
+        [cable unplug];
+    }
+
+    // a full output buffer is "0 written, try again", not an error. Nobody reads the
+    // other end, so writes stop being taken; until the fix the first refused one was -1.
+    - (void) testAFullLineTakesNoBytesButIsNoError {
+        TestCable cable = [TestCable plug];
+        SerialPort a = [SerialPort open:cable.a baud:115200];
+        SerialPort b = [SerialPort open:cable.b baud:115200];
+        StringBuilder sb = [StringBuilder init];
+        repeat 4096 as i { [sb append:"x"]; }
+        String chunk = [sb toString];
+        Int sent = 0;
+        Int refused = 0;
+        Int failed = 0;
+        until (refused > 0 || failed > 0 || sent > 64 * 1024 * 1024) {
+            Int n = [a writeString:chunk];
+            if (n < 0) { failed = failed + 1; }
+            if (n == 0) { refused = refused + 1; }
+            if (n > 0) { sent = sent + n; }
+        }
+        [self assert:failed == 0 message:$"a full line is not an error (-1) ({sent} bytes in)"];
+        [self assert:refused > 0 message:"... the write takes 0 bytes once nobody is reading"];
+        Bytes got = [SerialLineTests readFrom:b want:sent within:5000];
+        [self assert:[got count] == sent message:$"... and everything taken before arrives ({[got count]}/{sent})"];
+        [self assert:[a writeString:"more"] == 4 message:"... after which the line takes bytes again"];
+        [cable unplug];
+    }
+
+    - (void) testEveryStandardRateOpensARealTty {
+        TestCable cable = [TestCable plug];
+        Array#Int rates = @[1200, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
+        Int opened = 0;
+        repeat [rates count] as i {
+            SerialPort p = [SerialPort open:cable.a baud:[rates at:i]];
+            if ([p isOpen]) { opened = opened + 1; }
+            [p close];
+        }
+        [self assert:opened == [rates count] message:$"each standard rate sets on a real tty ({opened}/{[rates count]})"];
+        [cable unplug];
+    }
+
+    - (void) testAQuietLineReadsEmpty {
+        TestCable cable = [TestCable plug];
+        SerialPort a = [SerialPort open:cable.a baud:115200];
+        [self assert:[[a readBytes:64] count] == 0 message:"nothing pending: an empty read, not a wait or a throw"];
+        [cable unplug];
+    }
+
+    - (void) testCopiesShareThePort {
+        TestCable cable = [TestCable plug];
+        SerialPort a = [SerialPort open:cable.a baud:115200];
+        SerialPort copy = a;
+        [copy close];
+        [self assert:![a isOpen] message:"a copy shares the port: closing it closes the original (R5)"];
+        [cable unplug];
+    }
+
+    - (void) testAClosedRealPortRefusesUse {
+        TestCable cable = [TestCable plug];
+        SerialPort a = [SerialPort open:cable.a baud:115200];
+        [a close];
+        Bool writeRefused = false;
+        Bool readRefused = false;
+        try { [a writeString:"x"]; } catch:(HandleClosedException)e { writeRefused = true; }
+        try { [a readBytes:1]; } catch:(HandleClosedException)e { readRefused = true; }
+        [self assert:writeRefused && readRefused message:"after close, a write and a read throw HandleClosedException"];
+        [cable unplug];
+    }
+
+    - (void) testAPulledCableRaisesOnRead {
+        TestCable cable = [TestCable plug];
+        SerialPort a = [SerialPort open:cable.a baud:115200];
+        [cable unplug];
+        Bool raised = false;
+        Int waited = 0;
+        until (raised || waited >= 1000) {
+            try { [a readBytes:16]; } catch:(Exception)e { raised = true; }
+            [OS sleepMs:5];
+            waited = waited + 5;
+        }
+        [self assert:raised message:"the line gone (adapter pulled): a read raises, it doesn't read empty forever"];
+    }
+}

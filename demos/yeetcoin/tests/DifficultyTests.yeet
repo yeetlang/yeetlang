@@ -1,0 +1,52 @@
+import YeetCoin: Difficulty;
+
+// The proof-of-work rules are pure, so every expectation is exact.
+class DifficultyTests : YeetTest {
+    - (void) testHeaderIsPipeSeparatedNonceLast {
+        String h = [Difficulty header:7 prev:"abc" payload:"p" nonce:42];
+        [self assert:(h == "7|abc|p|42") message:"index|prev|payload|nonce"];
+    }
+
+    - (void) testHashIsLowercaseHexSha256 {
+        String h = [Difficulty hashOf:"7|abc|p|42"];
+        [self assert:([h length] == 64) message:"sha256 is 64 hex digits"];
+        [self assert:(h == [Difficulty hashOf:"7|abc|p|42"]) message:"deterministic"];
+        [self assert:(h != [Difficulty hashOf:"7|abc|p|43"]) message:"the nonce changes the hash"];
+    }
+
+    - (void) testMeetsCountsLeadingZerosThenTheNibble {
+        [self assert:([Difficulty hash:"000f" meetsZeros:3 nibble:16]) message:"3 zeros, any nibble"];
+        [self assert:(![Difficulty hash:"00f0" meetsZeros:3 nibble:16]) message:"only 2 zeros"];
+        [self assert:([Difficulty hash:"0003" meetsZeros:3 nibble:4]) message:"nibble 3 < 4"];
+        [self assert:(![Difficulty hash:"0004" meetsZeros:3 nibble:4]) message:"nibble 4 is not < 4"];
+        [self assert:([Difficulty hash:"0000" meetsZeros:3 nibble:1]) message:"nibble 1 admits only 0"];
+        [self assert:(![Difficulty hash:"0001" meetsZeros:3 nibble:1]) message:"...so 1 fails"];
+        [self assert:(![Difficulty hash:"000" meetsZeros:3 nibble:16]) message:"too short to have a nibble"];
+    }
+
+    - (void) testExpectedHashes {
+        [self assert:([Difficulty expectedHashes:3 nibble:16] == 4096) message:"16^3"];
+        [self assert:([Difficulty expectedHashes:3 nibble:8] == 8192) message:"16^3 * 2"];
+        [self assert:([Difficulty expectedHashes:3 nibble:1] == 65536) message:"16^3 * 16 = 16^4"];
+    }
+
+    - (void) testHarderHalvesTheNibbleAndCarries {
+        [self assert:([Difficulty harder:3 nibble:16] == "3:8") message:"16 -> 8"];
+        [self assert:([Difficulty harder:3 nibble:2] == "3:1") message:"2 -> 1"];
+        [self assert:([Difficulty harder:3 nibble:1] == "4:16") message:"1 carries into a zero"];
+    }
+
+    - (void) testEasierDoublesTheNibbleAndBorrows {
+        [self assert:([Difficulty easier:3 nibble:4] == "3:8") message:"4 -> 8"];
+        [self assert:([Difficulty easier:3 nibble:16] == "2:2") message:"16 borrows a zero"];
+        [self assert:([Difficulty easier:1 nibble:16] == "1:16") message:"the floor"];
+    }
+
+    - (void) testRetargetHasADeadBand {
+        [self assert:([Difficulty retarget:3 nibble:8 tookMs:100 targetMs:300] == "3:4") message:"under half: harder"];
+        [self assert:([Difficulty retarget:3 nibble:8 tookMs:700 targetMs:300] == "3:16") message:"over double: easier"];
+        [self assert:([Difficulty retarget:3 nibble:8 tookMs:300 targetMs:300] == "3:8") message:"in band: unchanged"];
+        [self assert:([Difficulty zerosOf:"4:2"] == 4) message:"zerosOf"];
+        [self assert:([Difficulty nibbleOf:"4:2"] == 2) message:"nibbleOf"];
+    }
+}

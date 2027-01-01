@@ -1,0 +1,12 @@
+class Animal {
+    readonly String species;
+    const Int MAX_AGE = 120;
+    private {
+        readonly Int? tag;
+    }
+
+    - initWithSpecies:(String)spec {
+        self.species = spec;
+        self.tag = null;
+    }
+}

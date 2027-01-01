@@ -1,0 +1,26 @@
+// Package test — a multi-file program is a package (imports v0.14, M14):
+// every file under src/ is in a namespace by its folder, and each file
+// imports what it uses, siblings included (M1).
+
+import PackageTest.Models: Animal, Kennel;
+
+class App {
+
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        [out writeText:"=== Package Test ===\n"];
+
+        const kennel = [Kennel initWithName:"Happy Paws"];
+        [out writeText:$"  Kennel: {kennel.name}\n"];
+
+        const dog = [kennel createDog:"Rex" age:3];
+        [out writeText:$"  Dog: {[dog describe]}\n"];
+
+        // Animal is imported by this file too: nothing is visible transitively (M6)
+        const cat = [Animal initWithName:"Whiskers" species:"Cat" age:5];
+        [out writeText:$"  Cat: {[cat describe]}\n"];
+
+        [out writeText:"=== Package test passed ===\n"];
+    }
+
+}

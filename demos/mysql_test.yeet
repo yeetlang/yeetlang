@@ -1,0 +1,46 @@
+import Yeet.Database.MySQL: MySQL, MySQLDB, MySQLRow;
+
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        MySQLDB? db = null;
+        try {
+            db = [MySQL connect:"localhost" port:3306 database:"test" user:"root" password:"secret"];
+        } catch:(Exception)e {
+            [out writeLine:"Could not connect (expected in sandbox): " ++ e.message];
+            return;
+        }
+        guard (db != null);
+
+        [out writeLine:"Connected to MySQL"];
+
+        [db exec:"CREATE TABLE IF NOT EXISTS yeet_test (id INT PRIMARY KEY AUTO_INCREMENT, name TEXT, age INT)"];
+
+        Array params = [Array initWithType:String];
+        [params append:"Alice"];
+        [params append:"30"];
+        [db exec:"INSERT INTO yeet_test (name, age) VALUES (?, ?)" params:params];
+
+        const lastId = [db lastInsertId];
+        [out writeLine:[lastId toString]];
+
+        const rows = [db query:"SELECT * FROM yeet_test ORDER BY id"];
+        [rows forEach:@(MySQLRow)row do:{
+            ConsoleStream out = [Console stdout];
+            const name = [row text:"name"] ?? "null";
+            const age  = [row int:"age"]  ?? 0;
+            [out writeLine:name];
+            [out writeLine:[age toString]];
+        }];
+
+        const one = [db queryOne:"SELECT * FROM yeet_test WHERE id = 1"];
+        if (one != null) {
+            const n = [one text:"name"] ?? "unknown";
+            [out writeLine:n];
+        }
+
+        [db exec:"DROP TABLE IF EXISTS yeet_test"];
+        [db close];
+        [out writeLine:"Done"];
+    }
+}

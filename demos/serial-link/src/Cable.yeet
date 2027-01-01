@@ -1,0 +1,50 @@
+import Yeet.Foundation.OS: File, OS, Process;
+
+// Cable — a virtual null-modem cable: two pseudo-terminals joined by socat, so what is written
+// to one end's serial port is read at the other's. Each end is a real tty device, opened by
+// path with [SerialPort open:baud:] exactly as /dev/ttyUSB0 would be. `unplug` kills socat:
+// both ports then fail the way a pulled USB adapter does (Input/output error). Needs socat
+// (apt install socat), which Yeet.Hardware.Serial's own tests need too.
+class Cable {
+    String dir = "";
+    String hostPath = "";
+    String devicePath = "";
+    Process socat;
+    Bool plugged = false;
+
+    // Starts socat and waits (up to `waitMs`) for both ends to appear. Throws when socat is
+    // missing or the ends never show up.
+    + (Cable) plugInWithin:(Int)waitMs {
+        Cable c = [Cable init];
+        c.dir = [File makeTempDir];
+        c.hostPath = c.dir ++ "/host";
+        c.devicePath = c.dir ++ "/device";
+        // `timeout 120`: a cable lives at most two minutes, so a program that crashes before
+        // its `unplug` doesn't leave socat running. (socat's own -T idle timeout isn't enough:
+        // it never fires while bytes are stuck in a pty nobody reads, which is where a crash
+        // mid-transfer leaves it.) timeout passes unplug's SIGTERM on to socat.
+        c.socat = [Process start:@["timeout", "120", "socat", "pty,raw,echo=0,link=" ++ c.hostPath,
+                                   "pty,raw,echo=0,link=" ++ c.devicePath]];
+        Int waited = 0;
+        until (([File exists:c.hostPath] && [File exists:c.devicePath]) || waited >= waitMs) {
+            [OS sleepMs:5];
+            waited = waited + 5;
+        }
+        if (![File exists:c.hostPath] || ![File exists:c.devicePath]) {
+            [c unplug];
+            throw [Exception initWithMessage:$"the virtual cable did not come up within {waitMs} ms (is socat installed?)"];
+        }
+        c.plugged = true;
+        return c;
+    }
+
+    // Pulls the cable: socat exits, the pseudo-terminals go away, and every open port on
+    // them fails from now on.
+    - (void) unplug {
+        if ([self.socat isRunning]) {
+            [self.socat terminate];
+            [self.socat wait];
+        }
+        self.plugged = false;
+    }
+}

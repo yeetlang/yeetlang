@@ -1,0 +1,89 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Button, GridContainer, Image, Splitter, StatusBar, TabView, VerticalList, Window, ZStack;
+
+
+// ── ContainerWidgetTests ──────────────────────────────────────────────────────
+// Layout/container and content widgets: construct, populate, render headlessly.
+// These expose little readable state, so the assertions confirm the render path
+// completes and (for Image) that a real asset decodes and draws.
+//   GridContainer initWithColumns:gap:/setColumns:   StatusBar init/addSection:
+//   TabView init/addTab:panel:    ZStack init/clearChildren    Splitter setFirst:/setSecond:
+//   Image initWithFile:/setScaleMode:
+//
+// Image uses tests/assets/fractal2.png, resolved relative to the project root
+// (run `yeet test` from the tests project directory). Requires Blend2D.
+
+class ContainerWidgetTests : YeetTest {
+
+    - (Window) win {
+        Window w = [Window headlessWidth:320 height:240];
+        [ThemeRegistry loadFromString:"{\"primaryButton\":{\"backgroundColor\":\"#3060c0\"},\"panel\":{\"backgroundColor\":\"#202830\"}}"];
+        return w;
+    }
+
+    - (void) testGridContainerRenders {
+        Window win = [self win];
+        GridContainer grid = [GridContainer initWithColumns:3 gap:8];
+        [win addChild:grid atX:0 y:0 width:300 height:120];
+        [grid setColumns:4];
+        [win renderToPng:"/tmp/_yeet_grid.png"];
+        [self assert:([win pixelAt:5 y:230] != 0) message:"grid container window rendered"];
+    }
+
+    - (void) testStatusBarSections {
+        Window win = [self win];
+        StatusBar sb = [StatusBar init];
+        [sb addSection:"Ready"];
+        [sb addSection:"Ln 1, Col 1"];
+        [win addChild:sb atX:0 y:210 width:320 height:24];
+        [win renderToPng:"/tmp/_yeet_statusbar.png"];
+        [self assert:([win pixelAt:5 y:5] != 0) message:"status bar window rendered"];
+    }
+
+    - (void) testTabViewAddTab {
+        Window win = [self win];
+        TabView tabs = [TabView init];
+        VerticalList p1 = [VerticalList init];
+        VerticalList p2 = [VerticalList init];
+        [tabs addTab:"First" panel:p1];
+        [tabs addTab:"Second" panel:p2];
+        [win addChild:tabs atX:0 y:0 width:320 height:200];
+        [win renderToPng:"/tmp/_yeet_tabview.png"];
+        [self assert:([win pixelAt:160 y:10] != 0) message:"tab view with two tabs rendered"];
+    }
+
+    - (void) testZStackClearChildren {
+        Window win = [self win];
+        ZStack zs = [ZStack init];
+        Button b = [Button initWithRole:"primaryButton"];
+        [zs addChild:b atX:0 y:0 width:80 height:30];
+        [win addChild:zs atX:0 y:0 width:120 height:60];
+        [zs clearChildren];
+        [win renderToPng:"/tmp/_yeet_zstack.png"];
+        [self assert:([win pixelAt:5 y:230] != 0) message:"z-stack rendered after clearChildren"];
+    }
+
+    - (void) testSplitterPanes {
+        Window win = [self win];
+        Splitter sp = [Splitter initHorizontal];
+        Button left = [Button initWithRole:"primaryButton"];
+        Button right = [Button initWithRole:"primaryButton"];
+        [sp setFirst:left];
+        [sp setSecond:right];
+        [sp setSplitRatio:0.5];
+        [win addChild:sp atX:0 y:0 width:300 height:120];
+        [win renderToPng:"/tmp/_yeet_splitter.png"];
+        [self assert:([win pixelAt:5 y:230] != 0) message:"splitter with two panes rendered"];
+    }
+
+    - (void) testImageDecodesAndRenders {
+        Window win = [self win];
+        Image img = [Image initWithFile:"tests/assets/fractal2.png"];
+        [img setScaleMode:"fit"];
+        [win addChild:img atX:10 y:10 width:160 height:90];
+        [win renderToPng:"/tmp/_yeet_image_widget.png"];
+        // background is black (#000000 default) elsewhere; the image region should
+        // carry decoded content distinct from a fully-empty corner.
+        [self assert:([win pixelAt:80 y:50] != 0) message:"Image widget decoded and drew the asset"];
+    }
+}

@@ -1,0 +1,29 @@
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        ConsoleInputStream input = [Console stdin];
+        // This test reads from stdin — run as:
+        //   printf "alpha\nbeta\ngamma\n" | ./stdin_test
+        // or use --check for syntax verification only.
+
+        // ---- readLines — read all lines at once ----
+        const lines = [input readLines];
+
+        if ([lines count] == 3) { [out writeLine:"PASS — readLines count = 3"]; }
+        if ([lines count] != 3) { [out writeLine:["FAIL — count: " cat:[[lines count] toString]]]; }
+
+        const l0 = [lines at:0];
+        if (l0 == "alpha") { [out writeLine:"PASS — line 0 = alpha"]; }
+        if (l0 != "alpha") { [out writeLine:("FAIL — line 0: " ++ l0)]; }
+
+        const l2 = [lines at:2];
+        if (l2 == "gamma") { [out writeLine:"PASS — line 2 = gamma"]; }
+        if (l2 != "gamma") { [out writeLine:("FAIL — line 2: " ++ l2)]; }
+
+        // isEOF true after exhausting stdin
+        if ([input isEOF]) { [out writeLine:"PASS — isEOF after readLines"]; }
+        if (![input isEOF]) { [out writeLine:"FAIL — isEOF should be true"]; }
+
+        [out writeLine:"stdin_test: 4/4"];
+    }
+}

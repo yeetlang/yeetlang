@@ -1,0 +1,54 @@
+import Yeet.Foundation.Timer: BackgroundTimer;
+import Yeet.Foundation.OS: OS, Args;
+import Yeet.Net.Sockets: Socket;
+import SseChat: Hub, Conn, SseClient, Driver;
+
+// SSE CHAT — the server shape of HOMELANE-design §7, as a whole-program demo (spike 3 promoted).
+// A listener fans every POSTed message out to every open Server-Sent-Events stream. The transport is
+// the one §7.2 recommends: an SSE downstream the client cannot write to, ordinary POST upstream, HTTP
+// parsed by hand on Yeet.Net.Sockets. The point it demonstrates: the runtime shards each accepted
+// connection onto a reactor lane (onConnection:), so per-connection parsing runs in parallel, while
+// the shared room (the Hub) is one main-homed object the handlers tell — the §7.1 fan-out, no locks.
+//
+// Self-driving (like relay): it opens its own subscribers, POSTs a stream of messages, checks every
+// subscriber received every one, prints "done: N broadcasts" and exits (non-zero on a missed delivery).
+//
+//     yeet run                                 # 4 subscribers, 20 messages
+//     yeet run -- --clients 16 --ticks 50      # more of both
+//     YEET_LANES=2 yeet run                    # accepted connections shard across 2 reactor lanes
+//
+// A real browser subscribes with `new EventSource("/events")` and posts with
+// `fetch("/say", {method:"POST", body:"hi"})`; curl: `curl -N localhost:47400/events` and
+// `curl -d hi localhost:47400/say`.
+class SseChat {
+    + (void) main {
+        Args args = [OS args];
+        Int clients = [args intOption:"--clients" or:4];
+        Int ticks = [args intOption:"--ticks" or:20];
+        Int every = [args intOption:"--every" or:20];
+        Int port = [args intOption:"--port" or:47400];
+
+        Hub hub = [Hub init];
+        Socket listener = [Socket listenOnPort:port];
+        [listener onConnection:@(Socket)conn with:<hub> do:{
+            Conn c = [Conn initWith:conn hub:hub];        // created here → homed on this reactor lane
+            [conn onReadable:@(Bytes)data with:<c> do:{
+                [c onData:[data toString]];
+            }];
+        }];
+
+        Array#SseClient subs = @[];
+        Int i = 0;
+        until (i >= clients) {
+            SseClient c = [SseClient initWithName:$"sub{i}" port:port];
+            [c connect];
+            [subs append:c];
+            i = i + 1;
+        }
+
+        Driver driver = [Driver initWithHub:hub listener:listener clients:subs port:port ticks:ticks];
+        [BackgroundTimer register:driver withInterval:every];
+        [BackgroundTimer start:driver];
+        // main returns; the loop accepts, parses, fans out and ticks until the Driver cancels itself
+    }
+}

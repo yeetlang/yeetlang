@@ -1,0 +1,107 @@
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Dropdown, RadioGroup, SelectList, Window;
+
+
+// ── SelectionWidgetTests ──────────────────────────────────────────────────────
+// Selection widgets exercised headlessly via their state API (deterministic),
+// with a render pass to confirm the draw path runs:
+//   SelectList  initWithRole:/addItem:/setSelected:/selectedIndex/selectedItem/clearItems
+//   Dropdown    initWithRole:/addItem:/setPlaceholder:/selectedIndex
+//   RadioGroup  initWithRole:/addOption:/setSelected:/selectedIndex
+//
+// Selection mutations are queued, so [win drainQueue] is issued before reading
+// state back. Pixel sampling is avoided here — these widgets lay out sub-items
+// internally, so exact pixels aren't stable; the render pass still exercises
+// their render: code. Requires the UI module (Blend2D) at build time.
+
+class SelectionWidgetTests : YeetTest {
+
+    - (String) themeJson {
+        return "{\"selectList\":{\"backgroundColor\":\"#223344\",\"textColor\":\"#ffffff\"},\"dropdown\":{\"backgroundColor\":\"#334455\",\"textColor\":\"#ffffff\"},\"radioGroup\":{\"backgroundColor\":\"#2a3a4a\",\"textColor\":\"#ffffff\"}}";
+    }
+
+    - (void) testSelectListSelection {
+        Window win = [Window headlessWidth:200 height:120];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        SelectList sl = [SelectList initWithRole:"selectList"];
+        [sl addItem:"English"];
+        [sl addItem:"French"];
+        [sl addItem:"German"];
+        [win addChild:sl atX:0 y:0 width:200 height:120];
+
+        [sl setSelected:1];
+        [win drainQueue];
+        [win renderToPng:"/tmp/_yeet_selectlist.png"];
+
+        [self assert:([sl selectedIndex] == 1) message:"setSelected: updates selectedIndex"];
+        [self assert:([sl selectedItem] == "French") message:"selectedItem returns the chosen row"];
+    }
+
+    - (void) testSelectListClear {
+        Window win = [Window headlessWidth:200 height:120];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        SelectList sl = [SelectList initWithRole:"selectList"];
+        [sl addItem:"One"];
+        [sl addItem:"Two"];
+        [sl setSelected:0];
+        [win addChild:sl atX:0 y:0 width:200 height:120];
+        [win drainQueue];
+        [self assert:([sl selectedIndex] == 0) message:"row selected before clear"];
+
+        [sl clearItems];
+        [win drainQueue];
+        [self assert:([sl selectedIndex] == -1) message:"clearItems resets selection to -1"];
+    }
+
+    - (void) testDropdownItemsAndInitialIndex {
+        Window win = [Window headlessWidth:200 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        Dropdown dd = [Dropdown initWithRole:"dropdown"];
+        [dd addItem:"One"];
+        [dd addItem:"Two"];
+        [dd setPlaceholder:"Pick one"];
+        [win addChild:dd atX:0 y:0 width:200 height:40];
+        [win drainQueue];
+        [win renderToPng:"/tmp/_yeet_dropdown.png"];
+
+        [self assert:([dd selectedIndex] == -1) message:"a fresh dropdown has no selection (index -1)"];
+    }
+
+    - (void) testRadioGroupSelection {
+        Window win = [Window headlessWidth:200 height:120];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        RadioGroup rg = [RadioGroup initWithRole:"radioGroup"];
+        [rg addOption:"Wi-Fi"];
+        [rg addOption:"Ethernet"];
+        [rg addOption:"Cellular"];
+        [win addChild:rg atX:0 y:0 width:200 height:120];
+
+        [rg setSelected:2];
+        [win drainQueue];
+        [win renderToPng:"/tmp/_yeet_radiogroup.png"];
+        [self assert:([rg selectedIndex] == 2) message:"setSelected: updates RadioGroup selectedIndex"];
+    }
+
+    - (void) testRadioGroupReselect {
+        Window win = [Window headlessWidth:200 height:120];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        RadioGroup rg = [RadioGroup initWithRole:"radioGroup"];
+        [rg addOption:"A"];
+        [rg addOption:"B"];
+        [rg addOption:"C"];
+        [win addChild:rg atX:0 y:0 width:200 height:120];
+
+        [rg setSelected:0];
+        [win drainQueue];
+        [self assert:([rg selectedIndex] == 0) message:"first selection holds"];
+
+        [rg setSelected:1];
+        [win drainQueue];
+        [self assert:([rg selectedIndex] == 1) message:"re-selecting updates the index"];
+    }
+}

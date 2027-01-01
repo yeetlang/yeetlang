@@ -1,0 +1,13 @@
+// yeet:allow-multiclass
+class Node { Int v = 1; Node next; - (Int) get { return self.v; } - (void) link:(Node)n { self.next = n; } }
+class Holder { Node child; - (Int) peek { return [self.child get]; } - (void) adopt:(Node)n { self.child = n; } }
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Holder h = [Holder init];
+        Node r = [Node init];
+        try { [o writeLine:$"r.next.v {r.next.v}"]; } catch:(Exception)e { [o writeLine:"caught: " ++ e.message]; }
+        try { [o writeLine:$"peek {[h peek]}"]; } catch:(Exception)e { [o writeLine:"caught: " ++ e.message]; }
+        [o writeLine:"survived"];
+    }
+}

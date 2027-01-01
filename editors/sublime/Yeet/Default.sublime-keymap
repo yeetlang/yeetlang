@@ -1,0 +1,42 @@
+[
+    // F5 → Run current file
+    {
+        "keys": ["f5"],
+        "command": "build",
+        "args": { "variant": "Run" },
+        "context": [{ "key": "selector", "operator": "equal", "operand": "source.yeet" }]
+    },
+    // Ctrl+Shift+C → Check (parse only, fast)
+    {
+        "keys": ["ctrl+shift+c"],
+        "command": "build",
+        "context": [{ "key": "selector", "operator": "equal", "operand": "source.yeet" }]
+    },
+    // Ctrl+Shift+E → Jump between errors in quick panel
+    {
+        "keys": ["ctrl+shift+e"],
+        "command": "yeet_show_errors",
+        "context": [{ "key": "selector", "operator": "equal", "operand": "source.yeet" }]
+    },
+    // Ctrl+Shift+N → Next error
+    {
+        "keys": ["ctrl+shift+n"],
+        "command": "yeet_next_error",
+        "context": [{ "key": "selector", "operator": "equal", "operand": "source.yeet" }]
+    },
+    // Ctrl+Alt+F → Format the current buffer with `yeet fmt`
+    {
+        "keys": ["ctrl+alt+f"],
+        "command": "yeet_format",
+        "context": [{ "key": "selector", "operator": "equal", "operand": "source.yeet" }]
+    }
+
+    // Note: F12 is intentionally left bound to Sublime's native Goto Definition.
+    // "Go to SDK Definition" is a separate action on the right-click menu and in
+    // the Command Palette. If you ever want it on a key, add something like:
+    // {
+    //     "keys": ["ctrl+f12"],
+    //     "command": "yeet_goto_sdk_definition",
+    //     "context": [{ "key": "selector", "operator": "equal", "operand": "source.yeet" }]
+    // }
+]

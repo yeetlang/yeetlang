@@ -1,0 +1,62 @@
+// Regression guard: the test harness must embed Payload assets so [Payload file:]
+// resolves at runtime in tests exactly as in the app build. Before the harness
+// embedded assets/, this returned empty (and could crash downstream parsing).
+//
+// Note on missing/traversal keys below: [Payload file:"literal"] is validated at
+// COMPILE time — a literal key not present in assets/ is a build error (it would
+// otherwise embed nothing and silently return ""). The tests that assert the
+// RUNTIME contract for absent keys therefore hold the key in a String variable, so
+// it is opaque to the compile-time check by construction. Real, embedded keys are
+// kept as literals precisely so they resolve at compile time and embed.
+
+class PayloadTests : YeetTest {
+
+    - (void) testEmbeddedAssetIsReadable {
+        String content = [Payload file:"payload_test_asset.txt"];
+        [self assert:([content isEmpty] == false) message:"embedded asset is non-empty in the test build"];
+        [self assert:([content trimmed] == "payload-embed-ok") message:"embedded asset content matches the file"];
+    }
+
+    - (void) testMissingAssetReturnsEmpty {
+        String key = "no_such_asset_xyz.txt";
+        String content = [Payload file:key];
+        [self assert:([content isEmpty]) message:"a missing asset returns empty (not a crash)"];
+    }
+    // Content with quotes, a newline and unicode must survive the embed -> C++
+    // string-literal -> compile -> runtime round-trip exactly (guards the escaper
+    // end-to-end, through the real compiler).
+    - (void) testSpecialContentRoundTrips {
+        String c = [Payload file:"payload_special.txt"];
+        [self assert:(c == "He said \"hello\" at the café\nsecond line") message:"quotes/newline/unicode content round-trips through embed+compile"];
+    }
+
+    // Assets in subdirectories are keyed by their path relative to assets/.
+    - (void) testNestedAssetKey {
+        String c = [Payload file:"sub/payload_nested.txt"];
+        [self assert:(c == "nested-ok") message:"nested asset embedded under its relative path"];
+    }
+
+    // Parent-directory traversal is impossible at runtime: [Payload file:] is a
+    // pure in-memory map lookup with NO filesystem access, so any '..' / absolute
+    // key is simply absent from the map and returns empty — it can never reach a
+    // parent directory or touch the disk.
+    - (void) testParentTraversalKeysReturnEmpty {
+        String up = "../payload_test_asset.txt";
+        String deep = "../../../../../../etc/passwd";
+        String abs = "/etc/passwd";
+        [self assert:([[Payload file:up] isEmpty]) message:"../ key returns empty"];
+        [self assert:([[Payload file:deep] isEmpty]) message:"deep ../ key returns empty"];
+        [self assert:([[Payload file:abs] isEmpty]) message:"absolute key returns empty"];
+    }
+
+    // Keys are NOT path-normalized, so a '..' segment that WOULD resolve to a real
+    // asset is still absent (no traversal-by-normalization). "sub/../payload_test_
+    // asset.txt" must not resolve to the real "payload_test_asset.txt".
+    - (void) testKeysAreNotNormalized {
+        String unnorm = "sub/../payload_test_asset.txt";
+        [self assert:([[Payload file:unnorm] isEmpty]) message:"unnormalized '..' key is not resolved to a real asset"];
+        // sanity: the real key it would normalize to is present and non-empty (kept
+        // as a literal so it resolves at compile time and embeds)
+        [self assert:([[Payload file:"payload_test_asset.txt"] isEmpty] == false) message:"the real (un-traversed) key still resolves"];
+    }
+}

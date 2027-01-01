@@ -1,0 +1,68 @@
+import Yeet.System.Sandbox: Sandbox;
+
+
+// ── SandboxTests ──────────────────────────────────────────────────────────────
+// RT-5: process self-hardening. These run inside the shared test process, so they
+// exercise ONLY the bindings that are safe to apply there — noNewPrivs (it merely
+// forbids privilege elevation, which the suite never does) and denying a syscall
+// the suite never makes (reboot), which still installs a real seccomp filter and
+// proves the binding routes. The full enforcement matrix — rlimits actually
+// firing, SIGSYS kills, capability dropping — is covered hermetically in
+// test_sandbox.cpp, where each case runs in its own forked child.
+
+class SandboxTests : YeetTest {
+
+    // P2-16: the bindings are fail-closed — on success they return nothing, and a
+    // failure to apply raises. "Succeeds" therefore means "does not raise".
+
+    - (void) testNoNewPrivs {
+        Bool threw = false;
+        try { [Sandbox noNewPrivs]; } catch:(Exception)e { threw = true; }
+        [self assert:(threw == false) message:"noNewPrivs succeeds (does not raise)"];
+    }
+
+    - (void) testNoNewPrivsIsIdempotent {
+        Bool threw = false;
+        try { [Sandbox noNewPrivs]; [Sandbox noNewPrivs]; } catch:(Exception)e { threw = true; }
+        [self assert:(threw == false) message:"noNewPrivs can be reapplied without raising"];
+    }
+
+    - (void) testDenySyscallInstallsFilter {
+        // reboot is never called by the test runner, so blocking it is harmless
+        // while still installing a real seccomp-BPF filter through the binding.
+        Bool threw = false;
+        try { [Sandbox denySyscalls:"reboot"]; } catch:(Exception)e { threw = true; }
+        [self assert:(threw == false) message:"denySyscalls installs a filter without raising"];
+    }
+
+    - (void) testDenySyscallAcceptsList {
+        // comma/space separated names parse and route as one filter.
+        Bool threw = false;
+        try { [Sandbox denySyscalls:"reboot, kexec_load swapon"]; } catch:(Exception)e { threw = true; }
+        [self assert:(threw == false) message:"denySyscalls accepts a name list without raising"];
+    }
+
+    - (void) testUnknownSyscallNameRaises {
+        // a name that is not in the recognised set is a caller error, and raises.
+        Bool threw = false;
+        try { [Sandbox denySyscalls:"not_a_real_syscall"]; } catch:(Exception)e { threw = true; }
+        [self assert:(threw == true) message:"an unknown syscall name raises"];
+    }
+
+    // restrictFilesystem (Landlock) is only exercised here through its raising path:
+    // a SUCCESSFUL call would irreversibly confine the shared test process, so real
+    // enforcement is covered hermetically in test_sandbox.cpp (forked children). A
+    // malformed spec raises during parsing, before any kernel call, so this routes
+    // the binding on every kernel without confining anything.
+    - (void) testRestrictFilesystemBadSpecRaises {
+        Bool threw = false;
+        try { [Sandbox restrictFilesystem:"/tmp"]; } catch:(Exception)e { threw = true; }
+        [self assert:(threw == true) message:"a filesystem spec with no :modes raises"];
+    }
+
+    - (void) testRestrictFilesystemBadModeRaises {
+        Bool threw = false;
+        try { [Sandbox restrictFilesystem:"/tmp:q"]; } catch:(Exception)e { threw = true; }
+        [self assert:(threw == true) message:"an unknown mode letter raises"];
+    }
+}

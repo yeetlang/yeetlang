@@ -1,0 +1,96 @@
+LEAK     undefined name  (line 32: String label = "c";  ->  String labelQ = "c";)
+         ✖  'Main::Counter' has no member named 'label'; did you mean 'labelQ'?
+LEAK     another variable  (line 87: [f close];  ->  [big close];)
+         ✖  request for member 'close' in 'big', which is of non-class type 'bool'
+LEAK     statement duplicated  (line 18: Float side = 1.0;)
+         ✖  redeclaration of 'Float Main::Square::side'
+LEAK     selector typo  (line 67: String joined = [words join:"-"];  ->  String joined = [words joinX:"-"];)
+         ✖  'Array<String >' has no member named 'joinX'
+LEAK     selector typo  (line 75: [shapes append:[Circle init]];  ->  [shapes appendX:[Circle init]];)
+         ✖  'Array<Main::Shape >' has no member named 'appendX'
+LEAK     selector typo  (line 58: Tally t = [Tally init];  ->  Tally t = [Tally initX];)
+         ✖  'initX' is not a member of 'Main::Tally'
+LEAK     extra argument  (line 66: Array#String words = ["a b c" split:" "];  ->  Array#String words = ["a b c" split:" " extra:true];)
+         ✖  'String' has no member named 'split_extra'
+LEAK     operator changed  (line 52: + (void) main {  ->  - (void) main {)
+          14.3s 
+⠸ Compiling main.yeet...  14.4s 
+⠼ Compiling main.yeet...  14.5s 
+                                    
+/usr/bin/ld: /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/Scrt1.o: in function `_start':
+(.text+0x1b): undefined reference to `main'
+co
+LEAK     drop an argument  (line 69: [ages set:"ann" to:30];  ->  [ages set:"ann"];)
+         ✖  'Map' has no member named 'set'; did you mean 'get'?
+LEAK     another variable  (line 73: [sq grow:2.0];  ->  [now grow:2.0];)
+         ✖  'now' was not declared in this scope; did you mean 'pow'?
+LEAK     drop an argument  (line 68: Map#Int ages = [Map initWithKeys:String withValues:Int];  ->  Map#Int ages = [Map initWithKeys:String];)
+         ✖  'Map' has not been declared
+LEAK     selector typo  (line 71: Array shapes = [Array initWithType:Shape];  ->  Array shapes = [Array initWithTypeX:Shape];)
+         ✖  'Array' has not been declared
+LEAK     method declared twice  (line 34: - (void) bumpBy:(Int)k { self.n = self.n + k; })
+         ✖  'void Main::Counter::bumpBy(Value)' cannot be overloaded with 'void Main::Counter::bumpBy(Value)'
+LEAK     method declared twice  (line 27: - (String) name { return "circle"; })
+         ✖  'Value Main::Circle::name()' cannot be overloaded with 'Value Main::Circle::name()'
+LEAK     another variable  (line 79: Int w = [m weight];  ->  Int w = [f weight];)
+         ✖  'f' was not declared in this scope
+LEAK     property typo  (line 36: - (String) describeWith:(String)prefix and:(Int)pad { return $"{prefix  ->  - (String) describeWith:(String)prefix and:(Int)pad { return $"{prefix)
+         ✖  'Main::Counter' has no member named 'nX'; did you mean 'n'?
+LEAK     return type changed  (line 6: - (Float) area  ->  - (Map) area)
+         ✖  virtual function cannot have deduced return type
+LEAK     extra argument  (line 69: [ages set:"ann" to:30];  ->  [ages set:"ann" to:30 extra:2.5];)
+         ✖  'Map' has no member named 'set_to_extra'
+LEAK     statement duplicated  (line 31: Int n = 0;)
+         ✖  redeclaration of 'Int Main::Counter::n'
+LEAK     property typo  (line 34: - (void) bumpBy:(Int)k { self.n = self.n + k; }  ->  - (void) bumpBy:(Int)k { self.n = self.nX + k; })
+         ✖  'Main::Counter' has no member named 'nX'; did you mean 'n'?
+LEAK     method declared twice  (line 43: - (Int) total { return self.log.count + self.n; })
+         ✖  'Int Main::Tally::total()' cannot be overloaded with 'Int Main::Tally::total()'
+LEAK     selector typo  (line 68: Map#Int ages = [Map initWithKeys:String withValues:Int];  ->  Map#Int ages = [Map initWithKeysX:String withValues:Int];)
+         ✖  'Map' has not been declared
+LEAK     another variable  (line 87: [f close];  ->  [len close];)
+         ✖  request for member 'close' in 'len', which is of non-class type 'Int'
+LEAK     extra argument  (line 42: - (void) note:(String)s { [self.log append:s]; [self bump]; }  ->  - (void) note:(String)s { [self.log append:s extra:null]; [self bump];)
+         ✖  'Array<String >' has no member named 'append_extra'
+LEAK     method declared twice  (line 36: - (String) describeWith:(String)prefix and:(Int)pad { return $"{prefix)
+         ✖  'Value Main::Counter::describeWith_and(Value, Value)' cannot be overloaded with 'Value Main::Counter::describeWith_and(Value, Value)'
+LEAK     another variable  (line 81: String up = [joined uppercased];  ->  String up = [w uppercased];)
+         ✖  request for member 'uppercased' in 'w', which is of non-class type 'Int'
+LEAK     return of another type  (line 37: - (Counter?) maybe:(Bool)yes { if (yes) { return self; } return null;   ->  - (Counter?) maybe:(Bool)yes { if (yes) { return @[1]; } return null; )
+         ✖  could not convert 'Array<long int>(std::initializer_list<long int>{((long int*)(& long int [1]{1})), 1}, std::allocator<long int>())' from 'Array<long int>' to 'Main::Counter'
+LEAK     another variable  (line 31: Int n = 0;  ->  Int label = 0;)
+         ✖  redeclaration of 'Int Main::Counter::label'
+LEAK     method declared twice  (line 14: - (Int) weight { match self { .Fast : { return 1; }, .Slow : { return )
+         ✖  'Value Main::Mode::weight() const' cannot be overloaded with 'Value Main::Mode::weight() const'
+LEAK     closure parameter type changed  (line 77: [shapes forEach:@(Shape)sh with:<area> do:{ area = area + [sh area]; }  ->  [shapes forEach:@(Int)sh with:<area> do:{ area = area + [sh area]; }];)
+         ✖  request for member 'area' in 'sh', which is of non-class type 'Int'
+LEAK     another variable  (line 31: Int n = 0;  ->  Int area = 0;)
+         ✖  'Main::Counter' has no member named 'n'
+LEAK     another variable  (line 60: [t note:d];  ->  [up note:d];)
+         ✖  'up' was not declared in this scope; did you mean 'dup'?
+LEAK     method declared twice  (line 21: - (void) grow:(Float)by { self.side = self.side + by; })
+         ✖  'void Main::Square::grow(Value)' cannot be overloaded with 'void Main::Square::grow(Value)'
+LEAK     declared type changed  (line 83: Date now = [Date now];  ->  Square now = [Date now];)
+         ✖  conversion from 'Date' to non-scalar type 'Main::Square' requested
+LEAK     property typo  (line 43: - (Int) total { return self.log.count + self.n; }  ->  - (Int) total { return self.log.count + self.nX; })
+         ✖  'Main::Tally' has no member named 'nX'; did you mean 'n'?
+LEAK     selector typo  (line 72: Square sq = [Square init];  ->  Square sq = [Square initX];)
+         ✖  'initX' is not a member of 'Main::Square'
+LEAK     property typo  (line 35: - (Int) twice { return self.n * 2; }  ->  - (Int) twice { return self.nX * 2; })
+         ✖  'Main::Counter' has no member named 'nX'; did you mean 'n'?
+LEAK     literal of another type  (line 69: [ages set:"ann" to:30];  ->  [ages set:"ann" to:[Counter init]];)
+         ✖  no matching function for call to 'Map::set_to(char [4], Main::Counter)'
+LEAK     another variable  (line 18: Float side = 1.0;  ->  Float tw = 1.0;)
+         ✖  'Main::Square' has no member named 'side'
+LEAK     statement duplicated  (line 32: String label = "c";)
+         ✖  redeclaration of 'Value Main::Counter::label'
+LEAK     another variable  (line 63: if (mc != null) { [mc bump]; }  ->  if (mc != null) { [up bump]; })
+         ✖  'up' was not declared in this scope; did you mean 'dup'?
+LEAK     literal of another type  (line 69: [ages set:"ann" to:30];  ->  [ages set:[Counter init] to:30];)
+         ✖  no matching function for call to 'Map::set_to(Main::Counter, Int)'
+LEAK     property typo  (line 26: - (Float) area { return 3.14159 * self.r * self.r; }  ->  - (Float) area { return 3.14159 * self.r * self.rX; })
+         ✖  'Main::Circle' has no member named 'rX'; did you mean 'r'?
+LEAK     operator changed  (line 47: + (Int) sum:(Array#Int)xs {  ->  - (Int) sum:(Array#Int)xs {)
+         ✖  cannot call member function 'Int Main::Main::sum(Array<long int>&)' without object
+
+240 mutants: LEAK 44, caught 144, valid 52

@@ -1,0 +1,17 @@
+class Types {
+    Int? maybeInt;
+    Array#Animal pets;
+    Set#String? names;
+
+    - (void) run {
+        return;
+    }
+
+    - (void) each:(Int)count action:(Int Do)handler {
+        [handler invoke:count];
+    }
+
+    - (void) sortAll:(Do)block {
+        [block invoke];
+    }
+}

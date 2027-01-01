@@ -1,0 +1,98 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Ops' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          body:
+            VarDecl name='a' is_const=False @L3:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L3:9
+              value: BinaryOp op='-' @L3:23
+                left: BinaryOp op='+' @L3:19
+                  left: IntLiteral value=1 @L3:17
+                  right: IntLiteral value=2 @L3:21
+                right: IntLiteral value=3 @L3:25
+            VarDecl name='b' is_const=False @L4:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L4:9
+              value: BinaryOp op='%' @L4:27
+                left: BinaryOp op='/' @L4:23
+                  left: BinaryOp op='*' @L4:19
+                    left: IntLiteral value=4 @L4:17
+                    right: IntLiteral value=5 @L4:21
+                  right: IntLiteral value=6 @L4:25
+                right: IntLiteral value=7 @L4:29
+            VarDecl name='c' is_const=False @L5:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L5:9
+              value: BinaryOp op='>>' @L5:24
+                left: BinaryOp op='<<' @L5:19
+                  left: IntLiteral value=8 @L5:17
+                  right: IntLiteral value=2 @L5:22
+                right: IntLiteral value=1 @L5:27
+            VarDecl name='d' is_const=False @L6:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L6:9
+              value: BinaryOp op='|' @L6:24
+                left: BinaryOp op='&' @L6:19
+                  left: IntLiteral value=9 @L6:17
+                  right: IntLiteral value=10 @L6:21
+                right: BinaryOp op='^' @L6:29
+                  left: IntLiteral value=11 @L6:26
+                  right: IntLiteral value=12 @L6:31
+            VarDecl name='e' is_const=False @L7:9
+              type_annotation: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L7:9
+              value: BinaryOp op='==' @L7:20
+                left: IntLiteral value=1 @L7:18
+                right: IntLiteral value=2 @L7:23
+            VarDecl name='f2' is_const=False @L8:9
+              type_annotation: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L8:9
+              value: BinaryOp op='!=' @L8:21
+                left: IntLiteral value=1 @L8:19
+                right: IntLiteral value=2 @L8:24
+            VarDecl name='g' is_const=False @L9:9
+              type_annotation: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L9:9
+              value: BinaryOp op='<' @L9:20
+                left: IntLiteral value=1 @L9:18
+                right: IntLiteral value=2 @L9:22
+            VarDecl name='h' is_const=False @L10:9
+              type_annotation: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L10:9
+              value: BinaryOp op='>' @L10:20
+                left: IntLiteral value=1 @L10:18
+                right: IntLiteral value=2 @L10:22
+            VarDecl name='i' is_const=False @L11:9
+              type_annotation: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L11:9
+              value: BinaryOp op='<=' @L11:20
+                left: IntLiteral value=1 @L11:18
+                right: IntLiteral value=2 @L11:23
+            VarDecl name='j' is_const=False @L12:9
+              type_annotation: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L12:9
+              value: BinaryOp op='>=' @L12:20
+                left: IntLiteral value=1 @L12:18
+                right: IntLiteral value=2 @L12:23
+            VarDecl name='k' is_const=False @L13:9
+              type_annotation: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L13:9
+              value: BinaryOp op='&&' @L13:23
+                left: BoolLiteral value=True @L13:18
+                right: BoolLiteral value=False @L13:26
+            VarDecl name='l' is_const=False @L14:9
+              type_annotation: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L14:9
+              value: BinaryOp op='||' @L14:23
+                left: BoolLiteral value=True @L14:18
+                right: BoolLiteral value=False @L14:26
+            VarDecl name='m' is_const=False @L15:9
+              type_annotation: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L15:9
+              value: BinaryOp op='++' @L15:24
+                left: StringLiteral value='x' @L15:20
+                right: StringLiteral value='y' @L15:27
+            VarDecl name='n' is_const=False @L16:9
+              type_annotation: TypeAnnotation name='Bool' nullable=False is_do=False element_type='' @L16:9
+              value: UnaryOp op='!' @L16:18
+                operand: BoolLiteral value=True @L16:19
+            VarDecl name='o' is_const=False @L17:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L17:9
+              value: UnaryOp op='~' @L17:17
+                operand: IntLiteral value=5 @L17:18
+            VarDecl name='p' is_const=False @L18:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L18:9
+              value: UnaryOp op='-' @L18:17
+                operand: IntLiteral value=7 @L18:18
+            ReturnStatement @L19:9
+              value: NameExpr name='a' @L19:16

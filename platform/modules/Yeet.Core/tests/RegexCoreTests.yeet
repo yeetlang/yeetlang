@@ -1,0 +1,57 @@
+class RegexCoreTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        // --- Basic digit matching ---
+        const digits = "abc 123 def 456";
+        const r1 = [digits matches:"/[0-9]+/"];
+        [__sb appendLine:([r1.count toString])];        // 2
+        [__sb appendLine:([r1.isMatch toString])];      // true
+
+        [r1.matches forEach:@(Match)m with:<__sb> do:{
+            [__sb appendLine:(m.value)];                // 123, then 456
+        }];
+
+        // --- Case-insensitive flag ---
+        const text = "Hello WORLD hello world";
+        const r2 = [text matches:"/hello/i"];
+        [__sb appendLine:([r2.count toString])];        // 4
+
+        // --- No matches ---
+        const r3 = ["no digits here" matches:"/[0-9]+/"];
+        [__sb appendLine:([r3.count toString])];        // 0
+        [__sb appendLine:([r3.isMatch toString])];      // false
+
+        // --- Capture groups ---
+        const date = "Today is 2026-03-28 && tomorrow is 2026-03-29";
+        const r4 = [date matches:"/([0-9]{4})-([0-9]{2})-([0-9]{2})/"];
+        [__sb appendLine:([r4.count toString])];        // 2
+
+        [r4.matches forEach:@(Match)m with:<__sb> do:{
+            [__sb appendLine:(m.value)];
+            const grp = m.groups;
+            [__sb appendLine:([grp get:0])];            // year
+            [__sb appendLine:([grp get:1])];            // month
+            [__sb appendLine:([grp get:2])];            // day
+        }];
+
+        // --- start/end positions ---
+        const r5 = ["hello world" matches:"/world/"];
+        const m5 = [r5.matches get:0];
+        [__sb appendLine:([m5.start toString])];        // 6
+        [__sb appendLine:([m5.end toString])];          // 11
+
+        // --- Anchored match ---
+        const email = "user@example.com";
+        const r6 = [email matches:"/^[a-zA-Z0-9_.]+@[a-zA-Z0-9_.]+\\.[a-z]{2,}$/"];
+        [__sb appendLine:([r6.isMatch toString])];      // true
+
+        const notEmail = "not-an-email";
+        const r7 = [notEmail matches:"/^[a-zA-Z0-9_.]+@[a-zA-Z0-9_.]+\\.[a-z]{2,}$/"];
+        [__sb appendLine:([r7.isMatch toString])];      // false
+
+        [self assert:(([__sb toString]) == "2\ntrue\n123\n456\n2\n0\nfalse\n2\n2026-03-28\n2026\n03\n28\n2026-03-29\n2026\n03\n29\n6\n11\ntrue\nfalse\n") message:"output matches captured baseline"];
+    }
+}
+

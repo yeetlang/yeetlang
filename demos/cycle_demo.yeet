@@ -1,0 +1,64 @@
+// ============================================================================
+//  cycle_demo.yeet — two retain cycles the analyzer cannot resolve on its own
+// ============================================================================
+//
+//  Neither cycle has an "ownership signal" (no collection, no `const`), so the
+//  analyzer genuinely can't tell which reference is the owner and which is the
+//  back-reference. Rather than guess wrong, it reports them and asks you to
+//  break one edge in each with `weak { }`.
+
+// --- Cycle 1: a 2-node mutual reference --------------------------------------
+//  Employee <-> Project : each points straight at the other.
+class Employee {
+    String name;
+    Project? currentProject;        // Employee -> Project
+    - initWithName:(String)n {
+        self.name = n;
+        self.currentProject = null;
+    }
+}
+
+class Project {
+    String title;
+    Employee? lead;                 // Project -> Employee  (closes the loop)
+    - initWithTitle:(String)t {
+        self.title = t;
+        self.lead = null;
+    }
+}
+
+// --- Cycle 2: a 3-node triangle ----------------------------------------------
+//  Author -> Book -> Publisher -> Author
+class Author {
+    String name;
+    Book? latest;                   // Author -> Book
+    - initWithName:(String)n {
+        self.name = n;
+        self.latest = null;
+    }
+}
+
+class Book {
+    String title;
+    Publisher? publisher;           // Book -> Publisher
+    - initWithTitle:(String)t {
+        self.title = t;
+        self.publisher = null;
+    }
+}
+
+class Publisher {
+    String name;
+    Author? founder;                // Publisher -> Author  (closes the loop)
+    - initWithName:(String)n {
+        self.name = n;
+        self.founder = null;
+    }
+}
+
+class Main {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        [out writeText:"cycle demo"];
+    }
+}

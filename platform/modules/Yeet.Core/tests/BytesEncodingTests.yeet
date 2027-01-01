@@ -1,0 +1,53 @@
+// ── BytesEncodingTests ────────────────────────────────────────────────────────
+// base64 / base32 / hex are byte<->string encodings on Bytes (not crypto): encode
+// reads bytes to a String, the static from* decode a String back to Bytes. Vectors
+// are the RFC 4648 test vectors; round-trips cover text and full-range binary.
+
+class BytesEncodingTests : YeetTest {
+
+    - (void) testBase64Vectors {
+        [self assert:(([[Bytes fromString:"foobar"] base64]) == ("Zm9vYmFy")) message:"base64(foobar)"];
+        [self assert:(([[Bytes fromString:"abc"] base64]) == ("YWJj")) message:"base64(abc)"];
+        [self assert:(([[Bytes fromString:"f"] base64]) == ("Zg==")) message:"base64(f) padding"];
+        [self assert:(([[Bytes empty] base64]) == ("")) message:"base64(empty)"];
+    }
+
+    - (void) testBase32Vectors {
+        [self assert:(([[Bytes fromString:"f"] base32]) == ("MY======")) message:"base32(f)"];
+        [self assert:(([[Bytes fromString:"fo"] base32]) == ("MZXQ====")) message:"base32(fo)"];
+        [self assert:(([[Bytes fromString:"foo"] base32]) == ("MZXW6===")) message:"base32(foo)"];
+        [self assert:(([[Bytes fromString:"foobar"] base32]) == ("MZXW6YTBOI======")) message:"base32(foobar)"];
+    }
+
+    - (void) testHexVectors {
+        [self assert:(([[Bytes fromString:"abc"] hex]) == ("616263")) message:"hex(abc)"];
+        [self assert:(([[Bytes fromString:""] hex]) == ("")) message:"hex(empty)"];
+    }
+
+    - (void) testRoundTripsText {
+        String s = "hello, world!";
+        [self assert:(([[Bytes fromBase64:[[Bytes fromString:s] base64]] toString]) == (s)) message:"base64 round-trip"];
+        [self assert:(([[Bytes fromBase32:[[Bytes fromString:s] base32]] toString]) == (s)) message:"base32 round-trip"];
+        [self assert:(([[Bytes fromHex:[[Bytes fromString:s] hex]] toString]) == (s)) message:"hex round-trip"];
+    }
+
+    - (void) testRoundTripBinaryAllByteValues {
+        Bytes raw = [Bytes empty];
+        repeat 256 as i { [raw appendByte:i]; }
+        // encode then decode and compare via hex (stable text comparison of raw bytes)
+        [self assert:(([[Bytes fromBase64:[raw base64]] hex]) == ([raw hex])) message:"base64 binary round-trip"];
+        [self assert:(([[Bytes fromBase32:[raw base32]] hex]) == ([raw hex])) message:"base32 binary round-trip"];
+        [self assert:(([[Bytes fromHex:[raw hex]] hex]) == ([raw hex])) message:"hex binary round-trip"];
+    }
+
+    - (void) testDecodeRejectsBadHex {
+        Bool threw = false;
+        try {
+            Bytes b = [Bytes fromHex:"xyz"];
+            [self assert:(([b count]) >= 0) message:"unreachable"];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:(threw) message:"fromHex: throws on a non-hex / odd-length string"];
+    }
+}

@@ -1,0 +1,2032 @@
+import Yeet.Foundation.OS: File, OS;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// uigen — generative UI component style sheet
+//
+// Each run samples a StyleDNA from the full space of design axes && produces
+// a self-consistent component sheet. Run it repeatedly for dramatically
+// different outputs. Same hue, totally different feel.
+//
+// Usage:
+//   uigen                    → ui.svg  (fully random)
+//   uigen --hue 220          → lock base hue, randomize everything else
+//   uigen --out sheet.svg
+//   uigen --seed 42          → (hue override for repeatability)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Color
+// ─────────────────────────────────────────────────────────────────────────────
+
+class Color {
+    Int r;
+    Int g;
+    Int b;
+
+    - initWithR:(Int)r g:(Int)g b:(Int)b {
+        self.r = r;
+        self.g = g;
+        self.b = b;
+    }
+
+    - (String) hex {
+        StringBuilder sb = [StringBuilder init];
+        [sb append:"#"];
+        [sb append:[self hb:self.r]];
+        [sb append:[self hb:self.g]];
+        [sb append:[self hb:self.b]];
+        return [sb toString];
+    }
+
+    private {
+        - (String) hb:(Int)v {
+            const hi = v / 16;
+            const lo = v - hi * 16;
+            StringBuilder s = [StringBuilder init];
+            [s append:[self hd:hi]];
+            [s append:[self hd:lo]];
+            return [s toString];
+        }
+
+        - (String) hd:(Int)n {
+            if (n == 0)  {
+                return "0";
+            }
+            if (n == 1)  {
+                return "1";
+            }
+            if (n == 2)  {
+                return "2";
+            }
+            if (n == 3)  {
+                return "3";
+            }
+            if (n == 4)  {
+                return "4";
+            }
+            if (n == 5)  {
+                return "5";
+            }
+            if (n == 6)  {
+                return "6";
+            }
+            if (n == 7)  {
+                return "7";
+            }
+            if (n == 8)  {
+                return "8";
+            }
+            if (n == 9)  {
+                return "9";
+            }
+            if (n == 10) {
+                return "a";
+            }
+            if (n == 11) {
+                return "b";
+            }
+            if (n == 12) {
+                return "c";
+            }
+            if (n == 13) {
+                return "d";
+            }
+            if (n == 14) {
+                return "e";
+            }
+            return "f";
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Palette — all tokens as pre-resolved hex strings
+// ─────────────────────────────────────────────────────────────────────────────
+
+class Palette {
+    String bg;
+    String bgAlt;
+    String surface;
+    String surfaceHi;
+    String surfaceLo;
+    String border;
+    String borderStrong;
+    String accent;
+    String accentHi;
+    String accentLo;
+    String accentRgb;
+    String textPri;
+    String textSec;
+    String textDis;
+    String textOnAccent;
+    String success;
+    String warning;
+    String danger;
+    String info;
+
+    - initWithHue:(Int)hue sat:(Float)sat depth:(Float)depth {
+        // depth: 0=very flat (surfaces barely differ), 1=strongly layered
+        const dl = depth * 0.08;
+
+        self.bg         = [[self hsl:hue s:sat*0.15 l:0.06]       hex];
+        self.bgAlt      = [[self hsl:hue s:sat*0.12 l:0.09 + dl]  hex];
+        self.surface    = [[self hsl:hue s:sat*0.12 l:0.10 + dl]  hex];
+        self.surfaceHi  = [[self hsl:hue s:sat*0.10 l:0.16 + dl]  hex];
+        self.surfaceLo  = [[self hsl:hue s:sat*0.14 l:0.08]       hex];
+        self.border     = [[self hsl:hue s:sat*0.12 l:0.20 + dl]  hex];
+        self.borderStrong = [[self hsl:hue s:sat*0.15 l:0.30]     hex];
+        self.accent     = [[self hsl:hue s:sat        l:0.58]     hex];
+        self.accentHi   = [[self hsl:hue s:sat*0.9    l:0.68]     hex];
+        self.accentLo   = [[self hsl:hue s:sat*0.7    l:0.38]     hex];
+        self.textPri    = [[self hsl:hue s:0.08        l:0.92]    hex];
+        self.textSec    = [[self hsl:hue s:0.06        l:0.55]    hex];
+        self.textDis    = [[self hsl:hue s:0.04        l:0.32]    hex];
+        self.textOnAccent = [[self hsl:hue s:0.10      l:0.06]    hex];
+        self.success    = [[self hsl:140 s:0.55         l:0.48]   hex];
+        self.warning    = [[self hsl:38  s:0.88         l:0.55]   hex];
+        self.danger     = [[self hsl:4   s:0.72         l:0.55]   hex];
+        self.info       = [[self hsl:210 s:0.68         l:0.58]   hex];
+        self.accentRgb  = [self hslRgb:hue s:sat l:0.58];
+    }
+
+    private {
+        - (Color) hsl:(Int)hDeg s:(Float)s l:(Float)l {
+            const h = [hDeg toFloat] / 360.0;
+            Float c = (1.0 - [self fa:(2.0 * l - 1.0)]) * s;
+            Float x = c * (1.0 - [self fa:([self fm:(h * 6.0) b:2.0] - 1.0)]);
+            const m = l - c / 2.0;
+            Float rf = 0.0; Float gf = 0.0; Float bf = 0.0;
+            const sec = [Math floor:h * 6.0];
+            if (sec == 0) {
+                rf = c;
+                gf = x;
+                bf = 0.0;
+            }
+            if (sec == 1) {
+                rf = x;
+                gf = c;
+                bf = 0.0;
+            }
+            if (sec == 2) {
+                rf = 0.0;
+                gf = c;
+                bf = x;
+            }
+            if (sec == 3) {
+                rf = 0.0;
+                gf = x;
+                bf = c;
+            }
+            if (sec == 4) {
+                rf = x;
+                gf = 0.0;
+                bf = c;
+            }
+            if (sec == 5) {
+                rf = c;
+                gf = 0.0;
+                bf = x;
+            }
+            const r = [Math round:(rf + m) * 255.0];
+            const g = [Math round:(gf + m) * 255.0];
+            const b = [Math round:(bf + m) * 255.0];
+            return [Color initWithR:r g:g b:b];
+        }
+
+        - (String) hslRgb:(Int)hDeg s:(Float)s l:(Float)l {
+            const h = [hDeg toFloat] / 360.0;
+            Float c = (1.0 - [self fa:(2.0 * l - 1.0)]) * s;
+            Float x = c * (1.0 - [self fa:([self fm:(h * 6.0) b:2.0] - 1.0)]);
+            const m = l - c / 2.0;
+            Float rf = 0.0; Float gf = 0.0; Float bf = 0.0;
+            const sec = [Math floor:h * 6.0];
+            if (sec == 0) {
+                rf = c;
+                gf = x;
+                bf = 0.0;
+            }
+            if (sec == 1) {
+                rf = x;
+                gf = c;
+                bf = 0.0;
+            }
+            if (sec == 2) {
+                rf = 0.0;
+                gf = c;
+                bf = x;
+            }
+            if (sec == 3) {
+                rf = 0.0;
+                gf = x;
+                bf = c;
+            }
+            if (sec == 4) {
+                rf = x;
+                gf = 0.0;
+                bf = c;
+            }
+            if (sec == 5) {
+                rf = c;
+                gf = 0.0;
+                bf = x;
+            }
+            const r = [Math round:(rf + m) * 255.0];
+            const g = [Math round:(gf + m) * 255.0];
+            const b = [Math round:(bf + m) * 255.0];
+            StringBuilder sb = [StringBuilder init];
+            [sb append:[r toString]]; [sb append:","];
+            [sb append:[g toString]]; [sb append:","];
+            [sb append:[b toString]];
+            return [sb toString];
+        }
+
+        - (Float) fm:(Float)a b:(Float)b {
+            const q = [Math floor:a / b];
+            return a - ([q toFloat] * b);
+        }
+
+        - (Float) fa:(Float)x {
+            if (x < 0.0) {
+                return x * -1.0;
+            }
+            return x;
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// StyleDNA — the generative design language for one run
+//
+// Sampled randomly each run. Coherence is enforced by deriving dependent
+// values from primary axes rather than randomizing everything independently.
+// ─────────────────────────────────────────────────────────────────────────────
+
+class StyleDNA {
+    // ── Primary axes (randomly sampled) ──────────────────────────────────────
+
+    // cornerMode: 0=sharp  1=subtle  2=rounded  3=pill
+    Int cornerMode;
+
+    // depthMode: 0=flat  1=color-depth  2=soft-shadow  3=hard-shadow  4=top-lit
+    Int depthMode;
+
+    // strokeMode: 0=none  1=hairline  2=normal  3=chunky
+    Int strokeMode;
+
+    // density: 0=compact  1=normal  2=airy
+    Int density;
+
+    // fillMode: 0=solid  1=gradient  2=ghost  3=glass
+    Int fillMode;
+
+    // surfaceDepth: 0=flat(surfaces barely differ)  1=moderate  2=strongly layered
+    Int surfaceDepth;
+
+    // labelStyle: 0=caps-spaced  1=sentence  2=bold-sentence  3=minimal(no label)
+    Int labelStyle;
+
+    // dividerStyle: 0=none  1=full-line  2=inset-line  3=dot  4=gradient-fade
+    Int dividerStyle;
+
+    // accentUsage: 0=sparse  1=moderate  2=heavy
+    Int accentUsage;
+
+    // ── Slider axes ──────────────────────────────────────────────────────────
+    // trackWeight: 0=hairline  1=thin  2=medium  3=thick  4=chunky
+    Int trackWeight;
+    // thumbShape: 0=circle  1=square  2=diamond  3=pill  4=line  5=none
+    Int thumbShape;
+
+    // ── Toggle axes ──────────────────────────────────────────────────────────
+    // toggleShape: 0=pill  1=rect  2=ios  3=text-inside
+    Int toggleShape;
+
+    // ── Checkbox axes ────────────────────────────────────────────────────────
+    // checkShape: 0=square  1=rounded  2=circle
+    Int checkShape;
+
+    // ── Progress axes ────────────────────────────────────────────────────────
+    // progressShape: 0=thin  1=thick  2=segmented  3=arc
+    Int progressShape;
+
+    // ── Button axes ──────────────────────────────────────────────────────────
+    // buttonShape: 0=rect  1=pill  2=asymmetric  3=extruded
+    Int buttonShape;
+
+    // ── Input axes ───────────────────────────────────────────────────────────
+    // inputStyle: 0=box  1=underline  2=pill  3=floating-label
+    Int inputStyle;
+
+    // ── Texture ──────────────────────────────────────────────────────────────
+    // texture: 0=none  1=noise  2=scanlines  3=dots
+    Int texture;
+    Float textureOpacity;
+
+    // ── Derived values (computed from above, not randomized) ──────────────────
+
+    Int radius;          // px corner radius for standard elements
+    Int radiusLarge;     // px for wells, cards
+    Int radiusSmall;     // px for chips, badges
+    Int bw;              // border-width px
+    Int elemH;           // base element height
+    Int pad;             // internal padding
+    Int sectionGap;      // vertical gap between sections
+    Int trackH;          // slider track height
+    Float shadowOpacity;
+    Int shadowDx;
+    Int shadowDy;
+    Int shadowBlur;
+    Float saturation;      // palette saturation multiplier
+    Float surfaceDepthF;   // passed to Palette
+    String defSoftId;       // registered filter ids
+    String defGlowId;
+    String defInsetId;
+    String defAccentGradId;
+    String defSurfaceGradId;
+    String defGlassGradId;
+    String defScanlineId;
+    String defNoiseId;
+    String defDotId;
+
+    - init {
+        self.defSoftId        = "";
+        self.defGlowId        = "";
+        self.defInsetId       = "";
+        self.defAccentGradId  = "";
+        self.defSurfaceGradId = "";
+        self.defGlassGradId   = "";
+        self.defScanlineId    = "";
+        self.defNoiseId       = "";
+        self.defDotId         = "";
+
+        // Sample primary axes
+        self.cornerMode    = [Math randomIntFrom:0 to:3];
+        self.depthMode     = [Math randomIntFrom:0 to:4];
+        self.strokeMode    = [Math randomIntFrom:0 to:3];
+        self.density       = [Math randomIntFrom:0 to:2];
+        self.fillMode      = [Math randomIntFrom:0 to:3];
+        self.surfaceDepth  = [Math randomIntFrom:0 to:2];
+        self.labelStyle    = [Math randomIntFrom:0 to:3];
+        self.dividerStyle  = [Math randomIntFrom:0 to:4];
+        self.accentUsage   = [Math randomIntFrom:0 to:2];
+        self.trackWeight   = [Math randomIntFrom:0 to:4];
+        self.thumbShape    = [Math randomIntFrom:0 to:5];
+        self.toggleShape   = [Math randomIntFrom:0 to:3];
+        self.checkShape    = [Math randomIntFrom:0 to:2];
+        self.progressShape = [Math randomIntFrom:0 to:3];
+        self.buttonShape   = [Math randomIntFrom:0 to:3];
+        self.inputStyle    = [Math randomIntFrom:0 to:3];
+        self.texture       = [Math randomIntFrom:0 to:3];
+        self.textureOpacity = 0.02 + [Math randomFloat] * 0.04;
+
+        // Coherence: pill corners → pill buttons && inputs too
+        if (self.cornerMode == 3) {
+            self.buttonShape = 1;   // pill
+            self.inputStyle  = 2;   // pill input
+        }
+
+        // Coherence: sharp corners → no pill buttons
+        if (self.cornerMode == 0) {
+            if (self.buttonShape == 1) {
+                self.buttonShape = 0;
+            }
+            if (self.inputStyle == 2)  {
+                self.inputStyle  = 0;
+            }
+        }
+
+        // Coherence: hard shadow → chunky stroke works well
+        if (self.depthMode == 3) {
+            if (self.strokeMode == 0) {
+                self.strokeMode = 2;
+            }
+        }
+
+        // Coherence: glass fill → needs glow || soft shadow
+        if (self.fillMode == 3) {
+            if (self.depthMode == 0) {
+                self.depthMode = 2;
+            }
+        }
+
+        // Coherence: ghost fill → needs visible stroke
+        if (self.fillMode == 2) {
+            if (self.strokeMode == 0) {
+                self.strokeMode = 1;
+            }
+        }
+
+        // Derive radius
+        if (self.cornerMode == 0) {
+            self.radius = 0;
+            self.radiusLarge = 0;
+            self.radiusSmall = 0;
+        }
+        if (self.cornerMode == 1) {
+            self.radius = 4;
+            self.radiusLarge = 6;
+            self.radiusSmall = 3;
+        }
+        if (self.cornerMode == 2) {
+            self.radius = 10;
+            self.radiusLarge = 14;
+            self.radiusSmall = 6;
+        }
+        if (self.cornerMode == 3) {
+            self.radius = 99;
+            self.radiusLarge = 12;
+            self.radiusSmall = 99;
+        }
+
+        // Derive border width
+        if (self.strokeMode == 0) {
+            self.bw = 0;
+        }
+        if (self.strokeMode == 1) {
+            self.bw = 1;
+        }
+        if (self.strokeMode == 2) {
+            self.bw = 1;
+        }
+        if (self.strokeMode == 3) {
+            self.bw = 3;
+        }
+
+        // Derive element height && padding from density
+        if (self.density == 0) {
+            self.elemH = 28;
+            self.pad = 8;
+            self.sectionGap = 120;
+        }
+        if (self.density == 1) {
+            self.elemH = 36;
+            self.pad = 12;
+            self.sectionGap = 148;
+        }
+        if (self.density == 2) {
+            self.elemH = 44;
+            self.pad = 18;
+            self.sectionGap = 172;
+        }
+
+        // Derive track height from trackWeight
+        if (self.trackWeight == 0) {
+            self.trackH = 2;
+        }
+        if (self.trackWeight == 1) {
+            self.trackH = 4;
+        }
+        if (self.trackWeight == 2) {
+            self.trackH = 6;
+        }
+        if (self.trackWeight == 3) {
+            self.trackH = 10;
+        }
+        if (self.trackWeight == 4) {
+            self.trackH = 14;
+        }
+
+        // Derive shadow params
+        self.shadowOpacity = 0.0;
+        self.shadowDx      = 0;
+        self.shadowDy      = 0;
+        self.shadowBlur    = 0;
+
+        if (self.depthMode == 2) {
+            self.shadowOpacity = 0.35;
+            self.shadowDx      = 0;
+            self.shadowDy      = 4;
+            self.shadowBlur    = 10;
+        }
+        if (self.depthMode == 3) {
+            self.shadowOpacity = 0.90;
+            self.shadowDx      = 4;
+            self.shadowDy      = 4;
+            self.shadowBlur    = 0;
+        }
+        if (self.depthMode == 4) {
+            self.shadowOpacity = 0.15;
+            self.shadowDy      = 2;
+            self.shadowBlur    = 4;
+        }
+
+        // Derive saturation — ghost/outlined styles look better with higher sat
+        self.saturation = 0.70 + [Math randomFloat] * 0.30;
+        if (self.fillMode == 2) {
+            self.saturation = 0.90 + [Math randomFloat] * 0.10;
+        }
+
+        // Derive surface depth float for palette
+        if (self.surfaceDepth == 0) {
+            self.surfaceDepthF = 0.0;
+        }
+        if (self.surfaceDepth == 1) {
+            self.surfaceDepthF = 0.5;
+        }
+        if (self.surfaceDepth == 2) {
+            self.surfaceDepthF = 1.0;
+        }
+
+        // No texture when flat depth (would contradict the minimal style)
+        if (self.depthMode == 0 && self.texture > 0) {
+            self.texture = 0;
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SVGCanvas — emits SVG with deferred defs
+// ─────────────────────────────────────────────────────────────────────────────
+
+class SVGCanvas {
+    StringBuilder buf;
+    StringBuilder defs;
+    Int defCount;
+    Int svgW;
+    Int svgH;
+
+    - initWithWidth:(Int)w height:(Int)h {
+        self.buf      = [StringBuilder init];
+        self.defs     = [StringBuilder init];
+        self.defCount = 0;
+        self.svgW     = w;
+        self.svgH     = h;
+    }
+
+    - (String) finish {
+        StringBuilder out = [StringBuilder init];
+        [out append:"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"];
+        [out append:$"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{self.svgW}\" height=\"{self.svgH}\" viewBox=\"0 0 {self.svgW} {self.svgH}\">\n"];
+        if (self.defCount > 0) {
+            [out append:"  <defs>\n"];
+            [out append:[self.defs toString]];
+            [out append:"  </defs>\n"];
+        }
+        [out append:[self.buf toString]];
+        [out append:"</svg>\n"];
+        return [out toString];
+    }
+
+    // ── Def registration ──────────────────────────────────────────────────────
+
+    - (String) defLinearGrad:(String)id x1:(Int)x1 y1:(Int)y1 x2:(Int)x2 y2:(Int)y2 c1:(String)c1 c2:(String)c2 {
+        [self.defs append:$"    <linearGradient id=\"{id}\" x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" gradientUnits=\"userSpaceOnUse\">\n"];
+        [self.defs append:$"      <stop offset=\"0%\" stop-color=\"{c1}\"/>\n"];
+        [self.defs append:$"      <stop offset=\"100%\" stop-color=\"{c2}\"/>\n"];
+        [self.defs append:"    </linearGradient>\n"];
+        self.defCount = self.defCount + 1;
+        return id;
+    }
+
+    - (String) defVertGrad:(String)id c1:(String)c1 c2:(String)c2 {
+        [self.defs append:$"    <linearGradient id=\"{id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n"];
+        [self.defs append:$"      <stop offset=\"0%\" stop-color=\"{c1}\"/>\n"];
+        [self.defs append:$"      <stop offset=\"100%\" stop-color=\"{c2}\"/>\n"];
+        [self.defs append:"    </linearGradient>\n"];
+        self.defCount = self.defCount + 1;
+        return id;
+    }
+
+    - (String) defDropShadow:(String)id dx:(Int)dx dy:(Int)dy blur:(Int)blur op:(Float)op {
+        [self.defs append:$"    <filter id=\"{id}\" x=\"-30%\" y=\"-30%\" width=\"160%\" height=\"160%\">\n"];
+        [self.defs append:$"      <feDropShadow dx=\"{dx}\" dy=\"{dy}\" stdDeviation=\"{blur}\" flood-color=\"#000\" flood-opacity=\"{op}\"/>\n"];
+        [self.defs append:"    </filter>\n"];
+        self.defCount = self.defCount + 1;
+        return id;
+    }
+
+    - (String) defColorGlow:(String)id rgb:(String)rgb op:(Float)op {
+        StringBuilder fc = [StringBuilder init];
+        [fc append:"rgb("];
+        [fc append:rgb];
+        [fc append:")"];
+        [self.defs append:$"    <filter id=\"{id}\" x=\"-40%\" y=\"-40%\" width=\"180%\" height=\"180%\">\n"];
+        [self.defs append:$"      <feDropShadow dx=\"0\" dy=\"0\" stdDeviation=\"8\" flood-color=\"{[fc toString]}\" flood-opacity=\"{op}\"/>\n"];
+        [self.defs append:"    </filter>\n"];
+        self.defCount = self.defCount + 1;
+        return id;
+    }
+
+    - (String) defNoise:(String)id freq:(Float)freq {
+        [self.defs append:$"    <filter id=\"{id}\">\n"];
+        [self.defs append:$"      <feTurbulence type=\"fractalNoise\" baseFrequency=\"{freq}\" numOctaves=\"3\" stitchTiles=\"stitch\" result=\"noise\"/>\n"];
+        [self.defs append:"      <feColorMatrix type=\"saturate\" values=\"0\" in=\"noise\" result=\"grey\"/>\n"];
+        [self.defs append:"      <feBlend in=\"SourceGraphic\" in2=\"grey\" mode=\"overlay\"/>\n"];
+        [self.defs append:"    </filter>\n"];
+        self.defCount = self.defCount + 1;
+        return id;
+    }
+
+    - (String) defScanlines:(String)id spacing:(Int)spacing op:(Float)op {
+        [self.defs append:$"    <pattern id=\"{id}\" width=\"1\" height=\"{spacing}\" patternUnits=\"userSpaceOnUse\">\n"];
+        [self.defs append:$"      <rect width=\"1\" height=\"1\" fill=\"rgba(0,0,0,{op})\"/>\n"];
+        [self.defs append:"    </pattern>\n"];
+        self.defCount = self.defCount + 1;
+        return id;
+    }
+
+    - (String) defDots:(String)id size:(Int)size spacing:(Int)spacing op:(Float)op {
+        [self.defs append:$"    <pattern id=\"{id}\" width=\"{spacing}\" height=\"{spacing}\" patternUnits=\"userSpaceOnUse\">\n"];
+        [self.defs append:$"      <circle cx=\"{spacing/2}\" cy=\"{spacing/2}\" r=\"{size}\" fill=\"rgba(255,255,255,{op})\"/>\n"];
+        [self.defs append:"    </pattern>\n"];
+        self.defCount = self.defCount + 1;
+        return id;
+    }
+
+    // ── Primitives ────────────────────────────────────────────────────────────
+
+    - (void) rect:(Int)x y:(Int)y w:(Int)w h:(Int)h fill:(String)fill {
+        [self.buf append:$"  <rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"{fill}\"/>\n"];
+    }
+
+    - (void) rectR:(Int)x y:(Int)y w:(Int)w h:(Int)h fill:(String)fill rx:(Int)rx {
+        [self.buf append:$"  <rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"{fill}\" rx=\"{rx}\"/>\n"];
+    }
+
+    - (void) rectS:(Int)x y:(Int)y w:(Int)w h:(Int)h fill:(String)fill stroke:(String)stroke sw:(Int)sw rx:(Int)rx {
+        [self.buf append:$"  <rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"{sw}\" rx=\"{rx}\"/>\n"];
+    }
+
+    - (void) rectF:(Int)x y:(Int)y w:(Int)w h:(Int)h fill:(String)fill rx:(Int)rx filt:(String)filt {
+        [self.buf append:$"  <rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"{fill}\" rx=\"{rx}\" filter=\"url(#{filt})\"/>\n"];
+    }
+
+    - (void) rectSF:(Int)x y:(Int)y w:(Int)w h:(Int)h fill:(String)fill stroke:(String)stroke sw:(Int)sw rx:(Int)rx filt:(String)filt {
+        [self.buf append:$"  <rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"{sw}\" rx=\"{rx}\" filter=\"url(#{filt})\"/>\n"];
+    }
+
+    - (void) rectOp:(Int)x y:(Int)y w:(Int)w h:(Int)h fill:(String)fill rx:(Int)rx op:(Float)op {
+        StringBuilder s = [StringBuilder init];
+        [s append:"  <rect x=\""];      [s append:[x toString]];
+        [s append:"\" y=\""];           [s append:[y toString]];
+        [s append:"\" width=\""];       [s append:[w toString]];
+        [s append:"\" height=\""];      [s append:[h toString]];
+        [s append:"\" fill=\""];        [s append:fill];
+        [s append:"\" rx=\""];          [s append:[rx toString]];
+        [s append:"\" opacity=\""];     [s append:[op toString]];
+        [s append:"\"/>\n"];
+        [self.buf append:[s toString]];
+    }
+
+    - (void) rectDash:(Int)x y:(Int)y w:(Int)w h:(Int)h fill:(String)fill stroke:(String)stroke sw:(Int)sw rx:(Int)rx dash:(String)dash {
+        [self.buf append:$"  <rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"{sw}\" rx=\"{rx}\" stroke-dasharray=\"{dash}\"/>\n"];
+    }
+
+    - (void) circle:(Int)cx cy:(Int)cy r:(Int)r fill:(String)fill {
+        [self.buf append:$"  <circle cx=\"{cx}\" cy=\"{cy}\" r=\"{r}\" fill=\"{fill}\"/>\n"];
+    }
+
+    - (void) circleS:(Int)cx cy:(Int)cy r:(Int)r fill:(String)fill stroke:(String)stroke sw:(Int)sw {
+        [self.buf append:$"  <circle cx=\"{cx}\" cy=\"{cy}\" r=\"{r}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"{sw}\"/>\n"];
+    }
+
+    - (void) circleF:(Int)cx cy:(Int)cy r:(Int)r fill:(String)fill filt:(String)filt {
+        [self.buf append:$"  <circle cx=\"{cx}\" cy=\"{cy}\" r=\"{r}\" fill=\"{fill}\" filter=\"url(#{filt})\"/>\n"];
+    }
+
+    - (void) line:(Int)x1 y1:(Int)y1 x2:(Int)x2 y2:(Int)y2 stroke:(String)s sw:(Int)sw {
+        [self.buf append:$"  <line x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke=\"{s}\" stroke-width=\"{sw}\" stroke-linecap=\"round\"/>\n"];
+    }
+
+    - (void) lineDash:(Int)x1 y1:(Int)y1 x2:(Int)x2 y2:(Int)y2 stroke:(String)s sw:(Int)sw dash:(String)dash {
+        [self.buf append:$"  <line x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\" stroke=\"{s}\" stroke-width=\"{sw}\" stroke-dasharray=\"{dash}\"/>\n"];
+    }
+
+    - (void) polyline:(String)pts stroke:(String)s sw:(Int)sw {
+        [self.buf append:$"  <polyline points=\"{pts}\" fill=\"none\" stroke=\"{s}\" stroke-width=\"{sw}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n"];
+    }
+
+    - (void) polygon:(String)pts fill:(String)fill {
+        [self.buf append:$"  <polygon points=\"{pts}\" fill=\"{fill}\"/>\n"];
+    }
+
+    - (void) polygonS:(String)pts fill:(String)fill stroke:(String)stroke sw:(Int)sw {
+        [self.buf append:$"  <polygon points=\"{pts}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"{sw}\"/>\n"];
+    }
+
+    - (void) path:(String)d fill:(String)fill {
+        [self.buf append:$"  <path d=\"{d}\" fill=\"{fill}\"/>\n"];
+    }
+
+    - (void) pathStroke:(String)d stroke:(String)s sw:(Int)sw cap:(String)cap {
+        [self.buf append:$"  <path d=\"{d}\" fill=\"none\" stroke=\"{s}\" stroke-width=\"{sw}\" stroke-linecap=\"{cap}\"/>\n"];
+    }
+
+    - (void) pathStrokeF:(String)d stroke:(String)s sw:(Int)sw filt:(String)filt {
+        [self.buf append:$"  <path d=\"{d}\" fill=\"none\" stroke=\"{s}\" stroke-width=\"{sw}\" stroke-linecap=\"round\" filter=\"url(#{filt})\"/>\n"];
+    }
+
+    - (void) text:(Int)x y:(Int)y s:(String)s fill:(String)fill sz:(Int)sz {
+        [self.buf append:$"  <text x=\"{x}\" y=\"{y}\" fill=\"{fill}\" font-family=\"system-ui,sans-serif\" font-size=\"{sz}\" dominant-baseline=\"middle\">{s}</text>\n"];
+    }
+
+    - (void) textMid:(Int)x y:(Int)y s:(String)s fill:(String)fill sz:(Int)sz {
+        [self.buf append:$"  <text x=\"{x}\" y=\"{y}\" fill=\"{fill}\" font-family=\"system-ui,sans-serif\" font-size=\"{sz}\" text-anchor=\"middle\" dominant-baseline=\"middle\">{s}</text>\n"];
+    }
+
+    - (void) textW:(Int)x y:(Int)y s:(String)s fill:(String)fill sz:(Int)sz w:(Int)w {
+        [self.buf append:$"  <text x=\"{x}\" y=\"{y}\" fill=\"{fill}\" font-family=\"system-ui,sans-serif\" font-size=\"{sz}\" font-weight=\"{w}\" dominant-baseline=\"middle\">{s}</text>\n"];
+    }
+
+    - (void) textWMid:(Int)x y:(Int)y s:(String)s fill:(String)fill sz:(Int)sz w:(Int)w {
+        [self.buf append:$"  <text x=\"{x}\" y=\"{y}\" fill=\"{fill}\" font-family=\"system-ui,sans-serif\" font-size=\"{sz}\" font-weight=\"{w}\" text-anchor=\"middle\" dominant-baseline=\"middle\">{s}</text>\n"];
+    }
+
+    - (void) textSpaced:(Int)x y:(Int)y s:(String)s fill:(String)fill sz:(Int)sz spacing:(String)ls {
+        [self.buf append:$"  <text x=\"{x}\" y=\"{y}\" fill=\"{fill}\" font-family=\"system-ui,sans-serif\" font-size=\"{sz}\" letter-spacing=\"{ls}\" dominant-baseline=\"middle\">{s}</text>\n"];
+    }
+
+    - (void) pill:(Int)x y:(Int)y w:(Int)w h:(Int)h fill:(String)fill {
+        const rx = h / 2;
+        [self.buf append:$"  <rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"{fill}\" rx=\"{rx}\"/>\n"];
+    }
+
+    - (void) pillS:(Int)x y:(Int)y w:(Int)w h:(Int)h fill:(String)fill stroke:(String)stroke sw:(Int)sw {
+        const rx = h / 2;
+        [self.buf append:$"  <rect x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" fill=\"{fill}\" rx=\"{rx}\" stroke=\"{stroke}\" stroke-width=\"{sw}\"/>\n"];
+    }
+
+    - (void) gOp:(Float)op {
+        [self.buf append:$"  <g opacity=\"{op}\">\n"];
+    }
+
+    - (void) gEnd {
+        [self.buf append:"  </g>\n"];
+    }
+
+    - (void) raw:(String)s {
+        [self.buf append:s];
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Renderer — knows how to draw each widget respecting the StyleDNA
+// All palette && DNA values copied as flat primitives at init.
+// ─────────────────────────────────────────────────────────────────────────────
+
+class Renderer {
+    SVGCanvas cv;
+
+    // Palette
+    String pBg;
+    String pBgAlt;
+    String pSurface;
+    String pSurfaceHi;
+    String pSurfaceLo;
+    String pBorder;
+    String pBorderStrong;
+    String pAccent;
+    String pAccentHi;
+    String pAccentLo;
+    String pAccentRgb;
+    String pTextPri;
+    String pTextSec;
+    String pTextDis;
+    String pTextOnAccent;
+    String pSuccess;
+    String pWarning;
+    String pDanger;
+    String pInfo;
+
+    // DNA
+    Int dCorner;
+    Int dDepth;
+    Int dStroke;
+    Int dDensity;
+    Int dFill;
+    Int dSurfDepth;
+    Int dLabel;
+    Int dDivider;
+    Int dAccent;
+    Int dTrackW;
+    Int dThumb;
+    Int dToggle;
+    Int dCheck;
+    Int dProgress;
+    Int dButton;
+    Int dInput;
+    Int dTexture;
+    Float dTexOp;
+    Int dRadius;
+    Int dRadiusLg;
+    Int dRadiusSm;
+    Int dBw;
+    Int dElemH;
+    Int dPad;
+    Int dSecGap;
+    Int dTrackH;
+    Float dShadowOp;
+    Int dShadowDx;
+    Int dShadowDy;
+    Int dShadowBlur;
+    String dDefSoft;
+    String dDefGlow;
+    String dDefAccGrad;
+    String dDefSurfGrad;
+    String dDefGlassGrad;
+    String dDefTex;
+
+    - initWithCanvas:(SVGCanvas)cv palette:(Palette)pal dna:(StyleDNA)dna {
+        self.cv           = cv;
+        self.pBg          = pal.bg;
+        self.pBgAlt       = pal.bgAlt;
+        self.pSurface     = pal.surface;
+        self.pSurfaceHi   = pal.surfaceHi;
+        self.pSurfaceLo   = pal.surfaceLo;
+        self.pBorder      = pal.border;
+        self.pBorderStrong = pal.borderStrong;
+        self.pAccent      = pal.accent;
+        self.pAccentHi    = pal.accentHi;
+        self.pAccentLo    = pal.accentLo;
+        self.pAccentRgb   = pal.accentRgb;
+        self.pTextPri     = pal.textPri;
+        self.pTextSec     = pal.textSec;
+        self.pTextDis     = pal.textDis;
+        self.pTextOnAccent = pal.textOnAccent;
+        self.pSuccess     = pal.success;
+        self.pWarning     = pal.warning;
+        self.pDanger      = pal.danger;
+        self.pInfo        = pal.info;
+
+        self.dCorner   = dna.cornerMode;
+        self.dDepth    = dna.depthMode;
+        self.dStroke   = dna.strokeMode;
+        self.dDensity  = dna.density;
+        self.dFill     = dna.fillMode;
+        self.dSurfDepth = dna.surfaceDepth;
+        self.dLabel    = dna.labelStyle;
+        self.dDivider  = dna.dividerStyle;
+        self.dAccent   = dna.accentUsage;
+        self.dTrackW   = dna.trackWeight;
+        self.dThumb    = dna.thumbShape;
+        self.dToggle   = dna.toggleShape;
+        self.dCheck    = dna.checkShape;
+        self.dProgress = dna.progressShape;
+        self.dButton   = dna.buttonShape;
+        self.dInput    = dna.inputStyle;
+        self.dTexture  = dna.texture;
+        self.dTexOp    = dna.textureOpacity;
+        self.dRadius   = dna.radius;
+        self.dRadiusLg = dna.radiusLarge;
+        self.dRadiusSm = dna.radiusSmall;
+        self.dBw       = dna.bw;
+        self.dElemH    = dna.elemH;
+        self.dPad      = dna.pad;
+        self.dSecGap   = dna.sectionGap;
+        self.dTrackH   = dna.trackH;
+        self.dShadowOp = dna.shadowOpacity;
+        self.dShadowDx = dna.shadowDx;
+        self.dShadowDy = dna.shadowDy;
+        self.dShadowBlur = dna.shadowBlur;
+        self.dDefSoft   = dna.defSoftId;
+        self.dDefGlow   = dna.defGlowId;
+        self.dDefAccGrad = dna.defAccentGradId;
+        self.dDefSurfGrad = dna.defSurfaceGradId;
+        self.dDefGlassGrad = dna.defGlassGradId;
+        self.dDefTex    = dna.defNoiseId;
+
+        // Register filters && gradients
+        if (dna.depthMode == 2 || dna.depthMode == 4) {
+            self.dDefSoft = [cv defDropShadow:"shd" dx:dna.shadowDx dy:dna.shadowDy blur:dna.shadowBlur op:dna.shadowOpacity];
+        }
+        if (dna.depthMode == 4) {
+            // Top-lit: additional subtle glow from accent
+            self.dDefGlow = [cv defColorGlow:"glw" rgb:pal.accentRgb op:0.3];
+        }
+        if (dna.fillMode == 1 || dna.fillMode == 3) {
+            self.dDefAccGrad  = [cv defVertGrad:"gAcc"  c1:pal.accentHi c2:pal.accentLo];
+            self.dDefSurfGrad = [cv defVertGrad:"gSurf" c1:pal.surfaceHi c2:pal.surface];
+            self.dDefGlassGrad = [cv defVertGrad:"gGlass" c1:"rgba(255,255,255,0.12)" c2:"rgba(255,255,255,0.0)"];
+        }
+        if (dna.texture == 1) {
+            self.dDefTex = [cv defNoise:"tex" freq:0.65];
+        }
+        if (dna.texture == 2) {
+            self.dDefTex = [cv defScanlines:"tex" spacing:3 op:dna.textureOpacity];
+        }
+        if (dna.texture == 3) {
+            self.dDefTex = [cv defDots:"tex" size:1 spacing:6 op:dna.textureOpacity];
+        }
+    }
+
+    // ── Section label ─────────────────────────────────────────────────────────
+
+    - (void) label:(Int)x y:(Int)y s:(String)s {
+        if (self.dLabel == 0) {
+            [self.cv textSpaced:x y:y s:s fill:self.pTextSec sz:10 spacing:"2"];
+        }
+        if (self.dLabel == 1) {
+            [self.cv text:x y:y s:s fill:self.pTextSec sz:12];
+        }
+        if (self.dLabel == 2) {
+            [self.cv textW:x y:y s:s fill:self.pTextPri sz:13 w:700];
+        }
+        if (self.dLabel == 3) {
+            // minimal: just a short horizontal rule
+            [self.cv line:x y1:y x2:x+40 y2:y stroke:self.pBorder sw:1];
+        }
+    }
+
+    // ── Divider ───────────────────────────────────────────────────────────────
+
+    - (void) divider:(Int)x y:(Int)y w:(Int)w {
+        if (self.dDivider == 0) {
+            return;
+        }
+        if (self.dDivider == 1) {
+            [self.cv line:x y1:y x2:x+w y2:y stroke:self.pBorder sw:1];
+        }
+        if (self.dDivider == 2) {
+            [self.cv line:x+16 y1:y x2:x+w-16 y2:y stroke:self.pBorder sw:1];
+        }
+        if (self.dDivider == 3) {
+            // dots
+            Int dx = x;
+            repeat 12 {
+                [self.cv circle:dx cy:y r:1 fill:self.pBorder];
+                dx = dx + w / 12;
+            }
+        }
+        if (self.dDivider == 4) {
+            // gradient fade line — center solid, edges transparent
+            const mid = x + w / 2;
+            const gradId = [self.cv defLinearGrad:"divGrad" x1:x y1:y x2:x+w y2:y c1:"rgba(255,255,255,0)" c2:self.pBorder];
+            const gradId2 = [self.cv defLinearGrad:"divGrad2" x1:mid y1:y x2:x+w y2:y c1:self.pBorder c2:"rgba(255,255,255,0)"];
+            [self.cv raw:$"  <line x1=\"{x}\" y1=\"{y}\" x2=\"{mid}\" y2=\"{y}\" stroke=\"url(#divGrad)\" stroke-width=\"1\"/>\n"];
+            [self.cv raw:$"  <line x1=\"{mid}\" y1=\"{y}\" x2=\"{x+w}\" y2=\"{y}\" stroke=\"url(#divGrad2)\" stroke-width=\"1\"/>\n"];
+        }
+    }
+
+    // ── Surface draw (respects fill, depth, stroke) ───────────────────────────
+
+    - (void) surf:(Int)x y:(Int)y w:(Int)w h:(Int)h key:(String)key {
+        const rx  = [self rxForKey:key];
+        const bw  = self.dBw;
+        String fc = [self fillColorForKey:key];
+        String sc = [self strokeColorForKey:key];
+
+        // Hard shadow: offset rect behind (neobrutalist)
+        if (self.dDepth == 3) {
+            const sdx = self.dShadowDx;
+            const sdy = self.dShadowDy;
+            [self.cv rectR:x+sdx y:y+sdy w:w h:h fill:self.pBg rx:rx];
+        }
+
+        // Main element
+        if (self.dDepth == 2 || self.dDepth == 4) {
+            if (bw > 0) {
+                [self.cv rectSF:x y:y w:w h:h fill:fc stroke:sc sw:bw rx:rx filt:self.dDefSoft];
+            }
+            if (bw == 0) {
+                [self.cv rectF:x y:y w:w h:h fill:fc rx:rx filt:self.dDefSoft];
+            }
+        }
+        if (self.dDepth == 0 || self.dDepth == 1 || self.dDepth == 3) {
+            if (bw > 0) {
+                [self.cv rectS:x y:y w:w h:h fill:fc stroke:sc sw:bw rx:rx];
+            }
+            if (bw == 0) {
+                [self.cv rectR:x y:y w:w h:h fill:fc rx:rx];
+            }
+        }
+
+        // Top-lit highlight: light top stroke
+        if (self.dDepth == 4) {
+            const hy = y + 1;
+            [self.cv line:x+rx y1:hy x2:x+w-rx y2:hy stroke:"rgba(255,255,255,0.15)" sw:1];
+        }
+
+        // Glass highlight overlay
+        if (self.dFill == 3) {
+            const hh = h / 2;
+            const gRef = [("url(#" ++ self.dDefGlassGrad) cat:")"];
+            [self.cv rectR:x y:y w:w h:hh fill:gRef rx:rx];
+            [self.cv rectS:x y:y w:w h:h fill:"none" stroke:"rgba(255,255,255,0.12)" sw:1 rx:rx];
+        }
+    }
+
+    // ── Widgets ───────────────────────────────────────────────────────────────
+
+    - (void) drawButtons:(Int)x y:(Int)y {
+        [self label:x y:y s:"BUTTONS"];
+        const y0  = y + 18;
+        const bh  = self.dElemH;
+        const bw2 = 100;
+        const gap = 12;
+
+        // Primary — accent fill
+        [self drawOneButton:x y:y0 w:bw2 h:bh label:"Primary" key:"accent" disabled:false];
+
+        // Secondary — surface fill
+        [self drawOneButton:x+bw2+gap y:y0 w:bw2 h:bh label:"Secondary" key:"surface" disabled:false];
+
+        // Ghost — no fill, accent border
+        [self drawOneButtonGhost:x+bw2*2+gap*2 y:y0 w:bw2 h:bh label:"Ghost"];
+
+        // Icon button — square accent
+        [self drawIconButton:x+bw2*3+gap*3 y:y0 h:bh];
+
+        // Row 2
+        const y1 = y0 + bh + gap;
+
+        // Disabled
+        [self.cv gOp:0.35];
+        [self drawOneButton:x y:y1 w:bw2 h:bh label:"Disabled" key:"surface" disabled:true];
+        [self.cv gEnd];
+
+        // Danger
+        [self drawOneButton:x+bw2+gap y:y1 w:bw2 h:bh label:"Danger" key:"danger" disabled:false];
+
+        // Success
+        [self drawOneButton:x+bw2*2+gap*2 y:y1 w:bw2 h:bh label:"Confirm" key:"success" disabled:false];
+
+        // Small pill chip button
+        [self drawChipButton:x+bw2*3+gap*3 y:y1+bh/4 label:"+ Tag"];
+    }
+
+    - (void) drawCheckboxes:(Int)x y:(Int)y {
+        [self label:x y:y s:"CHECKBOXES"];
+        const y0 = y + 18;
+        const sz = self.dElemH - 8;
+        const gap = self.dElemH + 4;
+
+        [self drawOneCheck:x y:y0      checked:true  label:"Enabled"  state:"normal"];
+        [self drawOneCheck:x y:y0+gap  checked:false label:"Unchecked" state:"normal"];
+        [self drawOneCheck:x y:y0+gap*2 checked:true label:"Required" state:"error"];
+        [self drawOneCheck:x y:y0+gap*3 checked:false label:"Disabled" state:"disabled"];
+
+        // Radio buttons alongside
+        const rx2 = x + 180;
+        [self drawOneRadio:rx2 y:y0      selected:true  label:"Option A"];
+        [self drawOneRadio:rx2 y:y0+gap  selected:false label:"Option B"];
+        [self drawOneRadio:rx2 y:y0+gap*2 selected:false label:"Option C"];
+        [self drawOneRadio:rx2 y:y0+gap*3 selected:false label:"Option D"];
+    }
+
+    - (void) drawToggles:(Int)x y:(Int)y {
+        [self label:x y:y s:"TOGGLES"];
+        const y0 = y + 18;
+        const gap = self.dElemH + 4;
+
+        [self drawOneToggle:x y:y0      on:true  label:"Notifications"];
+        [self drawOneToggle:x y:y0+gap  on:false label:"Dark Mode"];
+        [self drawOneToggle:x y:y0+gap*2 on:true label:"Auto-save"];
+        [self drawOneToggle:x y:y0+gap*3 on:false label:"Beta Features"];
+    }
+
+    - (void) drawSliders:(Int)x y:(Int)y {
+        [self label:x y:y s:"SLIDERS"];
+        const y0  = y + 18;
+        const gap = self.dTrackH + 24;
+
+        [self drawOneSlider:x y:y0      w:360 pct:0.25 label:"Volume"];
+        [self drawOneSlider:x y:y0+gap  w:360 pct:0.60 label:"Brightness"];
+        [self drawOneSlider:x y:y0+gap*2 w:360 pct:0.85 label:"Opacity"];
+        [self drawOneSlider:x y:y0+gap*3 w:360 pct:0.10 label:"Bass"];
+    }
+
+    - (void) drawProgress:(Int)x y:(Int)y {
+        [self label:x y:y s:"PROGRESS"];
+        const y0 = y + 18;
+
+        if (self.dProgress == 3) {
+            // Arc progress — show 4 side by side
+            [self drawArcProgress:x+30     y:y0+40 r:32 pct:0.72 color:self.pAccent  label:"72%%"];
+            [self drawArcProgress:x+110    y:y0+40 r:32 pct:0.45 color:self.pSuccess label:"45%%"];
+            [self drawArcProgress:x+190    y:y0+40 r:32 pct:0.90 color:self.pWarning label:"90%%"];
+            [self drawArcProgress:x+270    y:y0+40 r:32 pct:0.20 color:self.pDanger  label:"20%%"];
+        }
+        if (self.dProgress == 2) {
+            // Segmented bars
+            [self drawSegmentProgress:x y:y0      w:360 pct:0.72 color:self.pAccent  label:"Uploading"];
+            [self drawSegmentProgress:x y:y0+36   w:360 pct:0.45 color:self.pSuccess label:"Complete"];
+            [self drawSegmentProgress:x y:y0+72   w:360 pct:0.90 color:self.pWarning label:"Storage"];
+            [self drawSegmentProgress:x y:y0+108  w:360 pct:0.20 color:self.pDanger  label:"CPU"];
+        }
+        if (self.dProgress == 0 || self.dProgress == 1) {
+            // Linear bars
+            [self drawLinearProgress:x y:y0      w:360 pct:0.72 color:self.pAccent  label:"Uploading"];
+            [self drawLinearProgress:x y:y0+36   w:360 pct:0.45 color:self.pSuccess label:"Complete"];
+            [self drawLinearProgress:x y:y0+72   w:360 pct:0.90 color:self.pWarning label:"Storage"];
+            [self drawLinearProgress:x y:y0+108  w:360 pct:0.20 color:self.pDanger  label:"CPU"];
+        }
+    }
+
+    - (void) drawInputs:(Int)x y:(Int)y {
+        [self label:x y:y s:"TEXT INPUTS"];
+        const y0  = y + 18;
+        const iw  = 280;
+        const gap = self.dElemH + 14;
+
+        [self drawOneInput:x y:y0         w:iw ph:"Search..."        val:""                 state:"default"];
+        [self drawOneInput:x y:y0+gap     w:iw ph:"Email"            val:"user@example.com" state:"filled"];
+        [self drawOneInput:x y:y0+gap*2   w:iw ph:"Username"         val:"johndoe_"         state:"focused"];
+        [self drawOneInput:x y:y0+gap*3   w:iw ph:"Password"         val:"weak"             state:"error"];
+    }
+
+    - (void) drawIndicators:(Int)x y:(Int)y {
+        [self label:x y:y s:"INDICATORS"];
+        const y0  = y + 18;
+        const bh  = 22;
+        const rx  = self.dRadiusSm;
+
+        // Badges
+        [self drawBadge:x     y:y0 label:"Success" color:self.pSuccess];
+        [self drawBadge:x+90  y:y0 label:"Warning" color:self.pWarning];
+        [self drawBadge:x+180 y:y0 label:"Error"   color:self.pDanger];
+        [self drawBadge:x+262 y:y0 label:"Info"    color:self.pInfo];
+
+        // Status dots
+        const dy = y0 + 38;
+        [self.cv circle:x+6    cy:dy+8 r:5 fill:self.pSuccess];
+        [self.cv text:x+18     y:dy+8 s:"Online"  fill:self.pTextSec sz:12];
+        [self.cv circle:x+96   cy:dy+8 r:5 fill:self.pWarning];
+        [self.cv text:x+108    y:dy+8 s:"Busy"    fill:self.pTextSec sz:12];
+        [self.cv circle:x+186  cy:dy+8 r:5 fill:self.pDanger];
+        [self.cv text:x+198    y:dy+8 s:"Error"   fill:self.pTextSec sz:12];
+        [self.cv circle:x+262  cy:dy+8 r:5 fill:self.pTextDis];
+        [self.cv text:x+274    y:dy+8 s:"Offline" fill:self.pTextSec sz:12];
+
+        // Kbd badges
+        const ky = y0 + 76;
+        [self drawKbd:x    y:ky label:"Ctrl"];
+        [self drawKbd:x+54 y:ky label:"K"];
+        [self drawKbd:x+96 y:ky label:"Tab"];
+        [self drawKbd:x+148 y:ky label:"Esc"];
+        [self drawKbd:x+196 y:ky label:"Shift"];
+
+        // Star rating
+        const sy = y0 + 110;
+        [self drawStars:x y:sy count:5 filled:4];
+
+        // Avatar stack
+        [self drawAvatarStack:x+200 y:sy];
+    }
+
+    - (void) drawWells:(Int)x y:(Int)y {
+        [self label:x y:y s:"WELLS"];
+        const y0 = y + 18;
+        const wh = 72;
+        const ww = 120;
+        const gap = 14;
+
+        // Flat
+        [self surf:x y:y0 w:ww h:wh key:"surface"];
+        [self.cv text:x+10 y:y0+20 s:"Flat" fill:self.pTextSec sz:11];
+        [self.cv text:x+10 y:y0+44 s:"Surface" fill:self.pTextPri sz:13];
+
+        // Raised
+        [self surf:x+ww+gap y:y0 w:ww h:wh key:"raised"];
+        [self.cv text:x+ww+gap+10 y:y0+20 s:"Raised" fill:self.pTextSec sz:11];
+        [self.cv text:x+ww+gap+10 y:y0+44 s:"Surface" fill:self.pTextPri sz:13];
+
+        // Bordered
+        const bx = x+(ww+gap)*2;
+        [self.cv rectS:bx y:y0 w:ww h:wh fill:self.pSurface stroke:self.pBorder sw:self.dBw+1 rx:self.dRadiusLg];
+        [self.cv text:bx+10 y:y0+20 s:"Bordered" fill:self.pTextSec sz:11];
+        [self.cv text:bx+10 y:y0+44 s:"Surface"  fill:self.pTextPri sz:13];
+
+        // Focused/accent border
+        const fx = x+(ww+gap)*3;
+        [self.cv rectS:fx y:y0 w:ww h:wh fill:self.pSurface stroke:self.pAccent sw:self.dBw+1 rx:self.dRadiusLg];
+        [self.cv text:fx+10 y:y0+20 s:"Focused" fill:self.pAccent sz:11];
+        [self.cv text:fx+10 y:y0+44 s:"Surface" fill:self.pTextPri sz:13];
+
+        // Left-border accent card
+        const lx = x;
+        const ly = y0 + wh + gap;
+        [self.cv rectR:lx y:ly w:ww h:wh fill:self.pSurface rx:self.dRadiusLg];
+        [self.cv rectR:lx y:ly w:4 h:wh fill:self.pAccent rx:2];
+        [self.cv text:lx+14 y:ly+20 s:"Accent" fill:self.pAccent sz:11];
+        [self.cv text:lx+14 y:ly+44 s:"Left border" fill:self.pTextPri sz:12];
+
+        // Inset/recessed card
+        const ix = x+ww+gap;
+        const iy = y0 + wh + gap;
+        [self.cv rectS:ix y:iy w:ww h:wh fill:self.pSurfaceLo stroke:self.pBorder sw:1 rx:self.dRadiusLg];
+        [self.cv text:ix+10 y:iy+20 s:"Inset" fill:self.pTextSec sz:11];
+        [self.cv text:ix+10 y:iy+44 s:"Recessed" fill:self.pTextPri sz:12];
+
+        // Tag chips row
+        const cx2 = x+(ww+gap)*2;
+        const cy2 = y0 + wh + gap + 10;
+        [self drawChip:cx2    y:cy2 label:"Design"];
+        [self drawChip:cx2+72 y:cy2 label:"System"];
+        [self drawChip:cx2    y:cy2+30 label:"UI"];
+        [self drawChip:cx2+48 y:cy2+30 label:"Components"];
+    }
+
+    - (void) drawSwatches:(Int)x y:(Int)y {
+        [self label:x y:y s:"PALETTE"];
+        const y0  = y + 18;
+        const sw  = 46;
+        const sh  = 36;
+        const gap = 6;
+        const rx  = self.dRadiusSm;
+
+        [self drawSwatch:x            y:y0 w:sw h:sh color:self.pBg        label:"bg"       rx:rx];
+        [self drawSwatch:x+(sw+gap)   y:y0 w:sw h:sh color:self.pSurface   label:"surface"  rx:rx];
+        [self drawSwatch:x+(sw+gap)*2 y:y0 w:sw h:sh color:self.pSurfaceHi label:"surfHi"   rx:rx];
+        [self drawSwatch:x+(sw+gap)*3 y:y0 w:sw h:sh color:self.pBorder    label:"border"   rx:rx];
+        [self drawSwatch:x+(sw+gap)*4 y:y0 w:sw h:sh color:self.pAccent    label:"accent"   rx:rx];
+        [self drawSwatch:x+(sw+gap)*5 y:y0 w:sw h:sh color:self.pAccentHi  label:"accentHi" rx:rx];
+        [self drawSwatch:x+(sw+gap)*6 y:y0 w:sw h:sh color:self.pTextPri   label:"textPri"  rx:rx];
+        [self drawSwatch:x+(sw+gap)*7 y:y0 w:sw h:sh color:self.pTextSec   label:"textSec"  rx:rx];
+
+        const y1 = y0 + sh + gap + 16;
+        [self drawSwatch:x            y:y1 w:sw h:sh color:self.pSuccess   label:"success"  rx:rx];
+        [self drawSwatch:x+(sw+gap)   y:y1 w:sw h:sh color:self.pWarning   label:"warning"  rx:rx];
+        [self drawSwatch:x+(sw+gap)*2 y:y1 w:sw h:sh color:self.pDanger    label:"danger"   rx:rx];
+        [self drawSwatch:x+(sw+gap)*3 y:y1 w:sw h:sh color:self.pInfo      label:"info"     rx:rx];
+        [self drawSwatch:x+(sw+gap)*4 y:y1 w:sw h:sh color:self.pAccentLo  label:"accentLo" rx:rx];
+        [self drawSwatch:x+(sw+gap)*5 y:y1 w:sw h:sh color:self.pSurfaceLo label:"surfLo"   rx:rx];
+        [self drawSwatch:x+(sw+gap)*6 y:y1 w:sw h:sh color:self.pTextDis   label:"textDis"  rx:rx];
+        [self drawSwatch:x+(sw+gap)*7 y:y1 w:sw h:sh color:self.pBorderStrong label:"bdrStr" rx:rx];
+    }
+
+    - (void) applyTexture:(Int)x y:(Int)y w:(Int)w h:(Int)h {
+        if (self.dTexture == 0) {
+            return;
+        }
+        if (self.dTexture == 1) {
+            [self.cv rectF:x y:y w:w h:h fill:"rgba(128,128,128,0.5)" rx:0 filt:self.dDefTex];
+        }
+        if (self.dTexture == 2 || self.dTexture == 3) {
+            const patRef = [("url(#" ++ self.dDefTex) cat:")"];
+            [self.cv rect:x y:y w:w h:h fill:patRef];
+        }
+    }
+
+    // ── Private widget implementations ────────────────────────────────────────
+
+    private {
+        // ── Button variants ────────────────────────────────────────────────────
+
+        - (void) drawOneButton:(Int)x y:(Int)y w:(Int)w h:(Int)h label:(String)label key:(String)key disabled:(Bool)dis {
+            const rx = [self btnRx:h];
+            String fc = [self fillColorForKey:key];
+            String sc = [self strokeColorForKey:key];
+            String tc = self.pTextOnAccent;
+            if (key == "surface") {
+                tc = self.pTextPri;
+            }
+            if (key == "danger")  {
+                tc = self.pTextPri;
+            }
+            if (key == "success") {
+                tc = self.pTextPri;
+            }
+            if (dis)              {
+                tc = self.pTextDis;
+            }
+
+            const cx2 = x + w / 2;
+            const cy2 = y + h / 2;
+
+            // Extruded: draw 3D side face
+            if (self.dButton == 3 && dis == false) {
+                const faceH = 4;
+                [self.cv rectR:x y:y+h w:w h:faceH fill:self.pBg rx:rx];
+            }
+
+            // Draw surface
+            [self surf:x y:y w:w h:h key:key];
+
+            // Label alignment
+            if (self.dDensity == 0) {
+                // compact: left-aligned label
+                [self.cv text:x+10 y:cy2 s:label fill:tc sz:11];
+            }
+            if (self.dDensity == 1) {
+                [self.cv textMid:cx2 y:cy2 s:label fill:tc sz:13];
+            }
+            if (self.dDensity == 2) {
+                // airy: label + trailing arrow
+                [self.cv textMid:cx2-6 y:cy2 s:label fill:tc sz:13];
+                [self.cv text:cx2+44 y:cy2 s:">" fill:tc sz:11];
+            }
+        }
+
+        - (void) drawOneButtonGhost:(Int)x y:(Int)y w:(Int)w h:(Int)h label:(String)label {
+            const rx  = [self btnRx:h];
+            const cx2 = x + w / 2;
+            const cy2 = y + h / 2;
+            const bw2 = [Math max:self.dBw b:1];
+            if (self.dStroke == 3) {
+                // chunky dashed ghost
+                [self.cv rectDash:x y:y w:w h:h fill:"none" stroke:self.pAccent sw:bw2 rx:rx dash:"6,3"];
+            }
+            if (self.dStroke != 3) {
+                [self.cv rectS:x y:y w:w h:h fill:"none" stroke:self.pAccent sw:bw2 rx:rx];
+            }
+            [self.cv textMid:cx2 y:cy2 s:label fill:self.pAccent sz:13];
+        }
+
+        - (void) drawIconButton:(Int)x y:(Int)y h:(Int)h {
+            const rx = [self btnRx:h];
+            [self surf:x y:y w:h h:h key:"accent"];
+            // Plus icon
+            const cx2 = x + h / 2;
+            const cy2 = y + h / 2;
+            const arm = h / 4;
+            [self.cv line:cx2-arm y1:cy2 x2:cx2+arm y2:cy2 stroke:self.pTextOnAccent sw:2];
+            [self.cv line:cx2 y1:cy2-arm x2:cx2 y2:cy2+arm stroke:self.pTextOnAccent sw:2];
+        }
+
+        - (void) drawChipButton:(Int)x y:(Int)y label:(String)label {
+            const ch = self.dElemH / 2;
+            const cw = 56;
+            const rx = ch / 2;
+            [self.cv rectS:x y:y w:cw h:ch fill:"none" stroke:self.pAccent sw:1 rx:rx];
+            [self.cv textMid:x+cw/2 y:y+ch/2 s:label fill:self.pAccent sz:11];
+        }
+
+        // ── Checkbox ───────────────────────────────────────────────────────────
+
+        - (void) drawOneCheck:(Int)x y:(Int)y checked:(Bool)checked label:(String)label state:(String)state {
+            const sz  = self.dElemH - 10;
+            const cy2 = y + sz / 2;
+
+            String fc = self.pSurface;
+            String sc = self.pBorder;
+            if (checked) {
+                fc = self.pAccent;
+                sc = self.pAccent;
+            }
+            if (state == "error")    {
+                sc = self.pDanger;
+            }
+            if (state == "disabled") {
+                fc = self.pSurface;
+                sc = self.pTextDis;
+            }
+
+            if (self.dCheck == 0) {
+                // Square
+                [self.cv rectS:x y:y w:sz h:sz fill:fc stroke:sc sw:[Math max:self.dBw b:1] rx:2];
+            }
+            if (self.dCheck == 1) {
+                // Rounded square
+                [self.cv rectS:x y:y w:sz h:sz fill:fc stroke:sc sw:[Math max:self.dBw b:1] rx:sz/3];
+            }
+            if (self.dCheck == 2) {
+                // Circle (radio style checkbox)
+                [self.cv circleS:x+sz/2 cy:cy2 r:sz/2 fill:fc stroke:sc sw:[Math max:self.dBw b:1]];
+            }
+
+            // Checkmark
+            if (checked && state != "disabled") {
+                const m = sz / 5;
+                StringBuilder pts = [StringBuilder init];
+                [pts append:[x+m toString]]; [pts append:","];
+                [pts append:[y+sz/2 toString]]; [pts append:" "];
+                [pts append:[x+sz/2 toString]]; [pts append:","];
+                [pts append:[y+sz-m toString]]; [pts append:" "];
+                [pts append:[x+sz-m toString]]; [pts append:","];
+                [pts append:[y+m toString]];
+                [self.cv polyline:[pts toString] stroke:self.pTextOnAccent sw:2];
+            }
+
+            // Label
+            String lc = self.pTextPri;
+            if (state == "disabled") {
+                lc = self.pTextDis;
+            }
+            if (state == "error")    {
+                lc = self.pDanger;
+            }
+            [self.cv text:x+sz+10 y:cy2 s:label fill:lc sz:13];
+        }
+
+        // ── Radio button ───────────────────────────────────────────────────────
+
+        - (void) drawOneRadio:(Int)x y:(Int)y selected:(Bool)selected label:(String)label {
+            const sz  = self.dElemH - 10;
+            const cx2 = x + sz / 2;
+            const cy2 = y + sz / 2;
+
+            String sc = self.pBorder;
+            if (selected) {
+                sc = self.pAccent;
+            }
+            [self.cv circleS:cx2 cy:cy2 r:sz/2 fill:self.pSurface stroke:sc sw:[Math max:self.dBw b:1]];
+
+            if (selected) {
+                [self.cv circle:cx2 cy:cy2 r:sz/4 fill:self.pAccent];
+            }
+
+            [self.cv text:x+sz+10 y:cy2 s:label fill:self.pTextPri sz:13];
+        }
+
+        // ── Toggle ─────────────────────────────────────────────────────────────
+
+        - (void) drawOneToggle:(Int)x y:(Int)y on:(Bool)on label:(String)label {
+            const th = self.dElemH - 8;
+            const tr = th / 2;
+            const tw = th * 2;
+
+            if (self.dToggle == 0) {
+                // Pill toggle
+                String tf = self.pBorder;
+                if (on) {
+                    tf = self.pAccent;
+                }
+                [self.cv pill:x y:y w:tw h:th fill:tf];
+                Int thumbX = x + tr;
+                if (on) {
+                    thumbX = x + tw - tr;
+                }
+                [self.cv circle:thumbX cy:y+tr r:tr-2 fill:self.pTextPri];
+                [self.cv text:x+tw+12 y:y+tr s:label fill:self.pTextPri sz:13];
+            }
+
+            if (self.dToggle == 1) {
+                // Rectangular toggle
+                String tf1 = self.pBorder;
+                if (on) {
+                    tf1 = self.pAccent;
+                }
+                [self.cv rectR:x y:y w:tw h:th fill:tf1 rx:self.dRadius];
+                Int thumbX1 = x + 2;
+                if (on) {
+                    thumbX1 = x + tw - th + 2;
+                }
+                [self.cv rectR:thumbX1 y:y+2 w:th-4 h:th-4 fill:self.pTextPri rx:self.dRadius - 1];
+                [self.cv text:x+tw+12 y:y+tr s:label fill:self.pTextPri sz:13];
+            }
+
+            if (self.dToggle == 2) {
+                // iOS style: larger pill, shadow on thumb
+                const ith = th + 6;
+                const itr = ith / 2;
+                const itw = ith * 2 + 4;
+                String tf2 = self.pBorder;
+                if (on) {
+                    tf2 = self.pAccent;
+                }
+                [self.cv pill:x y:y w:itw h:ith fill:tf2];
+                Int thumbX2 = x + itr;
+                if (on) {
+                    thumbX2 = x + itw - itr;
+                }
+                if (self.dDepth == 2) {
+                    [self.cv circleF:thumbX2 cy:y+itr r:itr-2 fill:self.pTextPri filt:self.dDefSoft];
+                }
+                if (self.dDepth != 2) {
+                    [self.cv circle:thumbX2 cy:y+itr r:itr-2 fill:self.pTextPri];
+                }
+                [self.cv text:x+itw+12 y:y+itr s:label fill:self.pTextPri sz:13];
+            }
+
+            if (self.dToggle == 3) {
+                // Text inside toggle
+                String tf3 = self.pBorder;
+                if (on) {
+                    tf3 = self.pAccent;
+                }
+                [self.cv rectR:x y:y w:tw h:th fill:tf3 rx:self.dRadius];
+                if (on) {
+                    [self.cv textMid:x+tw/4 y:y+tr s:"ON" fill:self.pTextOnAccent sz:9];
+                    [self.cv rectR:x+tw/2 y:y+2 w:tw/2-2 h:th-4 fill:self.pTextPri rx:self.dRadius-1];
+                }
+                if (on == false) {
+                    [self.cv rectR:x+2 y:y+2 w:tw/2-2 h:th-4 fill:self.pTextPri rx:self.dRadius-1];
+                    [self.cv textMid:x+tw*3/4 y:y+tr s:"OFF" fill:self.pTextDis sz:9];
+                }
+                [self.cv text:x+tw+12 y:y+tr s:label fill:self.pTextPri sz:13];
+            }
+        }
+
+        // ── Slider ─────────────────────────────────────────────────────────────
+
+        - (void) drawOneSlider:(Int)x y:(Int)y w:(Int)w pct:(Float)pct label:(String)label {
+            const th   = self.dTrackH;
+            const lw   = 90;
+            const tx   = x + lw;
+            const tw2  = w - lw;
+            const fw   = [Math round:[tw2 toFloat] * pct];
+            const thumbR = th + 5;
+            const ty   = y + thumbR;
+            const trackY = ty - th / 2;
+            const rx   = th / 2;
+
+            [self.cv text:x y:ty s:label fill:self.pTextSec sz:11];
+
+            // Track background
+            [self.cv rectR:tx y:trackY w:tw2 h:th fill:self.pBorder rx:rx];
+
+            // Track fill
+            String fillC = self.pAccent;
+            if (self.dFill == 1) {
+                fillC = [("url(#" ++ self.dDefAccGrad) cat:")"];
+            }
+            [self.cv rectR:tx y:trackY w:fw h:th fill:fillC rx:rx];
+
+            // Thumb
+            if (self.dThumb == 0) {
+                // Circle
+                [self.cv circle:tx+fw cy:ty r:thumbR fill:self.pAccent];
+                [self.cv circle:tx+fw cy:ty r:thumbR-4 fill:self.pBg];
+            }
+            if (self.dThumb == 1) {
+                // Square
+                [self.cv rectR:tx+fw-thumbR y:ty-thumbR w:thumbR*2 h:thumbR*2 fill:self.pAccent rx:2];
+                [self.cv rectR:tx+fw-thumbR+3 y:ty-thumbR+3 w:thumbR*2-6 h:thumbR*2-6 fill:self.pBg rx:1];
+            }
+            if (self.dThumb == 2) {
+                // Diamond
+                StringBuilder dpts = [StringBuilder init];
+                [dpts append:[tx+fw toString]]; [dpts append:","];
+                [dpts append:[ty-thumbR toString]]; [dpts append:" "];
+                [dpts append:[tx+fw+thumbR toString]]; [dpts append:","];
+                [dpts append:[ty toString]]; [dpts append:" "];
+                [dpts append:[tx+fw toString]]; [dpts append:","];
+                [dpts append:[ty+thumbR toString]]; [dpts append:" "];
+                [dpts append:[tx+fw-thumbR toString]]; [dpts append:","];
+                [dpts append:[ty toString]];
+                [self.cv polygon:[dpts toString] fill:self.pAccent];
+            }
+            if (self.dThumb == 3) {
+                // Pill thumb
+                [self.cv pill:tx+fw-thumbR y:ty-thumbR+3 w:thumbR*2 h:thumbR*2-6 fill:self.pAccent];
+            }
+            if (self.dThumb == 4) {
+                // Notch line — just a vertical stroke on the track
+                [self.cv line:tx+fw y1:trackY-4 x2:tx+fw y2:trackY+th+4 stroke:self.pAccent sw:3];
+            }
+            // thumbShape 5 = none: no thumb drawn
+        }
+
+        // ── Progress bars ──────────────────────────────────────────────────────
+
+        - (void) drawLinearProgress:(Int)x y:(Int)y w:(Int)w pct:(Float)pct color:(String)color label:(String)label {
+            const lw    = 90;
+            const barX  = x + lw;
+            const barW  = w - lw - 44;
+            const fillW = [Math round:[barW toFloat] * pct];
+            const pctI  = [Math round:pct * 100.0];
+            const ph    = self.dTrackH;
+            const cy2   = y + ph / 2;
+            const rx    = ph / 2;
+            [self.cv text:x y:cy2 s:label fill:self.pTextSec sz:12];
+            [self.cv rectR:barX y:y w:barW  h:ph fill:self.pBorder rx:rx];
+            [self.cv rectR:barX y:y w:fillW h:ph fill:color        rx:rx];
+            [self.cv text:barX+barW+8 y:cy2 s:[pctI toString] fill:self.pTextSec sz:11];
+        }
+
+        - (void) drawSegmentProgress:(Int)x y:(Int)y w:(Int)w pct:(Float)pct color:(String)color label:(String)label {
+            const lw    = 90;
+            const barX  = x + lw;
+            const barW  = w - lw - 44;
+            const pctI  = [Math round:pct * 100.0];
+            const ph    = [Math max:self.dTrackH b:8];
+            const cy2   = y + ph / 2;
+            const segs  = 10;
+            const segW  = (barW - 9) / segs;   // 9px total gaps
+            const filled = [Math round:pct * [segs toFloat]];
+            [self.cv text:x y:cy2 s:label fill:self.pTextSec sz:12];
+            Int i = 0;
+            repeat segs as i {
+                const sx = barX + i * (segW + 1);
+                String fc = self.pBorder;
+                if (i < filled) {
+                    fc = color;
+                }
+                [self.cv rectR:sx y:y w:segW h:ph fill:fc rx:2];
+            }
+            [self.cv text:barX+barW+8 y:cy2 s:[pctI toString] fill:self.pTextSec sz:11];
+        }
+
+        - (void) drawArcProgress:(Int)cx y:(Int)cy r:(Int)r pct:(Float)pct color:(String)color label:(String)label {
+            const startDeg = 135;
+            const totalDeg = 270;
+            const sweepDeg = [Math round:[totalDeg toFloat] * pct];
+            const endDeg   = startDeg + sweepDeg;
+
+            const startRad = [startDeg toFloat] * Math.pi / 180.0;
+            const endRad   = [endDeg toFloat]   * Math.pi / 180.0;
+
+            const x1 = cx + [Math round:[Math cos:startRad] * [r toFloat]];
+            const y1 = cy + [Math round:[Math sin:startRad] * [r toFloat]];
+            const x2 = cx + [Math round:[Math cos:endRad]   * [r toFloat]];
+            const y2 = cy + [Math round:[Math sin:endRad]   * [r toFloat]];
+
+            Int laf = 0;
+            if (sweepDeg > 180) {
+                laf = 1;
+            }
+
+            const trackRad = [startDeg toFloat] * Math.pi / 180.0;
+            const trackEndRad = [(startDeg + totalDeg) toFloat] * Math.pi / 180.0;
+            const tx1 = cx + [Math round:[Math cos:trackRad]    * [r toFloat]];
+            const ty1 = cy + [Math round:[Math sin:trackRad]    * [r toFloat]];
+            const tx2 = cx + [Math round:[Math cos:trackEndRad] * [r toFloat]];
+            const ty2 = cy + [Math round:[Math sin:trackEndRad] * [r toFloat]];
+
+            const sw = [Math max:self.dTrackH b:4];
+
+            // Track
+            StringBuilder trackD = [StringBuilder init];
+            [trackD append:$"M {tx1} {ty1} A {r} {r} 0 1 1 {tx2} {ty2}"];
+            [self.cv pathStroke:[trackD toString] stroke:self.pBorder sw:sw cap:"round"];
+
+            // Fill arc
+            if (sweepDeg > 0) {
+                StringBuilder arcD = [StringBuilder init];
+                [arcD append:$"M {x1} {y1} A {r} {r} 0 {laf} 1 {x2} {y2}"];
+                [self.cv pathStroke:[arcD toString] stroke:color sw:sw cap:"round"];
+            }
+
+            // Center label
+            [self.cv textMid:cx y:cy s:label fill:self.pTextPri sz:11];
+        }
+
+        // ── Input fields ───────────────────────────────────────────────────────
+
+        - (void) drawOneInput:(Int)x y:(Int)y w:(Int)w ph:(String)ph val:(String)val state:(String)state {
+            const ih  = self.dElemH + 4;
+            const cy2 = y + ih / 2;
+
+            String bc = self.pBorder;
+            String tc = self.pTextSec;
+            String fc = self.pSurface;
+            if (state == "focused") {
+                bc = self.pAccent;
+                tc = self.pTextPri;
+            }
+            if (state == "error")   {
+                bc = self.pDanger;
+                tc = self.pTextPri;
+            }
+            if (state == "filled")  {
+                tc = self.pTextPri;
+            }
+
+            String dt = ph;
+            if ([val isEmpty] == false) {
+                dt = val;
+            }
+
+            if (self.dInput == 0) {
+                // Full box
+                const bw2 = [Math max:self.dBw b:1];
+                [self.cv rectS:x y:y w:w h:ih fill:fc stroke:bc sw:bw2 rx:self.dRadius];
+                [self.cv text:x+12 y:cy2 s:dt fill:tc sz:13];
+                if (state == "error") {
+                    [self.cv circle:x+w-14 cy:cy2 r:4 fill:self.pDanger];
+                }
+                if (state == "focused") {
+                    const cursorX = x + 80;
+                    [self.cv line:cursorX y1:y+8 x2:cursorX y2:y+ih-8 stroke:self.pAccent sw:2];
+                }
+            }
+
+            if (self.dInput == 1) {
+                // Bottom border only
+                [self.cv rect:x y:y w:w h:ih fill:"none"];
+                [self.cv line:x y1:y+ih x2:x+w y2:y+ih stroke:bc sw:[Math max:self.dBw b:1]];
+                [self.cv text:x+2 y:cy2 s:dt fill:tc sz:13];
+                if (state == "focused") {
+                    [self.cv line:x y1:y+ih x2:x+w y2:y+ih stroke:self.pAccent sw:2];
+                }
+                if (state == "error") {
+                    [self.cv line:x y1:y+ih x2:x+w y2:y+ih stroke:self.pDanger sw:2];
+                }
+            }
+
+            if (self.dInput == 2) {
+                // Pill input
+                const pr = ih / 2;
+                [self.cv rectS:x y:y w:w h:ih fill:fc stroke:bc sw:[Math max:self.dBw b:1] rx:pr];
+                [self.cv text:x+pr y:cy2 s:dt fill:tc sz:13];
+                if (state == "error") {
+                    [self.cv circle:x+w-pr-4 cy:cy2 r:4 fill:self.pDanger];
+                }
+            }
+
+            if (self.dInput == 3) {
+                // Floating label
+                [self.cv rectS:x y:y w:w h:ih fill:fc stroke:bc sw:[Math max:self.dBw b:1] rx:self.dRadius];
+                // Floating label above
+                const labelY = y - 8;
+                [self.cv text:x+10 y:labelY s:ph fill:self.pAccent sz:10];
+                [self.cv text:x+12 y:cy2 s:dt fill:tc sz:13];
+                if (state == "error") {
+                    [self.cv text:x+10 y:labelY s:ph fill:self.pDanger sz:10];
+                    [self.cv circle:x+w-14 cy:cy2 r:4 fill:self.pDanger];
+                }
+            }
+        }
+
+        // ── Badges ─────────────────────────────────────────────────────────────
+
+        - (void) drawBadge:(Int)x y:(Int)y label:(String)label color:(String)color {
+            const bh  = 22;
+            const bw2 = 76;
+            const rx  = self.dRadiusSm;
+            [self.cv rectOp:x y:y w:bw2 h:bh fill:color rx:rx op:0.18];
+            [self.cv circle:x+12 cy:y+11 r:4 fill:color];
+            [self.cv text:x+22 y:y+11 s:label fill:color sz:11];
+        }
+
+        // ── Kbd badge ──────────────────────────────────────────────────────────
+
+        - (void) drawKbd:(Int)x y:(Int)y label:(String)label {
+            const kh  = 22;
+            const kw  = [Math max:[label length] * 8 b:28];
+            const rx  = [Math min:self.dRadius b:4];
+            [self.cv rectS:x y:y w:kw h:kh fill:self.pSurfaceHi stroke:self.pBorderStrong sw:1 rx:rx];
+            // Bottom shadow line for keycap feel
+            [self.cv line:x+rx y1:y+kh+1 x2:x+kw-rx y2:y+kh+1 stroke:self.pBorderStrong sw:2];
+            [self.cv textMid:x+kw/2 y:y+kh/2 s:label fill:self.pTextSec sz:10];
+        }
+
+        // ── Star rating ────────────────────────────────────────────────────────
+
+        - (void) drawStars:(Int)x y:(Int)y count:(Int)count filled:(Int)filled {
+            const sz = 14;
+            const gap = 4;
+            Int i = 0;
+            repeat count as i {
+                const sx = x + i * (sz + gap);
+                String fc = self.pBorder;
+                if (i < filled) {
+                    fc = self.pWarning;
+                }
+                // Simple star via polygon (5-pointed approximated as polygon)
+                const cx2 = sx + sz / 2;
+                const cy2 = y + sz / 2;
+                const outerR = sz / 2;
+                const innerR = sz / 4;
+                // Build 10-point star polygon
+                StringBuilder spts = [StringBuilder init];
+                Int pt = 0;
+                repeat 10 as pt {
+                    const angle = ([pt toFloat] * Math.pi / 5.0) - (Math.pi / 2.0);
+                    Int cr = outerR;
+                    if (pt - (pt / 2) * 2 == 1) {
+                        cr = innerR;
+                    }
+                    const px = cx2 + [Math round:[Math cos:angle] * [cr toFloat]];
+                    const py = cy2 + [Math round:[Math sin:angle] * [cr toFloat]];
+                    if (pt > 0) {
+                        [spts append:" "];
+                    }
+                    [spts append:[px toString]]; [spts append:","];
+                    [spts append:[py toString]];
+                }
+                [self.cv polygon:[spts toString] fill:fc];
+            }
+        }
+
+        // ── Avatar stack ───────────────────────────────────────────────────────
+
+        - (void) drawAvatarStack:(Int)x y:(Int)y {
+            const r   = 14;
+            const gap = 10;
+            Array colors = [Array initWithType:String];
+            [colors append:self.pAccent];
+            [colors append:self.pSuccess];
+            [colors append:self.pWarning];
+            [colors append:self.pInfo];
+            Int i = 0;
+            repeat 4 as i {
+                const ax = x + i * (r * 2 - gap);
+                const col = [colors get:i];
+                // Outer ring (bg color as separator)
+                [self.cv circle:ax cy:y+r r:r+1 fill:self.pBg];
+                [self.cv circle:ax cy:y+r r:r fill:col];
+                // Simple face placeholder — initials
+            }
+            // +N overflow
+            const ox = x + 4 * (r * 2 - gap);
+            [self.cv circle:ox cy:y+r r:r+1 fill:self.pBg];
+            [self.cv circleS:ox cy:y+r r:r fill:self.pSurfaceHi stroke:self.pBorder sw:1];
+            [self.cv textMid:ox y:y+r s:"+3" fill:self.pTextSec sz:10];
+        }
+
+        // ── Chip / tag ─────────────────────────────────────────────────────────
+
+        - (void) drawChip:(Int)x y:(Int)y label:(String)label {
+            const ch = 24;
+            const cw = [label length] * 7 + 16;
+            const rx = self.dRadiusSm;
+            String fc = self.pSurfaceHi;
+            String tc = self.pTextSec;
+            if (self.dAccent == 2) {
+                fc = self.pAccentLo;
+                tc = self.pAccent;
+            }
+            [self.cv rectS:x y:y w:cw h:ch fill:fc stroke:self.pBorder sw:self.dBw rx:rx];
+            [self.cv text:x+8 y:y+12 s:label fill:tc sz:11];
+        }
+
+        // ── Swatch ─────────────────────────────────────────────────────────────
+
+        - (void) drawSwatch:(Int)x y:(Int)y w:(Int)w h:(Int)h color:(String)color label:(String)label rx:(Int)rx {
+            [self.cv rectR:x y:y w:w h:h fill:color rx:rx];
+            [self.cv text:x y:y+h+14 s:label fill:self.pTextSec sz:9];
+        }
+
+        // ── Helper: resolve fill color for a surface key ───────────────────────
+
+        - (String) fillColorForKey:(String)key {
+            if (self.dFill == 0) {
+                // solid
+                if (key == "accent")    {
+                    return self.pAccent;
+                }
+                if (key == "surfaceHi") {
+                    return self.pSurfaceHi;
+                }
+                if (key == "raised")    {
+                    return self.pSurfaceHi;
+                }
+                if (key == "danger")    {
+                    return self.pDanger;
+                }
+                if (key == "success")   {
+                    return self.pSuccess;
+                }
+                return self.pSurface;
+            }
+            if (self.dFill == 1) {
+                // gradient
+                if (key == "accent") {
+                    return [("url(#" ++ self.dDefAccGrad) cat:")"];
+                }
+                return [("url(#" ++ self.dDefSurfGrad) cat:")"];
+            }
+            if (self.dFill == 2) {
+                // ghost — transparent fill
+                return "none";
+            }
+            if (self.dFill == 3) {
+                // glass
+                if (key == "accent") {
+                    StringBuilder ga = [StringBuilder init];
+                    [ga append:"rgba("];
+                    [ga append:self.pAccentRgb];
+                    [ga append:",0.25)"];
+                    return [ga toString];
+                }
+                return "rgba(255,255,255,0.06)";
+            }
+            return self.pSurface;
+        }
+
+        - (String) strokeColorForKey:(String)key {
+            if (key == "accent")  {
+                return self.pAccent;
+            }
+            if (key == "danger")  {
+                return self.pDanger;
+            }
+            if (key == "success") {
+                return self.pSuccess;
+            }
+            return self.pBorder;
+        }
+
+        - (Int) rxForKey:(String)key {
+            if (key == "chip") {
+                return self.dRadiusSm;
+            }
+            if (self.dCorner == 3) {
+                // pill mode — use full pill radius
+                return 999;
+            }
+            return self.dRadius;
+        }
+
+        - (Int) btnRx:(Int)h {
+            if (self.dButton == 1) {
+                return h / 2;
+            }   // pill button
+            if (self.dCorner == 3) {
+                return h / 2;
+            }   // pill corner mode
+            return self.dRadius;
+        }
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UIGen — main entry point
+// ─────────────────────────────────────────────────────────────────────────────
+
+class UIGen {
+    + (void) main {
+        ConsoleStream consoleOut = [Console stdout];
+        const args = [OS args];
+        Int hue = -1;
+        String out = "ui.svg";
+
+        Int a = 1;
+        until (a >= [args count]) {
+            const arg = [args at:a];
+            if (arg == "--hue" && a + 1 < [args count]) {
+                a = a + 1;
+                String hval = [args at:a];
+                hue = [hval toInt] ?? -1;
+            }
+            if (arg == "--out" && a + 1 < [args count]) {
+                a = a + 1;
+                out = [args at:a];
+            }
+            a = a + 1;
+        }
+
+        if (hue < 0) {
+            hue = [Math randomIntFrom:0 to:359];
+        }
+
+        const dna = [StyleDNA init];
+
+        // Extract DNA values for use in main (avoids user-class dot chaining)
+        const dnaSat       = dna.saturation;
+        const dnaDepthF    = dna.surfaceDepthF;
+        const dnaCorner    = dna.cornerMode;
+        const dnaDepth     = dna.depthMode;
+        const dnaFill      = dna.fillMode;
+        const dnaStroke    = dna.strokeMode;
+        const dnaDensity   = dna.density;
+        const dnaSecGap    = dna.sectionGap;
+        const dnaTexture   = dna.texture;
+
+        const pal = [Palette initWithHue:hue sat:dnaSat depth:dnaDepthF];
+
+        [consoleOut writeLine:$"uigen — hue:{hue} corner:{dnaCorner} depth:{dnaDepth} fill:{dnaFill} stroke:{dnaStroke} density:{dnaDensity} : {out}"];
+
+        const W   = 1280;
+        const H   = 980;
+        const pad = 48;
+        const col = (W - pad * 2 - 40) / 2;
+        const sec = dnaSecGap;
+
+        const cv  = [SVGCanvas initWithWidth:W height:H];
+        const r   = [Renderer initWithCanvas:cv palette:pal dna:dna];
+
+        // Extract palette strings for direct use (avoids user-class dot chaining in main)
+        const palBg      = pal.bg;
+        const palSurface = pal.surface;
+        const palBorder  = pal.border;
+        const palTextPri = pal.textPri;
+        const palTextSec = pal.textSec;
+
+        // Background
+        [cv rect:0 y:0 w:W h:H fill:palBg];
+
+        // Title bar
+        [cv rect:0 y:0 w:W h:58 fill:palSurface];
+
+        StringBuilder title = [StringBuilder init];
+        [title append:"UI Sheet  ·  hue:"];
+        [title append:[hue toString]];
+        [title append:"  corner:"];
+        [title append:[dnaCorner toString]];
+        [title append:"  depth:"];
+        [title append:[dnaDepth toString]];
+        [title append:"  fill:"];
+        [title append:[dnaFill toString]];
+        [title append:"  stroke:"];
+        [title append:[dnaStroke toString]];
+
+        [cv textW:pad y:29 s:[title toString] fill:palTextPri sz:13 w:400];
+
+        // Divider below title bar — always 1px
+        [cv rect:0 y:58 w:W h:1 fill:palBorder];
+
+        const c1x = pad;
+        const c2x = pad + col + 40;
+        const y0  = 78;
+
+        // Column 1
+        [r drawButtons:c1x     y:y0];
+        [r divider:c1x y:y0+sec-12 w:col];
+        [r drawCheckboxes:c1x  y:y0+sec];
+        [r divider:c1x y:y0+sec*2-12 w:col];
+        [r drawToggles:c1x     y:y0+sec*2];
+        [r divider:c1x y:y0+sec*3-12 w:col];
+        [r drawWells:c1x       y:y0+sec*3];
+        [r divider:c1x y:y0+sec*4-12 w:col];
+        [r drawSwatches:c1x    y:y0+sec*4];
+
+        // Column 2
+        [r drawSliders:c2x     y:y0];
+        [r divider:c2x y:y0+sec-12 w:col];
+        [r drawProgress:c2x    y:y0+sec];
+        [r divider:c2x y:y0+sec*2-12 w:col];
+        [r drawInputs:c2x      y:y0+sec*2];
+        [r divider:c2x y:y0+sec*3-12 w:col];
+        [r drawIndicators:c2x  y:y0+sec*3];
+
+        // Texture overlay
+        [r applyTexture:0 y:0 w:W h:H];
+
+        const svg = [cv finish];
+        const f   = [File openForWriting:out];
+        [f write:svg];
+        [consoleOut writeLine:$"Done → {out}"];
+    }
+}

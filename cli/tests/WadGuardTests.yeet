@@ -1,0 +1,110 @@
+// Tests for WadGuard — the build-time wad pre-flight gate.
+//
+// testArrayContains covers the pure membership helper. The verify:full: tests
+// (audit 2026-11-25 #2) drive the gate end-to-end over on-disk fixtures: one
+// per structural check (collision, misplaced, unrecorded, hash mismatch) and
+// one well-formed project that must pass. Before the #2 fix, misplacedUnder
+// computed the slot with a doubled `vendor/` and every correctly-placed wad was
+// reported misplaced, so testVerifyPasses is the direct regression guard.
+
+import Yeet.CLI: WadGuard, LockFile, Package, Fetcher;
+import Yeet.Foundation.OS: File;
+
+class WadGuardTests : YeetTest {
+
+    - (void) testArrayContains {
+        Array a = [Array initWithType:String];
+        [a append:"Alice.Charts"];
+        [a append:"Bob.Util"];
+        [self assert:[WadGuard arrayContains:a value:"Bob.Util"]            message:"present value found"];
+        [self assert:(![WadGuard arrayContains:a value:"Nope.Nope"]) message:"absent value not found"];
+        Array empty = [Array initWithType:String];
+        [self assert:(![WadGuard arrayContains:empty value:"x"])     message:"empty array contains nothing"];
+    }
+
+    // ── fixture helpers ─────────────────────────────────────────────────────
+
+    // A fresh project root with empty vendor lanes and no lock.
+    - (String) _proj:(String)name {
+        String root = ("/tmp/yeet_wgtest/" ++ name);
+        [Fetcher removeTree:root];
+        [Fetcher mkdirParents:(root ++ "/vendor/remote")];
+        [Fetcher mkdirParents:(root ++ "/vendor/local")];
+        return root;
+    }
+
+    - (String) _manifest:(String)ns {
+        return ("{\"name\":\"w\",\"namespace\":\"" ++ (ns ++ "\",\"version\":\"0.1.0\",\"src\":\"src\"}"));
+    }
+
+    // Materialise a wad at an explicit directory, declaring namespace `ns`.
+    - (void) _wadAt:(String)dir ns:(String)ns body:(String)body {
+        [Fetcher mkdirParents:(dir ++ "/src")];
+        [File write:[self _manifest:ns] toFile:(dir ++ "/yeet.json")];
+        [File write:body toFile:(dir ++ "/src/Util.yeet")];
+    }
+
+    // Materialise a wad at its correct flat slot vendor/<lane>/<ns>.
+    - (void) _wad:(String)root lane:(String)lane ns:(String)ns body:(String)body {
+        [self _wadAt:(root ++ ("/vendor/" ++ (lane ++ ("/" ++ ns)))) ns:ns body:body];
+    }
+
+    // Record a single remote wad in the project lock with the given hash.
+    - (void) _lock:(String)root ns:(String)ns sha256:(String)sha {
+        String p = (root ++ "/yeet.lock");
+        if ([File exists:p]) { [File delete:p]; }
+        LockFile lf = [LockFile loadOrCreate:p];
+        Package pkg = [Package initWithNs:ns source:"git+x" ref:""];
+        pkg.version = "0.1.0";
+        pkg.commit  = "deadbeef";
+        pkg.sha256  = sha;
+        [lf addPackage:pkg path:("vendor/remote/" ++ ns)];
+        [lf save];
+    }
+
+    // ── verify:full: ────────────────────────────────────────────────────────
+
+    // Well-formed: one remote wad at its flat slot, recorded with its true hash,
+    // empty local lane. Must pass with zero problems. (Regression guard for #2.)
+    - (void) testVerifyPasses {
+        String root = [self _proj:"pass"];
+        [self _wad:root lane:"remote" ns:"Alice.Util" body:"class Util { + (Int) one { return 1; } }\n"];
+        String slot = [Package slotOf:"Alice.Util" under:root lane:"remote"];
+        [self _lock:root ns:"Alice.Util" sha256:[Fetcher contentHash:slot]];
+        [self assert:([WadGuard verify:root full:true] == 0) message:"a well-formed recorded wad passes full verify"];
+    }
+
+    // Same namespace in both vendor/remote and vendor/local.
+    - (void) testCollisionFlagged {
+        String root = [self _proj:"collision"];
+        [self _wad:root lane:"remote" ns:"Alice.Util" body:"class Util {}\n"];
+        [self _wad:root lane:"local"  ns:"Alice.Util" body:"class Util {}\n"];
+        [self _lock:root ns:"Alice.Util" sha256:"unused"];
+        [self assert:([WadGuard verify:root full:false] != 0) message:"a namespace in both lanes is flagged"];
+    }
+
+    // A wad at the pre-v0.14 nested slot vendor/remote/Alice/Util (ns Alice.Util)
+    // instead of the flat vendor/remote/Alice.Util.
+    - (void) testMisplacedFlagged {
+        String root = [self _proj:"misplaced"];
+        [self _wadAt:(root ++ "/vendor/remote/Alice/Util") ns:"Alice.Util" body:"class Util {}\n"];
+        [self _lock:root ns:"Alice.Util" sha256:"unused"];
+        [self assert:([WadGuard verify:root full:false] != 0) message:"a wad at a nested legacy slot is flagged misplaced"];
+    }
+
+    // A remote wad with no lock entry.
+    - (void) testUnrecordedFlagged {
+        String root = [self _proj:"unrecorded"];
+        [self _wad:root lane:"remote" ns:"Alice.Util" body:"class Util {}\n"];
+        // no _lock call — nothing recorded
+        [self assert:([WadGuard verify:root full:false] != 0) message:"an unrecorded remote wad is flagged"];
+    }
+
+    // A recorded remote wad whose on-disk content no longer matches the lock.
+    - (void) testHashMismatchFlagged {
+        String root = [self _proj:"hashmismatch"];
+        [self _wad:root lane:"remote" ns:"Alice.Util" body:"class Util { + (Int) one { return 1; } }\n"];
+        [self _lock:root ns:"Alice.Util" sha256:"0000000000000000000000000000000000000000000000000000000000000000"];
+        [self assert:([WadGuard verify:root full:true] != 0) message:"a content hash != lock is flagged on a full build"];
+    }
+}

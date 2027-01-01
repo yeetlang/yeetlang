@@ -1,0 +1,47 @@
+import Yeet.Graphics.Theme: ComponentStyle, ThemeRegistry;
+
+
+// ── ComponentStyleGettersTests ────────────────────────────────────────────────
+// Exercises every ComponentStyle getter and asserts the cascaded value. This
+// catches a wrong/renamed getter at compile time (like the old compile-guard in
+// platform/tests) AND verifies the JSON cascade actually populates each field.
+// Uses import Theme (renderer-free) — no Window, so nothing is drawn.
+
+class ComponentStyleGettersTests : YeetTest {
+
+    - (String) styleJson {
+        return "{\"widget\":{\"backgroundColor\":\"#101010\",\"hoverColor\":\"#202020\",\"activeColor\":\"#303030\",\"disabledColor\":\"#404040\",\"textColor\":\"#505050\",\"hoverTextColor\":\"#606060\",\"disabledTextColor\":\"#707070\",\"accentColor\":\"#808080\",\"borderColor\":\"#909090\",\"topColor\":\"#a0a0a0\",\"bottomColor\":\"#b0b0b0\",\"shadowColor\":\"#c0c0c0\",\"fontSize\":18,\"fontWeight\":700,\"margin\":5,\"borderWidth\":3,\"shadowBlur\":7,\"shadowOffsetX\":2,\"shadowOffsetY\":4,\"paddingTop\":9,\"borderRadius\":6}}";
+    }
+
+    - (void) testStringColorGetters {
+        [ThemeRegistry loadFromString:[self styleJson]];
+        ComponentStyle cs = [ThemeRegistry styleFor:"widget"];
+        [self assert:((cs.backgroundColor) == "#101010")   message:"backgroundColor getter"];
+        [self assert:((cs.hoverColor) == "#202020")        message:"hoverColor getter"];
+        [self assert:((cs.activeColor) == "#303030")       message:"activeColor getter"];
+        [self assert:((cs.disabledColor) == "#404040")     message:"disabledColor getter"];
+        [self assert:((cs.textColor) == "#505050")         message:"textColor getter"];
+        [self assert:((cs.hoverTextColor) == "#606060")    message:"hoverTextColor getter"];
+        [self assert:((cs.disabledTextColor) == "#707070") message:"disabledTextColor getter"];
+        [self assert:((cs.accentColor) == "#808080")       message:"accentColor getter"];
+        [self assert:((cs.borderColor) == "#909090")       message:"borderColor getter"];
+        [self assert:((cs.topColor) == "#a0a0a0")          message:"topColor getter"];
+        [self assert:((cs.bottomColor) == "#b0b0b0")       message:"bottomColor getter"];
+        [self assert:((cs.shadowColor) == "#c0c0c0")       message:"shadowColor getter"];
+    }
+
+    - (void) testNumericGetters {
+        [ThemeRegistry loadFromString:[self styleJson]];
+        ComponentStyle cs = [ThemeRegistry styleFor:"widget"];
+        // bracket getters return strings (int fields via to_string)
+        [self assert:(cs.fontSize == 18)     message:"fontSize getter"];
+        [self assert:(cs.fontWeight == 700)  message:"fontWeight getter"];
+        [self assert:(cs.margin == 5)        message:"margin getter"];
+        [self assert:(cs.borderWidth == 3)   message:"borderWidth getter"];
+        [self assert:(cs.shadowBlur == 7)    message:"shadowBlur getter"];
+        [self assert:(cs.shadowOffsetX == 2) message:"shadowOffsetX getter"];
+        [self assert:(cs.shadowOffsetY == 4) message:"shadowOffsetY getter"];
+        [self assert:(([cs padding]) == "9")       message:"padding getter (reads paddingTop)"];
+        [self assert:(([cs borderRadius]) == "6")  message:"borderRadius getter (shorthand -> corner)"];
+    }
+}

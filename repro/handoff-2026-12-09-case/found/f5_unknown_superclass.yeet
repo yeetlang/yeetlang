@@ -1,0 +1,9 @@
+// Before: g++ "expected class-name before '{' token". Now: "'Bse' is not a type this
+// program knows — did you mean 'Base'?"
+class Base {
+}
+class Kid : Bse {
+}
+class Main {
+    + (Int) main { return 0; }
+}

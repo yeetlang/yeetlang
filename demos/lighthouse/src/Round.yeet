@@ -1,0 +1,112 @@
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.Timer: BackgroundTimer, TimerHandler;
+import Yeet.Foundation.Time: Date;
+import Yeet.Foundation.OS: OS;
+import Lighthouse: Service, Probe, FileProbe, Ledger;
+
+// Round — the monitor's heartbeat: a BackgroundTimer handler on the EventLoop (main). Every tick:
+// draw the frame from the Ledger (last round's results), then launch the next round as a
+// Coordinator — one Probe per service that is still watched, plus the FileProbe — capped with
+// setMaxParallel: and bounded with executeWithTimeout:then:. The continuation runs once after the
+// join (on the watch Broker's lane: main at the dark default, a worker lane under YEET_LANES) and
+// does one thing: hand the complete InvocationResultSet to the Ledger (a void send to a serialized
+// object, queued to main). At the last round it stops the timer and the services; the loop then
+// empties and the program exits — this program never busy-waits.
+class Round : TimerHandler {
+    Array#Service services;
+    Ledger ledger;
+    Broker watch;
+    String statusPath = "";
+    Int round = 0;
+    Int maxRounds = 10;
+    Int parallel = 2;
+    Int deadlineMs = 400;
+    Int dyingAt = 4;
+    ConsoleStream out;
+
+    - initWithServices:(Array#Service)s ledger:(Ledger)l watch:(Broker)w statusPath:(String)p rounds:(Int)n parallel:(Int)par deadline:(Int)ms {
+        self.services = s;
+        self.ledger = l;
+        self.watch = w;
+        self.statusPath = p;
+        self.maxRounds = n;
+        self.parallel = par;
+        self.deadlineMs = ms;
+        self.out = [Console stdout];
+        [self.out enterAlternateScreen];     // the HUD redraws in place on stdout's alternate screen; the summary lands on the normal screen
+    }
+
+    - (void) onTick {
+        [self draw];
+        if (self.round >= self.maxRounds) {
+            [self finish];
+            return;
+        }
+        self.round = self.round + 1;
+        Int r = self.round;
+        // the "dying" service loses its listener now: every later probe is refused
+        [self.services forEach:@(Service)svc with:<r, self as me> do:{
+            [svc tick:r];
+            if (svc.temper == "dying" && r == me.dyingAt) {
+                [svc stop];
+            }
+        }];
+        Coordinator c = [Coordinator on:self.watch];
+        [c setMaxParallel:self.parallel];
+        [self.services forEach:@(Service)svc with:<c> do:{
+            [c register:[Probe initWithService:svc.name port:svc.port]];
+        }];
+        [c register:[FileProbe initWithPath:self.statusPath]];
+        Int t0 = [Date monotonicMicros];
+        Ledger ledger = self.ledger;
+        [c executeWithTimeout:self.deadlineMs then:@(InvocationResultSet)results with:<ledger, r, t0> do:{
+            Int ms = ([Date monotonicMicros] - t0) / 1000;
+            [ledger recordRound:r results:results elapsedMs:ms];   // a value, void-sent to main's Ledger
+        }];
+    }
+
+    - (String) frame {
+        StringBuilder sb = [StringBuilder init];
+        String lanes = [OS environment:"YEET_LANES"] ?? "1";
+        String overall = [self.ledger overallText];
+        [sb appendLine:$"  LIGHTHOUSE   round {self.round} of {self.maxRounds}   overall: {overall}   lanes: {lanes}"];
+        [sb appendLine:$"  probes: {[self.services count]} services + the status file   maxParallel {self.parallel}   deadline {self.deadlineMs} ms"];
+        [sb appendLine:""];
+        if ([self.ledger rounds] > 0) {
+            String timedOut = [self.ledger timedOut] ? "  (TIMED OUT)" : "";
+            Int ok = [self.ledger okCount];
+            Int failed = [self.ledger failedCount];
+            Int dropped = [self.ledger droppedCount];
+            Int ms = [self.ledger elapsedMs];
+            [sb appendLine:$"  last round: {ok} ok, {failed} failed, {dropped} dropped{timedOut}   {ms} ms"];
+            [[self.ledger lines] forEach:@(String)line with:<sb> do:{
+                [sb appendLine:line];
+            }];
+        } else {
+            [sb appendLine:"  (no round yet)"];
+        }
+        return [sb toString];
+    }
+
+    // In place on the terminal's alternate screen while the rounds run (plain text when piped).
+    - (void) draw {
+        [self.out drawFrame:[self frame]];
+    }
+
+    - (void) finish {
+        [BackgroundTimer cancel:self];
+        [self.services forEach:@(Service)svc do:{
+            [svc stop];
+        }];
+        [ControlBus drainMainLane];
+        [self.out leaveAlternateScreen];         // the last frame and the summary land on the normal screen
+        [self.out writeText:[self frame]];
+        [self.out writeLine:""];
+        [self.out writeLine:$"  {self.maxRounds} rounds. Uptime from the history (SQLite):"];
+        [[self.ledger summary] forEach:@(String)line with:<self as me> do:{
+            [me.out writeLine:line];
+        }];
+        [self.out writeLine:$"  status file: {self.statusPath}"];
+    }
+}

@@ -1,0 +1,13 @@
+import PackageTest.Models: Animal;
+
+class Kennel {
+    String name;
+
+    - initWithName:(String)name {
+        self.name = name;
+    }
+
+    - (Animal) createDog:(String)name age:(Int)age {
+        return [Animal initWithName:name species:"Dog" age:age];
+    }
+}

@@ -1,0 +1,68 @@
+import Yeet.Foundation.OS: File, OS;
+
+class IoTests : YeetTest {
+    - (String) path { return "/tmp/yeet_iotests.txt"; }
+
+    - (void) testWriteThenReadAll {
+        File out = [File openForWriting:[self path]];
+        [out writeLine:"hello from yeet"];
+        [out writeLine:"second line"];
+        [out close];
+        const contents = [File readAll:[self path]];
+        [self assert:([contents contains:"hello from yeet"]) message:"readAll returns written content"];
+    }
+
+    - (void) testExists {
+        File o = [File openForWriting:[self path]];
+        [o writeLine:"x"];
+        [o close];
+        [self assert:([File exists:[self path]]) message:"exists true for written file"];
+        [self assert:(([File exists:"/tmp/yeet_nonexistent_zzz.txt"]) == false) message:"exists false for missing file"];
+    }
+
+    - (void) testReadLine {
+        File o = [File openForWriting:[self path]];
+        [o writeLine:"L1"];
+        [o writeLine:"L2"];
+        [o close];
+        File f = [File open:[self path]];
+        String l1 = [f readLine] ?? "";
+        [f close];
+        [self assert:([l1 contains:"L1"]) message:"readLine returns first line"];
+    }
+
+    - (void) testReadLinesCount {
+        File o = [File openForWriting:[self path]];
+        [o writeLine:"a"];
+        [o writeLine:"b"];
+        [o writeLine:"c"];
+        [o close];
+        File f = [File open:[self path]];
+        const lines = [f readLines];
+        [f close];
+        [self assert:([lines count] == 3) message:"readLines returns 3 lines"];
+    }
+
+    - (void) testDelete {
+        File o = [File openForWriting:[self path]];
+        [o writeLine:"x"];
+        [o close];
+        [File delete:[self path]];
+        [self assert:(([File exists:[self path]]) == false) message:"exists false after delete"];
+    }
+
+    - (void) testCurrentDirectory {
+        const cwd = [OS currentDirectory];
+        [self assert:([cwd length] > 0) message:"currentDirectory is non-empty"];
+    }
+
+    - (void) testFileNotFoundException {
+        Int caught = 0;
+        try {
+            const data = [File readAll:"/tmp/yeet_nonexistent_zzz.txt"];
+        } catch:(FileNotFoundException)e {
+            caught = 1;
+        }
+        [self assert:(caught == 1) message:"readAll on missing file throws FileNotFoundException"];
+    }
+}

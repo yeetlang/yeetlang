@@ -1,0 +1,216 @@
+##### os1
+(running as root: permission cases will not fail)
+   NATIVE  File exists: [symlink loop]                  : filesystem error: status: Too many levels of symbolic links [/tmp/yeet_XXXXXX/loop]
+   NATIVE  Path exists: [symlink loop]                  : filesystem error: status: Too many levels of symbolic links [/tmp/yeet_XXXXXX/loop]
+   NATIVE  Path isFile: [symlink loop]                  : filesystem error: status: Too many levels of symbolic links [/tmp/yeet_XXXXXX/loop]
+   NATIVE  Path isDirectory: [symlink loop]             : filesystem error: status: Too many levels of symbolic links [/tmp/yeet_XXXXXX/loop]
+   NATIVE  OS isDirectory: [symlink loop]               : filesystem error: status: Too many levels of symbolic links [/tmp/yeet_XXXXXX/loop]
+   NATIVE  Path normalize: [symlink loop]               : filesystem error: status: Too many levels of symbolic links [/tmp/yeet_XXXXXX/loop]
+   ok      Path absolute: [symlink loop]                -> /tmp/yeet_XXXXXX/loop
+   ok      Path root:contains: [symlink loop]           -> false
+   NATIVE  File createDirectory: [symlink loop]         : filesystem error: cannot create directories: Too many levels of symbolic links [/tmp/yeet_XXXXXX
+   yeet    OS mkdir: [symlink loop]                     : Cannot create directory: Too many levels of symbolic links: /tmp/yeet_XXXXXX
+   yeet    File readAll: [symlink loop]                 : File not found: /tmp/yeet_XXXXXX/loop
+   NATIVE  File list: [symlink loop]                    : filesystem error: directory iterator cannot open directory: Too many levels of symbolic li
+   NATIVE  OS listDir: [symlink loop]                   : filesystem error: status: Too many levels of symbolic links [/tmp/yeet_XXXXXX/loop]
+   ok      File modifiedTime: [symlink loop]            -> 0
+   NATIVE  OS fileSize: [symlink loop]                  : filesystem error: status: Too many levels of symbolic links [/tmp/yeet_XXXXXX/loop]
+   NATIVE  File delete: [symlink loop]                  : filesystem error: status: Too many levels of symbolic links [/tmp/yeet_XXXXXX/loop]
+   yeet    File write:toFile: [symlink loop]            : Cannot open file for writing: /tmp/yeet_XXXXXX/loop
+   yeet    OS copyFile:to: [symlink loop]               : Cannot copy file: Too many levels of symbolic links: /tmp/yeet_XXXXXX/
+   yeet    OS copyFile(from): [symlink loop]            : Cannot copy file: Too many levels of symbolic links: /tmp/yeet_XXXXXX/
+   ok      OS moveFile(from): [symlink loop]            -> moved
+   yeet    File stat: [symlink loop]                    : stat: No such file or directory: /tmp/yeet_XXXXXX/loop
+   yeet    File open: [symlink loop]                    : File not found: /tmp/yeet_XXXXXX/loop
+   NATIVE  OS setCurrentDirectory: [symlink loop]       : filesystem error: cannot set current path: No such file or directory
+   ok      write:toFileAtomically: [symlink loop]       -> written
+   ok      File exists: [inside a 000 dir]              -> false
+   ok      Path exists: [inside a 000 dir]              -> false
+   ok      Path isFile: [inside a 000 dir]              -> false
+   ok      Path isDirectory: [inside a 000 dir]         -> false
+   ok      OS isDirectory: [inside a 000 dir]           -> false
+   ok      Path normalize: [inside a 000 dir]           -> /tmp/yeet_XXXXXX/locked/x
+   ok      Path absolute: [inside a 000 dir]            -> /tmp/yeet_XXXXXX/locked/x
+   ok      Path root:contains: [inside a 000 dir]       -> false
+   ok      File createDirectory: [inside a 000 dir]     -> created
+   ok      OS mkdir: [inside a 000 dir]                 -> created
+   NATIVE  File readAll: [inside a 000 dir]             : basic_filebuf::underflow error reading the file: Is a directory
+   ok      File list: [inside a 000 dir]                -> 0
+   ok      OS listDir: [inside a 000 dir]               -> 0
+   ok      File modifiedTime: [inside a 000 dir]        -> 1796513573
+   NATIVE  OS fileSize: [inside a 000 dir]              : filesystem error: cannot get file size: Is a directory [/tmp/yeet_XXXXXX/locked/x]
+   ok      File delete: [inside a 000 dir]              -> deleted
+   ok      File write:toFile: [inside a 000 dir]        -> written
+   ok      OS copyFile:to: [inside a 000 dir]           -> copied
+   ok      OS copyFile(from): [inside a 000 dir]        -> copied
+   ok      OS moveFile(from): [inside a 000 dir]        -> moved
+   yeet    File stat: [inside a 000 dir]                : stat: No such file or directory: /tmp/yeet_XXXXXX/locked/x
+   yeet    File open: [inside a 000 dir]                : File not found: /tmp/yeet_XXXXXX/locked/x
+   NATIVE  OS setCurrentDirectory: [inside a 000 dir]   : filesystem error: cannot set current path: No such file or directory
+   ok      write:toFileAtomically: [inside a 000 dir]   -> written
+   NATIVE  File exists: [5000-char name]                : filesystem error: status: File name too long [/tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NATIVE  Path exists: [5000-char name]                : filesystem error: status: File name too long [/tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NATIVE  Path isFile: [5000-char name]                : filesystem error: status: File name too long [/tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NATIVE  Path isDirectory: [5000-char name]           : filesystem error: status: File name too long [/tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NATIVE  OS isDirectory: [5000-char name]             : filesystem error: status: File name too long [/tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NATIVE  Path normalize: [5000-char name]             : filesystem error: status: File name too long [/tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaa
+   ok      Path absolute: [5000-char name]              -> /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   ok      Path root:contains: [5000-char name]         -> false
+   NATIVE  File createDirectory: [5000-char name]       : filesystem error: cannot create directories: File name too long [/tmp/yeet_XXXXXX/aaaaaaaa
+   yeet    OS mkdir: [5000-char name]                   : Cannot create directory: File name too long: /tmp/yeet_XXXXXX/aaaaaaaa
+   yeet    File readAll: [5000-char name]               : File not found: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NATIVE  File list: [5000-char name]                  : filesystem error: directory iterator cannot open directory: File name too long [/tmp/yeet_XXXXXX
+   NATIVE  OS listDir: [5000-char name]                 : filesystem error: status: File name too long [/tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaa
+   ok      File modifiedTime: [5000-char name]          -> 0
+   NATIVE  OS fileSize: [5000-char name]                : filesystem error: status: File name too long [/tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NATIVE  File delete: [5000-char name]                : filesystem error: status: File name too long [/tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaa
+   yeet    File write:toFile: [5000-char name]          : Cannot open file for writing: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaa
+   yeet    OS copyFile:to: [5000-char name]             : Cannot copy file: File name too long: /tmp/yeet_XXXXXX/file
+   yeet    OS copyFile(from): [5000-char name]          : Cannot copy file: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaa
+   yeet    OS moveFile(from): [5000-char name]          : Cannot move file: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaa
+   yeet    File stat: [5000-char name]                  : stat: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaa
+   yeet    File open: [5000-char name]                  : File not found: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NATIVE  OS setCurrentDirectory: [5000-char name]     : filesystem error: cannot set current path: File name too long
+   yeet    write:toFileAtomically: [5000-char name]     : atomic write: rename: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaaa
+   ok      File exists: [missing parent]                -> false
+   ok      Path exists: [missing parent]                -> false
+   ok      Path isFile: [missing parent]                -> false
+   ok      Path isDirectory: [missing parent]           -> false
+   ok      OS isDirectory: [missing parent]             -> false
+   ok      Path normalize: [missing parent]             -> /tmp/yeet_XXXXXX/missing/deeper
+   ok      Path absolute: [missing parent]              -> /tmp/yeet_XXXXXX/missing/deeper
+   ok      Path root:contains: [missing parent]         -> false
+   ok      File createDirectory: [missing parent]       -> created
+   ok      OS mkdir: [missing parent]                   -> created
+   NATIVE  File readAll: [missing parent]               : basic_filebuf::underflow error reading the file: Is a directory
+   ok      File list: [missing parent]                  -> 0
+   ok      OS listDir: [missing parent]                 -> 0
+   ok      File modifiedTime: [missing parent]          -> 1796513573
+   NATIVE  OS fileSize: [missing parent]                : filesystem error: cannot get file size: Is a directory [/tmp/yeet_XXXXXX/missing/deeper]
+   ok      File delete: [missing parent]                -> deleted
+   ok      File write:toFile: [missing parent]          -> written
+   ok      OS copyFile:to: [missing parent]             -> copied
+   ok      OS copyFile(from): [missing parent]          -> copied
+   ok      OS moveFile(from): [missing parent]          -> moved
+   yeet    File stat: [missing parent]                  : stat: No such file or directory: /tmp/yeet_XXXXXX/missing/deeper
+   yeet    File open: [missing parent]                  : File not found: /tmp/yeet_XXXXXX/missing/deeper
+   NATIVE  OS setCurrentDirectory: [missing parent]     : filesystem error: cannot set current path: No such file or directory
+   ok      write:toFileAtomically: [missing parent]     -> written
+   ok      File exists: [under a regular file]          -> false
+   ok      Path exists: [under a regular file]          -> false
+   ok      Path isFile: [under a regular file]          -> false
+   ok      Path isDirectory: [under a regular file]     -> false
+   ok      OS isDirectory: [under a regular file]       -> false
+   ok      Path normalize: [under a regular file]       -> /tmp/yeet_XXXXXX/file/child
+   ok      Path absolute: [under a regular file]        -> /tmp/yeet_XXXXXX/file/child
+   ok      Path root:contains: [under a regular file]   -> false
+   NATIVE  File createDirectory: [under a regular file] : filesystem error: cannot create directories: Not a directory [/tmp/yeet_XXXXXX/file/child]
+   yeet    OS mkdir: [under a regular file]             : Cannot create directory: Not a directory: /tmp/yeet_XXXXXX/file/child
+   yeet    File readAll: [under a regular file]         : File not found: /tmp/yeet_XXXXXX/file/child
+   NATIVE  File list: [under a regular file]            : filesystem error: directory iterator cannot open directory: Not a directory [/tmp/yeet_XXXXXX
+   yeet    OS listDir: [under a regular file]           : Directory not found: /tmp/yeet_XXXXXX/file/child
+   ok      File modifiedTime: [under a regular file]    -> 0
+   yeet    OS fileSize: [under a regular file]          : File not found: /tmp/yeet_XXXXXX/file/child
+   yeet    File delete: [under a regular file]          : File not found: /tmp/yeet_XXXXXX/file/child
+   yeet    File write:toFile: [under a regular file]    : Cannot open file for writing: /tmp/yeet_XXXXXX/file/child
+   yeet    OS copyFile:to: [under a regular file]       : Cannot copy file: Not a directory: /tmp/yeet_XXXXXX/file
+   yeet    OS copyFile(from): [under a regular file]    : Cannot copy file: Not a directory: /tmp/yeet_XXXXXX/file/child
+   yeet    OS moveFile(from): [under a regular file]    : Cannot move file: Not a directory: /tmp/yeet_XXXXXX/file/child
+   yeet    File stat: [under a regular file]            : stat: Not a directory: /tmp/yeet_XXXXXX/file/child
+   yeet    File open: [under a regular file]            : File not found: /tmp/yeet_XXXXXX/file/child
+   NATIVE  OS setCurrentDirectory: [under a regular file] : filesystem error: cannot set current path: Not a directory
+   yeet    write:toFileAtomically: [under a regular file] : atomic write: mkstemp: Not a directory: /tmp/yeet_XXXXXX/file/child
+   ok      File exists: [NUL in path]                   -> false
+   ok      Path exists: [NUL in path]                   -> false
+   ok      Path isFile: [NUL in path]                   -> false
+   ok      Path isDirectory: [NUL in path]              -> false
+   ok      OS isDirectory: [NUL in path]                -> false
+   ok      Path normalize: [NUL in path]                -> /tmp/yeet_XXXXXX/a
+   ok      Path absolute: [NUL in path]                 -> /tmp/yeet_XXXXXX/a
+   ok      Path root:contains: [NUL in path]            -> false
+   ok      File createDirectory: [NUL in path]          -> created
+   ok      OS mkdir: [NUL in path]                      -> created
+   NATIVE  File readAll: [NUL in path]                  : basic_filebuf::underflow error reading the file: Is a directory
+   ok      File list: [NUL in path]                     -> 0
+   ok      OS listDir: [NUL in path]                    -> 0
+   ok      File modifiedTime: [NUL in path]             -> 1796513573
+   NATIVE  OS fileSize: [NUL in path]                   : filesystem error: cannot get file size: Is a directory [/tmp/yeet_XXXXXX/a
+   ok      File delete: [NUL in path]                   -> deleted
+   ok      File write:toFile: [NUL in path]             -> written
+   ok      OS copyFile:to: [NUL in path]                -> copied
+   ok      OS copyFile(from): [NUL in path]             -> copied
+   ok      OS moveFile(from): [NUL in path]             -> moved
+   yeet    File stat: [NUL in path]                     : stat: No such file or directory: /tmp/yeet_XXXXXX/a
+   yeet    File open: [NUL in path]                     : File not found: /tmp/yeet_XXXXXX/a
+   NATIVE  OS setCurrentDirectory: [NUL in path]        : filesystem error: cannot set current path: No such file or directory
+   ok      write:toFileAtomically: [NUL in path]        -> written
+
+74 ok, 34 Yeet exceptions, 36 NATIVE exceptions
+##### os2
+   no error  openForWriting: a path in a missing directory, then write: (NO FILE WAS WRITTEN)
+   no error  openForAppending: same, then writeLine:                    (NO FILE WAS WRITTEN)
+   no error  open: (read-only handle), then write:                      (file now: original)
+   no error  openForWriting:/dev/full then write: (disk full)           (4 bytes went nowhere)
+   raises    openForWriting:/dev/full then writeBytes:                  : writeBytes: I/O error: /dev/full
+   no error  File write:toFile:/dev/full (disk full)                    (4 bytes went nowhere)
+   no error  OS write:toFile:/dev/full                                  (4 bytes went nowhere)
+   raises    write:toFileAtomically: into a missing directory           : atomic write: mkstemp: No such file or directory: /tmp/yeet_XXXXXX/no/
+== delete
+   raises    delete: a dangling symlink                                 : File not found: /tmp/yeet_XXXXXX/dangling
+   NATIVE    delete: a directory that is not empty                      : filesystem error: cannot remove: Directory not empty [/tmp/yeet_XXXXXX/sub]
+== read
+   NATIVE    readBytes: 1 TiB from a 8-byte file                        : std::bad_alloc
+   NATIVE    readAll: a directory                                       : basic_filebuf::underflow error reading the file: Is a directory
+   no error  open: a directory, then readLine                           nil
+   no error  modifiedTime: a missing file                               0
+##### os3
+   returns   Process run: a program that does not exist           exit code 127, stderr ""
+   returns   Process start: a program that does not exist         started; wait -> 127
+   returns   Process run:directory: a directory that does not exist exit code 126
+   returns   Process run: sh -c 'exit 127' (a real 127)           exit code 127
+   returns   OS exec: "exit 3"                                    768
+   returns   OS shell: "kill -9 $$"                               9
+   returns   OS shellCapture: "echo hi; exit 5"                   "hi"
+   returns   OS shellCapture: a command that does not exist       ""
+##### sb1
+== Sandbox noNewPrivs
+   the thread that made the call : NoNewPrivs = 1
+   a thread that already existed  : NoNewPrivs = 0
+== Sandbox dropAllCapabilities
+   the thread that made the call : CapEff = 0000000000000000, CapBnd = 000001fffeffffff
+   a thread that already existed  : CapEff = 000001fffeffffff, CapBnd = 000001fffeffffff
+== Sandbox restrictFilesystem:"/tmp:rw"
+   the thread that made the call : /etc/hostname refused (Permission denied); NoNewPrivs = ?
+   a thread that already existed  : can still open /etc/hostname; NoNewPrivs = 0
+== Sandbox denySyscalls:"mkdir" (already whole-process)
+   the thread that made the call : mkdir refused (Operation not permitted)
+   a thread that already existed  : mkdir refused (Operation not permitted)
+##### tm1
+== dates that do not exist
+   year:2024 month:2 day:30           -> 2024-03-01 00:00:00
+   year:2024 month:13 day:1           -> 2025-01-01 00:00:00
+   year:2024 month:0 day:0            -> 2023-11-30 00:00:00
+   ... hour:25 minute:61 second:61    -> 2024-01-02 02:02:01
+   parse "2024-02-30"                 -> 2024-03-01 00:00:00
+   parse "2023-02-29"                 -> 2023-03-01 00:00:00
+   parse "2024-04-31"                 -> 2024-05-01 00:00:00
+== far dates
+   year:1600        month:6 day:15    -> 2185-01-02 23:34:33
+   year:1677        month:6 day:15    -> 2262-01-03 23:34:33
+   year:1970        month:6 day:15    -> 1970-06-15 00:00:00
+   year:2262        month:6 day:15    -> 1677-11-24 00:25:27
+   year:2263        month:6 day:15    -> 1678-11-24 00:25:27
+   year:2300        month:6 day:15    -> 1715-11-25 00:25:27
+   year:9999        month:6 day:15    -> 1815-09-12 05:56:09
+   year:4294969320  month:6 day:15    -> 2024-06-15 00:00:00
+   year:3000000000  month:6 day:15    -> 1719-11-10 15:33:01
+   2024-01-01 addDays:200000          -> 1987-01-11 00:25:26
+   2024-01-01 addYears:300            -> 1739-06-12 00:25:27
+   2024-01-31 addMonths:4294967297    -> 2024-02-29 00:00:00
+== durations
+   Duration days:200000000000000       -> totalSeconds 0
+      -1166744073709551616
+== another lane's clock while a zone conversion runs
+   the other lane read the hour of a fixed 12:00 UTC date 1055051 times; 253890 of them were not 12
+##### tzdiff
+   (not built: these sources predate the fix)

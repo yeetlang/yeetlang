@@ -1,0 +1,1 @@
+ParseError: expected a name after `self as` @ L4:38 [RANGLE '>']

@@ -1,0 +1,11 @@
+serialized class Tally {
+    Int n = 0;
+
+    - (void) bump {
+        self.n = self.n + 1;
+    }
+}
+
+class Plain {
+    Int m = 0;
+}

@@ -1,0 +1,1 @@
+ParseError: '=' is not capture syntax; a capture is named with `as`: with:<self as app> @ L4:35 [EQUALS '=']

@@ -1,0 +1,92 @@
+Randomness seeded to: 1589114169
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+before_mysql is a Catch2 v3.4.0 host application.
+Run with -? for options
+
+-------------------------------------------------------------------------------
+Q-1: after a timeout the connection is closed; a late answer is never read as
+     the next query's
+-------------------------------------------------------------------------------
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:69
+...............................................................................
+
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:78: FAILED:
+  REQUIRE( got.empty() )
+with expansion:
+  false
+
+-------------------------------------------------------------------------------
+Q-1: a packet that does not parse closes the connection
+-------------------------------------------------------------------------------
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:81
+...............................................................................
+
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:85: FAILED:
+  REQUIRE( f.db->_fd < 0 )
+with expansion:
+  3 < 0
+
+-------------------------------------------------------------------------------
+Q-2: every result of a statement is read (CALL), so the next query gets its own
+     answer
+-------------------------------------------------------------------------------
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:98
+...............................................................................
+
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:109: FAILED:
+  REQUIRE( next.size() == 1 )
+with expansion:
+  2 == 1
+
+-------------------------------------------------------------------------------
+Q-2: exec reads every result too
+-------------------------------------------------------------------------------
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:112
+...............................................................................
+
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:117: FAILED:
+  REQUIRE( f.db->affectedRows() == 3 )
+with expansion:
+  0 == 3
+
+-------------------------------------------------------------------------------
+Q-3: a prepared statement whose execution fails is released
+-------------------------------------------------------------------------------
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:124
+...............................................................................
+
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:131: FAILED:
+  REQUIRE( cmds == ::std::vector<uint8_t>({ 0x16, 0x17, 0x19 }) )
+with expansion:
+  { 22, 23 } == { 22, 23, 25 }
+
+-------------------------------------------------------------------------------
+Q-5: connectFromConfig refuses a port that is not a number
+-------------------------------------------------------------------------------
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:143
+...............................................................................
+
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:147: FAILED:
+  REQUIRE( what.find("not a number") != ::std::string::npos )
+with expansion:
+  18446744073709551615 (0xffffffffffffffff)
+  !=
+  18446744073709551615 (0xffffffffffffffff)
+
+-------------------------------------------------------------------------------
+Q-6: a binary date value is consumed whole, so the next column is read from the
+     right place
+-------------------------------------------------------------------------------
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:153
+...............................................................................
+
+platform/modules/Yeet.Database.MySQL/tests/cpp/test_mysql_review_20261205.cpp:164: FAILED:
+  REQUIRE( rows[0]->text("s").value_or("") == "ok" )
+with expansion:
+  "" == "ok"
+
+===============================================================================
+test cases:  9 |  2 passed | 7 failed
+assertions: 29 | 22 passed | 7 failed
+

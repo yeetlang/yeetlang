@@ -1,0 +1,79 @@
+import Life: Rules;
+
+// Sparse — the same Life over a `Set#String` of live cells ("x,y") and a `Map#Int` of neighbour
+// counts, on a torus of the same size: a second engine that must agree with the dense one, cell for
+// cell, every generation (`--verify`). Typed Set/Map at volume: a 128x128 random soup is ~5k live cells
+// and ~20k counted neighbours a generation.
+class Sparse {
+    Set#String live;
+    Int width = 0;
+    Int height = 0;
+
+    - initWithGrid:(Array#Int)grid width:(Int)w height:(Int)h {
+        self.width = w;
+        self.height = h;
+        self.live = [Set initWithType:String];
+        Int i = 0;
+        until (i >= [grid count]) {
+            if ([grid at:i] == 1) {
+                [self.live add:$"{i % w},{i / w}"];
+            }
+            i = i + 1;
+        }
+    }
+
+    - (Int) population {
+        return [self.live count];
+    }
+
+    - (void) step {
+        Map#Int counts = [Map initWithKeys:String withValues:Int];
+        Array#String cells = [self.live toArray];
+        Int i = 0;
+        until (i >= [cells count]) {
+            Array#String xy = [[cells at:i] split:","];
+            Int x = [[xy at:0] toInt] ?? 0;   // "x,y" keys this class wrote
+            Int y = [[xy at:1] toInt] ?? 0;
+            Int dy = -1;
+            until (dy > 1) {
+                Int dx = -1;
+                until (dx > 1) {
+                    if (dx != 0 || dy != 0) {
+                        String k = $"{(x + dx + self.width) % self.width},{(y + dy + self.height) % self.height}";
+                        Int? c = [counts get:k];
+                        [counts set:k to:((c ?? 0) + 1)];
+                    }
+                    dx = dx + 1;
+                }
+                dy = dy + 1;
+            }
+            i = i + 1;
+        }
+        Set#String next = [Set initWithType:String];
+        Array#String keys = [counts keys];
+        i = 0;
+        until (i >= [keys count]) {
+            String k = [keys at:i];
+            Int n = [counts get:k] ?? 0;
+            Bool alive = [self.live contains:k];
+            if (n == 3 || (alive && n == 2)) {
+                [next add:k];
+            }
+            i = i + 1;
+        }
+        self.live = next;
+    }
+
+    // The dense grid of this state, for a cell-for-cell comparison.
+    - (Array#Int) grid {
+        Array#Int g = [Rules emptyGrid:self.width height:self.height];
+        Array#String cells = [self.live toArray];
+        Int i = 0;
+        until (i >= [cells count]) {
+            Array#String xy = [[cells at:i] split:","];
+            [g set:((([[xy at:1] toInt] ?? 0) * self.width) + ([[xy at:0] toInt] ?? 0)) to:1];
+            i = i + 1;
+        }
+        return g;
+    }
+}

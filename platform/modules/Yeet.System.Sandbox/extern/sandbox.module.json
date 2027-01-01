@@ -1,0 +1,12 @@
+{
+  "//": "Hand-authored stub for Yeet.System.Sandbox. exports/routing are generated from the marked",
+  "//2": "header; Sandbox is a static-only receiver (like OS/Path), so it has no `types` entry.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_system_sandbox.h", "sources": ["yeet_system_sandbox.cpp"], "lib": "yeet_system_sandbox" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": [], "system_headers": [] },
+  "//nullsafety": "derive_ptr_nullability (null-safety A): this module has no pointer-returning selector or property, so nothing here is nullable or wrapped; the flag records that its surface is derived, like every other module.",
+  "generated": true,
+  "derive_ptr_nullability": true
+}

@@ -1,0 +1,18 @@
+// Greeter — part of the `hello` module (entry file + everything under src/).
+// A class method and a little instance state, to show both shapes.
+
+class Greeter {
+    + (String) greet:(String)n {
+        return ["Hello, " cat:(n ++ "!")];
+    }
+
+    Int _count = 0;
+
+    - (void) bump {
+        self._count = self._count + 1;
+    }
+
+    - (Int) count {
+        return self._count;
+    }
+}

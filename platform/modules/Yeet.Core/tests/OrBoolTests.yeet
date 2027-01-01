@@ -1,0 +1,20 @@
+class OrBoolTests : YeetTest {
+    - (void) testLogicalOr {
+        [self assert:(true || false) message:"true || false"];
+        [self assert:((false || false) == false) message:"false || false"];
+        [self assert:((5 > 3) || (2 > 7)) message:"or of comparisons"];
+    }
+    - (void) testLogicalAnd {
+        [self assert:((true && true)) message:"true && true"];
+        [self assert:(((5 > 3) && (2 > 7)) == false) message:"and of comparisons"];
+    }
+    - (void) testBoolFormatWith {
+        [self assert:($"{true}" == "true") message:"format true"];
+        [self assert:($"{false}" == "false") message:"format false"];
+    }
+    - (void) testAnyAllReturnBool {
+        const nums = @[1, 2, 3, 4, 5];
+        [self assert:([nums any:@(Int)n do:{ return n == 3; }]) message:"any 3"];
+        [self assert:([nums all:@(Int)n do:{ return n > 0; }]) message:"all positive"];
+    }
+}

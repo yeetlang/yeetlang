@@ -1,0 +1,36 @@
+import Yeet.Foundation.OS: OS;
+
+
+// ── ArgsExtraTests ────────────────────────────────────────────────────────────
+// Covers the interface gap Args.rawFrom: (raw argv slice from index n).
+//
+// rawFrom semantics (yeet_foundation_os.cpp):
+//   n <= 0          → the full raw vector
+//   n >= raw.count  → empty
+//   otherwise       → the suffix starting at index n
+//
+// These run with no extra arguments, so assertions are written to hold for any
+// argv the test runner supplies (it may inject e.g. --seed N) rather than
+// assuming a fixed count.
+
+class ArgsExtraTests : YeetTest {
+
+    - (void) testRawFromZeroIsFullVector {
+        Array full = [[OS args] rawFrom:0];
+        Array neg  = [[OS args] rawFrom:-5];
+        // n <= 0 always yields the same full vector, so 0 and any negative agree.
+        [self assert:([full count] == [neg count]) message:"rawFrom:0 and rawFrom:negative both return the full raw vector"];
+    }
+
+    - (void) testRawFromPastEndIsEmpty {
+        Array beyond = [[OS args] rawFrom:99999];
+        [self assert:([beyond count] == 0) message:"rawFrom: past the end returns an empty array"];
+    }
+
+    - (void) testRawFromIsMonotoneNonIncreasing {
+        Int c0 = [[[OS args] rawFrom:0] count];
+        Int c1 = [[[OS args] rawFrom:1] count];
+        // Dropping the leading element can only shrink (or keep) the count.
+        [self assert:(c1 <= c0) message:"rawFrom:1 count does not exceed rawFrom:0 count"];
+    }
+}

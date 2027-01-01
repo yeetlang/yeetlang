@@ -1,0 +1,8 @@
+Token(IDENTIFIER, 'a', L1:1)
+Token(NEWLINE, '\\n', L1:2)
+Token(IDENTIFIER, 'b', L2:1)
+Token(NEWLINE, '\\n', L2:2)
+Token(NEWLINE, '\\n', L3:1)
+Token(IDENTIFIER, 'c', L4:1)
+Token(NEWLINE, '\\n', L4:2)
+Token(EOF, '', L5:1)

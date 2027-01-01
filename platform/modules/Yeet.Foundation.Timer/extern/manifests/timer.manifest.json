@@ -1,0 +1,150 @@
+{
+  "module": "Yeet.Foundation.Timer",
+  "path": "Yeet.Foundation.Timer",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "exports": [
+    "BackgroundTimer",
+    "TimerHandler",
+    "WindowTimerHandler"
+  ],
+  "cpp": {
+    "header": "yeet_foundation_timer.h",
+    "sources": [
+      "yeet_foundation_timer.cpp"
+    ],
+    "lib": "yeet_foundation_timer"
+  },
+  "build": {
+    "dependencies": [
+      "yeet_core",
+      "yeet_foundation_eventloop"
+    ],
+    "system_libraries": [
+      "pthread"
+    ],
+    "system_headers": []
+  },
+  "derive_ptr_nullability": true,
+  "routing": [
+    {
+      "receiver_type": "BackgroundTimer",
+      "receiver_form": "static",
+      "selectors": [
+        {
+          "selector": "register:withInterval:",
+          "call": "::Yeet::Foundation::Timer::BackgroundTimer::register_withInterval({0}, {1})",
+          "returns": "void",
+          "description": "Register a handler to fire periodically at the given interval in milliseconds. Throws if the interval is less than 1.",
+          "param_types": [
+            "TimerHandler",
+            "Int"
+          ]
+        },
+        {
+          "selector": "start:",
+          "call": "::Yeet::Foundation::Timer::BackgroundTimer::start({0})",
+          "returns": "void",
+          "description": "Arm a registered handler's timer, or re-arm one stopped earlier, so it fires again. Throws if the system cannot create the timer.",
+          "param_types": [
+            "TimerHandler"
+          ]
+        },
+        {
+          "selector": "stop:",
+          "call": "::Yeet::Foundation::Timer::BackgroundTimer::stop({0})",
+          "returns": "void",
+          "description": "Disarm a registered handler's timer but keep its registration, so a later start re-arms it at the same interval.",
+          "param_types": [
+            "TimerHandler"
+          ]
+        },
+        {
+          "selector": "cancel:",
+          "call": "::Yeet::Foundation::Timer::BackgroundTimer::cancel({0})",
+          "returns": "void",
+          "description": "Disarm a handler's timer and drop its registration entirely.",
+          "param_types": [
+            "TimerHandler"
+          ]
+        }
+      ]
+    }
+  ],
+  "members": {
+    "BackgroundTimer": {
+      "methods": {
+        "_timers": [
+          [
+            0,
+            0
+          ]
+        ],
+        "cancel": [
+          [
+            1,
+            1
+          ]
+        ],
+        "register_withInterval": [
+          [
+            2,
+            2
+          ]
+        ],
+        "start": [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ]
+        ],
+        "stop": [
+          [
+            0,
+            0
+          ],
+          [
+            1,
+            1
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "TimerHandler": {
+      "methods": {
+        "onTick": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": []
+    },
+    "WindowTimerHandler": {
+      "methods": {
+        "onTick": [
+          [
+            0,
+            0
+          ]
+        ],
+        "onWindowClose": [
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "bases": [
+        "TimerHandler"
+      ]
+    }
+  }
+}

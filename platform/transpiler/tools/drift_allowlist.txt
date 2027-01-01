@@ -1,0 +1,2 @@
+# Allowlisted overlaps: one "Type.selector" per line. Empty = none allowed.
+# Add an entry only with a reason; the goal is to drive this file back to empty.

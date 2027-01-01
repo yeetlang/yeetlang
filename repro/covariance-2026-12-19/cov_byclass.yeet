@@ -1,0 +1,15 @@
+class Animal {
+    - (String) kind { return "animal"; }
+}
+
+class Dog : Animal {
+    - (String) kind { return "dog"; }
+}
+
+class App {
+    + (void) main {
+        Array#Dog dogs = @[[Dog init]];
+        Array#Animal animals = dogs;      // by-class invariant -> clean Yeet error
+        [Console printLine:"unreachable"];
+    }
+}

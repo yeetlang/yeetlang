@@ -1,0 +1,168 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription, Broker, BrokerCounter, BrokerFlag, BrokerStatus;
+
+// ── BrokerCellTests ──────────────────────────
+// The Broker's values-only coordination cells — BrokerCounter (Int), BrokerFlag (Bool), BrokerStatus (String) —
+// and the §9.4 lock guard, through the Yeet API. A cell is a NAMED value the Broker owns:
+// `[b counter:"hits" initial:0]` creates it on first ask and hands the SAME cell to every later
+// ask by that name, from any lane (the rendezvous). `get` is the sanctioned cross-lane read;
+// `update:do:` is the atomic read-modify-write — the body runs under the cell's hidden lock on
+// the caller's thread, receives the current value and returns the new one. The typed verbs
+// (`add:`, `tryTake:`, `compareAndSet:to:`, `toggle`) are the coordination primitives:
+// counters, quotas, one-winner claims, guarded state transitions.
+//
+// The §9.4 rule, enforced at runtime: an update:do: body may touch only values. A send
+// (publish) or any cell operation inside it throws an Exception to the caller at that line;
+// the lock is released and the value is unchanged. (The cross-thread atomicity itself is proven
+// by the TSan stress; here the contracts are exact and single-threaded.)
+
+// Counts how many times a handler ran — through a cell, from inside a Broker handler.
+class CellSeen {
+    Int n = 0;
+    - (void) bump { self.n = self.n + 1; }
+    - (Int) count { return self.n; }
+}
+
+class BrokerCellTests : YeetTest {
+
+    // COUNTER — get/set:/add:, and the quota primitive tryTake: is exact at the boundary.
+    - (void) testCounterVerbs {
+        Broker b = [Broker init];
+        BrokerCounter c = [b counter:"hits" initial:10];
+        [self assert:([c get] == 10) message:"the counter starts at its initial"];
+        [self assert:([c add:5] == 15) message:"add: returns the new value"];
+        [self assert:([c add:-3] == 12) message:"a negative add: subtracts"];
+        [c set:3];
+        [self assert:([c get] == 3) message:"set: replaces the value"];
+        [self assert:([c tryTake:2] == true) message:"tryTake: takes when there is enough (3 -> 1)"];
+        [self assert:([c tryTake:2] == false) message:"tryTake: refuses when there is not (1 < 2)"];
+        [self assert:([c get] == 1) message:"...and leaves the value unchanged when it refuses"];
+        [self assert:([c tryTake:1] == true) message:"the exact last slot can be taken"];
+        [self assert:([c tryTake:1] == false) message:"...and then the quota is empty"];
+        [self assert:([c get] == 0) message:"the quota ends at 0"];
+    }
+
+    // COUNTER update:do: — the body sees the current value and returns the new one.
+    - (void) testCounterUpdate {
+        Broker b = [Broker init];
+        BrokerCounter c = [b counter:"n" initial:41];
+        Int after = [c update:@(Int)n do:{ return n + 1; }];
+        [self assert:(after == 42) message:"update:do: returns the new value"];
+        [self assert:([c get] == 42) message:"...and stored it"];
+        Int doubled = [c update:@(Int)n do:{ return n * 2; }];
+        [self assert:(doubled == 84) message:"the body received the current value (42) and doubled it"];
+    }
+
+    // FLAG — compareAndSet:to: is a one-winner claim; toggle returns the new value.
+    - (void) testFlagVerbs {
+        Broker b = [Broker init];
+        BrokerFlag f = [b flag:"claimed" initial:false];
+        [self assert:([f get] == false) message:"the flag starts at its initial"];
+        [self assert:([f compareAndSet:false to:true] == true) message:"the first claim wins"];
+        [self assert:([f compareAndSet:false to:true] == false) message:"a second claimant loses"];
+        [self assert:([f get] == true) message:"the flag holds the winner's value"];
+        [self assert:([f toggle] == false) message:"toggle inverts and returns the new value"];
+        [f set:true];
+        [self assert:([f get] == true) message:"set: replaces the value"];
+    }
+
+    // STATUS — compareAndSet:to: is a guarded transition; update:do: rewrites.
+    - (void) testStatusVerbs {
+        Broker b = [Broker init];
+        BrokerStatus phase = [b status:"phase" initial:"idle"];
+        [self assert:(([phase get]) == "idle") message:"the status starts at its initial"];
+        [self assert:([phase compareAndSet:"idle" to:"running"] == true) message:"idle -> running is allowed from idle"];
+        [self assert:([phase compareAndSet:"idle" to:"running"] == false) message:"...and refused once we have left idle"];
+        [self assert:(([phase get]) == "running") message:"the status is running"];
+        String bang = [phase update:@(String)s do:{ return s ++ "!"; }];
+        [self assert:(bang == "running!") message:"update:do: returns the new value"];
+        [phase set:"done"];
+        [self assert:(([phase get]) == "done") message:"set: replaces the value"];
+    }
+
+    // REGISTRY — same name, same cell (initial ignored); two handles, one value.
+    - (void) testSameNameIsTheSameCell {
+        Broker b = [Broker init];
+        BrokerCounter a = [b counter:"n" initial:7];
+        BrokerCounter z = [b counter:"n" initial:999];
+        [self assert:([z get] == 7) message:"the second ask returns the existing cell; its initial is ignored"];
+        [a add:1];
+        [self assert:([z get] == 8) message:"two handles, one value"];
+        BrokerFlag f1 = [b flag:"f" initial:true];
+        BrokerFlag f2 = [b flag:"f" initial:false];
+        [self assert:([f2 get] == true) message:"the first initial stuck for the flag too"];
+        BrokerStatus s1 = [b status:"s" initial:"a"];
+        BrokerStatus s2 = [b status:"s" initial:"b"];
+        [self assert:(([s2 get]) == "a") message:"...and for the status"];
+    }
+
+    // REGISTRY — a name held by another kind throws; names are per Broker.
+    - (void) testKindClashThrowsAndNamesArePerBroker {
+        Broker b1 = [Broker init];
+        Broker b2 = [Broker init];
+        BrokerCounter c = [b1 counter:"x" initial:0];
+        Bool threw = false;
+        String why = "";
+        try {
+            BrokerFlag f = [b1 flag:"x" initial:false];
+        } catch:(Exception)e {
+            threw = true;
+            why = e.message;
+        }
+        [self assert:(threw) message:"asking for a BrokerCounter's name as a BrokerFlag throws"];
+        [self assert:([why contains:"BrokerCounter"]) message:"...and the exception says what the name already is"];
+        BrokerCounter other = [b2 counter:"x" initial:100];
+        [self assert:([other get] == 100) message:"another Broker has its own 'x'"];
+        [self assert:([c get] == 0) message:"...and the first Broker's is untouched"];
+    }
+
+    // §9.4 GUARD — a cell operation inside an update:do: body throws; value unchanged; lock released.
+    - (void) testCellOperationInsideUpdateBodyThrows {
+        Broker b = [Broker init];
+        BrokerCounter c = [b counter:"n" initial:1];
+        BrokerFlag f = [b flag:"f" initial:false];
+        Bool threw = false;
+        String why = "";
+        try {
+            Int r = [c update:@(Int)n with:<f> do:{ [f set:true]; return n + 100; }];
+        } catch:(Exception)e {
+            threw = true;
+            why = e.message;
+        }
+        [self assert:(threw) message:"touching another cell inside the body throws to the caller"];
+        [self assert:([why contains:"update:do:"]) message:"...and the exception names the rule"];
+        [self assert:([c get] == 1) message:"the body's result was never stored"];
+        [self assert:([f get] == false) message:"the forbidden operation did not happen"];
+        [self assert:([c add:1] == 2) message:"the lock was released: the next operation works"];
+    }
+
+    // §9.4 GUARD — a publish inside an update:do: body is a send under the lock: it throws.
+    - (void) testPublishInsideUpdateBodyThrows {
+        Broker b = [Broker init];
+        BrokerCounter c = [b counter:"n" initial:0];
+        CellSeen seen = [CellSeen init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<seen> do:{ [seen bump]; }];
+        Bool threw = false;
+        try {
+            Int r = [c update:@(Int)n with:<b> do:{ [b publish:"t" payload:"x"]; return n + 1; }];
+        } catch:(Exception)e {
+            threw = true;
+        }
+        [self assert:(threw) message:"a Broker publish inside the body throws"];
+        [self assert:([c get] == 0) message:"the value is unchanged"];
+        [ControlBus drainMainLane];
+        [self assert:([seen count] == 0) message:"nothing was published"];
+        [b publish:"t" payload:"x"];
+        [ControlBus drainMainLane];
+        [self assert:([seen count] == 1) message:"outside the body the same publish works: the guard is scoped"];
+    }
+
+    // SCOPE — a cell operation from a Broker handler (not inside any body) is fine.
+    - (void) testCellOperationFromAHandlerIsFine {
+        Broker b = [Broker init];
+        BrokerCounter delivered = [b counter:"delivered" initial:0];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<delivered> do:{ [delivered add:1]; }];
+        repeat 5 as i { [b publish:"t" payload:"x"]; }
+        [ControlBus drainMainLane];
+        [self assert:([delivered get] == 5) message:"the handler counted every delivery through the cell"];
+    }
+}

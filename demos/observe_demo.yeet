@@ -1,0 +1,199 @@
+// yeet:allow-multiclass
+import Yeet.Foundation.Observe: LogEvent, Meter, MetricCounter, MetricGauge, Tracer, TraceSpan;
+import Yeet.Foundation.Logging: Logger, LogLevel;
+import Yeet.Foundation.ControlBus: ControlBus, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.OS: OS;
+import Yeet.Foundation.Time: Date;
+import Yeet.Net.OTLP: OTLPExporter;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// observe_demo.yeet — observability, end to end, in one file
+//
+// A pretend web service. Four workers on the pool each "serve" requests: pick a
+// route, take a few milliseconds, sometimes fail. Everything a real service would
+// want to know about itself is recorded with Yeet.Foundation.Observe:
+//
+//   METRICS  http_requests_total{route,status}   a counter, one series per pair
+//            http_request_ms{route}              a histogram of latencies
+//            http_inflight                       a gauge, up on entry, down on exit
+//            Recording is an atomic add from whichever lane the worker is on:
+//            no lock, no hop.
+//
+//   TRACES   one "batch" span per round on main; each request is a child span on
+//            the pool (the context is passed BY HAND: main's `traceparent` String
+//            is captured into the unit), and each request's "db.query" is ITS
+//            child (in one lane the parent is automatic).
+//
+//   EVENTS   a failed or slow request is a LogEvent through an ordinary Logger:
+//            one JSON object per line on stdout, fields you can filter on.
+//
+// While it runs, main prints a status line per round read straight from the
+// meter. At the end it prints the Prometheus text exposition of everything.
+//
+// Run it:
+//   yeet build demos/observe_demo.yeet -o observe_demo
+//   ./observe_demo                  # 5 rounds, events + status + Prometheus text
+//   ./observe_demo 20               # 20 rounds
+//
+// Send it to an OpenTelemetry collector (metrics and traces, once a second):
+//   OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 ./observe_demo
+// No collector to hand? `python3 demos/observe_collector.py` is a stand-in that
+// prints a line for each export it receives.
+// ─────────────────────────────────────────────────────────────────────────────
+
+class Service {
+    // One request, served on whatever lane the calling worker is on.
+    + (void) serve:(Int)n worker:(Int)wid context:(String)ctx log:(Logger)log {
+        Meter m = [Meter shared];
+        Tracer t = [Tracer shared];
+
+        Int pick = [Math randomIntFrom:0 to:9];
+        String route = "/";
+        if (pick >= 4) {
+            route = "/login";
+        }
+        if (pick >= 7) {
+            route = "/search";
+        }
+        if (pick >= 9) {
+            route = "/report";
+        }
+
+        MetricGauge inflight = [m gauge:"http_inflight"];
+        [inflight add:1.0];
+        Int began = [Date monotonicMicros];
+
+        // The request's span is a child of main's batch span: `ctx` is that span's
+        // traceparent, handed over as a String.
+        TraceSpan span = [t start:$"GET {route}" from:ctx];
+        [span str:"http.route" is:route];
+        [span int:"worker" is:wid];
+
+        // "Work": most requests are quick, /report is slow, and now and then
+        // anything is slow.
+        Int ms = [Math randomIntFrom:1 to:12];
+        if (route == "/report") {
+            ms = ms + 40;
+        }
+        if ([Math randomIntFrom:0 to:24] == 0) {
+            ms = ms + 60;
+        }
+
+        // A nested span needs no context: it is started on the same lane while
+        // `span` is open, so it is its child.
+        TraceSpan db = [t start:"db.query"];
+        [db int:"rows" is:[Math randomIntFrom:0 to:50]];
+        [OS sleepMs:ms];
+        [db end];
+
+        Int status = 200;
+        if ([Math randomIntFrom:0 to:19] == 0) {
+            status = 500;
+        }
+
+        Float took = ([Date monotonicMicros] - began) / 1000.0;
+        [[m counter:"http_requests_total" labels:@["route", "status"]] incBy:1 at:@[route, [status toString]]];
+        [[m histogram:"http_request_ms" labels:@["route"]] record:took at:@[route]];
+        [inflight add:-1.0];
+
+        [span int:"http.status_code" is:status];
+        if (status >= 500) {
+            [span setError:"upstream failed"];
+            LogEvent ev = [LogEvent named:"request_failed"];
+            [ev str:"route" is:route];
+            [ev int:"status" is:status];
+            [ev float:"ms" is:took];
+            [ev str:"trace_id" is:[span traceId]];        // the event and the trace find each other
+            [log emit:ev level:LogLevel.Error];
+        } else {
+            if (took > 50.0) {
+                LogEvent ev = [LogEvent named:"request_slow"];
+                [ev str:"route" is:route];
+                [ev float:"ms" is:took];
+                [ev str:"trace_id" is:[span traceId]];
+                [log emit:ev level:LogLevel.Warn];
+            }
+        }
+        [span end];
+    }
+}
+
+class Main {
+    + (Int) main {
+        Array#String args = [OS argsString];
+        Int rounds = 5;
+        if ([args count] > 1) {
+            rounds = [[args get:1] toInt] ?? 5;
+        }
+        if (rounds < 1) {
+            rounds = 1;
+        }
+
+        Logger log = [Logger initWithName:"shop" outputStream:[ConsoleStream stdout]];
+        Meter m = [Meter shared];
+        Tracer t = [Tracer shared];
+        [m setServiceName:"shop"];
+        [t setServiceName:"shop"];
+        [m describe:"http_requests_total" as:"Requests served, by route and status" unit:"1"];
+        [m describe:"http_request_ms" as:"Time to serve a request" unit:"ms"];
+        [m describe:"http_inflight" as:"Requests being served right now" unit:"1"];
+
+        // Optional: push to a collector. The standard OpenTelemetry variable names
+        // the collector's base URL; the two signal paths hang off it.
+        String endpoint = [OS environment:"OTEL_EXPORTER_OTLP_ENDPOINT"] ?? "";
+        OTLPExporter exporter = [OTLPExporter to:$"{endpoint}/v1/metrics"];
+        if (endpoint != "") {
+            [exporter exportTraces:t to:$"{endpoint}/v1/traces"];
+            [exporter setIntervalMs:1000];
+            [exporter setTimeoutMs:2000];
+            [exporter start];
+            [[Console stdout] writeLine:$"# exporting to {endpoint} every second"];
+        } else {
+            [[Console stdout] writeLine:"# no OTEL_EXPORTER_OTLP_ENDPOINT set: recording only (nothing is sent anywhere)"];
+        }
+
+        MetricCounter requests = [m counter:"http_requests_total" labels:@["route", "status"]];
+        Int served = 0;
+        repeat rounds as r {
+            // One span on main per round; its traceparent travels to the workers.
+            TraceSpan batch = [t start:$"batch {r + 1}"];
+            String ctx = [batch traceparent];
+
+            Broker b = [Broker init];
+            Coordinator coord = [Coordinator on:b];
+            [coord setMaxParallel:4];
+            repeat 4 as w {
+                Int wid = w;
+                [coord register:$"worker-{wid}" usingInvocation:@with:<wid, ctx, log> do:{
+                    repeat 10 as n {
+                        [Service serve:n worker:wid context:ctx log:log];
+                    }
+                    return "";
+                }];
+            }
+            [coord execute];
+            until ([coord isDone]) {
+                [OS sleepMs:5];
+                [ControlBus drainMainLane];
+            }
+            [batch end];
+            served = served + 40;
+
+            // The status line: read live from the meter, nothing computed on the side.
+            Int failed = [requests valueAt:@["/", "500"]] + [requests valueAt:@["/login", "500"]]
+                       + [requests valueAt:@["/search", "500"]] + [requests valueAt:@["/report", "500"]];
+            Float inflight = [[m gauge:"http_inflight"] value];
+            [[Console stdout] writeLine:$"# round {r + 1}/{rounds}: {served} requests served, {failed} failed, {inflight} in flight, {[t finished]} spans waiting to export"];
+        }
+
+        if (endpoint != "") {
+            [exporter stop];                               // joins the thread, then one last export
+            [[Console stdout] writeLine:$"# exporter: {[exporter sent]} metric exports and {[exporter spansSent]} spans accepted, {[exporter failed]} failed exports, {[exporter spansDropped]} spans dropped"];
+        }
+        [[Console stdout] writeLine:"# ── what a Prometheus scrape of this process would read ──"];
+        [[Console stdout] writeLine:[m prometheusText]];
+        [[Console stdout] writeLine:$"# dropped recordings: {[m dropped]}   spans started: {[t started]}, dropped: {[t dropped]}"];
+        return 0;
+    }
+}

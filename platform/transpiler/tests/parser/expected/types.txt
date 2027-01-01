@@ -1,0 +1,39 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Types' protocols=[] superclass=None @L1:1
+      members:
+        PropertyDecl name='maybeInt' is_const=False is_readonly=False default_value=None is_class_const=False @L2:5
+          type_annotation: TypeAnnotation name='Int' nullable=True is_do=False element_type='' @L2:5
+        PropertyDecl name='pets' is_const=False is_readonly=False default_value=None is_class_const=False @L3:5
+          type_annotation: TypeAnnotation name='Array' nullable=False is_do=False element_type='Animal' @L3:5
+        PropertyDecl name='names' is_const=False is_readonly=False default_value=None is_class_const=False @L4:5
+          type_annotation: TypeAnnotation name='Set' nullable=True is_do=False element_type='String' @L4:5
+        MethodDecl is_class_method=False selector_parts=['run'] params=[] visibility='public' @L6:5
+          return_type: TypeAnnotation name='void' nullable=False is_do=False element_type='' @L6:8
+          body:
+            ReturnStatement value=None @L7:9
+        MethodDecl is_class_method=False selector_parts=['each', 'action'] visibility='public' @L10:5
+          return_type: TypeAnnotation name='void' nullable=False is_do=False element_type='' @L10:8
+          params:
+            MethodParam keyword='each' name='count'
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L10:20
+            MethodParam keyword='action' name='handler'
+              type_annotation: TypeAnnotation name='Do' nullable=False is_do=True element_type='Int' @L10:38
+          body:
+            ExprStatement @L11:9
+              expression: MessageSend optional=False @L11:9
+                receiver: NameExpr name='handler' @L11:10
+                parts:
+                  MessagePart selector='invoke'
+                    argument: NameExpr name='count' @L11:25
+        MethodDecl is_class_method=False selector_parts=['sortAll'] visibility='public' @L14:5
+          return_type: TypeAnnotation name='void' nullable=False is_do=False element_type='' @L14:8
+          params:
+            MethodParam keyword='sortAll' name='block'
+              type_annotation: TypeAnnotation name='Do' nullable=False is_do=True element_type='' @L14:23
+          body:
+            ExprStatement @L15:9
+              expression: MessageSend optional=False @L15:9
+                receiver: NameExpr name='block' @L15:10
+                parts:
+                  MessagePart selector='invoke' argument=None

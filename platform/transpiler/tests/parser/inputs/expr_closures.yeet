@@ -1,0 +1,15 @@
+class Clo {
+    - (Int) f {
+        Int total = 0;
+        [r each:@(Int)i with:<total, self as kennel> do:{
+            total = total + i;
+        }];
+        [arr forEach:@with:<count> do:{
+            count = count + 1;
+        }];
+        [list sortedBy:@(Animal)a compare:(Animal)b do:{
+            return a;
+        }];
+        return total;
+    }
+}

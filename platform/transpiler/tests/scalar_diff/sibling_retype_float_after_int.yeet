@@ -1,0 +1,17 @@
+//the other direction — found by this suite's generator
+// (seed 2, case 7): an Int `a` (here a repeat index) in one block, then `Float a = <Int value>`
+// in a later sibling block. The slot keeps its first type, the Int initialiser passes the
+// assignment check, and the Float is carried as int64_t: it prints "7" not "7.0", and `a / 2`
+// is integer division.
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Bool t = true;
+        if (t) { repeat 2 as a { [o writeLine:$"index a={a}"]; } }
+        Float a = 7;
+        Float half = a / 2;
+        [o writeLine:$"Float a = 7 -> a={a}  a/2={half}   (expected 7.0 and 3.5)"];
+        if (t) { Int w = 3; [o writeLine:$"{w}"]; }
+        if (t) { Float w = 9; Float third = w / 2; [o writeLine:$"Float w = 9 -> w={w}  w/2={third}   (expected 9.0 and 4.5)"]; }
+    }
+}

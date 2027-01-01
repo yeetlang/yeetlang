@@ -1,0 +1,40 @@
+== set through an existing value
+   set a=x; set a.b=y                                   -> {"a":"x"}
+      at a.b                                            -> nil
+   setInt a=1; setInt a.b=2                             -> {"a":1}
+== remove from a list
+   remove l.1 from [a,b,c]                              -> {"l":{"0":"a","2":"c"}}
+      then append d                                     -> {"l":{"0":"a","2":"d"}}
+== append to something that is not a list
+   appendInt 9 to the map {a,b}                         -> {"m":{"a":1,"b":2,"2":9}}
+   appendInt 9 to the value "text"                      -> {"v":"text"}
+== a key that contains a dot
+   set a.b=new on {"a.b":"literal"}                     -> {"a.b":"literal","a":{"b":"new"}}
+      at a.b                                            -> literal
+      remove a.b                                        -> {"a.b":"literal","a":{}}
+== empty and odd paths
+   set ""=x                                             -> {}
+   set "a..b"=x                                         -> {"a":{"b":"x"}}
+   set "."=x                                            -> {"a":{"b":"x"}}
+== number conversions on a leaf
+   "42"     int: 42       float: 42.000000
+   " 42"    int: 42       float: 42.000000
+   "42 "    int: nil      float: nil
+   "0x10"   int: nil      float: 16.000000
+   "1e3"    int: nil      float: 1000.000000
+   "inf"    int: nil      float: inf
+   "nan"    int: nil      float: nan
+   "0x1p3"  int: nil      float: 8.000000
+   "1_000"  int: nil      float: nil
+   "+5"     int: 5        float: 5.000000
+   ""       int: nil      float: nil
+== XML round trip (strings only, one root)
+   {"r":""}                           -> {"r":{}}
+   {"r":{"l":["1"]}}                  -> {"r":{"l":"1"}}
+   {"r":{"l":[]}}                     -> {"r":{}}
+   {"r":{"a":"","b":"x"}}             -> {"r":{"a":{},"b":"x"}}
+   {"r":{"#text":"t","a":"1"}}        -> {"r":{"#text":"\n  t\n  ","a":"1"}}
+   {"r":{"a":null}}                   -> {"r":{"a":{}}}
+   {"r":{"a":1,"b":true}}             -> {"r":{"a":"1","b":"true"}}
+== CSV round trip (random cells)
+   same 20000, differs 0

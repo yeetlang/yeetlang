@@ -1,0 +1,32 @@
+import Yeet.Foundation.OS: Args;
+
+// ── ArgsIntOptionTests ─────────────────────────────────────────────
+// [args intOption:"--flag" or:default] — a command line is the first place a
+// non-number used to vanish into a silent 0 (`[opt toInt]` with the old
+// Int-returning toInt). Absent → the default; present and numeric → the number;
+// present and not a number → an Exception naming the flag and the text.
+
+class ArgsIntOptionTests : YeetTest {
+
+    - (void) testPresentAbsentAndZero {
+        Args a = [Args parse:@["--jobs", "4", "--zero", "0", "--quiet"]];
+        [self assert:([a intOption:"--jobs" or:1] == 4) message:"a numeric option parses"];
+        [self assert:([a intOption:"--zero" or:1] == 0) message:"a parsed zero is a zero, not the default"];
+        [self assert:([a intOption:"--missing" or:9] == 9) message:"an absent option is the default"];
+    }
+
+    - (void) testANonNumberIsAnErrorNotZero {
+        Args a = [Args parse:@["--pace", "fast"]];
+        Bool threw = false;
+        String msg = "";
+        try {
+            Int p = [a intOption:"--pace" or:100];
+            msg = [p toString];
+        } catch:(Exception)e {
+            threw = true;
+            msg = e.message;
+        }
+        [self assert:threw message:"a non-numeric option throws (got '" ++ msg ++ "')"];
+        [self assert:([msg contains:"--pace"] && [msg contains:"fast"]) message:"and the message names the flag and the text (got '" ++ msg ++ "')"];
+    }
+}

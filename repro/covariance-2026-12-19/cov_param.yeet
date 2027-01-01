@@ -1,0 +1,14 @@
+protocol Speaks { - (String) speak }
+class Dog <Speaks> { - (String) speak { return "woof"; } }
+class Shelter {
+    + (void) adopt:(Array#Speaks)xs { }
+    - (void) take:(Array#Speaks)xs { }
+}
+class App {
+    + (void) main {
+        Array#Dog dogs = @[[Dog init], [Dog init]];
+        [Shelter adopt:dogs];
+        Shelter s = [Shelter init];
+        [s take:dogs];
+    }
+}

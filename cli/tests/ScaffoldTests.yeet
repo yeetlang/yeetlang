@@ -1,0 +1,81 @@
+// Tests for project scaffolding (imports design phase 0, step 2d):
+//   L9  — test classes are named after the namespace's LAST dotted segment,
+//         so a dotted namespace like Alice.Charts gives ChartsTests, not an
+//         invalid "Alice.ChartsTests".
+//   lib — `yeet new lib` decides Org.<ns> from the NAMESPACE, not the name.
+//   The templates call only real YeetTest selectors (no assert:equals:).
+import Yeet.CLI: CmdNew, ProjectFile;
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.OS: File;
+
+class ScaffoldTests : YeetTest {
+
+    - (String) _nsOf:(String)jsonPath {
+        DataTree t = [JSON parse:[File readAll:jsonPath]];
+        return [?[t at:"namespace"] stringValue] ?? "";
+    }
+
+    - (String) _freshDir {
+        return [File makeTempDir];
+    }
+
+    // ── ProjectFile classStem (L9) ────────────────────────────────────────────
+
+    - (void) testClassStemTakesLastSegment {
+        [self assert:([ProjectFile classStem:"Alice.Charts"] == "Charts")        message:"two segments"];
+        [self assert:([ProjectFile classStem:"Yeet.Foundation.UI"] == "UI")      message:"three segments"];
+        [self assert:([ProjectFile classStem:"Solo"] == "Solo")                  message:"no dot"];
+    }
+
+    // ── template substitution ─────────────────────────────────────────────────
+
+    - (void) testApplyUsesStemForClassNames {
+        String out = [CmdNew apply:"class {{ns}}Tests; ns={{libNs}}; name={{name}}"
+                              name:"charts" ns:"Alice.Charts" libNs:"Alice.Charts"];
+        [self assert:(out == "class ChartsTests; ns=Alice.Charts; name=charts")
+              message:"{{ns}} -> stem, {{libNs}} -> full namespace"];
+    }
+
+    - (void) testTemplatesUseOnlyRealAssertSelectors {
+        Array names = @["cli_main.yeet", "gui_main.yeet", "lib_src.yeet", "lib_tests.yeet", "test_stub.yeet"];
+        [names forEach:@(String)n with:<self as test> do:{
+            String body = [Payload file:["templates/" cat:n]];
+            [test assert:([body length] > 0) message:["template embedded: " cat:n]];
+            [test assert:(![body contains:"assert:equals:"]) message:["no assert:equals: in " cat:n]];
+        }];
+    }
+
+    // ── yeet new lib ──────────────────────────────────────────────────────────
+
+    - (void) testNewLibKeepsDottedNamespace {
+        String d = [self _freshDir];
+        Int code = [CmdNew buildLib:"charts" ns:"Alice.Charts" target:d];
+        [self assert:(code == 0) message:"buildLib succeeds"];
+        [self assert:([self _nsOf:(d ++ "/yeet.json")] == "Alice.Charts") message:"dotted namespace kept as-is"];
+        [self assert:[File exists:(d ++ "/src/Charts.yeet")]        message:"src file named by stem"];
+        [self assert:[File exists:(d ++ "/tests/ChartsTests.yeet")] message:"test file named by stem"];
+        String tests = [File readAll:(d ++ "/tests/ChartsTests.yeet")];
+        [self assert:[tests contains:"class ChartsTests : YeetTest"] message:"test class named by stem"];
+        [self assert:![tests contains:"{{"] message:"no unsubstituted tokens"];
+    }
+
+    - (void) testNewLibPrefixesOrgWhenNamespaceHasNoDot {
+        // The name has a dot but the namespace doesn't: the namespace decides.
+        String d = [self _freshDir];
+        Int code = [CmdNew buildLib:"alice.charts" ns:"Charts" target:d];
+        [self assert:(code == 0) message:"buildLib succeeds"];
+        [self assert:([self _nsOf:(d ++ "/yeet.json")] == "Org.Charts") message:"undotted namespace gets Org."];
+        [self assert:[File exists:(d ++ "/tests/ChartsTests.yeet")] message:"test file named by stem"];
+    }
+
+    // ── yeet new cli ──────────────────────────────────────────────────────────
+
+    - (void) testNewCliDottedNamespaceGivesValidTestClass {
+        String d = [self _freshDir];
+        Int code = [CmdNew buildCli:"tool" ns:"Alice.Tool" target:d];
+        [self assert:(code == 0) message:"buildCli succeeds"];
+        [self assert:([self _nsOf:(d ++ "/yeet.json")] == "Alice.Tool") message:"namespace kept"];
+        String tests = [File readAll:(d ++ "/tests/ToolTests.yeet")];
+        [self assert:[tests contains:"class ToolTests : YeetTest"] message:"test class named by stem"];
+    }
+}

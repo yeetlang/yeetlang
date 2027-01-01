@@ -1,0 +1,39 @@
+import Yeet.Foundation.Time: Date;
+
+class TimeZoneTests : YeetTest {
+    - (void) testZoneAwareFormatSpec {
+        Date meeting = [Date year:2025 month:7 day:1 hour:12 minute:0 second:0 zone:"Europe/Paris"];
+        String paris = [meeting formatSpec:"%Y-%m-%d %H:%M:%S %Z" zone:"Europe/Paris"];
+        [self assert:(paris == "2025-07-01 12:00:00 CEST") message:"format instant in Paris zone"];
+        String tokyo = [meeting formatSpec:"%Y-%m-%d %H:%M:%S %Z" zone:"Asia/Tokyo"];
+        [self assert:(tokyo == "2025-07-01 19:00:00 JST") message:"same instant rendered in Tokyo zone"];
+    }
+    - (void) testParseWithZone {
+        Date parsed = [Date parse:"2025-12-25 09:30:00" format:"%Y-%m-%d %H:%M:%S" zone:"America/New_York"] ?? [Date now];
+        String utc = [parsed formatSpec:"%Y-%m-%d %H:%M:%S" zone:"UTC"];
+        [self assert:(utc == "2025-12-25 14:30:00") message:"NY 09:30 EST parsed to 14:30:00 UTC"];
+        String ny = [parsed formatSpec:"%H:%M:%S" zone:"America/New_York"];
+        [self assert:(ny == "09:30:00") message:"same instant renders back as 09:30:00 in NY"];
+    }
+
+    - (void) testParseWithZoneThatDoesNotMatchIsNull {
+        [self assert:([Date parse:"not a date" format:"%Y-%m-%d" zone:"UTC"] == null) message:"no match → null"];
+        [self assert:([Date parse:"2025-12-25 09:30:00 tail" format:"%Y-%m-%d %H:%M:%S" zone:"UTC"] == null) message:"trailing text → null"];
+    }
+
+    - (void) testAZoneMustNameAFileInTheTzDatabase {
+        // Interpolation review: the zone went straight into setenv("TZ"); glibc
+        // reads a leading ':' as a FILENAME (absolute paths included) and looked an unknown
+        // name up silently as UTC. Now anything that is not a file under the database throws.
+        Date d = [Date year:2025 month:7 day:1 hour:12 minute:0 second:0 zone:"UTC"];
+        [self assert:(([d formatSpec:"%H:%M" zone:"Asia/Tokyo"]) == "21:00") message:"a real zone still works"];
+        [self assert:(([d formatSpec:"%H:%M" zone:"EST5EDT"]) == "08:00") message:"a POSIX-named file in the database works"];
+        const bad = @[":/etc/passwd", "/etc/passwd", "../../etc/passwd", "America/../../etc/passwd", "Mars/Olympus", "", "America//New_York"];
+        repeat [bad count] as i {
+            const z = [bad at:i];
+            Bool threw = false;
+            try { String unused = [d formatSpec:"%H:%M" zone:z]; threw = [unused length] < 0; } catch:(Exception)e { threw = [e.message contains:"unknown time zone"]; }
+            [self assert:threw message:"zone '" ++ z ++ "' is rejected"];
+        }
+    }
+}

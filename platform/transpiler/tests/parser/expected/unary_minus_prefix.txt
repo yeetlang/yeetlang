@@ -1,0 +1,32 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Neg' protocols=[] superclass=None @L2:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] visibility='public' @L3:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L3:8
+          params:
+            MethodParam keyword='f' name='n'
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L3:16
+          body:
+            VarDecl name='a' is_const=False @L4:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L4:9
+              value: UnaryOp op='-' @L4:17
+                operand: UnaryOp op='-' @L4:19
+                  operand: IntLiteral value=1 @L4:20
+            VarDecl name='b' is_const=False @L5:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L5:9
+              value: UnaryOp op='-' @L5:17
+                operand: UnaryOp op='~' @L5:18
+                  operand: NameExpr name='n' @L5:19
+            VarDecl name='c' is_const=False @L6:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L6:9
+              value: BinaryOp op='-' @L6:20
+                left: IntLiteral value=10 @L6:17
+                right: UnaryOp op='-' @L6:22
+                  operand: NameExpr name='n' @L6:23
+            ReturnStatement @L7:9
+              value: BinaryOp op='+' @L7:22
+                left: BinaryOp op='+' @L7:18
+                  left: NameExpr name='a' @L7:16
+                  right: NameExpr name='b' @L7:20
+                right: NameExpr name='c' @L7:24

@@ -1,0 +1,37 @@
+import Yeet.Foundation.OS: Process, Signal;
+
+// PROC-2: named signal constants and signal delivery. The blocking waitForAny:/
+// waitFor: are covered in the C++ suite (they need a pre-blocked, pending signal
+// to test deterministically, which can't be set up from Yeet).
+
+class SignalTests : YeetTest {
+
+    - (void) testConstantsArePosixNumbers {
+        [self assert:(([Signal hangup])    == 1)  message:"SIGHUP == 1"];
+        [self assert:(([Signal interrupt]) == 2)  message:"SIGINT == 2"];
+        [self assert:(([Signal kill])      == 9)  message:"SIGKILL == 9"];
+        [self assert:(([Signal terminate]) == 15) message:"SIGTERM == 15"];
+    }
+
+    // TERM-6 / TERM-7: the job-control / resize signals the terminal machinery uses.
+    - (void) testTerminalJobControlConstants {
+        [self assert:(([Signal windowChange]) == 28) message:"SIGWINCH == 28"];
+        [self assert:(([Signal terminalStop]) == 20) message:"SIGTSTP == 20"];
+        [self assert:(([Signal cont])         == 18) message:"SIGCONT == 18"];
+        [self assert:(([Signal windowChange]) != ([Signal terminalStop])) message:"WINCH != TSTP"];
+    }
+
+    - (void) testConstantsAreDistinct {
+        [self assert:(([Signal interrupt]) != ([Signal terminate])) message:"INT != TERM"];
+        [self assert:(([Signal user1])     != ([Signal user2]))     message:"USR1 != USR2"];
+    }
+
+    - (void) testSendToKillsChild {
+        Process p = [Process start:@["sleep", "30"]];
+        [self assert:([p isRunning]) message:"child is running"];
+        Bool sent = [Signal sendTo:([p pid]) signal:[Signal kill]];
+        [self assert:(sent) message:"sendTo SIGKILL succeeds"];
+        [self assert:(([p wait]) == -1) message:"child died by signal"];
+        [self assert:(([p isRunning]) == false) message:"not running after wait"];
+    }
+}

@@ -1,0 +1,14 @@
+// Scorecard fixture — collections.map_string_get. One iteration looks up one of 64 String keys in a Map of Ints.
+// Checksum: "loop <sum of the values read>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Map m = [Map initWithKeys:String withValues:Int];
+        Array#String keys = [Array initWithType:String];
+        Int j = 0;
+        until (j >= 64) { String key = $"key{j}"; [keys append:key]; [m set:key to:j]; j = j + 1; }
+        Int total = 0; Int i = 0; Int k = 0;
+        until (i >= @N@) { total = total + ([m get:[keys at:k]] ?? 0); k = k + 1; if (k == 64) { k = 0; } i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

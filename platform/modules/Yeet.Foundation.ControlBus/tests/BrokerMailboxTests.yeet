@@ -1,0 +1,164 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription, Broker, BrokerFault, BrokerOverflow;
+
+// ── BrokerMailboxTests ────────────────────────────────────────────
+// A Broker subscription owns a BOUNDED mailbox: a capacity plus an overflow policy
+// (BROKER-design §5b / §9.6). The raw ControlBus stays unbounded by design ("no Broker,
+// no guardrails"); the Broker is where backpressure lives. This suite proves, through the
+// Yeet API, each policy's contract and the dropped-count signal a subscriber uses to
+// notice sustained overload:
+//   • DEFAULTS   : capacity 2048, drop-newest; the setters apply to later subscriptions.
+//   • UNBOUNDED  : capacity 0 never drops (the bus's contract, opt-in on a Broker).
+//   • DROP-NEWEST: a full mailbox sheds the ARRIVING message and keeps the oldest.
+//   • DROP-OLDEST: a full mailbox evicts the OLDEST to admit the arriving one.
+//   • DISCONNECT : a full mailbox sheds the SUBSCRIPTION — inactive, nothing more
+//                  delivered, a BrokerFault routed to the Broker's fault handler, and the
+//                  dropped count preserved as the explanation.
+//   • BLOCK      : a publisher on the Broker's OWN lane cannot wait for room (the drain it
+//                  would wait for runs on that lane), so it faults and drops instead of
+//                  deadlocking. (The cross-lane wait is proven in the C++ matrix and the
+//                  TSan stress, which have a second thread to publish from.)
+//
+// Determinism: at the dark default a Broker's lane is the main lane, and publish only
+// ENQUEUES and schedules one drain — never delivers inline — so publishing past capacity
+// here fills the mailbox with nothing draining it; [ControlBus drainMainLane] then delivers
+// exactly what the policy kept. Counts accumulate through SERIALIZED helpers (the one kind
+// of reference safely captured into a handler closure under strict lanes), read after the
+// pump.
+
+// Records deliveries: how many, and the payloads in arrival order.
+class MailboxSeen {
+    Int n = 0;
+    String acc = "";
+    - (void) take:(String)p { self.n = self.n + 1; self.acc = self.acc ++ p; }
+    - (Int) count { return self.n; }
+    - (String) joined { return self.acc; }
+}
+
+// Records faults routed to a Broker's fault handler: how many, the last topic and message.
+class MailboxFaultLog {
+    Int n = 0;
+    String topic = "";
+    String msg = "";
+    - (void) record:(String)t message:(String)m { self.n = self.n + 1; self.topic = t; self.msg = m; }
+    - (Int) count { return self.n; }
+    - (String) lastTopic { return self.topic; }
+    - (String) lastMessage { return self.msg; }
+}
+
+class BrokerMailboxTests : YeetTest {
+
+    // DEFAULTS — low thousands, drop-newest; the setters round-trip.
+    - (void) testDefaultsAreLowThousandsDropNewest {
+        Broker b = [Broker init];
+        [self assert:([b mailboxCapacity] == 2048) message:"the default mailbox capacity is 2048"];
+        [self assert:([b overflow] == BrokerOverflow.DropNewest) message:"the default overflow policy is drop-newest"];
+        [b setMailboxCapacity:5];
+        [b setOverflow:BrokerOverflow.DropOldest];
+        [self assert:([b mailboxCapacity] == 5) message:"setMailboxCapacity: applies"];
+        [self assert:([b overflow] == BrokerOverflow.DropOldest) message:"setOverflow: applies"];
+    }
+
+    // UNBOUNDED — capacity 0 is the raw bus's contract, available on a Broker by opting in.
+    - (void) testUnboundedNeverDrops {
+        Broker b = [Broker init];
+        [b setMailboxCapacity:0];
+        MailboxSeen seen = [MailboxSeen init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<seen> do:{ [seen take:m.payload]; }];
+        repeat 3000 as i { [b publish:"t" payload:"x"]; }
+        [ControlBus drainMainLane];
+        [self assert:([seen count] == 3000) message:"an unbounded mailbox delivers everything"];
+        [self assert:([s droppedCount] == 0) message:"...and sheds nothing"];
+    }
+
+    // DROP-NEWEST — the default: the arriving message is shed, the oldest are kept in order.
+    - (void) testDropNewestKeepsTheOldest {
+        Broker b = [Broker init];
+        [b setMailboxCapacity:3];
+        MailboxSeen seen = [MailboxSeen init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<seen> do:{ [seen take:m.payload]; }];
+        [b publish:"t" payload:"a"];
+        [b publish:"t" payload:"b"];
+        [b publish:"t" payload:"c"];
+        [b publish:"t" payload:"d"];
+        [b publish:"t" payload:"e"];
+        [b publish:"t" payload:"f"];
+        [self assert:([s droppedCount] == 3) message:"three arrivals were shed before anything drained — the signal is visible at once"];
+        [self assert:([seen count] == 0) message:"enqueue-then-drain: nothing delivered before the pump"];
+        [ControlBus drainMainLane];
+        [self assert:([seen count] == 3) message:"the three oldest were delivered"];
+        [self assert:(([seen joined]) == "abc") message:"drop-newest keeps the oldest, in publish order"];
+        [self assert:([s droppedCount] == 3) message:"the dropped count persists after delivery"];
+    }
+
+    // DROP-OLDEST — the oldest queued message is evicted to admit the arriving one.
+    - (void) testDropOldestKeepsTheNewest {
+        Broker b = [Broker init];
+        [b setMailboxCapacity:3];
+        [b setOverflow:BrokerOverflow.DropOldest];
+        MailboxSeen seen = [MailboxSeen init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<seen> do:{ [seen take:m.payload]; }];
+        [b publish:"t" payload:"a"];
+        [b publish:"t" payload:"b"];
+        [b publish:"t" payload:"c"];
+        [b publish:"t" payload:"d"];
+        [b publish:"t" payload:"e"];
+        [b publish:"t" payload:"f"];
+        [ControlBus drainMainLane];
+        [self assert:([seen count] == 3) message:"three messages were delivered"];
+        [self assert:(([seen joined]) == "def") message:"drop-oldest keeps the newest, in publish order"];
+        [self assert:([s droppedCount] == 3) message:"the three evicted messages were counted"];
+    }
+
+    // DISCONNECT — the slow-client policy (B3): the subscription is shed, not the message.
+    - (void) testDisconnectShedsTheSubscription {
+        MailboxFaultLog log = [MailboxFaultLog init];
+        Broker b = [Broker initWithErrorHandler:@(BrokerFault)f with:<log> do:{ [log record:f.topic message:f.message]; }];
+        [b setMailboxCapacity:3];
+        [b setOverflow:BrokerOverflow.Disconnect];
+        MailboxSeen seen = [MailboxSeen init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<seen> do:{ [seen take:m.payload]; }];
+        [self assert:([s active] == true) message:"the subscription is active before the overflow"];
+        repeat 8 as i { [b publish:"t" payload:"x"]; }
+        [self assert:([s active] == false) message:"the fourth arrival found the mailbox full and disconnected the subscription"];
+        [self assert:([s droppedCount] == 4) message:"the arriving message plus the three still queued count as dropped"];
+        [ControlBus drainMainLane];
+        [self assert:([log count] == 1) message:"exactly one fault was routed to the Broker's fault handler"];
+        [self assert:(([log lastTopic]) == "t") message:"the fault names the topic"];
+        [self assert:([[log lastMessage] contains:"disconnected"]) message:"the fault explains the shed"];
+        [self assert:([seen count] == 0) message:"nothing delivers after a disconnect: the queue was cleared"];
+        [self assert:([s droppedCount] == 4) message:"the dropped count survives the shed — it is the explanation"];
+    }
+
+    // BLOCK on the Broker's own lane — cannot wait (would deadlock the drain), so it faults + drops.
+    - (void) testBlockOnTheBrokersOwnLaneFaultsInsteadOfDeadlocking {
+        MailboxFaultLog log = [MailboxFaultLog init];
+        Broker b = [Broker initWithErrorHandler:@(BrokerFault)f with:<log> do:{ [log record:f.topic message:f.message]; }];
+        [b setMailboxCapacity:3];
+        [b setOverflow:BrokerOverflow.Block];
+        MailboxSeen seen = [MailboxSeen init];
+        Subscription s = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<seen> do:{ [seen take:m.payload]; }];
+        repeat 4 as i { [b publish:"t" payload:"x"]; }
+        [ControlBus drainMainLane];
+        [self assert:([log count] == 1) message:"the fourth arrival hit the same-lane guard once"];
+        [self assert:([[log lastMessage] contains:"Block"]) message:"the fault explains that Block cannot wait on this lane"];
+        [self assert:([s droppedCount] == 1) message:"that one message was dropped rather than deadlocking"];
+        [self assert:([seen count] == 3) message:"the three that fit were delivered"];
+    }
+
+    // DEFAULTS apply to subscriptions made AFTER the setter; earlier ones keep theirs.
+    - (void) testDefaultsApplyToLaterSubscriptionsOnly {
+        Broker b = [Broker init];
+        [b setMailboxCapacity:3];
+        MailboxSeen a = [MailboxSeen init];
+        Subscription sa = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<a> do:{ [a take:m.payload]; }];
+        [b setMailboxCapacity:1];
+        MailboxSeen z = [MailboxSeen init];
+        Subscription sz = [b subscribe:"t" closureHandler:@(ControlBusPacket)m with:<z> do:{ [z take:m.payload]; }];
+        repeat 6 as i { [b publish:"t" payload:"x"]; }
+        [ControlBus drainMainLane];
+        [self assert:([a count] == 3) message:"the earlier subscription kept its capacity of 3"];
+        [self assert:([sa droppedCount] == 3) message:"...and shed the other three"];
+        [self assert:([z count] == 1) message:"the later subscription got the new capacity of 1"];
+        [self assert:([sz droppedCount] == 5) message:"...and shed the other five"];
+    }
+}

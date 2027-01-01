@@ -1,0 +1,53 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='Msg' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          body:
+            ExprStatement @L3:9
+              expression: MessageSend optional=False @L3:9
+                receiver: NameExpr name='Console' @L3:10
+                parts:
+                  MessagePart selector='printLine'
+                    argument: StringLiteral value='hi' @L3:28
+            VarDecl name='a' is_const=False @L4:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L4:9
+              value: MessageSend optional=False @L4:17
+                receiver: NameExpr name='obj' @L4:18
+                parts:
+                  MessagePart selector='value' argument=None
+            VarDecl name='c' is_const=False @L5:9
+              type_annotation: TypeAnnotation name='String' nullable=False is_do=False element_type='' @L5:9
+              value: MessageSend optional=False @L5:20
+                receiver: StringLiteral value='pattern' @L5:21
+                parts:
+                  MessagePart selector='formatWith'
+                    argument: NameExpr name='items' @L5:42
+            VarDecl name='d' is_const=False @L6:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L6:9
+              value: MessageSend optional=False @L6:17
+                receiver: NameExpr name='Int' @L6:18
+                parts:
+                  MessagePart selector=''
+                    argument: IntLiteral value=42 @L6:23
+            VarDecl name='e' is_const=False @L7:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L7:9
+              value: MessageSend optional=False @L7:17
+                receiver: MessageSend optional=False @L7:18
+                  receiver: NameExpr name='obj' @L7:19
+                  parts:
+                    MessagePart selector='inner' argument=None
+                parts:
+                  MessagePart selector='outer' argument=None
+            VarDecl name='g' is_const=False @L8:9
+              type_annotation: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L8:9
+              value: MessageSend optional=False @L8:17
+                receiver: NameExpr name='dict' @L8:18
+                parts:
+                  MessagePart selector='getKey'
+                    argument: StringLiteral value='k' @L8:30
+                  MessagePart selector='orDefault'
+                    argument: IntLiteral value=0 @L8:44
+            ReturnStatement @L9:9
+              value: NameExpr name='a' @L9:16

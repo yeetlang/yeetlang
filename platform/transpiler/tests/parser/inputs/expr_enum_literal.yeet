@@ -1,0 +1,7 @@
+class EnumLit {
+    - (Shape) f {
+        Shape a = Shape { point };
+        Shape b = Shape { rectangle: { width: 4.0, height: 3.0 } };
+        return a;
+    }
+}

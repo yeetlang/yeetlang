@@ -1,0 +1,206 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket;
+import Yeet.Graphics.UI: RenderContext, UIClickable, UIControl, UIElement, UIEvent, UIEventType, Window;
+
+// ─────────────────────────────────────────────
+//  ColorSwatch  — a big coloured tile
+//  Publishes "swatch.picked" when clicked,
+//  highlights on hover.
+// ─────────────────────────────────────────────
+class ColorSwatch : UIControl <UIClickable> {
+    String color;
+    String hoverColor;
+    Bool hovered;
+
+    - initWithColor:(String)color hoverColor:(String)hoverColor {
+        self.color      = color;
+        self.hoverColor = hoverColor;
+        self.hovered    = false;
+    }
+
+    - (void) onClick:(UIEvent)event {
+        [ControlBus publish:"swatch.picked" payload:self.color];
+    }
+
+    - (void) onHover:(UIEvent)event {
+        if (event.type == UIEventType.HoverStart) {
+            self.hovered = true;
+            [self markDirty];
+        }
+        if (event.type == UIEventType.HoverEnd) {
+            self.hovered = false;
+            [self markDirty];
+        }
+    }
+
+    - (void) render:(RenderContext)ctx {
+        String fill = self.color;
+        if (self.hovered) {
+            fill = self.hoverColor;
+        }
+        [ctx fillRect:0 y:0 width:160 height:160 color:fill];
+        // Inner highlight square when hovered
+        if (self.hovered) {
+            [ctx drawRect:6 y:6 width:148 height:148 color:"#ffffff"];
+        }
+    }
+}
+
+// ─────────────────────────────────────────────
+//  ThemeButton  — compact labelled button
+//  (no text rendering yet, so we use color
+//   coding: active = bright accent, inactive = dim)
+// ─────────────────────────────────────────────
+class ThemeButton : UIControl <UIClickable> {
+    String themeName;
+    String activeColor;
+    String inactiveColor;
+    Bool active;
+    Bool hovered;
+
+    - initWithTheme:(String)themeName active:(String)activeColor inactive:(String)inactiveColor {
+        self.themeName     = themeName;
+        self.activeColor   = activeColor;
+        self.inactiveColor = inactiveColor;
+        self.active        = false;
+        self.hovered       = false;
+    }
+
+    - (void) setActive:(Bool)active {
+        self.active = active;
+    }
+
+    - (void) onClick:(UIEvent)event {
+        [ControlBus publish:"theme.select" payload:self.themeName];
+    }
+
+    - (void) onHover:(UIEvent)event {
+        if (event.type == UIEventType.HoverStart) {
+            self.hovered = true;
+            [self markDirty];
+        }
+        if (event.type == UIEventType.HoverEnd) {
+            self.hovered = false;
+            [self markDirty];
+        }
+    }
+
+    - (void) render:(RenderContext)ctx {
+        String fill = self.inactiveColor;
+        if (self.active) {
+            fill = self.activeColor;
+        }
+        [ctx fillRect:0 y:0 width:120 height:40 color:fill];
+        // Active indicator bar at bottom
+        if (self.active) {
+            [ctx fillRect:10 y:34 width:100 height:4 color:"#ffffff"];
+        }
+        // Hover outline
+        if (self.hovered) {
+            [ctx drawRect:2 y:2 width:116 height:36 color:"#ffffff"];
+        }
+    }
+}
+
+// ─────────────────────────────────────────────
+//  StatusBar  — shows the last picked colour
+//  as a filled strip + contrasting inner bar
+// ─────────────────────────────────────────────
+class PaletteStatusBar <UIElement> {
+    String pickedColor;
+    String accentColor;
+
+    - initWithColor:(String)color accent:(String)accent {
+        self.pickedColor = color;
+        self.accentColor = accent;
+    }
+
+    - (void) updateColor:(String)color accent:(String)accent {
+        self.pickedColor = color;
+        self.accentColor = accent;
+    }
+
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:560 height:48 color:self.pickedColor];
+        [ctx fillRect:16 y:16 width:528 height:16 color:self.accentColor];
+    }
+}
+
+// ─────────────────────────────────────────────
+//  App
+// ─────────────────────────────────────────────
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Palette Demo — Yeet UI v0.30" width:640 height:480];
+        [win setBackground:"#0d0d1a"];
+
+        // ── Swatch row: three big colour tiles ──────────────────────────
+        ColorSwatch sw1 = [ColorSwatch initWithColor:"#e94560" hoverColor:"#ff6b7a"];
+        ColorSwatch sw2 = [ColorSwatch initWithColor:"#0f3460" hoverColor:"#1a5090"];
+        ColorSwatch sw3 = [ColorSwatch initWithColor:"#533483" hoverColor:"#7048b0"];
+
+        [win addChild:sw1 atX:40  y:40 width:160 height:160];
+        [win addChild:sw2 atX:240 y:40 width:160 height:160];
+        [win addChild:sw3 atX:440 y:40 width:160 height:160];
+
+        // ── Theme buttons ────────────────────────────────────────────────
+        ThemeButton tb1 = [ThemeButton initWithTheme:"midnight" active:"#e94560" inactive:"#2a1a2e"];
+        ThemeButton tb2 = [ThemeButton initWithTheme:"ocean"    active:"#00bcd4" inactive:"#0a2030"];
+        ThemeButton tb3 = [ThemeButton initWithTheme:"forest"   active:"#4caf50" inactive:"#0d1f0d"];
+        ThemeButton tb4 = [ThemeButton initWithTheme:"sunset"   active:"#ff9800" inactive:"#1f1000"];
+
+        [tb1 setActive:true];
+
+        [win addChild:tb1 atX:40  y:240 width:120 height:40];
+        [win addChild:tb2 atX:180 y:240 width:120 height:40];
+        [win addChild:tb3 atX:320 y:240 width:120 height:40];
+        [win addChild:tb4 atX:460 y:240 width:120 height:40];
+
+        // ── Status bar ───────────────────────────────────────────────────
+        PaletteStatusBar bar = [PaletteStatusBar initWithColor:"#1a1a2e" accent:"#e94560"];
+        [win addChild:bar atX:40 y:320 width:560 height:48];
+
+        // ── Separator strip ──────────────────────────────────────────────
+        [win fillRect:40 y:210 width:560 height:2 color:"#2a2a4a"];
+        [win fillRect:40 y:300 width:560 height:2 color:"#2a2a4a"];
+
+        // ── Wire up events ───────────────────────────────────────────────
+        [ControlBus subscribe:@(ControlBusPacket)msg with:<bar, win, tb1, tb2, tb3, tb4> do:{
+            ConsoleStream out = [Console stdout];
+            if (msg.key == "swatch.picked") {
+                [bar updateColor:msg.payload accent:"#ffffff"];
+                [win setBackground:msg.payload];
+                [out writeLine:("Picked: " ++ msg.payload)];
+            }
+            if (msg.key == "theme.select") {
+                // Reset all buttons, activate the chosen one
+                [tb1 setActive:(tb1.themeName == msg.payload)];
+                [tb2 setActive:(tb2.themeName == msg.payload)];
+                [tb3 setActive:(tb3.themeName == msg.payload)];
+                [tb4 setActive:(tb4.themeName == msg.payload)];
+
+                if (msg.payload == "midnight") {
+                    [win setBackground:"#0d0d1a"];
+                    [bar updateColor:"#1a1a2e" accent:"#e94560"];
+                }
+                if (msg.payload == "ocean") {
+                    [win setBackground:"#020d1f"];
+                    [bar updateColor:"#051525" accent:"#00bcd4"];
+                }
+                if (msg.payload == "forest") {
+                    [win setBackground:"#081408"];
+                    [bar updateColor:"#0d1f0d" accent:"#4caf50"];
+                }
+                if (msg.payload == "sunset") {
+                    [win setBackground:"#1a0800"];
+                    [bar updateColor:"#2a1000" accent:"#ff9800"];
+                }
+                [out writeLine:("Theme: " ++ msg.payload)];
+            }
+            if (msg.key == "ui.redraw") {
+                // hover state changed — trigger a repaint
+            }
+        }];
+
+        [win run];
+    }
+}

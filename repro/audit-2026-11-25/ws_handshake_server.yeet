@@ -1,0 +1,16 @@
+// yeet:allow-multiclass
+// Finding 7 — run this, then: python3 ws_handshake_flood.py <pid> 300
+// One connection, no newline: the server never rejects it, RSS grows without bound, 100% CPU.
+import Yeet.Net.Sockets: Socket;
+import Yeet.Net.WebSocket: WebSocket, WebSocketConn;
+class Main {
+    + (void) main {
+        Socket srv = [Socket listenOnPort:18089];
+        [[Console stdout] writeLine:"listening"];
+        Socket c = [srv accept];
+        try {
+            WebSocketConn ws = [WebSocket accept:c];
+            [[Console stdout] writeLine:"upgraded"];
+        } catch:(Exception)e { [[Console stdout] writeLine:"rejected: " ++ e.message]; }
+    }
+}

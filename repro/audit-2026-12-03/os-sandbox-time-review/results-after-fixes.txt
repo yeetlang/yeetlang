@@ -1,0 +1,216 @@
+##### os1
+(running as root: permission cases will not fail)
+   ok      File exists: [symlink loop]                  -> false
+   ok      Path exists: [symlink loop]                  -> false
+   ok      Path isFile: [symlink loop]                  -> false
+   ok      Path isDirectory: [symlink loop]             -> false
+   ok      OS isDirectory: [symlink loop]               -> false
+   yeet    Path normalize: [symlink loop]               : Cannot normalize path: Too many levels of symbolic links: /tmp/yeet_XXXXXX
+   ok      Path absolute: [symlink loop]                -> /tmp/yeet_XXXXXX/loop
+   ok      Path root:contains: [symlink loop]           -> false
+   yeet    File createDirectory: [symlink loop]         : Cannot create directory: Too many levels of symbolic links: /tmp/yeet_XXXXXX
+   yeet    OS mkdir: [symlink loop]                     : Cannot create directory: Too many levels of symbolic links: /tmp/yeet_XXXXXX
+   yeet    File readAll: [symlink loop]                 : File not found: /tmp/yeet_XXXXXX/loop
+   yeet    File list: [symlink loop]                    : Cannot list directory: Too many levels of symbolic links: /tmp/yeet_XXXXXX
+   yeet    OS listDir: [symlink loop]                   : Cannot list directory: Too many levels of symbolic links: /tmp/yeet_XXXXXX
+   ok      File modifiedTime: [symlink loop]            -> 0
+   yeet    OS fileSize: [symlink loop]                  : Cannot read file size: Too many levels of symbolic links: /tmp/yeet_XXXXXX
+   ok      File delete: [symlink loop]                  -> deleted
+   ok      File write:toFile: [symlink loop]            -> written
+   ok      OS copyFile:to: [symlink loop]               -> copied
+   ok      OS copyFile(from): [symlink loop]            -> copied
+   ok      OS moveFile(from): [symlink loop]            -> moved
+   yeet    File stat: [symlink loop]                    : stat: No such file or directory: /tmp/yeet_XXXXXX/loop
+   yeet    File open: [symlink loop]                    : File not found: /tmp/yeet_XXXXXX/loop
+   yeet    OS setCurrentDirectory: [symlink loop]       : Cannot change directory: No such file or directory: /tmp/yeet_XXXXXX/l
+   ok      write:toFileAtomically: [symlink loop]       -> written
+   ok      File exists: [inside a 000 dir]              -> false
+   ok      Path exists: [inside a 000 dir]              -> false
+   ok      Path isFile: [inside a 000 dir]              -> false
+   ok      Path isDirectory: [inside a 000 dir]         -> false
+   ok      OS isDirectory: [inside a 000 dir]           -> false
+   ok      Path normalize: [inside a 000 dir]           -> /tmp/yeet_XXXXXX/locked/x
+   ok      Path absolute: [inside a 000 dir]            -> /tmp/yeet_XXXXXX/locked/x
+   ok      Path root:contains: [inside a 000 dir]       -> false
+   ok      File createDirectory: [inside a 000 dir]     -> created
+   ok      OS mkdir: [inside a 000 dir]                 -> created
+   yeet    File readAll: [inside a 000 dir]             : readAll: is a directory: /tmp/yeet_XXXXXX/locked/x
+   ok      File list: [inside a 000 dir]                -> 0
+   ok      OS listDir: [inside a 000 dir]               -> 0
+   ok      File modifiedTime: [inside a 000 dir]        -> 1796513501
+   yeet    OS fileSize: [inside a 000 dir]              : Cannot read file size: Is a directory: /tmp/yeet_XXXXXX/locked/x
+   ok      File delete: [inside a 000 dir]              -> deleted
+   ok      File write:toFile: [inside a 000 dir]        -> written
+   ok      OS copyFile:to: [inside a 000 dir]           -> copied
+   ok      OS copyFile(from): [inside a 000 dir]        -> copied
+   ok      OS moveFile(from): [inside a 000 dir]        -> moved
+   yeet    File stat: [inside a 000 dir]                : stat: No such file or directory: /tmp/yeet_XXXXXX/locked/x
+   yeet    File open: [inside a 000 dir]                : File not found: /tmp/yeet_XXXXXX/locked/x
+   yeet    OS setCurrentDirectory: [inside a 000 dir]   : Cannot change directory: No such file or directory: /tmp/yeet_XXXXXX/l
+   ok      write:toFileAtomically: [inside a 000 dir]   -> written
+   ok      File exists: [5000-char name]                -> false
+   ok      Path exists: [5000-char name]                -> false
+   ok      Path isFile: [5000-char name]                -> false
+   ok      Path isDirectory: [5000-char name]           -> false
+   ok      OS isDirectory: [5000-char name]             -> false
+   yeet    Path normalize: [5000-char name]             : Cannot normalize path: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaa
+   ok      Path absolute: [5000-char name]              -> /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   ok      Path root:contains: [5000-char name]         -> false
+   yeet    File createDirectory: [5000-char name]       : Cannot create directory: File name too long: /tmp/yeet_XXXXXX/aaaaaaaa
+   yeet    OS mkdir: [5000-char name]                   : Cannot create directory: File name too long: /tmp/yeet_XXXXXX/aaaaaaaa
+   yeet    File readAll: [5000-char name]               : File not found: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   yeet    File list: [5000-char name]                  : Cannot list directory: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaa
+   yeet    OS listDir: [5000-char name]                 : Cannot list directory: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaa
+   ok      File modifiedTime: [5000-char name]          -> 0
+   yeet    OS fileSize: [5000-char name]                : Cannot read file size: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaa
+   yeet    File delete: [5000-char name]                : Cannot delete: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaa
+   yeet    File write:toFile: [5000-char name]          : Cannot open file for writing: File name too long: /tmp/yeet_XXXXXX/aaa
+   yeet    OS copyFile:to: [5000-char name]             : Cannot copy file: File name too long: /tmp/yeet_XXXXXX/file
+   yeet    OS copyFile(from): [5000-char name]          : Cannot copy file: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaa
+   yeet    OS moveFile(from): [5000-char name]          : Cannot move file: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaa
+   yeet    File stat: [5000-char name]                  : stat: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaa
+   yeet    File open: [5000-char name]                  : File not found: /tmp/yeet_XXXXXX/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   yeet    OS setCurrentDirectory: [5000-char name]     : Cannot change directory: File name too long: /tmp/yeet_XXXXXX/aaaaaaaa
+   yeet    write:toFileAtomically: [5000-char name]     : atomic write: rename: File name too long: /tmp/yeet_XXXXXX/aaaaaaaaaaa
+   ok      File exists: [missing parent]                -> false
+   ok      Path exists: [missing parent]                -> false
+   ok      Path isFile: [missing parent]                -> false
+   ok      Path isDirectory: [missing parent]           -> false
+   ok      OS isDirectory: [missing parent]             -> false
+   ok      Path normalize: [missing parent]             -> /tmp/yeet_XXXXXX/missing/deeper
+   ok      Path absolute: [missing parent]              -> /tmp/yeet_XXXXXX/missing/deeper
+   ok      Path root:contains: [missing parent]         -> false
+   ok      File createDirectory: [missing parent]       -> created
+   ok      OS mkdir: [missing parent]                   -> created
+   yeet    File readAll: [missing parent]               : readAll: is a directory: /tmp/yeet_XXXXXX/missing/deeper
+   ok      File list: [missing parent]                  -> 0
+   ok      OS listDir: [missing parent]                 -> 0
+   ok      File modifiedTime: [missing parent]          -> 1796513501
+   yeet    OS fileSize: [missing parent]                : Cannot read file size: Is a directory: /tmp/yeet_XXXXXX/missing/deeper
+   ok      File delete: [missing parent]                -> deleted
+   ok      File write:toFile: [missing parent]          -> written
+   ok      OS copyFile:to: [missing parent]             -> copied
+   ok      OS copyFile(from): [missing parent]          -> copied
+   ok      OS moveFile(from): [missing parent]          -> moved
+   yeet    File stat: [missing parent]                  : stat: No such file or directory: /tmp/yeet_XXXXXX/missing/deeper
+   yeet    File open: [missing parent]                  : File not found: /tmp/yeet_XXXXXX/missing/deeper
+   yeet    OS setCurrentDirectory: [missing parent]     : Cannot change directory: No such file or directory: /tmp/yeet_XXXXXX/m
+   ok      write:toFileAtomically: [missing parent]     -> written
+   ok      File exists: [under a regular file]          -> false
+   ok      Path exists: [under a regular file]          -> false
+   ok      Path isFile: [under a regular file]          -> false
+   ok      Path isDirectory: [under a regular file]     -> false
+   ok      OS isDirectory: [under a regular file]       -> false
+   ok      Path normalize: [under a regular file]       -> /tmp/yeet_XXXXXX/file/child
+   ok      Path absolute: [under a regular file]        -> /tmp/yeet_XXXXXX/file/child
+   ok      Path root:contains: [under a regular file]   -> false
+   yeet    File createDirectory: [under a regular file] : Cannot create directory: Not a directory: /tmp/yeet_XXXXXX/file/child
+   yeet    OS mkdir: [under a regular file]             : Cannot create directory: Not a directory: /tmp/yeet_XXXXXX/file/child
+   yeet    File readAll: [under a regular file]         : File not found: /tmp/yeet_XXXXXX/file/child
+   yeet    File list: [under a regular file]            : Cannot list directory: Not a directory: /tmp/yeet_XXXXXX/file/child
+   yeet    OS listDir: [under a regular file]           : Directory not found: /tmp/yeet_XXXXXX/file/child
+   ok      File modifiedTime: [under a regular file]    -> 0
+   yeet    OS fileSize: [under a regular file]          : File not found: /tmp/yeet_XXXXXX/file/child
+   yeet    File delete: [under a regular file]          : File not found: /tmp/yeet_XXXXXX/file/child
+   yeet    File write:toFile: [under a regular file]    : Cannot open file for writing: Not a directory: /tmp/yeet_XXXXXX/file/c
+   yeet    OS copyFile:to: [under a regular file]       : Cannot copy file: Not a directory: /tmp/yeet_XXXXXX/file
+   yeet    OS copyFile(from): [under a regular file]    : Cannot copy file: Not a directory: /tmp/yeet_XXXXXX/file/child
+   yeet    OS moveFile(from): [under a regular file]    : Cannot move file: Not a directory: /tmp/yeet_XXXXXX/file/child
+   yeet    File stat: [under a regular file]            : stat: Not a directory: /tmp/yeet_XXXXXX/file/child
+   yeet    File open: [under a regular file]            : File not found: /tmp/yeet_XXXXXX/file/child
+   yeet    OS setCurrentDirectory: [under a regular file] : Cannot change directory: Not a directory: /tmp/yeet_XXXXXX/file/child
+   yeet    write:toFileAtomically: [under a regular file] : atomic write: mkstemp: Not a directory: /tmp/yeet_XXXXXX/file/child
+   ok      File exists: [NUL in path]                   -> false
+   ok      Path exists: [NUL in path]                   -> false
+   ok      Path isFile: [NUL in path]                   -> false
+   ok      Path isDirectory: [NUL in path]              -> false
+   ok      OS isDirectory: [NUL in path]                -> false
+   yeet    Path normalize: [NUL in path]                : normalize: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   yeet    Path absolute: [NUL in path]                 : absolute: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   ok      Path root:contains: [NUL in path]            -> false
+   yeet    File createDirectory: [NUL in path]          : createDirectory: the path contains a NUL character: /tmp/yeet_XXXXXX/a
+   yeet    OS mkdir: [NUL in path]                      : mkdir: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   yeet    File readAll: [NUL in path]                  : readAll: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   yeet    File list: [NUL in path]                     : list: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   yeet    OS listDir: [NUL in path]                    : listDir: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   ok      File modifiedTime: [NUL in path]             -> 0
+   yeet    OS fileSize: [NUL in path]                   : fileSize: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   yeet    File delete: [NUL in path]                   : delete: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   yeet    File write:toFile: [NUL in path]             : write:toFile:: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0
+   yeet    OS copyFile:to: [NUL in path]                : copyFile: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   yeet    OS copyFile(from): [NUL in path]             : copyFile: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   yeet    OS moveFile(from): [NUL in path]             : moveFile: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   yeet    File stat: [NUL in path]                     : stat: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   yeet    File open: [NUL in path]                     : open: the path contains a NUL character: /tmp/yeet_XXXXXX/a\0b
+   yeet    OS setCurrentDirectory: [NUL in path]        : setCurrentDirectory: the path contains a NUL character: /tmp/yeet_XXXXXX
+   yeet    write:toFileAtomically: [NUL in path]        : write:toFileAtomically:: the path contains a NUL character: /tmp/yeet_XXXXXX
+
+76 ok, 68 Yeet exceptions, 0 NATIVE exceptions
+##### os2
+   raises    openForWriting: a path in a missing directory, then write: : Cannot open file for writing: No such file or directory: /tmp/yeet_XXXXXX
+   raises    openForAppending: same, then writeLine:                    : Cannot open file for appending: No such file or directory: /tmp/yeet_XXXXXX
+   raises    open: (read-only handle), then write:                      : write: the text was not written (is the file open for writing? is the 
+   raises    openForWriting:/dev/full then write: (disk full)           : write: the text was not written (is the file open for writing? is the 
+   raises    openForWriting:/dev/full then writeBytes:                  : writeBytes: I/O error: /dev/full
+   raises    File write:toFile:/dev/full (disk full)                    : write:toFile: the text was not fully written (disk full or I/O error):
+   raises    OS write:toFile:/dev/full                                  : write:toFile: the text was not fully written (disk full or I/O error):
+   raises    write:toFileAtomically: into a missing directory           : atomic write: mkstemp: No such file or directory: /tmp/yeet_XXXXXX/no/
+== delete
+   no error  delete: a dangling symlink                                 (deleted)
+   raises    delete: a directory that is not empty                      : Cannot delete: Directory not empty: /tmp/yeet_XXXXXX/sub
+== read
+   no error  readBytes: 1 TiB from a 8-byte file                        8 bytes
+   raises    readAll: a directory                                       : readAll: is a directory: /tmp/yeet_XXXXXX
+   raises    open: a directory, then readLine                           : open: is a directory: /tmp/yeet_XXXXXX
+   no error  modifiedTime: a missing file                               0
+##### os3
+   raises    Process run: a program that does not exist           : Process: cannot run the program: No such file or directory: /no/such/program
+   raises    Process start: a program that does not exist         : Process: cannot run the program: No such file or directory: no-such-program-xyz
+   raises    Process run:directory: a directory that does not exist : Process: cannot enter the working directory: No such file or directory: /no/such/dir
+   returns   Process run: sh -c 'exit 127' (a real 127)           exit code 127
+   returns   OS exec: "exit 3"                                    3
+   returns   OS shell: "kill -9 $$"                               137
+   returns   OS shellCapture: "echo hi; exit 5"                   "hi"
+   returns   OS shellCapture: a command that does not exist       ""
+##### sb1
+== Sandbox noNewPrivs
+   the thread that made the call : NoNewPrivs = 1
+   a thread that already existed  : NoNewPrivs = 1
+== Sandbox dropAllCapabilities
+   the thread that made the call : CapEff = 0000000000000000, CapBnd = 0000000000000000
+   a thread that already existed  : CapEff = 0000000000000000, CapBnd = 0000000000000000
+== Sandbox restrictFilesystem:"/tmp:rw"
+   the thread that made the call : /etc/hostname refused (Permission denied); NoNewPrivs = ?
+   a thread that already existed  : /etc/hostname refused (Permission denied); NoNewPrivs = ?
+== Sandbox denySyscalls:"mkdir" (already whole-process)
+   the thread that made the call : mkdir refused (Operation not permitted)
+   a thread that already existed  : mkdir refused (Operation not permitted)
+##### tm1
+== dates that do not exist
+   year:2024 month:2 day:30           -> RAISES Date: that month has no such day (2024-2-30 0:0:0)
+   year:2024 month:13 day:1           -> RAISES Date: the month must be 1 to 12 (2024-13-1 0:0:0)
+   year:2024 month:0 day:0            -> RAISES Date: the month must be 1 to 12 (2024-0-0 0:0:0)
+   ... hour:25 minute:61 second:61    -> RAISES Date: the hour must be 0 to 23 (2024-1-1 25:61:61)
+   parse "2024-02-30"                 -> nil
+   parse "2023-02-29"                 -> nil
+   parse "2024-04-31"                 -> nil
+== far dates
+   year:1600        month:6 day:15    -> 1600-06-15 00:00:00
+   year:1677        month:6 day:15    -> 1677-06-15 00:00:00
+   year:1970        month:6 day:15    -> 1970-06-15 00:00:00
+   year:2262        month:6 day:15    -> 2262-06-15 00:00:00
+   year:2263        month:6 day:15    -> 2263-06-15 00:00:00
+   year:2300        month:6 day:15    -> 2300-06-15 00:00:00
+   year:9999        month:6 day:15    -> 9999-06-15 00:00:00
+   year:4294969320  month:6 day:15    -> RAISES Date: the year must be 1 to 9999 (4294969320-6-15 0:0:0)
+   year:3000000000  month:6 day:15    -> RAISES Date: the year must be 1 to 9999 (3000000000-6-15 0:0:0)
+   2024-01-01 addDays:200000          -> 2571-08-01 00:00:00
+   2024-01-01 addYears:300            -> 2324-01-01 00:00:00
+   2024-01-31 addMonths:4294967297    -> RAISES Date: the result is outside the supported range (years 1 to 9999)
+== durations
+   Duration days:200000000000000       -> totalSeconds 0
+      RAISES Duration: the value does not fit (more than 2^63 seconds)
+== another lane's clock while a zone conversion runs
+   the other lane read the hour of a fixed 12:00 UTC date 6070249 times; 0 of them were not 12
+##### tzdiff
+600 zones, 240000 instants: 0 formatted differently from the C library; converting the wall time back: 0 wrong, 11 the earlier of two equal wall times

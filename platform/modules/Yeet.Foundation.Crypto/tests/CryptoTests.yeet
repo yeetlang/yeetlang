@@ -1,0 +1,103 @@
+import Yeet.Foundation.Crypto: Base64, Hash, Random;
+
+class CryptoTests : YeetTest {
+
+    - (void) testOutputMatchesBaseline {
+        StringBuilder __sb = [StringBuilder init];
+
+        // --- SHA-256 ---
+        const sha = [Hash sha256:"hello world"];
+        [__sb appendLine:(sha)];
+        // expected: b94d27b9934d3e08a52e52d7da7dabfac484efe04294e576...
+        // actual well-known: b94d27b9934d3e08a52e52d7da7dabfac484efe04294e576
+        // real sha256("hello world") = b94d27b9934d3e08a52e52d7da7dabfac484efe04294e57699...
+        // known correct: b94d27b9934d3e08a52e52d7da7dabfac484efe04294e576...
+        // We'll verify length = 64 chars
+        [__sb appendLine:([[sha length] toString])];   // 64
+
+        // --- SHA-256 empty string (well-known value) ---
+        const shaEmpty = [Hash sha256:""];
+        [__sb appendLine:(shaEmpty)];
+        // known: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+        // --- MD5 ---
+        const md5 = [Hash md5:"hello world"];
+        [__sb appendLine:(md5)];
+        // known: 5eb63bbbe01eeed093cb22bb8f5acdc3
+        [__sb appendLine:([[md5 length] toString])];   // 32
+
+        // --- MD5 empty string ---
+        const md5Empty = [Hash md5:""];
+        [__sb appendLine:(md5Empty)];
+        // known: d41d8cd98f00b204e9800998ecf8427e
+
+        // --- HMAC-SHA256 ---
+        const hmac = [Hash hmacSha256:"message" key:"secret"];
+        [__sb appendLine:([[hmac length] toString])];  // 64
+
+        // --- Base64 encode ---
+        const enc = [Base64 encode:"hello world"];
+        [__sb appendLine:(enc)];                     // aGVsbG8gd29ybGQ=
+
+        // --- Base64 decode ---
+        const dec = [Base64 decode:"aGVsbG8gd29ybGQ="];
+        [__sb appendLine:(dec)];                     // hello world
+
+        // --- Base64 round-trip ---
+        const original = "Yeet language v0.17!";
+        const encoded = [Base64 encode:original];
+        const decoded = [Base64 decode:encoded];
+        [__sb appendLine:([decoded == original toString])]; // true
+
+        // --- urlEncoded ---
+        const url = "hello world & more=stuff!";
+        [__sb appendLine:([url urlEncoded])];
+        // hello%20world%20%26%20more%3Dstuff%21
+
+        // --- urlDecoded ---
+        const encoded2 = "hello%20world%20%26%20more%3Dstuff%21";
+        [__sb appendLine:([encoded2 urlDecoded])];     // hello world & more=stuff!
+
+        // --- URL round-trip ---
+        const query = "name=Rex&age=3&breed=Lab Mix";
+        const roundTrip = [[query urlEncoded] urlDecoded];
+        [__sb appendLine:([roundTrip == query toString])];  // true
+
+        // --- Random: CSPRNG (getrandom-backed) -----------------------------
+        // Assert only lengths / ranges / char-sets — never specific values.
+
+        // secureBytes: exact length, and n==0 is empty
+        const key = [Random secureBytes:32];
+        [__sb appendLine:([[key count] == 32 toString])];   // true
+        const none = [Random secureBytes:0];
+        [__sb appendLine:([[none count] == 0 toString])];   // true
+
+        // two draws differ — compare the FULL draws (single-byte equality is
+        // only 1/256; full 16-byte collision is 1/2^128, astronomically unlikely)
+        const a = [Random secureBytes:16];
+        const b = [Random secureBytes:16];
+        const aStr = [a toString];
+        const bStr = [b toString];
+        [__sb appendLine:([aStr == bStr toString])]; // false
+
+        // secureIntBelow: in range over many draws
+        Bool inRange = true;
+        repeat 1000 {
+            const x = [Random secureIntBelow:6];
+            if (x < 0) { inRange = false; }
+            if (x > 5) { inRange = false; }
+        }
+        [__sb appendLine:([inRange toString])];            // true
+
+        // hexToken: length is 2*nBytes
+        const tok = [Random hexToken:16];
+        [__sb appendLine:([[tok length] == 32 toString])];   // true
+
+        // uuid4: 36 chars, dashes in the right spots
+        const id = [Random uuid4];
+        [__sb appendLine:([[id length] == 36 toString])];    // true
+
+        [self assert:(([__sb toString]) == "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9\n64\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n5eb63bbbe01eeed093cb22bb8f5acdc3\n32\nd41d8cd98f00b204e9800998ecf8427e\n64\naGVsbG8gd29ybGQ=\nhello world\ntrue\nhello%20world%20%26%20more%3Dstuff%21\nhello world & more=stuff!\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\n") message:"output matches captured baseline"];
+    }
+}
+

@@ -1,0 +1,132 @@
+import Yeet.Foundation.ControlBus: ControlBus, Broker, BrokerCounter;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.EventLoop: EventLoop;
+import Yeet.Foundation.OS: File;
+import Forge: Workspace, LexUnit, CompileUnit, LinkUnit, TestUnit;
+
+// The units as real Coordinator units over a real (tiny) workspace on disk, driven to the join by
+// polling, stage by stage: lex -> compile -> link -> test, then the cached path and the failures.
+class StageTests : YeetTest {
+    + (InvocationResultSet) run:(Coordinator)c {
+        EventLoop loop = [EventLoop shared];
+        until ([c isDone]) {
+            [loop runOnce:5];
+            [ControlBus drainMainLane];
+        }
+        return [c resultSet];
+    }
+
+    + (String) workspace {
+        String root = [File makeTempDir];
+        [Workspace generate:root modules:2 files:2 lines:6];
+        return root;
+    }
+
+    + (Array#String) values:(InvocationResultSet)r {
+        Array#String out = [Array initWithType:String];
+        Int i = 0;
+        until (i >= [r count]) {
+            [out append:[r resultAt:i].value];
+            i = i + 1;
+        }
+        return out;
+    }
+
+    + (InvocationResultSet) lex:(String)root bus:(Broker)bus previous:(Map#String)prev {
+        Coordinator c = [Coordinator on:bus];
+        [c register:[LexUnit initWithRoot:root module:"m0" file:"f0" previous:prev]];
+        [c register:[LexUnit initWithRoot:root module:"m0" file:"f1" previous:prev]];
+        [c register:[LexUnit initWithRoot:root module:"m1" file:"f0" previous:prev]];
+        [c register:[LexUnit initWithRoot:root module:"m1" file:"f1" previous:prev]];
+        [c execute];
+        return [StageTests run:c];
+    }
+
+    - (void) testLexWritesTokArtifactsAndCountsTokens {
+        String root = [StageTests workspace];
+        Broker bus = [Broker init];
+        Map#String none = [Map initWithKeys:String withValues:String];
+        InvocationResultSet r = [StageTests lex:root bus:bus previous:none];
+        [self assert:([r succeeded] == 4) message:"four files lexed"];
+        String v = [r resultAt:0].value;
+        [self assert:([v startsWith:"tok:m0/f0:"]) message:"the wire value names the file"];
+        [self assert:([File exists:[Workspace tokPath:root module:"m0" file:"f0"]]) message:"the artifact is on disk"];
+        String tok = [File readAll:[Workspace tokPath:root module:"m0" file:"f0"]];
+        [self assert:(![tok contains:"//"]) message:"comments stripped"];
+        [self assert:([Workspace intField:v at:3] == [Workspace tokenCount:[Workspace sourceText:0 file:0 lines:6]])
+             message:"token count agrees with the pure lexer"];
+    }
+
+    - (void) testTheSameInputIsCachedAndATouchedOneIsNot {
+        String root = [StageTests workspace];
+        Broker bus = [Broker init];
+        Map#String none = [Map initWithKeys:String withValues:String];
+        InvocationResultSet first = [StageTests lex:root bus:bus previous:none];
+        // the records a Package stage would have written
+        Map#String prev = [Map initWithKeys:String withValues:String];
+        Int i = 0;
+        until (i >= [first count]) {
+            String v = [first resultAt:i].value;
+            [prev set:[Workspace keyOf:v] to:$"{[Workspace hashIn:v]}|{v}"];
+            i = i + 1;
+        }
+        [Workspace touch:root module:"m1"];
+        InvocationResultSet second = [StageTests lex:root bus:bus previous:prev];
+        Array#String vs = [StageTests values:second];
+        [self assert:([Workspace isCached:[vs at:0]] && [Workspace isCached:[vs at:1]]) message:"m0's files are up to date"];
+        [self assert:(![Workspace isCached:[vs at:2]]) message:"m1/f0 was touched: re-lexed"];
+        [self assert:([Workspace isCached:[vs at:3]]) message:"m1/f1 was not"];
+        [self assert:([Workspace hashIn:[vs at:2]] != [Workspace hashIn:[first resultAt:2].value]) message:"its hash changed"];
+    }
+
+    - (void) testCompileLinkTestEndToEndAndABrokenModuleFailsFast {
+        String root = [StageTests workspace];
+        Broker bus = [Broker init];
+        Map#String none = [Map initWithKeys:String withValues:String];
+        Array#String toks = [StageTests values:[StageTests lex:root bus:bus previous:none]];
+        Array#String m0 = [Array initWithType:String];
+        [m0 append:[toks at:0]];
+        [m0 append:[toks at:1]];
+        Array#String m1 = [Array initWithType:String];
+        [m1 append:[toks at:2]];
+        [m1 append:[toks at:3]];
+        Coordinator c = [Coordinator on:bus];
+        [c register:[CompileUnit initWithRoot:root module:"m0" toks:m0 previous:none broken:false slowMs:0]];
+        [c register:[CompileUnit initWithRoot:root module:"m1" toks:m1 previous:none broken:false slowMs:0]];
+        [c execute];
+        InvocationResultSet objs = [StageTests run:c];
+        [self assert:([objs succeeded] == 2) message:"both modules compile"];
+        String obj = [File readAll:[Workspace objPath:root module:"m0"]];
+        [self assert:([obj contains:"sym sym_0_"]) message:"the obj lists the module's symbols"];
+        // link both into one target, test it
+        Coordinator l = [Coordinator on:bus];
+        [l register:[LinkUnit initWithRoot:root target:"t0" objs:[StageTests values:objs] previous:none]];
+        [l execute];
+        InvocationResultSet bins = [StageTests run:l];
+        [self assert:([bins succeeded] == 1) message:"linked"];
+        String bin = [bins resultAt:0].value;
+        Coordinator t = [Coordinator on:bus];
+        BrokerCounter attempts = [bus counter:"attempts:t0" initial:0];
+        [t register:[TestUnit initWithRoot:root target:"t0" bin:bin flaky:true hangMs:0 attempts:attempts]];
+        [t execute];
+        InvocationResultSet tests = [StageTests run:t];
+        [self assert:([tests failed] == 1) message:"a flaky test fails its first attempt"];
+        [self assert:([[tests resultAt:0].error contains:"attempt 1"]) message:"...and says so"];
+        Coordinator t2 = [Coordinator on:bus];
+        [t2 register:[TestUnit initWithRoot:root target:"t0" bin:bin flaky:true hangMs:0 attempts:attempts]];
+        [t2 execute];
+        InvocationResultSet again = [StageTests run:t2];
+        [self assert:([again succeeded] == 1) message:"the retry passes (attempt 2 on the shared counter)"];
+        [self assert:([[again resultAt:0].value startsWith:"pass:t0:"]) message:"pass value"];
+        // a broken module under fail-fast with one job: the other is never attempted
+        Coordinator b = [Coordinator on:bus];
+        [b setFailFast:true];
+        [b setMaxParallel:1];
+        [b register:[CompileUnit initWithRoot:root module:"m0" toks:m0 previous:none broken:true slowMs:0]];
+        [b register:[CompileUnit initWithRoot:root module:"m1" toks:m1 previous:none broken:false slowMs:0]];
+        [b execute];
+        InvocationResultSet broken = [StageTests run:b];
+        [self assert:([broken failed] == 1 && [broken dropped] == 1) message:"one error, one dropped"];
+        [self assert:([[broken resultAt:0].error startsWith:"error: m0:"]) message:"the compiler's message is the unit's error"];
+    }
+}

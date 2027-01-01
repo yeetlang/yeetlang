@@ -1,0 +1,201 @@
+import Yeet.Graphics.UI: HorizontalList, RenderContext, Style, UIClickable, UIControl, UIElement, UIEvent, VerticalList,
+    Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Style Demo — Yeet v0.43
+//
+// Shows all four built-in Style presets side by side with hover/press states.
+// Also demonstrates custom styles and the depth (gradient + highlight) look.
+// ─────────────────────────────────────────────────────────────────────────────
+
+class StyledButton : UIControl <UIClickable> {
+    Style style;
+    String label;
+    Bool pressed;
+
+    - initWithLabel:(String)label style:(Style)style {
+        self.label   = label;
+        self.style   = style;
+        self.controlPressed = false;
+    }
+
+    - (Int) minHeight {
+        return 48;
+    }
+    - (Int) minWidth  {
+        return 140;
+    }
+
+    - (void) onClick:(UIEvent)e {
+        ConsoleStream out = [Console stdout];
+        [out writeLine:("Clicked: " ++ self.label)];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        Int p = self.style.padding;
+
+        // Draw background using style system
+        [ctx drawStyle:self.style x:0 y:0 width:w height:h hovered:self.controlHovered pressed:self.controlPressed];
+
+        // Label — use textColor or hoverTextColor
+        String tc = self.style.textColor;
+        if (self.controlHovered) {
+            tc = self.style.hoverTextColor;
+        }
+
+        Int cx = w / 2;
+        Int cy = h / 2 + 5;
+        [ctx drawText:self.label x:cx y:cy size:self.style.fontSize color:tc align:1];
+    }
+}
+
+// ── Section header ────────────────────────────────────────────────────────────
+class SectionLabel <UIElement> {
+    String text;
+    - initWithText:(String)t {
+        self.text = t;
+    }
+    - (Int) minHeight {
+        return 30;
+    }
+    - (void) render:(RenderContext)ctx {
+        Int cx = self.frameWidth / 2;
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:"#0a1020"];
+        [ctx drawText:self.text x:cx y:20 size:12 color:"#445566" align:1];
+    }
+}
+
+// ── Separator ─────────────────────────────────────────────────────────────────
+class Separator <UIElement> {
+    - (Int) minHeight {
+        return 1;
+    }
+    - (void) render:(RenderContext)ctx {
+        [ctx fillRect:0 y:0 width:self.frameWidth height:1 color:"#1a2a3a"];
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Style Demo — Yeet v0.43" width:580 height:580];
+        [win setBackground:"#0a1020"];
+
+        VerticalList root = [VerticalList init];
+        [root setGap:0];
+        [root setPadding:0];
+
+        // ── Default preset ────────────────────────────────────────────────
+        SectionLabel h1 = [SectionLabel initWithText:"Style.defaultStyle — solid fill"];
+        [root addChild:h1];
+
+        Style def = [Style init];
+        HorizontalList row1 = [HorizontalList init];
+        [row1 setGap:8];
+        [row1 setPadding:12];
+        StyledButton b1a = [StyledButton initWithLabel:"Normal"   style:def];
+        StyledButton b1b = [StyledButton initWithLabel:"Hover →"  style:def];
+        StyledButton b1c = [StyledButton initWithLabel:"Active"   style:def];
+        [row1 addChild:b1a];
+        [row1 addChild:b1b];
+        [row1 addChild:b1c];
+        [root addChild:row1];
+
+        Separator sep1 = [Separator init];
+        [root addChild:sep1];
+
+        // ── Dark preset ───────────────────────────────────────────────────
+        SectionLabel h2 = [SectionLabel initWithText:"Style.dark — dark theme with border"];
+        [root addChild:h2];
+
+        Style dark = [Style dark];
+        HorizontalList row2 = [HorizontalList init];
+        [row2 setGap:8];
+        [row2 setPadding:12];
+        StyledButton b2a = [StyledButton initWithLabel:"Normal"  style:dark];
+        StyledButton b2b = [StyledButton initWithLabel:"Hover →" style:dark];
+        StyledButton b2c = [StyledButton initWithLabel:"Active"  style:dark];
+        [row2 addChild:b2a];
+        [row2 addChild:b2b];
+        [row2 addChild:b2c];
+        [root addChild:row2];
+
+        Separator sep2 = [Separator init];
+        [root addChild:sep2];
+
+        // ── Flat preset ───────────────────────────────────────────────────
+        SectionLabel h3 = [SectionLabel initWithText:"Style.flat — rounded, no border"];
+        [root addChild:h3];
+
+        Style flat = [Style flat];
+        HorizontalList row3 = [HorizontalList init];
+        [row3 setGap:8];
+        [row3 setPadding:12];
+        StyledButton b3a = [StyledButton initWithLabel:"Normal"  style:flat];
+        StyledButton b3b = [StyledButton initWithLabel:"Hover →" style:flat];
+        StyledButton b3c = [StyledButton initWithLabel:"Active"  style:flat];
+        [row3 addChild:b3a];
+        [row3 addChild:b3b];
+        [row3 addChild:b3c];
+        [root addChild:row3];
+
+        Separator sep3 = [Separator init];
+        [root addChild:sep3];
+
+        // ── Raised preset — depth gradient + highlight/shadow lines ───────
+        SectionLabel h4 = [SectionLabel initWithText:"Style.raised — gradient + depth lines"];
+        [root addChild:h4];
+
+        Style raised = [Style raised];
+        HorizontalList row4 = [HorizontalList init];
+        [row4 setGap:8];
+        [row4 setPadding:12];
+        StyledButton b4a = [StyledButton initWithLabel:"Normal"  style:raised];
+        StyledButton b4b = [StyledButton initWithLabel:"Hover →" style:raised];
+        StyledButton b4c = [StyledButton initWithLabel:"Active"  style:raised];
+        [row4 addChild:b4a];
+        [row4 addChild:b4b];
+        [row4 addChild:b4c];
+        [root addChild:row4];
+
+        Separator sep4 = [Separator init];
+        [root addChild:sep4];
+
+        // ── Custom style ──────────────────────────────────────────────────
+        SectionLabel h5 = [SectionLabel initWithText:"Custom — accent red, radius 20, gradient"];
+        [root addChild:h5];
+
+        Style custom = [Style init];
+        [custom setBackgroundColor:"#2a0a1a"];
+        [custom setHoverColor:"#4a1030"];
+        [custom setActiveColor:"#e94560"];
+        [custom setTextColor:"#f0d0d8"];
+        [custom setHoverTextColor:"#ffffff"];
+        [custom setBorderColor:"#6a2040"];
+        [custom setBorderWidth:1];
+        [custom setBorderRadius:20];
+        [custom setTopColor:"#3a1020"];
+        [custom setBottomColor:"#1a0510"];
+        [custom setHighlightColor:"#6a2040"];
+        [custom setShadowLineColor:"#0d0008"];
+        [custom setAccentColor:"#e94560"];
+        [custom setFontSize:15];
+        [custom setPadding:14];
+
+        HorizontalList row5 = [HorizontalList init];
+        [row5 setGap:16];
+        [row5 setPadding:16];
+        StyledButton b5a = [StyledButton initWithLabel:"Normal"   style:custom];
+        StyledButton b5b = [StyledButton initWithLabel:"Hover →"  style:custom];
+        StyledButton b5c = [StyledButton initWithLabel:"Active"   style:custom];
+        [row5 addChild:b5a];
+        [row5 addChild:b5b];
+        [row5 addChild:b5c];
+        [root addChild:row5];
+
+        [win addChild:root atX:0 y:0 width:580 height:580];
+        [win run];
+    }
+}

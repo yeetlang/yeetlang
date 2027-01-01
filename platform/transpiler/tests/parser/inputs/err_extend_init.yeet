@@ -1,0 +1,5 @@
+extend String+Extras {
+    - init {
+        return;
+    }
+}

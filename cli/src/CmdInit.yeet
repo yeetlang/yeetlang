@@ -1,0 +1,100 @@
+// yeet CLI — CmdInit
+import Yeet.CLI: ProjectFile, Validator, Write;
+import Yeet.Foundation.OS: Args, File, OS;
+
+class CmdInit {
+    + (Int) run:(Args)args {
+        ConsoleStream out = [Console stdout];
+        ConsoleInputStream consoleIn = [Console stdin];
+        String name = [args at:1];
+        Bool force   = [args flag:"--force"];
+
+        if ([name length] == 0) {
+            String cwd = [OS currentDirectory];
+            Int lastSlash = [cwd lastIndexOf:"/"];
+            name = [cwd substringFrom:lastSlash + 1 to:[cwd length]];
+        }
+
+        // Namespace: --ns flag, or prompt interactively
+        String ns = [args option:"--ns"];
+        if ([ns length] == 0) {
+            [out writeAll:@["  Namespace [", name, "]: "]];
+            String input = [consoleIn readLine];
+            ns = [input length] > 0 ? input : name;
+        }
+        // The root namespace every folder under src/ extends, and the C++
+        // namespace the code is emitted in (imports v0.14 M2/M4/M9): every
+        // segment capitalised, never bare `Yeet`. A lowercase name is capitalised.
+        String rootErr = [Validator appRootError:ns];
+        if ([rootErr length] > 0) {
+            String fixed = [Validator suggestRoot:ns];
+            if (fixed != ns) {
+                [out writeAll:@["  Note: namespace '", ns, "' → '", fixed, "' (every segment of a namespace is capitalised)\n"]];
+                ns = fixed;
+            } else {
+                [out writeAll:@["  Error: ", rootErr, "\n"]];
+                return 1;
+            }
+        }
+
+        if ([File exists:"yeet.json"] && !force) {
+            [out writeLine:"  Error: yeet.json already exists. Use --force to overwrite."];
+            return 1;
+        }
+
+        // yeet.json
+        ProjectFile pf = [ProjectFile create:"yeet.json" name:name ns:ns entry:true];
+        [pf save];
+
+        [OS mkdir:"src"];
+        [OS mkdir:"tests"];
+
+        // src/main.yeet
+        StringBuilder main = [StringBuilder init];
+        [main appendAll:@[
+            ["// " cat:(name ++ " — entry point\n\n")],
+            "class App {\n    + (void) main {\n",
+            "        ConsoleStream out = [Console stdout];\n",
+            "        [out writeLine:\"Hello from Yeet!\"];\n",
+            "    }\n}\n"
+        ]];
+        [Write fileIfMissing:"src/main.yeet" contents:[main toString]];
+
+        // tests/NameTests.yeet
+        String stem = [ProjectFile classStem:ns];
+        String testPath = ["tests/" cat:(stem ++ "Tests.yeet")];
+        StringBuilder tests = [StringBuilder init];
+        [tests appendAll:@[
+            ["class " cat:(stem ++ "Tests : YeetTest {\n\n")],
+            "    - (void) testExample {\n        [self assert:(1 == 1)];\n    }\n\n}\n"
+        ]];
+        [Write fileIfMissing:testPath contents:[tests toString]];
+
+        // .gitignore — managed wads under vendor/remote are re-fetchable via
+        // 'yeet wad load', so they are not committed; vendor/local wads are
+        // hand-placed and committed. fileIfMissing leaves an existing one alone.
+        StringBuilder gitignore = [StringBuilder init];
+        [gitignore appendAll:@[
+            "# Yeet managed wads — re-fetchable via 'yeet wad load' (vendor/local is committed).\n",
+            "vendor/remote/\n"
+        ]];
+        [Write fileIfMissing:".gitignore" contents:[gitignore toString]];
+
+        [out writeLines:@[
+            "",
+            ["  ✓ Created project '" join:@[name, "'"]],
+            "    yeet.json       — project config",
+            "    src/main.yeet   — entry point",
+            ["    " join:@[testPath, " — test suite"]],
+            "    .gitignore      — ignores vendor/remote/",
+            "",
+            "  Next steps:",
+            "    yeet run          — run the entry point",
+            "    yeet test         — run the test suite",
+            ""
+        ]];
+        return 0;
+    }
+}
+
+// ── Native: new ───────────────────────────────────────────────────────────────

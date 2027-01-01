@@ -1,0 +1,130 @@
+Program imports=[] @L0:0
+  declarations:
+    ClassDecl name='M' protocols=[] superclass=None @L1:1
+      members:
+        MethodDecl is_class_method=False selector_parts=['f'] params=[] visibility='public' @L2:5
+          return_type: TypeAnnotation name='Int' nullable=False is_do=False element_type='' @L2:8
+          body:
+            MatchStatement @L3:9
+              subject: NameExpr name='Color' @L3:15
+              arms:
+                MatchArm @L4:13
+                  patterns:
+                    LiteralPattern @L4:13
+                      value: NameExpr name='Red' @L4:13
+                  body:
+                    ReturnStatement @L4:20
+                      value: IntLiteral value=1 @L4:27
+                MatchArm @L5:13
+                  patterns:
+                    LiteralPattern @L5:13
+                      value: NameExpr name='green' @L5:13
+                  body:
+                    ReturnStatement @L5:22
+                      value: IntLiteral value=2 @L5:29
+                MatchArm @L6:13
+                  patterns:
+                    WildcardPattern @L6:13
+                  body:
+                    ReturnStatement @L6:18
+                      value: IntLiteral value=0 @L6:25
+            MatchStatement @L8:9
+              subject: NameExpr name='x' @L8:15
+              arms:
+                MatchArm @L8:19
+                  patterns:
+                    LiteralPattern @L8:19
+                      value: NameExpr name='Red' @L8:19
+                  body:
+                    ReturnStatement @L8:26
+                      value: IntLiteral value=1 @L8:33
+                MatchArm @L8:38
+                  patterns:
+                    WildcardPattern @L8:38
+                  body:
+                    ReturnStatement @L8:43
+                      value: IntLiteral value=0 @L8:50
+            RepeatStatement index_name=None @L9:9
+              count: NameExpr name='Count' @L9:16
+              body:
+                ExprStatement @L9:24
+                  expression: MessageSend optional=False @L9:24
+                    receiver: SelfExpr @L9:25
+                    parts:
+                      MessagePart selector='tick' argument=None
+            RepeatStatement index_name=None @L10:9
+              count: NameExpr name='n' @L10:16
+              body:
+                ExprStatement @L10:20
+                  expression: MessageSend optional=False @L10:20
+                    receiver: SelfExpr @L10:21
+                    parts:
+                      MessagePart selector='tick' argument=None
+            RepeatStatement index_name='I' @L11:9
+              count: NameExpr name='Count' @L11:16
+              body:
+                ExprStatement @L11:29
+                  expression: MessageSend optional=False @L11:29
+                    receiver: SelfExpr @L11:30
+                    parts:
+                      MessagePart selector='tick' argument=None
+            MatchStatement @L12:9
+              subject: EnumLiteral type_name='Shape' case_name='point' fields=[] @L12:16
+              arms:
+                MatchArm @L13:13
+                  patterns:
+                    EnumPattern type_name=None case_name='point' binding=None @L13:13
+                  body:
+                    ReturnStatement @L13:23
+                      value: IntLiteral value=1 @L13:30
+                MatchArm @L14:13
+                  patterns:
+                    WildcardPattern @L14:13
+                  body:
+                    ReturnStatement @L14:18
+                      value: IntLiteral value=0 @L14:25
+            MatchStatement @L16:9
+              subject: MessageSend optional=False @L16:15
+                receiver: SelfExpr @L16:16
+                parts:
+                  MessagePart selector='classify'
+                    argument: EnumLiteral type_name='Shape' case_name='circle' @L16:30
+                      fields:
+                        EnumLiteralField name='radius'
+                          value: IntLiteral value=2 @L16:56
+              arms:
+                MatchArm @L17:13
+                  patterns:
+                    EnumPattern type_name=None case_name='round' binding=None @L17:13
+                  body:
+                    ReturnStatement @L17:23
+                      value: IntLiteral value=1 @L17:30
+                MatchArm @L18:13
+                  patterns:
+                    WildcardPattern @L18:13
+                  body:
+                    ReturnStatement @L18:18
+                      value: IntLiteral value=0 @L18:25
+            RepeatStatement index_name=None @L20:9
+              count: MessageSend optional=False @L20:16
+                receiver: NameExpr name='xs' @L20:17
+                parts:
+                  MessagePart selector='count'
+                    argument: EnumLiteral type_name='Shape' case_name='point' fields=[] @L20:26
+              body:
+                ExprStatement @L20:45
+                  expression: MessageSend optional=False @L20:45
+                    receiver: SelfExpr @L20:46
+                    parts:
+                      MessagePart selector='tick' argument=None
+            VarDecl name='a' type_annotation=None is_const=True @L21:9
+              value: EnumLiteral type_name='Shape' case_name='point' fields=[] @L21:19
+            VarDecl name='b' type_annotation=None is_const=False @L22:9
+              value: EnumLiteral type_name='shade' case_name='dark' fields=[] @L22:13
+            VarDecl name='c' type_annotation=None is_const=True @L23:9
+              value: EnumLiteral type_name='Shape' case_name='circle' @L23:19
+                fields:
+                  EnumLiteralField name='radius'
+                    value: NameExpr name='Count' @L23:45
+            ReturnStatement @L24:9
+              value: IntLiteral value=0 @L24:16

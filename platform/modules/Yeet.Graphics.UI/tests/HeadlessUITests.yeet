@@ -1,0 +1,472 @@
+import Yeet.Foundation.OS: OS;
+import Yeet.Graphics.Theme: ThemeRegistry;
+import Yeet.Graphics.UI: Badge, Button, Checkbox, EventHandler, Label, MultiLineTextInput, NumberInput, ProgressBar,
+    ScrollView, SelectList, Slider, TabView, TextInput, Toggle, UIEvent, VerticalList, Window, ZStack;
+
+
+// ── HeadlessUITests ───────────────────────────────────────────────────────────
+// Exercises the offscreen (headless) Window path — no X11/display needed, just an
+// in-memory Blend2D image. Covers:
+//   Window  headlessWidth:height:  addChild:atX:y:width:height:
+//           renderToPng:  pixelAt:y:  fireClick:y:  drainQueue
+//   Button  initWithRole:/setLabel:/onClick:do:    Label  initWithText:align:/applyRole:
+//   Toggle  setOn:/isOn        Slider  setMinMax:max:/setValue:/getValue
+//   Checkbox initWithLabel:/onToggle:do:          ProgressBar setValue:   Badge initWithText:color:
+//   TextInput focus/blur/onFocus:/onBlur:/onChange:do:/getText with fireKey:
+//           (typing, Backspace, Return), click-to-focus, inside VerticalList /
+//           TabView / ScrollView / ZStack; NumberInput arrow keys; SelectList
+//           arrow/Home/End keys + onSelect:; MultiLineTextInput typing + Return
+//   Window  onKey:do: / onKey:<EventHandler> / onKey:null
+//   Closure capture in an escaping on<Event>: handler (Array copy, MutableString shared)
+//
+// pixelAt returns 0xAARRGGBB; rendered content is opaque, so a drawn region reads
+// non-zero. Click handling is verified through each widget's direct handler. Widget state
+// mutations are queued, so a [win drainQueue] is issued before reading state back.
+//
+// Keyboard: fireKey: routes a key to the focused control first (TextInput /
+// NumberInput / SelectList / MultiLineTextInput, found through every container
+// kind), then to the window-level onKey: handlers — the headless twin of the
+// XCB Window's routing (C2). The headless Window is also the focus authority,
+// so [input focus] and a click on an input really focus it. Key strings use
+// the XCB translation's spellings ("Return", "Backspace", single characters).
+//
+// Requires the UI module (Blend2D) at build time.
+
+class HeadlessUITests : YeetTest {
+
+    - (String) themeJson {
+        return "{\"primaryButton\":{\"backgroundColor\":\"#3060c0\",\"textColor\":\"#ffffff\",\"borderRadius\":4},\"heading\":{\"backgroundColor\":\"#202830\",\"textColor\":\"#e0e0e0\",\"fontSize\":18},\"toggle\":{\"backgroundColor\":\"#445566\"},\"slider\":{\"backgroundColor\":\"#556677\"},\"progressBar\":{\"backgroundColor\":\"#334455\"}}";
+    }
+
+    - (void) testButtonRendersNonBlack {
+        Window win = [Window headlessWidth:200 height:60];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        Button btn = [Button initWithRole:"primaryButton"];
+        [btn setLabel:"Click me"];
+        [win addChild:btn atX:0 y:0 width:200 height:60];
+
+        [win renderToPng:"/tmp/_yeet_ui_button.png"];
+        Int pixel = [win pixelAt:100 y:30];
+        [self assert:(pixel != 0) message:"button area rendered opaque (non-zero) content"];
+    }
+
+    - (void) testButtonClickFiresHandler {
+        Window win = [Window headlessWidth:200 height:60];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        Button btn = [Button initWithRole:"primaryButton"];
+        [btn setLabel:"Go"];
+        [win addChild:btn atX:0 y:0 width:200 height:60];
+
+        MutableString got = [MutableString init];
+        [btn onClick:@(UIEvent)e with:<got> do:{
+            [got setTo:"clicked"];
+        }];
+
+        [win fireClick:100 y:30];
+        [OS sleepMs:50];
+
+        [self assert:(([got toString]) == "clicked") message:"fireClick on the button fired its onClick handler"];
+    }
+
+    - (void) testLabelRenders {
+        Window win = [Window headlessWidth:300 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        Label lbl = [Label initWithText:"Hello, Yeet!" align:1];
+        [lbl applyRole:"heading"];
+        [win addChild:lbl atX:0 y:0 width:300 height:40];
+
+        [win renderToPng:"/tmp/_yeet_ui_label.png"];
+        Int pixel = [win pixelAt:150 y:20];
+        [self assert:(pixel != 0) message:"label area rendered opaque content"];
+    }
+
+    - (void) testToggleState {
+        Window win = [Window headlessWidth:240 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        Toggle tog = [Toggle initWithRole:"toggle"];
+        [win addChild:tog atX:0 y:0 width:240 height:40];
+
+        [tog setOn:true];
+        [win drainQueue];
+        [self assert:([tog isOn] == true) message:"setOn:true reflects in isOn"];
+
+        [tog setOn:false];
+        [win drainQueue];
+        [self assert:([tog isOn] == false) message:"setOn:false reflects in isOn"];
+    }
+
+    - (void) testSliderValue {
+        Window win = [Window headlessWidth:240 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        Slider sl = [Slider initWithRole:"slider"];
+        [win addChild:sl atX:0 y:0 width:240 height:40];
+        [sl setMinMax:0 max:100];
+        [sl setValue:42];
+        [win drainQueue];
+        [self assert:([sl getValue] == 42) message:"setValue: round-trips through getValue"];
+    }
+
+    - (void) testCheckboxClickFiresHandler {
+        Window win = [Window headlessWidth:240 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        Checkbox cb = [Checkbox initWithLabel:"Bold"];
+        [win addChild:cb atX:0 y:0 width:240 height:40];
+
+        MutableString got = [MutableString init];
+        [cb onToggle:@(UIEvent)e with:<got> do:{
+            [got setTo:"toggled"];
+        }];
+
+        [win fireClick:12 y:20];
+        [OS sleepMs:50];
+
+        [self assert:(([got toString]) == "toggled") message:"clicking the checkbox fired its onToggle handler"];
+    }
+
+    - (void) testProgressBarRenders {
+        Window win = [Window headlessWidth:240 height:30];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        ProgressBar pb = [ProgressBar initWithRole:"progressBar"];
+        [win addChild:pb atX:0 y:0 width:240 height:30];
+        [pb setValue:0.6];
+
+        [win renderToPng:"/tmp/_yeet_ui_progress.png"];
+        Int pixel = [win pixelAt:120 y:15];
+        [self assert:(pixel != 0) message:"progress bar rendered opaque content"];
+    }
+
+    - (void) testBadgeRenders {
+        Window win = [Window headlessWidth:120 height:30];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        Badge bg = [Badge initWithText:"New" color:"#2a7a2a"];
+        [win addChild:bg atX:0 y:0 width:80 height:30];
+
+        [win renderToPng:"/tmp/_yeet_ui_badge.png"];
+        Int pixel = [win pixelAt:40 y:15];
+        [self assert:(pixel != 0) message:"badge rendered opaque content"];
+    }
+
+    // ── keyboard (C2) ─────────────────────────────────────────────────────────
+
+    - (void) testTextInputReceivesTypedKeys {
+        Window win = [Window headlessWidth:240 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        TextInput input = [TextInput initWithRole:"input"];
+        [win addChild:input atX:0 y:0 width:240 height:40];
+
+        MutableString changes = [MutableString init];
+        [input onChange:@(UIEvent)e with:<changes> do:{
+            [changes append:"."];
+        }];
+
+        [win fireKey:"x"];
+        [win drainQueue];
+        [self assert:(([input getText]) == "") message:"an unfocused input ignores keys"];
+
+        [input focus];
+        [win fireKey:"h"];
+        [win fireKey:"i"];
+        [win drainQueue];
+        [self assert:(([input getText]) == "hi") message:"typed characters reach the focused TextInput"];
+        [self assert:(([changes toString]) == "..") message:"each keystroke fired onChange"];
+
+        [win fireKey:"Backspace"];
+        [win drainQueue];
+        [self assert:(([input getText]) == "h") message:"Backspace deletes before the caret"];
+
+        [input blur];
+        [win fireKey:"z"];
+        [win drainQueue];
+        [self assert:(([input getText]) == "h") message:"after blur the input no longer receives keys"];
+    }
+
+    - (void) testReturnCommitsAndBlursTextInput {
+        Window win = [Window headlessWidth:240 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        TextInput input = [TextInput initWithRole:"input"];
+        [win addChild:input atX:0 y:0 width:240 height:40];
+
+        MutableString committed = [MutableString init];
+        [input onChange:@(UIEvent)e with:<committed> do:{
+            [committed setTo:e.stringValue];
+        }];
+
+        [input focus];
+        [win fireKey:"o"];
+        [win fireKey:"k"];
+        [win fireKey:"Return"];
+        [win drainQueue];
+        [self assert:(([committed toString]) == "ok") message:"Return fires the change handler with the full text"];
+        [win fireKey:"!"];
+        [win drainQueue];
+        [self assert:(([input getText]) == "ok") message:"Return blurs the input, so later keys are ignored"];
+    }
+
+    - (void) testKeysRouteIntoAFocusedInputInsideAContainer {
+        Window win = [Window headlessWidth:240 height:120];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        VerticalList list = [VerticalList init];
+        TextInput first = [TextInput initWithRole:"input"];
+        TextInput second = [TextInput initWithRole:"input"];
+        [list addChild:first];
+        [list addChild:second];
+        [win addChild:list atX:0 y:0 width:240 height:120];
+
+        [second focus];
+        [win fireKey:"b"];
+        [win drainQueue];
+        [self assert:(([second getText]) == "b") message:"the focused input is found through a VerticalList"];
+        [self assert:(([first getText]) == "") message:"the unfocused sibling gets nothing"];
+
+        [first focus];
+        [win fireKey:"a"];
+        [win drainQueue];
+        [self assert:(([first getText]) == "a") message:"moving focus moves key routing"];
+        [self assert:(([second getText]) == "b") message:"the previously focused input is unchanged"];
+    }
+
+    - (void) testWindowKeyHandlerAndClear {
+        Window win = [Window headlessWidth:240 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        MutableString keys = [MutableString init];
+        [win onKey:@(UIEvent)e with:<keys> do:{
+            [keys append:e.stringValue];
+        }];
+        [win fireKey:"q"];
+        [win fireKey:"Return"];
+        [self assert:(([keys toString]) == "qReturn") message:"window-level onKey receives every key, as a key name"];
+
+        [win onKey:null];
+        [win fireKey:"w"];
+        [self assert:(([keys toString]) == "qReturn") message:"[win onKey:null] clears the window's key handlers"];
+    }
+
+    - (void) testClickFocusesTextInputAndFiresOnFocus {
+        Window win = [Window headlessWidth:240 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        TextInput input = [TextInput initWithRole:"input"];
+        [win addChild:input atX:0 y:0 width:240 height:40];
+        MutableString events = [MutableString init];
+        [input onFocus:@(UIEvent)e with:<events> do:{ [events append:"F"]; }];
+        [input onBlur:@(UIEvent)e with:<events> do:{ [events append:"B"]; }];
+
+        [win fireClick:120 y:20];
+        [win fireKey:"c"];
+        [win drainQueue];
+        [self assert:(([input getText]) == "c") message:"a click focuses the input through the headless focus manager, so it receives keys"];
+        [self assert:(([events toString]) == "F") message:"the click fired onFocus once"];
+
+        [input blur];
+        [self assert:(([events toString]) == "FB") message:"blur fires onBlur"];
+        [input blur];
+        [self assert:(([events toString]) == "FB") message:"a second blur is a no-op (no owner to resign)"];
+    }
+
+    - (void) testFocusMovesBetweenInputsWithBlurAndFocusEvents {
+        Window win = [Window headlessWidth:240 height:80];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        TextInput a = [TextInput initWithRole:"input"];
+        TextInput b = [TextInput initWithRole:"input"];
+        [win addChild:a atX:0 y:0 width:240 height:40];
+        [win addChild:b atX:0 y:40 width:240 height:40];
+        MutableString log = [MutableString init];
+        [a onFocus:@(UIEvent)e with:<log> do:{ [log append:"a+"]; }];
+        [a onBlur:@(UIEvent)e with:<log> do:{ [log append:"a-"]; }];
+        [b onFocus:@(UIEvent)e with:<log> do:{ [log append:"b+"]; }];
+        [b onBlur:@(UIEvent)e with:<log> do:{ [log append:"b-"]; }];
+
+        [a focus];
+        [a focus];
+        [self assert:(([log toString]) == "a+") message:"focusing the same input twice fires onFocus once"];
+        [b focus];
+        [self assert:(([log toString]) == "a+a-b+") message:"moving focus blurs the previous owner before focusing the next"];
+        [win fireKey:"x"];
+        [win drainQueue];
+        [self assert:(([a getText]) == "") message:"the blurred input gets no keys"];
+        [self assert:(([b getText]) == "x") message:"the newly focused input gets the keys"];
+    }
+
+    - (void) testNumberInputArrowKeys {
+        Window win = [Window headlessWidth:240 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        NumberInput num = [NumberInput initWithRole:"numberInput"];
+        [win addChild:num atX:0 y:0 width:240 height:40];
+        [num setMin:0 max:10];
+        [num setStep:1];
+        [num setValue:5];
+        [win drainQueue];
+
+        [win fireKey:"Up"];
+        [win drainQueue];
+        [self assert:([num getValue] == 5) message:"an unfocused NumberInput ignores keys"];
+
+        [num focus];
+        [win fireKey:"Up"];
+        [win drainQueue];
+        [self assert:([num getValue] == 6) message:"Up increments by the step"];
+        [win fireKey:"Down"];
+        [win fireKey:"Down"];
+        [win drainQueue];
+        [self assert:([num getValue] == 4) message:"Down decrements by the step"];
+        repeat 10 { [win fireKey:"Up"]; }
+        [win drainQueue];
+        [self assert:([num getValue] == 10) message:"the value clamps at max"];
+    }
+
+    - (void) testSelectListArrowKeysMoveSelectionAndFireOnSelect {
+        Window win = [Window headlessWidth:200 height:90];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        SelectList list = [SelectList initWithRole:"selectList"];
+        [list addItem:"Alpha"];
+        [list addItem:"Beta"];
+        [list addItem:"Gamma"];
+        [win addChild:list atX:0 y:0 width:200 height:90];
+        MutableString picks = [MutableString init];
+        [list onSelect:@(UIEvent)ev with:<picks> do:{ [picks append:ev.stringValue]; [picks append:";"]; }];
+        [list setSelected:0];
+        [win drainQueue];
+
+        [win fireKey:"Down"];
+        [win drainQueue];
+        [self assert:([list selectedIndex] == 0) message:"an unfocused SelectList ignores keys"];
+
+        // a SelectList has no [list focus]; a click on a row focuses it (and selects the row)
+        [win fireClick:30 y:15];
+        [win drainQueue];
+        [self assert:([list selectedIndex] == 0) message:"the click selected the first row"];
+        [win fireKey:"Down"];
+        [win drainQueue];
+        [self assert:([list selectedIndex] == 1) message:"Down moves the selection once the list is focused by a click"];
+        [win fireKey:"End"];
+        [win drainQueue];
+        [self assert:([list selectedIndex] == 2) message:"End selects the last row"];
+        [win fireKey:"Up"];
+        [win drainQueue];
+        [self assert:([list selectedIndex] == 1) message:"Up moves the selection back"];
+        [win fireKey:"Home"];
+        [win drainQueue];
+        [self assert:([list selectedIndex] == 0) message:"Home selects the first row"];
+        [self assert:(([picks toString]) == "Alpha;Beta;Beta;") message:"the click and Up/Down fired onSelect with the row's text (Home/End don't)"];
+    }
+
+    - (void) testMultiLineTextInputTypesAndReturnInsertsNewline {
+        Window win = [Window headlessWidth:240 height:120];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        MultiLineTextInput ml = [MultiLineTextInput initWithRole:"multiLineTextInput"];
+        [win addChild:ml atX:0 y:0 width:240 height:120];
+
+        [ml focus];
+        [win fireKey:"a"];
+        [win fireKey:"Return"];
+        [win fireKey:"b"];
+        [win drainQueue];
+        [self assert:(([ml getText]) == "a\nb") message:"Return inserts a newline in a multi-line input instead of committing"];
+        [win fireKey:"Backspace"];
+        [win fireKey:"Backspace"];
+        [win drainQueue];
+        [self assert:(([ml getText]) == "a") message:"Backspace crosses the line break"];
+    }
+
+    - (void) testKeysRouteThroughTabViewScrollViewAndZStack {
+        Window win = [Window headlessWidth:300 height:300];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        TabView tabs = [TabView init];
+        VerticalList p1 = [VerticalList init];
+        VerticalList p2 = [VerticalList init];
+        TextInput inTab1 = [TextInput initWithRole:"input"];
+        TextInput inTab2 = [TextInput initWithRole:"input"];
+        [p1 addChild:inTab1];
+        [p2 addChild:inTab2];
+        [tabs addTab:"One" panel:p1];
+        [tabs addTab:"Two" panel:p2];
+        [win addChild:tabs atX:0 y:0 width:300 height:100];
+
+        ScrollView sv = [ScrollView initWithContentHeight:200];
+        TextInput inScroll = [TextInput initWithRole:"input"];
+        [sv setChild:inScroll];
+        [win addChild:sv atX:0 y:100 width:300 height:100];
+
+        ZStack zs = [ZStack init];
+        TextInput inStack = [TextInput initWithRole:"input"];
+        [zs addChild:inStack atX:0 y:0 width:300 height:40];
+        [win addChild:zs atX:0 y:200 width:300 height:100];
+
+        [inTab2 focus];
+        [win fireKey:"t"];
+        [win drainQueue];
+        [self assert:(([inTab2 getText]) == "t") message:"the focused input is found inside a TabView panel (even a non-active one)"];
+        [inScroll focus];
+        [win fireKey:"s"];
+        [win drainQueue];
+        [self assert:(([inScroll getText]) == "s") message:"the focused input is found inside a ScrollView"];
+        [inStack focus];
+        [win fireKey:"z"];
+        [win drainQueue];
+        [self assert:(([inStack getText]) == "z") message:"the focused input is found inside a ZStack"];
+        [self assert:(([inTab1 getText]) == "") message:"no other input received anything"];
+        [self assert:(([inTab2 getText]) == "t") message:"routing moved with focus, leaving earlier text intact"];
+    }
+
+    - (void) testWindowOnKeyAcceptsAnEventHandlerValue {
+        Window win = [Window headlessWidth:240 height:40];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        MutableString keys = [MutableString init];
+        EventHandler h = [EventHandler initWithClosure:@(UIEvent)e with:<keys> do:{
+            [keys append:e.stringValue];
+        }];
+        [win onKey:h];
+        [win fireKey:"k"];
+        [self assert:(([keys toString]) == "k") message:"an EventHandler value registered with onKey: receives the key"];
+
+        [win onKey:null];
+        [win fireKey:"x"];
+        [self assert:(([keys toString]) == "k") message:"onKey:null cleared it"];
+
+        [win onKey:h];
+        [win onKey:@(UIEvent)e with:<keys> do:{ [keys append:"!"]; }];
+        [win fireKey:"y"];
+        [self assert:(([keys toString]) == "ky!") message:"handlers registered after a clear all receive the key, in order"];
+    }
+
+    // An on<Event>: handler outlives the frame that wired it, so its captures
+    // are taken by value (docs/BEHAVIORAL_NOTES.md): an Array is copied at
+    // wiring time — the handler keeps seeing that snapshot, and a mutating send
+    // on it is a compile error (the copy is const) — while a MutableString and
+    // an object are shared.
+    - (void) testEscapingHandlerCapturesArrayByValueAndObjectsByReference {
+        Window win = [Window headlessWidth:200 height:60];
+        [ThemeRegistry loadFromString:[self themeJson]];
+
+        Button btn = [Button initWithRole:"primaryButton"];
+        [win addChild:btn atX:0 y:0 width:200 height:60];
+        Array seen = [Array initWithType:String];
+        MutableString log = [MutableString init];
+        [btn onClick:@(UIEvent)e with:<seen, log> do:{
+            [log append:[[seen count] toString]];
+        }];
+
+        [seen append:"after-wiring"];
+        [win fireClick:100 y:30];
+        [self assert:(([log toString]) == "0") message:"the handler reads the Array copy taken when it was wired, not the outer Array"];
+        [self assert:([seen count] == 1) message:"the outer Array is untouched by the handler's copy"];
+    }
+}

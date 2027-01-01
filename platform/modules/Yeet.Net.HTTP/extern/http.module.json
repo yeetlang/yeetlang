@@ -1,0 +1,72 @@
+{
+  "//": "Hand-authored stub for Yeet.Net.HTTP. exports/types/routing/properties are generated from",
+  "//2": "the marked header. HTTP/URL/AsyncHTTP are static-only facades (no types entry). HTTPResponse",
+  "//3": "is a copied value; HTTPOptions/CancelToken/AsyncRequest are reference handles (ptr).",
+  "//4": "bare_exports: the NetworkException family (Yeet code catches these but sends them no",
+  "//5": "selector) and the StreamHandler/StreamSink protocols (Yeet implements them). sugar: the",
+  "//6": "streaming entry points live on the internal HTTPStream struct but read as [HTTP stream:...]",
+  "//7": "/[HTTP streamRequest:...]/[HTTP download:...], a cross-class routing marks can't express;",
+  "//8": "stream:/streamRequest: take a handler/sink object as the receiver-self of a Yeet closure",
+  "//9": ".",
+  "//10": "derive_ptr_nullability (null-safety A): return nullability comes from the C++ type. The five",
+  "//11": "factories (CancelToken/HTTPOptions create, AsyncHTTP get:/post:body:/request:...) are",
+  "//12": "::Yeet::Core::NonNull<T> (never null); this module has no nullable pointer return.",
+  "version": "0.2.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_net_http.h", "sources": ["yeet_net_http.cpp"], "lib": "yeet_net_http" },
+  "build": {
+    "dependencies": ["yeet_core", "yeet_foundation_eventloop"],
+    "system_libraries": ["curl"],
+    "system_headers": ["curl/curl.h"]
+  },
+  "forms": {
+    "HTTPResponse": "value",
+    "HTTPOptions": "ptr",
+    "CancelToken": "ptr",
+    "AsyncRequest": "ptr",
+    "NetworkException": "value",
+    "TimeoutException": "value",
+    "ConnectionException": "value",
+    "DNSException": "value",
+    "TLSException": "value",
+    "CancelledException": "value"
+  },
+  "bare_exports": ["StreamHandler", "StreamSink"],
+  "sugar": [
+    { "receiver_type": "HTTP", "receiver_form": "static", "selectors": [
+      { "selector": "stream:body:headers:handler:", "param_types": ["String", "String", "Array", "StreamHandler"],
+        "call": "::Yeet::Net::HTTP::HTTPStream::stream({0}, {1}, {2}, {3})", "blocking": true,
+        "description": "Send a streaming POST, dispatching each content delta to the handler and onDone when the stream ends. Throws a NetworkException carrying the status on an HTTP error response." },
+      { "selector": "streamRequest:url:body:headers:options:sink:", "param_types": ["String", "String", "String", "Array", "HTTPOptions", "StreamSink"],
+        "call": "::Yeet::Net::HTTP::HTTPStream::streamRequest({0}, {1}, {2}, {3}, {4}, {5})", "blocking": true,
+        "description": "Generic streaming request: status and headers go to the sink, then raw body chunks as they arrive; options honoured. A transport failure throws; an HTTP error status arrives through onStatus. With no options (nil) a stream has no total timeout, no stall limit and no size cap; with options it has theirs — set timeoutMs:0, stallTimeoutMs:0 and maxResponseBytes:0 on them to keep a long-lived, quiet stream open." },
+      { "selector": "download:toFile:options:", "param_types": ["String", "String", "HTTPOptions"],
+        "call": "::Yeet::Net::HTTP::HTTPStream::downloadToFile({0}, {1}, {2})", "returns": "HTTPResponse", "blocking": true,
+        "description": "Stream a GET response straight to a file without buffering it in memory; returns the status and headers with an empty body. The file is replaced only by a complete 2xx download: an error response or a failed transfer leaves it as it was. With no options (nil) there is no total timeout and no size cap; with options, theirs apply." }
+    ]}
+  ],
+  "//doc_selectors": "documentation-ONLY entries (.yeeti). StreamHandler/StreamSink are abstract native classes; these are the virtuals a Yeet subclass overrides (yeet_net_http.h). gen_manifest ignores this field.",
+  "doc_selectors": [
+    {
+      "receiver_type": "StreamHandler",
+      "receiver_form": "value",
+      "selectors": [
+        { "selector": "onChunk:", "returns": "void", "param_types": ["String"], "note": "override", "description": "called with each chunk of the response body as it arrives" },
+        { "selector": "onDone", "returns": "void", "note": "override", "description": "called once, after the last chunk" }
+      ]
+    },
+    {
+      "receiver_type": "StreamSink",
+      "receiver_form": "value",
+      "selectors": [
+        { "selector": "onStatus:", "returns": "void", "param_types": ["Int"], "note": "override", "description": "called once with the HTTP status, before the body" },
+        { "selector": "onHeader:", "returns": "void", "param_types": ["String"], "note": "override", "description": "called once per response header line, \"Name: value\"" },
+        { "selector": "onChunk:", "returns": "void", "param_types": ["String"], "note": "override", "description": "called with each raw body chunk as received" },
+        { "selector": "onDone", "returns": "void", "note": "override", "description": "called once the transfer completes" }
+      ]
+    }
+  ],
+  "generated": true,
+  "derive_ptr_nullability": true
+}

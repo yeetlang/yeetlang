@@ -1,0 +1,17 @@
+// {{libNs}} — public API
+
+class {{ns}} {
+    + (String) greet:(String)n {
+        return ["Hello, " cat:(n ++ "!")];
+    }
+
+    Int _value = 0;
+
+    - (void) setValue:(Int)v {
+        self._value = v;
+    }
+
+    - (Int) value {
+        return self._value;
+    }
+}

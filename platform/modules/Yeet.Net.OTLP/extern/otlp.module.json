@@ -1,0 +1,21 @@
+{
+  "//": "Hand-authored stub for Yeet.Net.OTLP. exports/types/routing/",
+  "//2": "properties are generated from the marked header. One type: OTLPExporter, a `service` — it owns a native",
+  "//3": "worker thread that snapshots a Meter (Yeet.Foundation.Observe) on a timer and POSTs the OTLP/JSON payload",
+  "//4": "with the blocking HTTP client. An OPTIONAL module in the Net package: the HTTP client, libcurl and the event",
+  "//5": "loop are a cost only a program that exports pays (R6.platform: optional -> compulsory + its own package).",
+  "//5b": "system_libraries names curl itself: a program that imports only this module links Net.HTTP's code, and link libraries are taken from the imported modules' own manifests.",
+  "//6": "derive_ptr_nullability (null-safety A): both factories always construct -> NonNull<OTLPExporter>.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_net_otlp.h", "sources": ["yeet_net_otlp.cpp"], "lib": "yeet_net_otlp" },
+  "build": {
+    "dependencies": ["yeet_net_http", "yeet_foundation_observe", "yeet_foundation_eventloop", "yeet_core"],
+    "system_libraries": ["curl", "pthread"],
+    "system_headers": []
+  },
+  "forms": { "OTLPExporter": "ptr" },
+  "generated": true,
+  "derive_ptr_nullability": true
+}

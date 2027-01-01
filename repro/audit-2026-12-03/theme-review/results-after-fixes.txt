@@ -1,0 +1,17 @@
+##### th1
+== the editing registry and the live one
+   load a live theme, then loadEditingFromFile: (as its route does) -> the LIVE registry still has its button role
+== values of the wrong kind
+   "fontSize": "big"                                              -> fontSize=14 (not set)
+   "padding": true                                                -> paddingTop=8 (not set)
+== size
+   a chain of 200,000 roles, each extending the one before        -> loaded in 1705 ms; last role fontSize=9
+   a chain of 3,000 roles                                         -> loaded in 5 ms; last role fontSize=9
+   60,000 unrelated roles                                         -> loaded in 225 ms
+== broken text
+   a theme cut off inside a string: {"a": {"font": "x             -> returned
+   a theme ending in a backslash inside a string                  -> returned
+== loadFromFile
+   loadFromFile:"/tmp" (a directory)                              -> returned
+   loadFromFile:"/dev/zero"                                       -> returned
+   loadFromFile:"<good>.json\0.txt"                               -> loaded nothing

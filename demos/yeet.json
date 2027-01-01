@@ -1,0 +1,8 @@
+{
+  "name": "yeet_demos",
+  "namespace": "YeetDemos",
+  "version": "0.80.0",
+  "src": "src",
+  "tests": "tests",
+  "entry": "showcase.yeet"
+}

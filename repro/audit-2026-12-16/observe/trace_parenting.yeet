@@ -1,0 +1,26 @@
+import Yeet.Foundation.Observe: Tracer, TraceSpan;
+
+class Main {
+    + (void) main {
+        ConsoleStream o = [Console stdout];
+        Tracer t = [Tracer init];
+        // Two unrelated requests interleaved on one (reactor) lane.
+        TraceSpan reqA = [t start:"GET /a"];
+        TraceSpan reqB = [t start:"GET /b"];          // a different client's request
+        [o writeLine:$"A trace={[reqA traceId]} span={[reqA spanId]}"];
+        [o writeLine:$"B trace={[reqB traceId]} parent={[reqB parentSpanId]}"];
+        [reqA end];                                   // A finishes first (its I/O came back first)
+        TraceSpan dbA = [t start:"db for A"];         // continuation of A
+        [o writeLine:$"dbA trace={[dbA traceId]} parent={[dbA parentSpanId]} (B is {[reqB spanId]})"];
+        [dbA end]; [reqB end];
+
+        // not-sampled inbound context
+        TraceSpan s = [t start:"x" from:"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"];
+        [o writeLine:$"inbound flags 00 -> outbound {[s traceparent]}"];
+        [s end];
+
+        // default buffer: 4096
+        repeat 10000 { TraceSpan q = [t start:"q" from:""]; [q end]; }
+        [o writeLine:$"finished={[t finished]} dropped={[t dropped]}"];
+    }
+}

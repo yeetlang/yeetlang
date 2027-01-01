@@ -1,0 +1,185 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Button, Divider, HorizontalList, Label, Spacer, UIEvent, VerticalList, Window, ZStack;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"Toolbar Demo — Yeet v0.47" width:700 height:440];
+        [win setMinSize:500 height:300];
+
+        ZStack root = [ZStack init];
+
+        // ── Toolbar ─────────────────────────────────────────────────────
+        HorizontalList tb = [HorizontalList init];
+        [tb applyRole:"toolbar"];
+        [tb setGap:0];
+        [tb setPadding:4];
+
+        // File group
+        Button newBtn = [Button initWithRole:"toolbarButton"];
+        [newBtn setLabel:"New"]; [newBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"file.new" payload:""];
+        }];
+        [tb addChild:newBtn];
+
+        Button openBtn = [Button initWithRole:"toolbarButton"];
+        [openBtn setLabel:"Open"]; [openBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"file.open" payload:""];
+        }];
+        [tb addChild:openBtn];
+
+        Button saveBtn = [Button initWithRole:"toolbarButton"];
+        [saveBtn setLabel:"Save"]; [saveBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"file.save" payload:""];
+        }];
+        [tb addChild:saveBtn];
+
+        [tb addChild:[Divider initVertical]];
+
+        // Edit group
+        Button cutBtn = [Button initWithRole:"toolbarButton"];
+        [cutBtn setLabel:"Cut"]; [cutBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"edit.cut" payload:""];
+        }];
+        [tb addChild:cutBtn];
+
+        Button copyBtn = [Button initWithRole:"toolbarButton"];
+        [copyBtn setLabel:"Copy"]; [copyBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"edit.copy" payload:""];
+        }];
+        [tb addChild:copyBtn];
+
+        Button pasteBtn = [Button initWithRole:"toolbarButton"];
+        [pasteBtn setLabel:"Paste"]; [pasteBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"edit.paste" payload:""];
+        }];
+        [tb addChild:pasteBtn];
+
+        [tb addChild:[Divider initVertical]];
+
+        // Format group — toggle buttons
+        Button boldBtn = [Button initWithRole:"toolbarButton"];
+        [boldBtn setLabel:"Bold"]; [boldBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"fmt.bold" payload:""];
+        }];
+        [tb addChild:boldBtn];
+
+        Button italicBtn = [Button initWithRole:"toolbarButton"];
+        [italicBtn setLabel:"Italic"]; [italicBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"fmt.italic" payload:""];
+        }];
+        [tb addChild:italicBtn];
+
+        Button underBtn = [Button initWithRole:"toolbarButton"];
+        [underBtn setLabel:"Underline"]; [underBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"fmt.underline" payload:""];
+        }];
+        [tb addChild:underBtn];
+
+        [tb addChild:[Spacer init]];
+
+        // Search — right-aligned
+        Button searchBtn = [Button initWithRole:"toolbarButton"];
+        [searchBtn setLabel:"Search"]; [searchBtn onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"edit.search" payload:""];
+        }];
+        [tb addChild:searchBtn];
+
+        [root addChild:tb flexX:0.0 flexY:0.0 flexW:1.0 flexH:0.08];
+
+        // ── Content area ─────────────────────────────────────────────────
+        VerticalList content = [VerticalList init];
+        [content applyRole:"panel"];
+        [content setPadding:20];
+        [content setGap:8];
+
+        Label title = [Label initWithText:"Toolbar Demo"];
+        [title applyRole:"heading"];
+        [content addChild:title];
+
+        Label hint = [Label initWithText:"Click toolbar buttons. Toggle buttons (Bold, Italic, Underline) stay active."];
+        [hint applyRole:"label"];
+        [content addChild:hint];
+
+        [content addChild:[Spacer fixed:8]];
+        [content addChild:[Divider init]];
+        [content addChild:[Spacer fixed:8]];
+
+        Label status = [Label initWithText:"Ready"];
+        [status applyRole:"statusDisplay"];
+        [content addChild:status];
+
+        Label formatStatus = [Label initWithText:"Format: none"];
+        [formatStatus applyRole:"label"];
+        [content addChild:formatStatus];
+
+        [root addChild:content flexX:0.0 flexY:0.08 flexW:1.0 flexH:0.92];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        // ── Message handling ──────────────────────────────────────────────
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg
+            with:<status, formatStatus, boldBtn, italicBtn, underBtn> do:{
+            // File actions
+            if (msg.key == "file.new")   {
+                [status setText:"New document"];
+            }
+            if (msg.key == "file.open")  {
+                [status setText:"Open file..."];
+            }
+            if (msg.key == "file.save")  {
+                [status setText:"Saved."];
+            }
+
+            // Edit actions
+            if (msg.key == "edit.cut")   {
+                [status setText:"Cut"];
+            }
+            if (msg.key == "edit.copy")  {
+                [status setText:"Copied"];
+            }
+            if (msg.key == "edit.paste") {
+                [status setText:"Pasted"];
+            }
+            if (msg.key == "edit.search") {
+                [status setText:"Search..."];
+            }
+
+            // Toggle format buttons
+            if (msg.key == "fmt.bold") {
+                Bool wasActive = [boldBtn isActive];
+                [boldBtn setActive:!wasActive];
+            }
+            if (msg.key == "fmt.italic") {
+                Bool wasActive = [italicBtn isActive];
+                [italicBtn setActive:!wasActive];
+            }
+            if (msg.key == "fmt.underline") {
+                Bool wasActive = [underBtn isActive];
+                [underBtn setActive:!wasActive];
+            }
+
+            // Update format status display
+            if (msg.key == "fmt.bold" || msg.key == "fmt.italic" || msg.key == "fmt.underline") {
+                Bool b = [boldBtn isActive];
+                Bool i = [italicBtn isActive];
+                Bool u = [underBtn isActive];
+                String fmt = "Format:";
+                if (b) {
+                    fmt = (fmt ++ " Bold");
+                }
+                if (i) {
+                    fmt = (fmt ++ " Italic");
+                }
+                if (u) {
+                    fmt = (fmt ++ " Underline");
+                }
+                if (!b && !i && !u) {
+                    fmt = "Format: none";
+                }
+                [formatStatus setText:fmt];
+            }
+        }];
+
+        [win run];
+    }
+}

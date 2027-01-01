@@ -1,0 +1,96 @@
+protocol PcPrintable {
+    - (String) prettyPrint
+}
+
+protocol PcSerializable {
+    - (String) serialize
+    - (Bool) isValid
+}
+
+class PcPoint <PcPrintable, PcSerializable> {
+    Int x;
+    Int y;
+    - initWithX:(Int)x y:(Int)y { self.x = x; self.y = y; }
+    - (String) prettyPrint { return $"({self.x}, {self.y})"; }
+    - (String) serialize { return $"{{x:{self.x},y:{self.y}}}"; }
+    - (Bool) isValid { return true; }
+}
+
+class PcTemperature <PcPrintable, PcSerializable> {
+    Float value;
+    String unit;
+    - initWithValue:(Float)value unit:(String)unit { self.value = value; self.unit = unit; }
+    - (String) prettyPrint { return $"temp:{self.unit}"; }
+    - (String) serialize { return $"{{unit:{self.unit}}}"; }
+    - (Bool) isValid {
+        if (self.unit == "C") { return self.value >= -273.15; }
+        if (self.unit == "F") { return self.value >= -459.67; }
+        if (self.unit == "K") { return self.value >= 0.0; }
+        return false;
+    }
+}
+
+class PcPoint3D <PcPrintable, PcSerializable> {
+    Int x;
+    Int y;
+    Int z;
+    - initWithX:(Int)x y:(Int)y z:(Int)z { self.x = x; self.y = y; self.z = z; }
+    - (String) prettyPrint { return $"({self.x}, {self.y}, {self.z})"; }
+    - (String) serialize { return $"{{x:{self.x},y:{self.y},z:{self.z}}}"; }
+    - (Bool) isValid { return true; }
+}
+
+class PcFraction <PcPrintable, PcSerializable> {
+    Int numerator;
+    Int denominator;
+    - initWithNumerator:(Int)n denominator:(Int)d { self.numerator = n; self.denominator = d; }
+    - (String) prettyPrint { return $"{self.numerator}/{self.denominator}"; }
+    - (String) serialize { return $"{{n:{self.numerator},d:{self.denominator}}}"; }
+    - (Bool) isValid { return self.denominator != 0; }
+}
+
+class ProtocolCompositionTests : YeetTest {
+    - (void) testConcreteConformance {
+        const p = [PcPoint initWithX:3 y:4];
+        [self assert:([p prettyPrint] == "(3, 4)") message:"prettyPrint on concrete type"];
+        [self assert:([p serialize] == "{x:3,y:4}") message:"serialize on concrete type"];
+        [self assert:([p isValid]) message:"isValid true"];
+    }
+    - (void) testIsValidLogic {
+        const boiling = [PcTemperature initWithValue:100.0 unit:"C"];
+        const below = [PcTemperature initWithValue:-999.0 unit:"C"];
+        const bad = [PcTemperature initWithValue:25.0 unit:"X"];
+        [self assert:([boiling isValid]) message:"100C valid"];
+        [self assert:(([below isValid]) == false) message:"below absolute zero invalid"];
+        [self assert:(([bad isValid]) == false) message:"unknown unit invalid"];
+    }
+    - (void) testProtocolTypedVariableDispatch {
+        PcPrintable pr = [PcPoint initWithX:1 y:2];
+        [self assert:([pr prettyPrint] == "(1, 2)") message:"dispatch through protocol-typed variable"];
+    }
+    - (void) testPoint3DConformance {
+        const p3 = [PcPoint3D initWithX:1 y:2 z:3];
+        [self assert:([p3 prettyPrint] == "(1, 2, 3)") message:"Point3D prettyPrint (3 fields)"];
+        [self assert:([p3 serialize] == "{x:1,y:2,z:3}") message:"Point3D serialize"];
+        [self assert:([p3 isValid]) message:"Point3D isValid"];
+    }
+    - (void) testFractionIsValidByDenominator {
+        const half = [PcFraction initWithNumerator:1 denominator:2];
+        const bad = [PcFraction initWithNumerator:1 denominator:0];
+        [self assert:([half isValid]) message:"1/2 valid (nonzero denominator)"];
+        [self assert:(([bad isValid]) == false) message:"1/0 invalid (zero denominator)"];
+        [self assert:([half prettyPrint] == "1/2") message:"Fraction prettyPrint"];
+    }
+    - (void) testTemperatureUnitsAndBoundary {
+        const absZeroC = [PcTemperature initWithValue:-273.15 unit:"C"];
+        [self assert:([absZeroC isValid]) message:"absolute zero C is the valid boundary"];
+        const freezingF = [PcTemperature initWithValue:32.0 unit:"F"];
+        const belowF = [PcTemperature initWithValue:-500.0 unit:"F"];
+        [self assert:([freezingF isValid]) message:"32F valid"];
+        [self assert:(([belowF isValid]) == false) message:"below absolute zero F invalid"];
+        const zeroK = [PcTemperature initWithValue:0.0 unit:"K"];
+        const negK = [PcTemperature initWithValue:-1.0 unit:"K"];
+        [self assert:([zeroK isValid]) message:"0K valid"];
+        [self assert:(([negK isValid]) == false) message:"negative K invalid"];
+    }
+}

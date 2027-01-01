@@ -1,0 +1,5 @@
+{
+  "runs": [ { "args": ["--clients", "4", "--ticks", "20", "--every", "20"], "lanes": [1, 2], "timeout": 120, "expect": "done: 20 broadcasts" },
+            { "args": ["--clients", "16", "--ticks", "30", "--every", "15"], "lanes": [1, 2], "timeout": 120, "expect": "done: 30 broadcasts" } ],
+  "tsan": { "lanes": [1, 2], "timeout": 900 }
+}

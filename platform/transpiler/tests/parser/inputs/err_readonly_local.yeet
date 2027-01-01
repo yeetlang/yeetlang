@@ -1,0 +1,5 @@
+class App {
+    + (void) main {
+        readonly Int k = 1;
+    }
+}

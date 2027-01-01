@@ -1,0 +1,3 @@
+protocol Shape {
+    foo (Int) make
+}

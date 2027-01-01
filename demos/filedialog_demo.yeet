@@ -1,0 +1,131 @@
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription;
+import Yeet.Graphics.UI: Button, Divider, FileDialogOverlay, HorizontalList, Label, Menu, MenuBar, Spacer, UIEvent, VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"FileDialog Demo — Yeet v0.68" width:720 height:480];
+        [win setMinSize:560 height:360];
+
+        // ── MenuBar ──────────────────────────────────────────────────
+        MenuBar bar = [MenuBar init];
+        Menu fileMenu = [Menu initWithTitle:"File"];
+        [fileMenu addItem:"Open File..."      itemKey:"file.open"      shortcut:"Ctrl+O"];
+        [fileMenu addItem:"Open (txt only)..."  itemKey:"file.open.txt"  shortcut:"Ctrl+T"];
+        [fileMenu addItem:"Save File..."      itemKey:"file.save"      shortcut:"Ctrl+S"];
+        [fileMenu addItem:"Choose Folder..."  itemKey:"dir.pick"       shortcut:"Ctrl+D"];
+        [fileMenu addSeparator];
+        [fileMenu addItem:"Quit"              itemKey:"app.quit"       shortcut:"Ctrl+Q"];
+        [bar addMenu:fileMenu];
+        [win setMenuBar:bar];
+
+        // ── Layout ───────────────────────────────────────────────────
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:24];
+        [root setGap:16];
+
+        Label heading = [Label initWithText:"File Dialog Demo"];
+        [heading applyRole:"heading"];
+        [root addChild:heading];
+
+        Label hint = [Label initWithText:"Use the File menu or buttons below to open dialogs."];
+        [hint applyRole:"label"];
+        [root addChild:hint];
+
+        [root addChild:[Divider init]];
+
+        // Action buttons
+        HorizontalList buttons = [HorizontalList init];
+        [buttons setGap:8];
+
+        Button btnOpen  = [Button init]; [btnOpen  setLabel:"Open File"];   [btnOpen onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"file.open" payload:""];
+        }];
+        Button btnTxt   = [Button init]; [btnTxt   setLabel:"Open .txt"];   [btnTxt onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"file.open.txt" payload:""];
+        }];
+        Button btnSave  = [Button init]; [btnSave  setLabel:"Save File"];   [btnSave onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"file.save" payload:""];
+        }];
+        Button btnDir   = [Button init]; [btnDir   setLabel:"Choose Folder"]; [btnDir onClick:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"dir.pick" payload:""];
+        }];
+        [buttons addChild:btnOpen];
+        [buttons addChild:btnTxt];
+        [buttons addChild:btnSave];
+        [buttons addChild:btnDir];
+        [root addChild:buttons];
+
+        [root addChild:[Spacer fixed:8]];
+
+        // Result display
+        Label resultLabel = [Label initWithText:"Result:"];
+        [resultLabel applyRole:"label"];
+        [root addChild:resultLabel];
+
+        Label resultPath = [Label initWithText:"(none)"];
+        [resultPath applyRole:"statusDisplay"];
+        [root addChild:resultPath];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        // ── Handlers ─────────────────────────────────────────────────
+        // Dialog results now arrive in the result closure (a UIEvent whose
+        // stringValue is the chosen path, empty on cancel) rather than as a
+        // separate "dialog.result" bus message.
+        Subscription rSub = [ControlBus subscribe:@(ControlBusPacket)msg with:<win, resultPath> do:{
+            // The file dialog is an overlay now: build a FileDialogOverlay and
+            // present it with [win attach:dlg], like every other overlay. The result
+            // still arrives in the closure's UIEvent.stringValue (empty on cancel).
+            if (msg.key == "file.open") {
+                FileDialogOverlay dlg = [FileDialogOverlay open:@(UIEvent)ev with:<resultPath> do:{
+                    if ([ev.stringValue length] == 0) {
+                        [resultPath setText:"(cancelled)"];
+                    }
+                    else {
+                        [resultPath setText:ev.stringValue];
+                    }
+                }];
+                [win attach:dlg];
+            }
+            if (msg.key == "file.open.txt") {
+                FileDialogOverlay dlg = [FileDialogOverlay open:@(UIEvent)ev with:<resultPath> do:{
+                    if ([ev.stringValue length] == 0) {
+                        [resultPath setText:"(cancelled)"];
+                    }
+                    else {
+                        [resultPath setText:ev.stringValue];
+                    }
+                } filter:".txt"];
+                [win attach:dlg];
+            }
+            if (msg.key == "file.save") {
+                FileDialogOverlay dlg = [FileDialogOverlay save:@(UIEvent)ev with:<resultPath> do:{
+                    if ([ev.stringValue length] == 0) {
+                        [resultPath setText:"(cancelled)"];
+                    }
+                    else {
+                        [resultPath setText:ev.stringValue];
+                    }
+                } filename:"untitled.txt"];
+                [win attach:dlg];
+            }
+            if (msg.key == "dir.pick") {
+                FileDialogOverlay dlg = [FileDialogOverlay directory:@(UIEvent)ev with:<resultPath> do:{
+                    if ([ev.stringValue length] == 0) {
+                        [resultPath setText:"(cancelled)"];
+                    }
+                    else {
+                        [resultPath setText:ev.stringValue];
+                    }
+                }];
+                [win attach:dlg];
+            }
+            if (msg.key == "app.quit") {
+                [win close];
+            }
+        }];
+
+        [win run];
+    }
+}

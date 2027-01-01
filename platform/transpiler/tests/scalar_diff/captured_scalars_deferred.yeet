@@ -1,0 +1,47 @@
+// yeet:allow-multiclass
+// scalar_diff corpus — captured scalars in closures that OUTLIVE the frame.
+//
+// A deferred closure — a main-lane handler, a worker body, an inline Coordinator unit — holds a
+// COPY of each captured scalar, taken when the closure is created. Since that copy is
+// the raw scalar. The outer `seed` is reassigned after the capture and the copies must keep the
+// value they were created with, in both carriers. Each handler writes to its own buffer, so the
+// output does not depend on which message arrives first.
+import Yeet.Foundation.ControlBus: ControlBus, ControlBusPacket, Subscription, Broker;
+import Yeet.Foundation.Coordinator: Coordinator;
+import Yeet.Foundation.OS: OS;
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Int seed = 41; Float ratio = 2.5; Bool flag = true;
+        Subscription s1 = [ControlBus subscribe:@(ControlBusPacket)msg with:<seed, ratio, flag> do:{
+            if (msg.key == "ping") { [ControlBus publish:"pong" payload:$"{seed + 1} {ratio * 2.0} {flag}"]; }
+        }];
+        MutableString pong = [MutableString init];
+        MutableString worked = [MutableString init];
+        Subscription s2 = [ControlBus subscribe:@(ControlBusPacket)msg with:<pong, worked> do:{
+            if (msg.key == "pong") { [pong append:msg.payload]; }
+            if (msg.key == "worked") { [worked append:msg.payload]; }
+        }];
+        Subscription s3 = [ControlBus subscribeAsync:@(ControlBusPacket)msg with:<seed, ratio> do:{
+            if (msg.key == "work") { [ControlBus publish:"worked" payload:$"{seed * 2} {ratio + 0.5}"]; }
+        }];
+        seed = 1000;                                     // after the captures: the copies keep 41
+        [ControlBus publish:"ping" payload:""];
+        [ControlBus publish:"work" payload:""];
+        Int spins = 0;
+        until (([pong length] > 0 && [worked length] > 0) || spins >= 5000) {
+            [ControlBus drainMainLane]; [OS sleepMs:1]; spins = spins + 1;
+        }
+        [out writeLine:$"handler {[pong toString]}"];
+        [out writeLine:$"worker {[worked toString]}"];
+        [out writeLine:$"outer seed={seed}"];
+        Int base = 7;
+        Coordinator c = [Coordinator on:[Broker init]];
+        [c register:"unit" usingInvocation:@with:<base, ratio> do:{ return $"{base * 6} {ratio}"; }];
+        [c execute];
+        until ([c isDone]) { [ControlBus drainMainLane]; [OS sleepMs:1]; }
+        InvocationResultSet r = [c resultSet];
+        [out writeLine:$"unit {[r valueNamed:"unit"]}"];
+        [ControlBus shutdown];
+    }
+}

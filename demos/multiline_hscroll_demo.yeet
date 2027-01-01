@@ -1,0 +1,96 @@
+import Yeet.Foundation.ControlBus: ControlBus;
+import Yeet.Graphics.UI: Button, Divider, HorizontalList, Label, MultiLineTextInput, ScrollView, Spacer, UIEvent,
+    VerticalList, Window;
+
+class App {
+    + (void) main {
+        Window win = [Window initWithTitle:"MultiLine + HScroll Demo — Yeet v0.46" width:600 height:520];
+        [win setMinSize:480 height:400];
+
+        VerticalList root = [VerticalList init];
+        [root applyRole:"panel"];
+        [root setPadding:24];
+        [root setGap:0];
+
+        Label title = [Label initWithText:"MultiLineTextInput + Horizontal ScrollView"];
+        [title applyRole:"heading"];
+        [root addChild:title];
+        [root addChild:[Spacer fixed:16]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // MultiLineTextInput
+        Label ml = [Label initWithText:"Notes (Enter for new line, arrow keys navigate):"];
+        [ml applyRole:"label"];
+        [root addChild:ml];
+        [root addChild:[Spacer fixed:6]];
+
+        MultiLineTextInput editor = [MultiLineTextInput initWithRole:"multiLineTextInput"];
+        [editor setPlaceholder:"Type your notes here...\nPress Enter to add a new line."];
+        [editor onChange:@(UIEvent)ev with:<> do:{
+            [ControlBus publish:"editor.changed" payload:ev.stringValue];
+        }];
+        [root addChild:editor];
+
+        [root addChild:[Spacer fixed:20]];
+        [root addChild:[Divider init]];
+        [root addChild:[Spacer fixed:14]];
+
+        // Horizontal ScrollView
+        Label hl = [Label initWithText:"Horizontal scroll (wide content):"];
+        [hl applyRole:"label"];
+        [root addChild:hl];
+        [root addChild:[Spacer fixed:6]];
+
+        ScrollView hsv = [ScrollView init];
+        [hsv setOrientation:"horizontal"];
+
+        HorizontalList hcontent = [HorizontalList init];
+        [hcontent setGap:8];
+        [hcontent setPadding:8];
+
+        Button hb1 = [Button initWithRole:"primaryButton"];
+        [hb1 setLabel:"File"];
+        [hcontent addChild:hb1];
+        Button hb2 = [Button initWithRole:"primaryButton"];
+        [hb2 setLabel:"Edit"];
+        [hcontent addChild:hb2];
+        Button hb3 = [Button initWithRole:"primaryButton"];
+        [hb3 setLabel:"View"];
+        [hcontent addChild:hb3];
+        Button hb4 = [Button initWithRole:"primaryButton"];
+        [hb4 setLabel:"Format"];
+        [hcontent addChild:hb4];
+        Button hb5 = [Button initWithRole:"primaryButton"];
+        [hb5 setLabel:"Insert"];
+        [hcontent addChild:hb5];
+        Button hb6 = [Button initWithRole:"primaryButton"];
+        [hb6 setLabel:"Tools"];
+        [hcontent addChild:hb6];
+        Button hb7 = [Button initWithRole:"primaryButton"];
+        [hb7 setLabel:"Window"];
+        [hcontent addChild:hb7];
+        Button hb8 = [Button initWithRole:"primaryButton"];
+        [hb8 setLabel:"Help"];
+        [hcontent addChild:hb8];
+        Button hb9 = [Button initWithRole:"primaryButton"];
+        [hb9 setLabel:"Extensions"];
+        [hcontent addChild:hb9];
+        Button hb10 = [Button initWithRole:"primaryButton"];
+        [hb10 setLabel:"Preferences"];
+        [hcontent addChild:hb10];
+
+        [hsv setChild:hcontent];
+        [root addChild:hsv];
+
+        [root addChild:[Spacer init]];
+
+        Label status = [Label initWithText:"Click the editor and start typing"];
+        [status applyRole:"label"];
+        [root addChild:status];
+
+        [win addChild:root flexX:0.0 flexY:0.0 flexW:1.0 flexH:1.0];
+
+        [win run];
+    }
+}

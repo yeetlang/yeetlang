@@ -1,0 +1,45 @@
+import Yeet.Net.Sockets: Socket;
+import Yeet.Foundation.Data: DataTree, JSON;
+import Yeet.Foundation.Time: Date;
+
+// Probe — one service's health check, as a Coordinator unit (an Invocation). `run` executes on a
+// worker-pool thread: connect to the service with a timeout, send "PING", read one line with a
+// read timeout, parse it as JSON. The unit's VALUE is "ok:<load>:<µs>"; anything that goes wrong
+// is a throw — connection refused, a stalled read, garbage instead of JSON — which the Coordinator
+// records as the unit's error and routes to the watch Broker's fault handler. The fields are the
+// inputs, written before the unit is registered: values only (§4.8).
+class Probe : Invocation {
+    String service = "";
+    Int port = 0;
+    Int connectMs = 150;
+    Int readMs = 150;
+
+    - initWithService:(String)n port:(Int)p {
+        self.service = n;
+        self.port = p;
+        [self setLabel:n];
+    }
+
+    - (String) run {
+        Int t0 = [Date monotonicMicros];
+        Socket s = [Socket connect:"127.0.0.1" port:self.port timeoutMs:self.connectMs];
+        [s setReadTimeoutMs:self.readMs];
+        [s writeString:"PING\n"];
+        String line = [s readLine];
+        [s close];
+        if ([self isCancelled]) {
+            throw [Exception initWithMessage:"cancelled before the reply was read"];
+        }
+        DataTree? reply = [JSON tryParse:line];
+        if (reply == null) {
+            throw [Exception initWithMessage:$"garbage from {self.service}: {[line trimmed]}"];
+        }
+        String status = [?[?reply at:"status"] stringValue] ?? "";
+        if (status != "ok") {
+            throw [Exception initWithMessage:$"{self.service} reports status {status}"];
+        }
+        Int load = [?[?reply at:"load"] intValue] ?? -1;
+        Int us = [Date monotonicMicros] - t0;
+        return $"ok:{load}:{us}";
+    }
+}

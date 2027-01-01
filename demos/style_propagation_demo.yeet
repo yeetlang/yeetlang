@@ -1,0 +1,212 @@
+import Yeet.Graphics.UI: RenderContext, Style, UIClickable, UIControl, UIElement, UIEvent, VerticalList, Window;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Style Propagation Demo — Yeet v0.43
+//
+// Two side-by-side panels, each with a different style set on the container.
+// All child widgets inside each panel automatically inherit that style —
+// no style arguments passed to any individual widget.
+//
+// Left panel:  Style.raised  (gradient + depth lines + border)
+// Right panel: Style.dark    (near-black + subtle border)
+//
+// Each panel contains the same set of widgets so you can compare directly.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ── A simple button — uses self.style (inherited from parent) ─────────────────
+class DemoButton : UIControl <UIClickable> {
+    String label;
+    Bool pressed;
+
+    - initWithLabel:(String)lbl {
+        self.label   = lbl;
+        self.controlPressed = false;
+    }
+
+    - (Int) minHeight {
+        return 52;
+    }
+
+    - (void) onClick:(UIEvent)e {
+        ConsoleStream out = [Console stdout];
+        [out writeLine:("Clicked: " ++ self.label)];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        Int w  = self.frameWidth;
+        Int h  = self.frameHeight;
+        [ctx drawStyle:self.style x:0 y:0 width:w height:h hovered:self.controlHovered pressed:self.controlPressed];
+        String tc = self.style.textColor;
+        if (self.controlHovered) {
+            tc = self.style.hoverTextColor;
+        }
+        [ctx drawText:self.label x:w/2 y:h/2 + 7 size:16 color:tc align:1];
+    }
+}
+
+// ── A label — just draws text using inherited style colors ────────────────────
+class DemoLabel <UIElement> {
+    String text;
+
+    - initWithText:(String)t {
+        self.text = t;
+    }
+    - (Int) minHeight {
+        return 36;
+    }
+
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+        [ctx fillRect:0 y:0 width:w height:h color:self.style.backgroundColor];
+        [ctx drawText:self.text x:self.style.padding y:h/2 + 6 size:15 color:self.style.textColor];
+    }
+}
+
+// ── A divider that uses the style's border color ──────────────────────────────
+class DemoDivider <UIElement> {
+    - (Int) minHeight {
+        return 12;
+    }
+    - (void) render:(RenderContext)ctx {
+        Int w  = self.frameWidth;
+        Int cy = self.frameHeight / 2;
+        [ctx fillRect:0 y:0 width:w height:self.frameHeight color:self.style.backgroundColor];
+        String divColor = "#2a3a4a";
+        if (self.style.borderColor != "") {
+            divColor = self.style.borderColor;
+        }
+        [ctx fillRect:self.style.padding y:cy width:w - self.style.padding * 2 height:1 color:divColor];
+    }
+}
+
+// ── A small status indicator using accent color ───────────────────────────────
+class DemoStatus <UIElement> {
+    String label;
+    Bool active;
+
+    - initWithLabel:(String)lbl active:(Bool)active {
+        self.label  = lbl;
+        self.active = active;
+    }
+
+    - (Int) minHeight {
+        return 40;
+    }
+
+    - (void) render:(RenderContext)ctx {
+        Int w  = self.frameWidth;
+        Int h  = self.frameHeight;
+        Int p  = self.style.padding;
+
+        [ctx fillRect:0 y:0 width:w height:h color:self.style.backgroundColor];
+
+        // Dot indicator
+        String dotColor = self.style.disabledTextColor;
+        if (self.active) {
+            dotColor = self.style.accentColor;
+        }
+        [ctx fillArc:p y:h/2 - 6 width:12 height:12 color:dotColor];
+
+        // Label
+        String labelColor = self.style.disabledTextColor;
+        if (self.active) {
+            labelColor = self.style.textColor;
+        }
+        [ctx drawText:self.label x:p + 20 y:h/2 + 6 size:14 color:labelColor];
+    }
+}
+
+// ── Panel header ──────────────────────────────────────────────────────────────
+class PanelHeader <UIElement> {
+    String title;
+    String subtitle;
+
+    - initWithTitle:(String)title subtitle:(String)sub {
+        self.title    = title;
+        self.subtitle = sub;
+    }
+
+    - (Int) minHeight {
+        return 64;
+    }
+
+    - (void) render:(RenderContext)ctx {
+        Int w = self.frameWidth;
+        Int h = self.frameHeight;
+
+        // Use gradient if available, else solid
+        [ctx drawStyle:self.style x:0 y:0 width:w height:h hovered:false pressed:false];
+
+        [ctx drawText:self.title x:self.style.padding y:26 size:17 color:self.style.textColor];
+        [ctx drawText:self.subtitle x:self.style.padding y:48 size:12 color:self.style.disabledTextColor];
+    }
+}
+
+// ── A panel — a VerticalList with a styled background ────────────────────────
+class Panel : VerticalList {
+    - init {
+        [super init];
+        [self setGap:6];
+        [self setPadding:12];
+    }
+
+    - (void) render:(RenderContext)ctx {
+        // Fill panel background
+        [ctx fillRect:0 y:0 width:self.frameWidth height:self.frameHeight color:self.style.backgroundColor];
+        // Draw children
+        [super render:ctx];
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        Window win = [Window initWithTitle:"Style Propagation Demo — Yeet v0.43" width:760 height:620];
+        [win setBackground:"#070d18"];
+
+        // ── Left panel — Style.raised ─────────────────────────────────────
+        Panel leftPanel = [Panel init];
+        [leftPanel setStyle:[Style raised]];  // set once on the panel
+
+        // All children below get raised style automatically — no style args
+        PanelHeader lh = [PanelHeader initWithTitle:"Style.raised" subtitle:"gradient · depth lines · border"];
+        [leftPanel addChild:lh];
+        [leftPanel addChild:[DemoDivider init]];
+        [leftPanel addChild:[DemoButton initWithLabel:"Primary Action"]];
+        [leftPanel addChild:[DemoButton initWithLabel:"Secondary"]];
+        [leftPanel addChild:[DemoDivider init]];
+        [leftPanel addChild:[DemoLabel initWithText:"Status indicators:"]];
+        [leftPanel addChild:[DemoStatus initWithLabel:"Connected"   active:true]];
+        [leftPanel addChild:[DemoStatus initWithLabel:"Syncing..."  active:true]];
+        [leftPanel addChild:[DemoStatus initWithLabel:"Offline"     active:false]];
+
+        // ── Right panel — Style.dark ──────────────────────────────────────
+        Panel rightPanel = [Panel init];
+        [rightPanel setStyle:[Style dark]];  // different style, same widgets
+
+        PanelHeader rh = [PanelHeader initWithTitle:"Style.dark" subtitle:"flat · border · minimal"];
+        [rightPanel addChild:rh];
+        [rightPanel addChild:[DemoDivider init]];
+        [rightPanel addChild:[DemoButton initWithLabel:"Primary Action"]];
+        [rightPanel addChild:[DemoButton initWithLabel:"Secondary"]];
+        [rightPanel addChild:[DemoDivider init]];
+        [rightPanel addChild:[DemoLabel initWithText:"Status indicators:"]];
+        [rightPanel addChild:[DemoStatus initWithLabel:"Connected"   active:true]];
+        [rightPanel addChild:[DemoStatus initWithLabel:"Syncing..."  active:true]];
+        [rightPanel addChild:[DemoStatus initWithLabel:"Offline"     active:false]];
+
+        // ── Layout ───────────────────────────────────────────────────────
+        Int gap  = 12;
+        Int pw   = (760 - gap * 3) / 2;
+        Int ph   = 596;
+
+        [win addChild:leftPanel  atX:gap       y:12 width:pw height:ph];
+        [win addChild:rightPanel atX:gap*2+pw  y:12 width:pw height:ph];
+
+        [out writeLine:"Hover and click buttons to see state changes."];
+        [out writeLine:"Both panels use identical widget code — only the container style differs."];
+        [win run];
+    }
+}

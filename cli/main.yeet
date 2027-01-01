@@ -1,0 +1,167 @@
+// yeet — the Yeet language toolchain
+// Native CLI binary written in Yeet itself.
+import Yeet.CLI: CmdComplete, CmdInit, CmdNew, CmdPublish, CmdRun, CmdSetup, CmdWad, CmdWatch, HelpText, Project, Transpiler, WadGuard;
+import Yeet.Foundation.OS: Args, File, OS;
+
+class App {
+    + (void) printFull {
+        ConsoleStream out = [Console stdout];
+        [out writeLine:[self versionLine]];
+        [out writeText:[Payload file:"help.txt"]];
+    }
+
+    // One line showing both versions:
+    //   CLI = [Payload file:"version.txt"] — baked into this binary at compile
+    //         time (the SDK version as of this CLI's last build).
+    //   SDK = the *installed* SDK's version, read live at runtime (below).
+    + (String) versionLine {
+        String _cli = ("yeet (cli) v" ++ [Payload file:"version.txt"]);
+        String _sdk = [self sdkVersion];
+        if ([_sdk length] > 0) { return (_cli ++ ("   ·   sdk v" ++ _sdk)); }
+        return (_cli ++ "   ·   sdk: not installed");
+    }
+
+    // Live SDK version — the version of the *installed/compiled* SDK, read from
+    // <sdk_dir>/version.txt at runtime (`yeet-platform install` stamps it there). The SDK
+    // dir is sdk_dir from ~/.config/yeet/config, or ~/.config/yeet/sdk by
+    // default. Returns "" when no SDK is installed, so callers report none.
+    + (String) sdkVersion {
+        String _sdkDir     = ([OS homeDir] ++ "/.config/yeet/sdk");
+        String _configPath = ([OS homeDir] ++ "/.config/yeet/config");
+        if ([File exists:_configPath]) {
+            const cf    = [File open:_configPath];
+            const lines = [cf readLines];
+            [cf close];
+            [lines forEach:@(String)ln with:<_sdkDir> do:{
+                Int eq = [ln indexOf:"="];
+                if (eq > 0) {
+                    String k = [[ln substring:0 length:eq] trimmed];
+                    String v = [[ln substringFrom:(eq + 1) to:[ln length]] trimmed];
+                    if (k == "sdk_dir") { _sdkDir = v; }
+                }
+            }];
+        }
+        String _vpath = (_sdkDir ++ "/version.txt");
+        if (![File exists:_vpath]) { return ""; }
+        return [[File readAll:_vpath] trimmed];
+    }
+
+    // Pre-flight wad gate, run before delegating a compiling command. Returns 0
+    // when there is no project or no vendor tree (nothing to guard), otherwise
+    // the WadGuard verdict. `full` enables the content-hash integrity check
+    // (binary-producing builds); structural-only otherwise.
+    + (Int) preflight:(Bool)full {
+        String projFile = [Project findFile];
+        if ([projFile length] == 0) { return 0; }
+        String projRoot = [File dirname:projFile];
+        if (![OS isDirectory:(projRoot ++ "/vendor")]) { return 0; }
+        return [WadGuard verify:projRoot full:full];
+    }
+
+    // `yeet help <cmd>` / `yeet <cmd> --help`: print that command's lines of
+    // help.txt and run nothing (audit 2026-12-16 T1). "*" is the full help.
+    + (Int) printHelpFor:(String)topic {
+        if (topic == "*") { [self printFull]; return 0; }
+        // A driver command's own --help lists every option and builds nothing;
+        // no pre-flight wad gate runs first, as it would for the command itself.
+        if ([HelpText isDriverCommand:topic] && [[Transpiler locate] length] > 0) {
+            return [Transpiler invoke:@[topic, "--help"]];
+        }
+        String page = [HelpText pageFor:topic in:[Payload file:"help.txt"]];
+        if ([page length] == 0) {
+            ConsoleStream err = [Console stderr];
+            [err writeLines:@[
+                ("yeet: no help for '" ++ (topic ++ "'")),
+                "Run 'yeet help' for a full list of commands."
+            ]];
+            return 1;
+        }
+        ConsoleStream out = [Console stdout];
+        [out writeText:page];
+        return 0;
+    }
+
+    // Hand the command to the driver, yeetc.py (src/Transpiler.yeet finds it).
+    + (Int) delegate:(String)subcmd args:(Args)args {
+        return [Transpiler delegate:subcmd args:args];
+    }
+
+    // The platform's commands left this binary (platform modules design v0.1,
+    // P1): building the SDK and bumping its version are `yeet-platform`'s.
+    // The old spellings stay for one release as a pointer.
+    + (Int) movedToPlatform:(String)old now:(String)now {
+        ConsoleStream err = [Console stderr];
+        [err writeLines:@[
+            ("yeet " ++ old ++ " has moved: it is `yeet-platform " ++ now ++ "` now."),
+            "  Build the tool with `yeet build platform` in cli/, or run the driver directly:",
+            ("  python3 platform/transpiler/yeetp.py " ++ now)
+        ]];
+        return 1;
+    }
+
+    // Guarded delegation: gate the build, then hand off to the transpiler.
+    + (Int) buildStep:(String)subcmd args:(Args)args full:(Bool)full {
+        Int g = [self preflight:full];
+        if (g != 0) { return g; }
+        return [self delegate:subcmd args:args];
+    }
+
+    + (Int) main {
+        Args argv = [OS args];
+        Array raw = [argv raw];
+
+        // Version and help are read from the raw arguments: Args counts only
+        // positionals, so `--version` and `--help` never reach the match below
+        // (audit 2026-12-16 T1: `yeet --version` printed the full help, and
+        // `yeet run --help` built and ran the project).
+        if ([raw count] > 0) {
+            String first = [raw at:0];
+            if (first == "version" || first == "--version" || first == "-v") {
+                ConsoleStream out = [Console stdout];
+                [out writeLine:[self versionLine]];
+                return 0;
+            }
+        }
+        String topic = [HelpText topicFor:raw help:[Payload file:"help.txt"]];
+        if ([topic length] > 0) { return [self printHelpFor:topic]; }
+
+        if ([argv count] < 1) {
+            [self printFull]; return 0;
+        }
+
+        String cmd = [argv at:0];
+
+        match cmd {
+            "new":            { return [CmdNew run:argv]; }
+            "init":           { return [CmdInit run:argv]; }
+            "setup":          { return [CmdSetup run:argv]; }
+            "watch":          { return [CmdWatch run:argv]; }
+            "wad":            { return [CmdWad run:argv]; }
+            "run":            { Int g = [self preflight:true]; if (g != 0) { return g; } return [CmdRun run:argv]; }
+            "build":          { return [self buildStep:"build" args:argv full:true]; }
+            "release":        { return [self buildStep:"release" args:argv full:true]; }
+            "test":           { return [self buildStep:"test"  args:argv full:true]; }
+            "check":          { return [self buildStep:"check" args:argv full:false]; }
+            "emit":           { return [self buildStep:"emit"  args:argv full:false]; }
+            "fmt":            { return [self delegate:"fmt"            args:argv]; }
+            "doc":            { return [self delegate:"doc"            args:argv]; }
+            "debug":          { return [self buildStep:"debug" args:argv full:true]; }
+            "publish":        { return [CmdPublish run:argv]; }
+            "migrate":        { return [self delegate:"migrate"        args:argv]; }
+            "build-platform": { return [self movedToPlatform:cmd now:"build"]; }
+            "bump":           { return [self movedToPlatform:cmd now:"bump"]; }
+            "completion":     { return [CmdComplete emitScript:argv]; }
+            "__complete":     { return [CmdComplete complete:argv]; }
+            _: {
+                ConsoleStream out = [Console stdout];
+                [out writeAll:@["yeet: unknown command '", cmd, "'\n"]];
+                [out writeLines:@[
+                    "Usage: yeet <command> [options]",
+                    "Run 'yeet help' for a full list of commands."
+                ]];
+                return 1;
+            }
+        }
+        return 0;
+    }
+}

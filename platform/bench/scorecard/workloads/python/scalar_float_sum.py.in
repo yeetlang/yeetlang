@@ -1,0 +1,15 @@
+# Scorecard fixture — python.scalar_float_sum. The same sum as python.scalar_float_loop written
+# with the built-in: sum() over a generator, the loop itself running in C. (Every partial sum
+# here is exact in a double, so the built-in's compensated summation gives the same value.)
+# A2: batched to match the Yeet/C++ fixtures — each round adds one batch of 1,000,000 via sum()
+# and subtracts that batch's sum (249999750000) back off, so acc stays exact. Final acc = 0.
+# @N@ is substituted.
+def main():
+    acc = 0.0
+    for r in range(@N@ // 1000000):
+        acc = acc + sum(i * 0.5 for i in range(1000000))
+        acc = acc - 249999750000.0
+    print(f"loop {float(acc)!r}")
+
+
+main()

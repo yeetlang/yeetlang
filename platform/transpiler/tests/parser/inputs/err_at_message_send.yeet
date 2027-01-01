@@ -1,0 +1,6 @@
+class T {
+    - (Int) f {
+        Foo a = @[obj doThing];
+        return 0;
+    }
+}

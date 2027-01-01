@@ -1,0 +1,115 @@
+// yeet CLI — CmdComplete  (`yeet completion <shell>` and the hidden `yeet __complete`)
+//
+// Tab completion, binary-driven: `yeet completion bash` prints a small bash
+// shim to source (eval "$(yeet completion bash)"). On Tab the shim calls the
+// hidden `yeet __complete <cword> <words…>`, and this file decides the
+// candidates for that position and prints them one per line. bash filters them
+// against the current prefix with compgen, so the logic here returns the full
+// candidate set for the position, never a prefix-matched subset.
+//
+// The payoff of doing it in the binary is DYNAMIC candidates: `wad unload`/`bake`
+// complete to the wad namespaces actually present under vendor/remote. Positions
+// that want a path emit a directive line — ":files:" (project .yeet files and
+// dirs) or ":dirs:" — which the shim turns into bash's own file/dir completion.
+//
+// candidatesForWords:cword:projRoot: is a pure function of (the typed words, the
+// index being completed, the project root), so it is unit-tested directly; the
+// `complete:` and `emitScript:` methods are the thin IO around it.
+import Yeet.CLI: Project, WadGuard;
+import Yeet.Foundation.OS: Args, File;
+
+class CmdComplete {
+
+    // ── `yeet completion [bash]` → print the shell shim ───────────────────────
+    + (Int) emitScript:(Args)args {
+        ConsoleStream out = [Console stdout];
+        String shell = [args count] > 1 ? [args at:1] : "bash";
+        if (shell != "bash") {
+            ConsoleStream err = [Console stderr];
+            [err writeAll:@["  completion: unsupported shell '", shell, "' — only 'bash' is available right now.\n"]];
+            return 1;
+        }
+        [out writeLines:@[
+            "# yeet bash completion.  Enable with:  eval \"$(yeet completion bash)\"",
+            "_yeet_complete() {",
+            "    local cur=${COMP_WORDS[COMP_CWORD]:-}",
+            "    local cands",
+            "    cands=$(yeet __complete \"$COMP_CWORD\" \"${COMP_WORDS[@]}\" 2>/dev/null)",
+            "    local first=${cands%%$'\\n'*}",
+            "    if [ \"$first\" = \":files:\" ]; then",
+            "        COMPREPLY=( $(compgen -d -- \"$cur\") $(compgen -f -X '!*.yeet' -- \"$cur\") )",
+            "    elif [ \"$first\" = \":dirs:\" ]; then",
+            "        COMPREPLY=( $(compgen -d -- \"$cur\") )",
+            "    else",
+            "        COMPREPLY=( $(compgen -W \"$cands\" -- \"$cur\") )",
+            "    fi",
+            "}",
+            "complete -F _yeet_complete yeet"
+        ]];
+        return 0;
+    }
+
+    // ── hidden `yeet __complete <cword> <word0> <word1> …` ────────────────────
+    //   <word0> is always "yeet"; <cword> is the index (into the words) being
+    //   completed. argv here is ["__complete", "<cword>", "yeet", …].
+    + (Int) complete:(Args)args {
+        ConsoleStream out = [Console stdout];
+        if ([args count] < 3) { return 0; }
+        const cw = [[args at:1] toInt];
+        guard (cw != null) else { return 0; }   // the shell gave a non-numeric index: nothing to complete
+        Int cword = cw;
+
+        Array words = [Array initWithType:String];
+        repeat ([args count] - 2) as i {
+            [words append:[args at:(i + 2)]];
+        }
+
+        String root = "";
+        String projFile = [Project findFile];
+        if ([projFile length] > 0) { root = [File dirname:projFile]; }
+
+        Array cands = [CmdComplete candidatesForWords:words cword:cword projRoot:root];
+        repeat [cands count] as i {
+            [out writeLine:[cands at:i]];
+        }
+        return 0;
+    }
+
+    // ── the pure candidate logic ──────────────────────────────────────────────
+    // words[0] is "yeet"; cword is the index being completed. Context words
+    // (strictly before cword) decide the position; the partial word at cword is
+    // left for bash/compgen to prefix-match.
+    + (Array) candidatesForWords:(Array)words cword:(Int)cword projRoot:(String)projRoot {
+        String sub  = [words count] > 1 ? [words at:1] : "";
+        String wsub = [words count] > 2 ? [words at:2] : "";
+
+        // Completing the top-level subcommand.
+        if (cword <= 1) {
+            return @["new", "init", "setup", "run", "build", "release", "debug", "check", "emit",
+                     "watch", "test", "migrate", "wad", "publish", "completion"];
+        }
+
+        // Completing the first argument of a subcommand.
+        if (cword == 2) {
+            if (sub == "wad")   { return @["load", "list", "unload", "bake", "check", "interface"]; }
+            if (sub == "new")   { return @["cli", "gui", "lib"]; }
+            if (sub == "setup") { return @["--transpiler"]; }
+            if (sub == "run" || sub == "build" || sub == "debug" || sub == "check" || sub == "emit" || sub == "watch") {
+                return @[":files:"];
+            }
+            return [Array initWithType:String];
+        }
+
+        // Completing the argument after a `wad` subcommand.
+        if (cword == 3 && sub == "wad") {
+            if (wsub == "unload" || wsub == "bake") {
+                if ([projRoot length] == 0) { return [Array initWithType:String]; }
+                return [WadGuard namespacesUnder:(projRoot ++ "/vendor/remote")];
+            }
+            if (wsub == "check" || wsub == "interface") { return @[":dirs:"]; }
+            return [Array initWithType:String];
+        }
+
+        return [Array initWithType:String];
+    }
+}

@@ -1,0 +1,105 @@
+##### types9
+== strings that look like something else, sent through each binary format and back
+   original JSON      : {"zip":"02134","flag":"true","nothing":"null","sci":"1e3","id":"9007199254740993","n":42,"ok":true}
+   via MessagePack    : {"zip":"02134","flag":"true","nothing":"null","sci":"1e3","id":"9007199254740993","n":42,"ok":true}
+   via CBOR           : {"zip":"02134","flag":"true","nothing":"null","sci":"1e3","id":"9007199254740993","n":42,"ok":true}
+   as TOML            : zip = "02134";flag = "true";nothing = "null";sci = "1e3";id = "9007199254740993";n = 42;ok = true;
+   TOML read back     : {"zip":"02134","flag":"true","nothing":"null","sci":"1e3","id":"9007199254740993","n":42,"ok":true}
+== TOML's own types
+   a = "true" ; b = true ; c = "42" ; d = 42  ->  {"a":"true","b":true,"c":"42","d":42}
+##### strict9
+== JSON: inputs the format does not allow
+   exponent with no digits            1e                                           refused
+   fraction with no digits            1.                                           refused
+   no integer part                    -.5                                          refused
+   leading zero                       0123                                         refused
+   lone minus                         -                                            refused
+   unknown escape \q                  "a\qb"                                       refused
+   short \u escape                    "\u12"                                       refused
+   non-hex \u escape                  "\uZZZZ"                                     refused
+   lone surrogate                     "\ud800"                                     refused
+   raw newline in a string            "a\x0ab"                                     refused
+   raw NUL in a string                "a\x00b"                                     refused
+   invalid UTF-8 in a string          "\xff\xfe"                                   refused
+   trailing comma                     [1,]                                         refused
+   duplicate key                      {"a":1,"a":2}                                ACCEPTED -> {"a":2}
+   truncated literal                  tru                                          refused
+   junk after a literal               nullx                                        refused
+   number out of double range         1e999                                        ACCEPTED -> 1e999
+   integer out of int64 range         123456789012345678901234567890               ACCEPTED -> 123456789012345678901234567890
+== XML: inputs the format does not allow
+   unclosed element                   <a>                                          refused
+   mismatched close tag               <a></b>                                      refused
+   crossed tags                       <a><b></a></b>                               refused
+   invalid element name               <+/>                                         refused
+   two root elements                  <a/><b/>                                     refused
+   no element at all                  text only                                    refused
+   unquoted attribute                 <a x=1/>                                     refused
+   duplicate attribute                <a x="1" x="2"/>                             refused
+   unknown entity                     <a>&bogus;</a>                               refused
+   char ref beyond Unicode            <a>&#x110000;</a>                            refused
+   char ref to NUL                    <a>&#0;</a>                                  refused
+   '--' inside a comment              <a><!-- -- --></a>                           ACCEPTED -> {"a":{}}
+   text after the root                <a>x</a>trailing                             refused
+   DTD with an entity                 <!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>     refused
+   '<' in an attribute                <a b="<"/>                                   refused
+== TOML: inputs the format does not allow
+   duplicate key                      a = 1\x0aa = 2\x0a                           refused
+   missing value                      a = \x0a                                     refused
+   junk after a value                 a = 1 2\x0a                                  refused
+   table defined twice                [t]\x0a[t]\x0a                               refused
+   unterminated string                a = "unterminated\x0a                        refused
+   unterminated array                 a = [1, 2\x0a                                refused
+   empty bare key                     = 1\x0a                                      refused
+   leading zero                       a = 01\x0a                                   refused
+   double underscore                  a = 1__0\x0a                                 refused
+   key redefined as a value           a.b = 1\x0aa = 2\x0a                         refused
+   unterminated inline table          a = { b = 1\x0a                              refused
+   unknown escape                     a = "\q"\x0a                                 refused
+   no key = value at all              just some words\x0a                          refused
+== MessagePack: inputs the format does not allow
+   array of 3 with 2 elements         \x93\x01\x02                                 refused
+   string of 5 with 2 bytes           \xa5hi                                       refused
+   trailing bytes after the value     \x01\x02\x03                                 refused
+   empty input                                                                     refused
+   the never-used byte 0xc1           \xc1                                         refused
+   map with a key and no value        \x81\x01                                     refused
+   string that is not UTF-8           \xa2\xff\xfe                                 refused
+   array claiming 4 billion elements  \xdd\xff\xff\xff\xff                         refused
+   float NaN                          \xcb\x7f\xf8\x00\x00\x00\x00\x00\x00         ACCEPTED -> null
+== CBOR: inputs the format does not allow
+   array of 3 with 2 elements         \x83\x01\x02                                 refused
+   string of 5 with 2 bytes           ehi                                          refused
+   trailing bytes after the value     \x01\x02\x03                                 refused
+   empty input                                                                     refused
+   indefinite array, no break         \x9f\x01\x02                                 refused
+   a break with nothing open          \xff                                         refused
+   map with a key and no value        \xa1\x01                                     refused
+   text that is not UTF-8             b\xff\xfe                                    refused
+   reserved additional info 28        \x1c                                         refused
+   array claiming 2^64 elements       \x9b\xff\xff\xff\xff\xff\xff\xff\xff         refused
+   byte chunk inside a text string    \x7fAa\xff                                   refused
+##### xmlrt
+<r><e/><e/></r>              json={"r":{"e":[{},{}]}}
+   xml=<?xml version="1.0" encoding="UTF-8"?> <r>   <e/>   <e/> </r> 
+<r><e>1</e><e>2</e><x/></r>  json={"r":{"e":["1","2"],"x":{}}}
+   xml=<?xml version="1.0" encoding="UTF-8"?> <r>   <e>1</e>   <e>2</e>   <x/> </r> 
+<r>a<b/>c</r>                json={"r":{"#text":"ac","b":{}}}
+   xml=<?xml version="1.0" encoding="UTF-8"?> <r>   ac   <b/> </r> 
+<r><e/><x/><e/></r>          json={"r":{"x":{},"e":[{},{}]}}
+   xml=<?xml version="1.0" encoding="UTF-8"?> <r>   <x/>   <e/>   <e/> </r> 
+<r><![CDATA[a&b<c]]></r>     json={"r":"a&b<c"}
+   xml=<?xml version="1.0" encoding="UTF-8"?> <r>a&amp;b&lt;c</r> 
+<r>&#65;&#x42;</r>           json={"r":"AB"}
+   xml=<?xml version="1.0" encoding="UTF-8"?> <r>AB</r> 
+<r><e/><e/><!--x-->t</r>     json={"r":{"e":[{},{}],"#text":"t"}}
+   xml=<?xml version="1.0" encoding="UTF-8"?> <r>   <e/>   <e/>   t </r> 
+<r a="1&#10;2"/>             json={"r":{}}
+   xml=<?xml version="1.0" encoding="UTF-8"?> <r a="1&#10;2"/> 
+##### fuzz9
+   JSON           171156 inputs,   29992 accepted, slowest 0.0255 s (524 bytes)
+   XML            158898 inputs,   41973 accepted, slowest 0.0104 s (469 bytes)
+   CSV            146242 inputs,  137394 accepted, slowest 0.0144 s (314 bytes)
+   TOML           222048 inputs,   87456 accepted, slowest 0.0223 s (64 bytes)
+   MessagePack     83636 inputs,    9273 accepted, slowest 0.0159 s (18 bytes)
+   CBOR            20105 inputs,    2183 accepted, slowest 0.0683 s (407 bytes)

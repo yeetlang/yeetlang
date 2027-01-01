@@ -1,0 +1,3 @@
+// `include` left the language in imports v0.14 (M5): a targeted error.
+include Models/Kennel;
+class Tiny { Int x; }

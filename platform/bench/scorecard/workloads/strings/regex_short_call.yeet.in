@@ -1,0 +1,14 @@
+// Scorecard fixture — strings.regex_short_call. One iteration is one [String matches:] on a
+// 23-byte line with a pattern written inline: the usual way a regex is used (the same
+// pattern, line after line). It is the cost of a call rather than of a scan: finding the
+// compiled pattern, setting the VM up, two matches and their MatchResult.
+// Checksum: "loop <2 * N>". @N@ is substituted.
+class App {
+    + (void) main {
+        ConsoleStream out = [Console stdout];
+        String line = "order 4411 shipped 2026";
+        Int total = 0; Int i = 0;
+        until (i >= @N@) { total = total + ([line matches:"/[0-9]+/"]).count; i = i + 1; }
+        [out writeLine:$"loop {total}"];
+    }
+}

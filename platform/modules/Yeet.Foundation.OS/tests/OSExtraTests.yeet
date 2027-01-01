@@ -1,0 +1,22 @@
+import Yeet.Foundation.OS: OS;
+
+
+// ── OSExtraTests ──────────────────────────────────────────────────────────────
+// Covers the interface gap OS.argsString — the raw process argv as an Array of
+// String (includes argv[0], the binary path). Distinct from [OS args], which
+// returns a parsed Args object whose raw vector excludes the program name.
+
+class OSExtraTests : YeetTest {
+
+    - (void) testArgsStringHasProgramName {
+        Array a = [OS argsString];
+        // argv[0] (the binary path) is always present, so there is at least one.
+        [self assert:([a count] >= 1) message:"argsString includes at least argv[0]"];
+    }
+
+    - (void) testArgsStringIsStable {
+        Array a = [OS argsString];
+        Array b = [OS argsString];
+        [self assert:([a count] == [b count]) message:"argsString returns a stable count across calls"];
+    }
+}

@@ -1,0 +1,45 @@
+##### rt2
+MsgPack  -0                                 -> 0
+CBOR     -0                                 -> 0
+MsgPack  1e3                                -> 1000.0
+CBOR     1e3                                -> 1000.0
+MsgPack  1E-7                               -> 1e-07
+CBOR     1E-7                               -> 1e-07
+MsgPack  1e308                              -> 1e+308
+CBOR     1e308                              -> 1e+308
+MsgPack  1e999                              -> THROWS the number 1e999 is outside the range of a 64-bit float
+CBOR     1e999                              -> THROWS the number 1e999 is outside the range of a 64-bit float
+MsgPack  -0.0                               -> 0.0
+CBOR     -0.0                               -> 0.0
+MsgPack  0e0                                -> 0.0
+CBOR     0e0                                -> 0.0
+MsgPack  123456789012345678901234567890     -> THROWS the integer 123456789012345678901234567890 does not fit in 64 bits
+CBOR     123456789012345678901234567890     -> THROWS the integer 123456789012345678901234567890 does not fit in 64 bits
+TOML     {"a":null}                         -> THROWS TOML: a null has no TOML form (remove the key, or give it a value)
+TOML text of {"a":null}               : THROWS TOML: a null has no TOML form (remove the key, or give it a value)
+TOML text of {"a":[1,[2,3]]}          : a = [1, [2, 3]]|
+TOML text of {"a":[{},1]}             : a = [{}, 1]|
+TOML text of {"a.b":1,"":2}           : "a.b" = 1|"" = 2|
+TOML text of {"k":"line\nbreak"}      : k = "line\nbreak"|
+TOML text of {"a":[[{}]]}             : a = [[{}]]|
+TOML text of {"a":{}}                 : [a]|
+##### rt
+== JSON         same 20000, differs 0, threw 0
+== MessagePack  same 19549, differs 0, threw 451
+      225  the integer 123456789012345678901234567890 doe e.g. #123456789012345678901234567890
+      226  the number 1e999 is outside the range of a 64- e.g. #inf
+== CBOR         same 19527, differs 0, threw 473
+      228  the integer 123456789012345678901234567890 doe e.g. #123456789012345678901234567890
+      245  the number 1e999 is outside the range of a 64- e.g. #inf
+== TOML         same 10040, differs 0, threw 9960
+     8983  TOML: a null has no TOML form (remove the key, e.g. {?=null,}
+      316  TOML: the integer 1234567890123456789012345678 e.g. {0?=#123456789012345678901234567890,}
+      337  TOML: the integer 18446744073709551615 does no e.g. {?=#18446744073709551615,}
+      324  TOML: the number 1e999 is outside the range of e.g. {??=#inf,}
+##### myfuzz
+   handshake-native          58326 inputs,    6603 completed without an exception
+   handshake-sha2-fast       56962 inputs,    5963 completed without an exception
+   handshake-switch          50859 inputs,    4737 completed without an exception
+   handshake-sha2-full       30014 inputs,       1 completed without an exception
+   text-result               36478 inputs,    4397 completed without an exception
+   binary-result             37107 inputs,    4807 completed without an exception

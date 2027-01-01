@@ -1,0 +1,27 @@
+// Minimal repro: a send whose receiver is a freshly made object and whose
+// argument is itself a send -- the shape of [[self chatCommands] askQuestion:[...]].
+class Worker {
+    String prefix;
+    - init {
+        self.prefix = "hello, ";
+    }
+    - (String) greet:(String)name {
+        return self.prefix ++ name;
+    }
+}
+
+class Repro {
+    - (Worker) worker {
+        return [Worker init];
+    }
+    - (String) name {
+        return "world";
+    }
+    + (void) main {
+        Repro r = [Repro init];
+        [r run];
+    }
+    - (void) run {
+        [[Console stdout] writeLine:[[self worker] greet:[self name]]];
+    }
+}

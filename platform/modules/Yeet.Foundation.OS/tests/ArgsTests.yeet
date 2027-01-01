@@ -1,0 +1,65 @@
+import Yeet.Foundation.OS: Args, OS;
+
+
+// ── ArgsTest ──────────────────────────────────────────────────────────────────
+// Tests the Args object returned by [OS args].
+//
+// Empty-state tests run with no extra arguments.
+// For full populated coverage, run:
+//   yeet run test_args.yeet -- --name alice --verbose positional1 positional2
+
+class ArgsTests : YeetTest {
+
+    - (void) testEmptyStateNoExtraArgsPassed {
+        Args args = [OS args];
+        // When run as part of the suite, no args are passed to the binary
+        [self assert:(([args flag:"--missing"]) == false) message:"flag — absent returns false"];
+        [self assert:(([args option:"--missing"]) == ("")) message:"option — absent returns empty"];
+        [self assert:(([args has:"--missing"]) == false) message:"has — absent returns false"];
+    }
+
+    - (void) testPopulatedStateOnlyTestedWhenArgsPresent {
+        ConsoleStream out = [Console stdout];
+        Args args = [OS args];
+        if ([args count] > 0) {
+            [out writeLine:"    (running with args — testing populated state)"];
+            [self assert:([args count] > 0) message:"count > 0"];
+
+            const first = [args at:0];
+            [self assert:([first length] > 0) message:"at:0 not empty"];
+
+            const positionals = [args positionals];
+            [self assert:(([positionals count]) == ([args count])) message:"positionals count matches args.count"];
+        }
+        if ([args count] == 0) {
+            [out writeLine:"    (no args passed — skipping populated tests)"];
+            [out writeLine:"    To test fully: yeet run test_args.yeet -- --name alice --verbose pos1"];
+        }
+    }
+
+    - (void) testAtOnEmptyReturnsEmptyString {
+        Args args = [OS args];
+        // at: on a missing index should return "" not crash
+        const safe = [args at:99];
+        [self assert:((safe) == ("")) message:"at: out of range → empty"];
+    }
+
+    - (void) testRaw {
+        Args args = [OS args];
+        const raw = [args raw];
+        [self assert:([raw count] >= 0) message:"raw is array"];
+    }
+
+    // "was this option given?"
+    - (void) testHasOptionTellsAnOptionFromAFlag {
+        Args a = [Args parse:@["serve", "--db", "x.db", "--quiet", "--port=8080", "--name", ""]];
+        [self assert:[a hasOption:"--db"] message:"--db x.db is an option"];
+        [self assert:[a hasOption:"--port"] message:"--port=8080 is an option"];
+        [self assert:[a hasOption:"--name"] message:"an option given with an empty value was still given"];
+        [self assert:([a hasOption:"--missing"] == false) message:"absent"];
+        [self assert:([a hasOption:"--quiet"] == false) message:"a value-less flag is not an option"];
+        [self assert:[a has:"--quiet"] message:"has: is for flags"];
+        [self assert:([a has:"--db"] == false) message:"has: is unchanged: false for an option"];
+        [self assert:([a option:"--db"] == "x.db") message:"option: reads the value"];
+    }
+}

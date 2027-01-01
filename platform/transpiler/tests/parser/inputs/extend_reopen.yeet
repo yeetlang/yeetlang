@@ -1,0 +1,11 @@
+extend String+Extras {
+    - (Int) a {
+        return 1;
+    }
+}
+
+extend String+Extras {
+    - (Int) b {
+        return 2;
+    }
+}

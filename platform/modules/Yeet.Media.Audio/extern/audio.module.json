@@ -1,0 +1,22 @@
+{
+  "//": "Hand-authored stub for Yeet.Media.Audio. AudioClip is a reference handle (ptr) over decoded",
+  "//2": "PCM; its static factories decode a file and hand one back. Audio is a static-only convenience",
+  "//3": "namespace (decode + play in one call) with no instance surface. samples() returns a raw",
+  "//4": "vector<int16_t>& and is internal (unmarked). The playback path needs ALSA (asound), included",
+  "//5": "only by the .cpp, so the header still compiles alone.",
+  "//6": "Guards removed on conversion (O-NULLGUARD: plain sends, loud-fail on a nil clip).",
+  "//7": "derive_ptr_nullability (null-safety A): fromWavFile:/fromFile: throw -> ::Yeet::Core::NonNull<AudioClip>.",
+  "//8": "Codec plumbing (AUDIO-CODECS-design.md): the provider ABI lives in yeet_media_audio_codec.h and",
+  "//9": "compiles alone (C99/C++17). AudioDecoder/AudioFramer are @lane handle (ptr) over a provider instance;",
+  "//10": "AudioCodecs is a static-only registry-query namespace (no instance surface); AudioCodecException is a",
+  "//11": "Core::Exception subclass exported bare. Built-in wav provider registers itself on first registry use.",
+  "version": "0.1.0",
+  "contract": "1.1",
+  "license": "stdlib-internal",
+  "cpp": { "header": "yeet_media_audio.h", "headers": ["yeet_media_audio_codec.h", "yeet_media_audio_codec_conformance.h"], "sources": ["yeet_media_audio.cpp"], "lib": "yeet_media_audio" },
+  "build": { "dependencies": ["yeet_core"], "system_libraries": ["asound"], "system_headers": ["alsa/asoundlib.h"] },
+  "forms": { "AudioClip": "ptr", "AudioDecoder": "ptr", "AudioEncoder": "ptr", "AudioFramer": "ptr", "AudioOutput": "ptr" },
+  "bare_exports": ["AudioCodecException"],
+  "generated": true,
+  "derive_ptr_nullability": true
+}

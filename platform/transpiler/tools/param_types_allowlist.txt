@@ -1,0 +1,17 @@
+# T5.param_types allowlist — one "Module: ±[Type selector]" per line, # comments ok.
+#
+# A route listed here has a declared param type the C++ accepts only through an
+# implicit arithmetic conversion (today: Yeet's 64-bit Int into a C `int`), found by
+# the T5 conversion pass. The manifest is not wrong — Yeet has
+# no narrower integer — the *boundary* narrows silently. The real fix is in the C++:
+# take int64_t and range-check (or a checked int64→int32 helper at the boundary once
+# the manifest records C++ width;, see the audit report §9). Add an
+# entry only with the reason beside it; the goal is to drive this file back to empty.
+# Any route NOT listed here with such a conversion fails `yeet wad check`.
+#
+# emptied. The seven pre-existing routes (EventLoop runOnce:, Mat4 at:,
+# NetworkStream fromFd:, GPIOChip open: / requestOutput:initialValue: / requestInput:,
+# GPIOLine setValue:) now take int64_t and narrow through ::Yeet::Core::yeet_narrow_int,
+# which throws a catchable Exception naming the parameter when the value is outside the
+# C int range. Keep this file: `yeet wad check` reads it, and a new native with a C
+# `int` parameter belongs in the C++ fix, not here.
